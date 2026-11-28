@@ -23,6 +23,7 @@ const CONTACTS = [
   { name: 'UNCLE TAM', who: 'Uncle Tam', icon: '🧢' },
   { name: 'AUNTIE SENGA', who: 'Auntie Senga', icon: '👵' },
   { name: 'MR FUDGE', who: 'Mr Fudge', icon: '🍦' },
+  { name: 'MRS McGLASHAN', who: 'Mrs McGlashan', icon: '👒' },
 ];
 
 export function initPhone(game, scene, world) {
@@ -91,7 +92,7 @@ export function initPhone(game, scene, world) {
     if (e.code === 'KeyT' && game.playing && !photo) { e.preventDefault(); open ? F.close() : F.open(); }
     if (e.code === 'Escape' && open) { e.preventDefault(); e.stopImmediatePropagation(); app === 'home' ? F.close() : show('home'); }
   }, true);
-  const APPS = [['map', '🗺️', 'Map'], ['contacts', '📞', 'Contacts'], ['camera', '📸', 'Camera'], ['property', '🏠', 'Property'], ['stats', '📊', 'Stats'], ['close', '✖️', 'Close']];
+  const APPS = [['map', '🗺️', 'Map'], ['contacts', '📞', 'Contacts'], ['camera', '📸', 'Camera'], ['property', '🏠', 'Property'], ['powers', '⚡', 'Powers'], ['stats', '📊', 'Stats'], ['close', '✖️', 'Close']];
   function show(a) {
     app = a;
     $('phoneTitle').textContent = a === 'home' ? `${new Date().getHours()}:${String(new Date().getMinutes()).padStart(2, '0')} · WallyFone` : APPS.find((x) => x[0] === a)[2];
@@ -108,7 +109,8 @@ export function initPhone(game, scene, world) {
       screen.innerHTML = `<p class="pnote">Earning <b>${money(per)}</b> an hour · ${money(F.earned)} so far. Green squares on the map are for sale.</p>` +
         props.map((p) => `<div class="prop ${F.owned.has(p.id) ? 'own' : ''}"><b>${p.name}</b><i>${F.owned.has(p.id) ? 'OWNED' : money(p.price)}</i><small>${p.blurb} ${money(p.income)} an hour.</small>${F.owned.has(p.id) ? '' : `<button data-go="${p.id}">Set GPS</button>`}</div>`).join('');
       for (const b of screen.querySelectorAll('[data-go]')) b.onclick = () => { const p = props.find((q) => q.id === b.dataset.go); game.waypoint = { x: p.x, z: p.z, name: p.name }; game.toast(`🧭 GPS: ${p.name}`); F.close(); };
-    } else if (a === 'stats') screen.innerHTML = `<div class="pstats">${game.statsHTML()}</div>`;
+    } else if (a === 'powers') game.story.renderPowers(screen);
+    else if (a === 'stats') screen.innerHTML = `<div class="pstats">${game.statsHTML()}</div>`;
   }
   // ---- map app: the whole city, tap anywhere to set a waypoint ----
   function drawMap() {
@@ -134,6 +136,7 @@ export function initPhone(game, scene, world) {
   // ---- contacts: a wee blether, plus a favour ----
   function call(c) {
     F.close();
+    if (game.story && game.story.offerJob(c.who)) { game.subs([{ Granda: 'GRANDA: Wallace! Ma telly\'s on the blink. Take it tae Cathcart\'s for me, would ye? Gently!', 'Mrs McGlashan': 'MRS McGLASHAN: Wally! Ma budgie\'s escaped! Please, son!', 'Uncle Tam': 'UNCLE TAM: Wally! I\'ve got a wee job for ye. Nae questions.' }[c.who]]); return; }
     const mine = CALLS.filter((l) => l[0].startsWith(c.name + ':'));
     const lines = mine.length ? pick(mine) : [`${c.name}: Hello? Wallace? I cannae hear ye, I'm in a tunnel. I'm no' in a tunnel.`];
     game.subs(lines.slice());

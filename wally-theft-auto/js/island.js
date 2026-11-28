@@ -62,7 +62,7 @@ export function initIsland(game, scene, world) {
       put('leaf', new THREE.ConeGeometry(1.8 + Math.random(), 4.5 + Math.random() * 2, 7), x, y + 4.2, z);
     }
     // the distillery
-    const dx = IX0 + 110, dz = -50, dy = groundH(dx, dz);
+    const dx = IX0 + 110, dz = -50, dy = groundH(dx, dz); I.spots = { ...(I.spots || {}), distillery: [dx, dz + 6], castle: [cx, cz] };
     put('white', new THREE.BoxGeometry(16, 6, 9), dx, dy + 3, dz); put('slate', new THREE.BoxGeometry(16.5, 0.6, 9.5), dx, dy + 6.2, dz);
     put('stone', new THREE.BoxGeometry(3, 4, 3), dx + 5, dy + 8, dz); world.addCollider({ x0: dx - 8, z0: dz - 4.5, x1: dx + 8, z1: dz + 4.5, h: 6, roof: dy + 6.4 });
     game.addSign('ISLE OF NEEP DISTILLERY', '#3b2a1a', '#e8c25a', dx, dz + 4.8, 0);
@@ -153,6 +153,7 @@ export function initIsland(game, scene, world) {
     for (const s of sheep) {
       s.g.visible = near || Math.abs(pl.x - s.x) < 250;
       if (!near) continue;
+      if (s.penned) { s.g.position.set(s.x, groundH(s.x, s.z), s.z); continue; }
       s.t -= dt;
       const d = Math.hypot(pl.x - s.x, pl.z - s.z);
       let sp = 0;
@@ -301,7 +302,7 @@ export function initIsland(game, scene, world) {
   I.update = (dt) => {
     updateFerry(dt); updateSheep(dt); updateGames(dt); updateCrowd(dt); updateCeilidh(dt); updateFireworks(dt);
   };
-  I.inIsle = inIsle;
+  I.inIsle = inIsle; I.sheep = sheep; I.groundH = groundH;
   I.test = { firework: () => burst(ISLAND + 60, 70, 0) };
   I.field = field; I.pierCity = pierCity;
   I.save = () => ({ record: I.record, visits: I.visits });

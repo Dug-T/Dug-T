@@ -76,6 +76,11 @@
   #gamesBar { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #2ecc71, #ffd23f, #e74c3c); }
   #gamesMark { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #fff; display: none; box-shadow: 0 0 6px #fff; }
   #games small { opacity: .85; }
+  #credits { position: fixed; inset: 0; z-index: 60; background: #000e; overflow: hidden; color: #fff; text-align: center; font-family: Oswald, sans-serif; cursor: pointer; }
+  #credits.hidden { display: none; }
+  #credits .roll { position: absolute; left: 0; right: 0; top: 100%; animation: wtaRoll 30s linear forwards; padding: 0 20px; }
+  #credits h1 { font: 400 56px 'Bangers', Impact; color: var(--gold); letter-spacing: 3px; } #credits h3 { color: var(--gold); margin: 34px 0 6px; letter-spacing: 2px; } #credits .tap { opacity: .5; margin-top: 60px; }
+  @keyframes wtaRoll { to { transform: translateY(-260%); } }
   #fps { position: fixed; top: max(6px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); z-index: 30; font: 600 12px/1 ui-monospace, Menlo, Consolas, monospace; color: #7dff8a; background: #000a; padding: 4px 7px; border-radius: 5px; pointer-events: none; display: none; }
   #zone { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom)); font: 400 34px 'Bangers', Impact, sans-serif; letter-spacing: 2px; color: #fff; text-shadow: var(--shadow); opacity: 0; transition: opacity .6s; text-align: right; }
   #zone small { display: block; font: 700 16px 'Oswald'; color: var(--gold); }
@@ -339,6 +344,16 @@
 </div>
 <div id="photoFlash"></div>
 <div id="games" class="hidden"><b id="gamesTitle">HIGHLAND GAMES</b><div id="gamesMeter"><div id="gamesBar"></div><div id="gamesMark"></div><span class="sweet"></span></div><small id="gamesHelp"></small></div>
+<div id="credits" class="hidden"><div class="roll">
+  <h1>WALLY THEFT AUTO</h1><p>Wally Man saved Wallypool. Mostly.</p>
+  <h3>Starring</h3><p>Wally Man · Nessie · Mammy Wally · Granda · Big Davie · Mrs McGlashan · Uncle Tam · Auntie Senga · Mr Fudge</p>
+  <h3>And introducing</h3><p>Captain Clyde (now serving chips) · the Tartan Avenger · Joey the budgie · the Castle Ghost</p>
+  <h3>Created by</h3><p>Dug-T</p>
+  <h3>Built with</h3><p>three.js · a lot of square sausage</p>
+  <h3>No sheep were harmed</h3><p>A few were mildly inconvenienced.</p>
+  <h3>Thanks for playing!</h3><p>Keep exploring: there's always another chippy.</p>
+  <p class="tap">tap to close</p>
+</div></div>
 <div id="fps"></div>
 <div id="fade"></div>
 <div id="loading">BUILDING WALLYPOOL...</div>
@@ -347,7 +362,7 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'city', 'content', 'custommodel', 'extras', 'flat', 'humans', 'gamepad', 'island', 'missions', 'nessie', 'peds', 'phone', 'player', 'radio', 'textures', 'ufo', 'vehicles', 'version', 'voice', 'weapons', 'weather'];
+  var files = ['main', 'audio', 'city', 'content', 'custommodel', 'extras', 'flat', 'humans', 'gamepad', 'island', 'missions', 'nessie', 'peds', 'phone', 'story', 'player', 'radio', 'textures', 'ufo', 'vehicles', 'version', 'voice', 'weapons', 'weather'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

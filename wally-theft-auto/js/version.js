@@ -1,7 +1,13 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.5';
+export const VERSION = '4.6';
 
 export const CHANGES = [
+  ['4.6', [
+    "The story's finale: Where It All Began (a flashback to wee Wally and the radioactive midgie), Follow That Van, and Showdown at Wally Tower, a boss fight wi' Captain Clyde on the roof of the tallest tower. Then the credits",
+    "Wally Power upgrades: spend Golden Specs in the phone's new POWERS app on Flight (three levels), Recharge, Soft Landing and the Dive Bomb (FIRE while flying)",
+    "Side jobs: phone Granda (his telly), Mrs McGlashan (her escaped budgie) or Uncle Tam (some very dodgy deliveries)",
+    'Isle of Neep jobs: the Whisky Run at the distillery, a Sheep Round-Up, and a Castle Ghost Hunt at night',
+  ]],
   ['4.5', [
     "The Isle of Neep: take the ferry from the east promenade (white triangle on the radar) to an island wi' cottages, a ruined castle, standing stones, a distillery and a field full of sheep",
     'The Highland Games on the island: toss the caber and throw the hammer with a power-and-timing meter. Beat the record for $500',

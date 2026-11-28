@@ -79,6 +79,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **4.6**: the story finale (origin flashback, tailing the van, the Captain Clyde boss fight and credits), Wally Power upgrades, side jobs for the cast, and island jobs
 - **4.5**: the Isle of Neep by ferry with the Highland Games (caber and hammer), two Nessie missions, a night-time ceilidh and fireworks, and silhouettes in lit windows
 - **4.4**: buy property for hourly income, Wally's phone (map with waypoints, contacts, camera/photo mode, property, stats) and three save slots
 - **4.3**: rampages, rival superheroes (Captain Clyde and the Tartan Avenger), the polis helicopter with a searchlight, and roadblocks
