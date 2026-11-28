@@ -69,11 +69,12 @@ export function initIsland(game, scene, world) {
     const mats = { white, slate, stone, wood: new THREE.MeshStandardMaterial({ color: '#5a3c22', roughness: 1 }), leaf: new THREE.MeshStandardMaterial({ color: '#3f6b33', roughness: 1, flatShading: true }) };
     for (const k in geoms) if (geoms[k].length) { const m = new THREE.Mesh(mergeGeometries(geoms[k]), mats[k]); m.castShadow = true; m.receiveShadow = true; scene.add(m); }
     // the edges: low rocks so you don't wander into the sea
-    for (const [x0, z0, x1, z1] of [[IX0, IZ0 - 1, IX1, IZ0 + 0.5], [IX0, IZ1 - 0.5, IX1, IZ1 + 1], [IX1 - 0.5, IZ0, IX1 + 1, IZ1], [IX0 - 1, IZ0, IX0 + 0.5, -5], [IX0 - 1, 5, IX0 + 0.5, IZ1]]) world.addCollider({ x0, z0, x1, z1, h: 1.2 });
+    for (const [x0, z0, x1, z1] of [[IX0, IZ0 - 1, IX1, IZ0 + 0.5], [IX0, IZ1 - 0.5, IX0 + 125.5, IZ1 + 1], [IX0 + 134.5, IZ1 - 0.5, IX1, IZ1 + 1], [IX1 - 0.5, IZ0, IX1 + 1, IZ1], [IX0 - 1, IZ0, IX0 + 0.5, -5], [IX0 - 1, 5, IX0 + 0.5, IZ1]]) world.addCollider({ x0, z0, x1, z1, h: 1.2 });
   }
   // the island has its own ground: the city's says "sea" out here
   const cityGround = world.groundHeight;
   world.groundHeight = (x, z, y) => (inIsle(x, z) ? Math.max(groundH(x, z), cityGround(x, z, y)) : cityGround(x, z, y));
+  world.terrain = (x, z) => (inIsle(x, z) ? groundH(x, z) : null); // cars follow the island's hills
 
   // ======================= the ferry =======================
   const ferry = (() => {
@@ -109,12 +110,14 @@ export function initIsland(game, scene, world) {
     }
     ferry.rotation.z = Math.sin(fT * 0.8) * 0.02; ferry.position.y = Math.sin(fT * 1.1) * 0.15;
     ferryCool -= dt;
-    const pl = P(); if (pl.car || pl.dead || crossing || ferryCool > 0 || game.mission && !game.mission.allowFerry) return;
-    const there = inIsle(pl.x, pl.z) || pl.x > ISLAND;
+    const pl = P(); if ((pl.car && pl.car.type === 'jetski') || pl.dead || crossing || ferryCool > 0 || game.mission && !game.mission.allowFerry) return;
+    const px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
+    const there = inIsle(px, pz) || px > ISLAND;
     const mk = there ? ferryMarkIsle : ferryMarkCity;
-    if (Math.hypot(pl.x - mk.x, pl.z - mk.z) < 1.8) {
-      game.prompt(`Ferry to ${there ? 'Wallypool' : 'the Isle of Neep'} ($20). ${game.isTouch ? 'Tap ENTER' : 'Press F'} to board`);
-      if (game._inp && game._inp.enter) { game._inp.enter = false; takeFerry(!there); }
+    if (Math.hypot(px - mk.x, pz - mk.z) < (pl.car ? 4 : 1.8) && (!pl.car || pl.car.speed < 2)) {
+      game.prompt(`Ferry to ${there ? 'Wallypool' : 'the Isle of Neep'} ($20${pl.car ? ', motor included' : ''}). ${game.isTouch ? (pl.car ? 'Tap HORN' : 'Tap ENTER') : (pl.car ? 'Press H' : 'Press F')} to board`);
+      const go = pl.car ? game._inp && game._inp.horn : game._inp && game._inp.enter;
+      if (go) { if (game._inp) { game._inp.enter = false; game._inp.horn = false; } takeFerry(!there); }
     }
   }
   function takeFerry(toIsle) {
@@ -126,7 +129,8 @@ export function initIsland(game, scene, world) {
     game.subs([toIsle ? pick(['WALLY MAN: All aboard the Neep Express! Mind the gap. And the sea.', 'WALLY MAN: A wee sail to the island. I\'ve brought sandwiches.']) : 'WALLY MAN: Back to the big city. Bye, sheep!']);
     setTimeout(() => {
       const to = toIsle ? pierIsle : pierCity;
-      pl.place(to.x + (toIsle ? 6 : -4), to.z, toIsle ? Math.PI / 2 : -Math.PI / 2);
+      const nx = to.x + (toIsle ? 6 : -4), nh = toIsle ? Math.PI / 2 : -Math.PI / 2;
+      if (pl.car) { const c = pl.car; c.x = nx + (toIsle ? 3 : -3); c.z = to.z; c.heading = nh; c.vx = c.vz = 0; c.vf = 0; if (c.sync) c.sync(); } else pl.place(nx, to.z, nh);
       game.cam.yaw = toIsle ? Math.PI / 2 : -Math.PI / 2;
       ferry.position.set(toIsle ? dockB : dockA, 0, 0); fT = toIsle ? Math.PI / 2 * 30 : -Math.PI / 2 * 30;
       f.style.opacity = 0; crossing = null;
@@ -303,6 +307,7 @@ export function initIsland(game, scene, world) {
   I.update = (dt) => {
     updateFerry(dt); updateSheep(dt); updateGames(dt); updateCrowd(dt); updateCeilidh(dt); updateFireworks(dt);
   };
+  I.bounds = { IX0, IX1, IZ0, IZ1 };
   I.inIsle = inIsle; I.sheep = sheep; I.groundH = groundH;
   I.test = { firework: () => burst(ISLAND + 60, 70, 0) };
   I.field = field; I.pierCity = pierCity;

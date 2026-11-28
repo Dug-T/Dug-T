@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.7';
+export const VERSION = '4.8';
 
 export const CHANGES = [
+  ['4.8', [
+    "Route 9: a red double-decker bus at the stop west of the flat. Drive it round six stops, stop to let folk on, and earn fares plus a $300 bonus",
+    "New rides: a motorbike outside the flat (it leans into the corners), a tractor on the Isle of Neep, and a jet ski to hire for $50 at the city pier",
+    "The mainland: drive across the new causeway off the north of the Isle of Neep to Ben Wally, a mountain wi' a winding road up to a snowy summit",
+    "The Ben Wally downhill race: stop at the summit and sound the horn, then race down through the checkpoints against the clock",
+    "Neep Gas & Scran by the causeway: car repairs for $50 and a pie for $10",
+    "Cars now drive up and down hills properly, and the ferry will take your motor too (stop at the ferry marker and sound the horn)",
+  ]],
   ['4.7', [
     "Five-a-side fitba' in Neep Park against the Red Shirts, wi' radio commentary. First to three",
     'Pitch and putt: three holes on the Isle of Neep. Get round under par for a prize',

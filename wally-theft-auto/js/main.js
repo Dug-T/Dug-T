@@ -28,6 +28,8 @@ import { initPhone } from './phone.js';
 import { initIsland } from './island.js';
 import { initStory } from './story.js';
 import { initActivities } from './activities.js';
+import { initRides } from './rides.js';
+import { initMainland } from './mainland.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -296,6 +298,7 @@ skidMesh.count = 0; skidMesh.frustumCulled = false; skidMesh.renderOrder = 1; sc
 let skidI = 0;
 const skidDummy = new THREE.Object3D();
 function skidAt(x, z, heading, car) {
+  if (car.type === 'jetski') return; // no tyres on the sea
   if (car.speed > 7 && Math.random() < 0.55) puff(x, 0.25, z, { color: '#d9d9d6', life: 1.1 + Math.random() * 0.6, size: 0.5, grow: 3.2, vx: (Math.random() - 0.5) * 1.2, vy: 0.5, vz: (Math.random() - 0.5) * 1.2, opacity: 0.32 });
   const key = car.id + (x > car.x ? 'a' : 'b'), last = skidLast.get(key);
   if (last && Math.hypot(last[0] - x, last[1] - z) < 0.45) return; // lay a strip every half metre
@@ -1769,6 +1772,7 @@ function drawRadar() {
     c + s * rx * (-ISLAND - px) + s * rz * (-ISLAND - pz), c - s * fx * (-ISLAND - px) - s * fz * (-ISLAND - pz));
   rctx.drawImage(mapCanvas, 0, 0);
   rctx.fillStyle = '#5e8f3e'; rctx.fillRect((ISLAND + 95 + ISLAND) * mapK, (-80 + ISLAND) * mapK, 150 * mapK, 160 * mapK); // the Isle of Neep
+  for (const [x, z, w, h, col] of game.landRects || []) { rctx.fillStyle = col; rctx.fillRect((x + ISLAND) * mapK, (z + ISLAND) * mapK, w * mapK, h * mapK); }
   rctx.setTransform(1, 0, 0, 1, 0, 0);
   const toR = (x, z) => { const dx = x - px, dz = z - pz; return [c + s * (dx * rx + dz * rz), c - s * (dx * fx + dz * fz)]; };
   const dot = (x, z, col, r = 7, clamp = true, shape) => {
@@ -1918,7 +1922,7 @@ function updateMission(dt) {
 
 // ---------------- save ----------------
 function save(bed) {
-  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save() });
+  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save(), extra7: rides.save(), extra8: mainland.save() });
 }
 // Wally never leaves the house without his Highland Rifle
 function defaultWeapon(equip) {
@@ -1944,6 +1948,7 @@ function load(fresh) {
   island.load(s.extra4);
   story.load(s.extra5);
   activities.load(s.extra6);
+  rides.load(s.extra7); mainland.load(s.extra8);
   game.stats.specs = game.collected.length;
   if (s.time) game.time = s.time;
   return s;
@@ -2010,7 +2015,7 @@ function updateTraffic(dt) {
   for (let i = cars.length - 1; i >= 0; i--) {
     const c = cars[i];
     const d = Math.hypot(c.x - px, c.z - pz);
-    if (c !== player.car && !c.mission && (d > 210 || (c.dead && c.deadT > 40 && d > 50))) { removeCar(c); continue; }
+    if (c !== player.car && !c.mission && !c.keep && (d > 210 || (c.dead && c.deadT > 40 && d > 50))) { removeCar(c); continue; }
     if (c.ai && c.driver !== 'player') {
       if (c.ai instanceof PoliceAI && game.wanted.level === 0) {
         // stand down
@@ -2398,11 +2403,13 @@ game.map = { canvas: mapCanvas, island: ISLAND };
 game.nextMissionPos = () => (missionMarker && !game.mission ? { x: missionMarker.x, z: missionMarker.z } : null);
 game.dropCrate = (x, z) => addPickup('crate', x, z, {});
 game.renderNow = () => render();
-game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div>`; };
+game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div><div class="stat">${rides.stats()}${mainland.bestTime ? ' · Ben Wally record: ' + mainland.bestTime.toFixed(1) + 's' : ''}</div>`; };
 const phone = initPhone(game, scene, world); game.phone = phone;
 const island = initIsland(game, scene, world); game.island = island;
 const story = initStory(game, scene, world); game.story = story;
 const activities = initActivities(game, scene, world); game.activities = activities;
+const rides = initRides(game, scene, world); game.rides = rides;
+const mainland = initMainland(game, scene, world); game.mainland = mainland;
 game.addLivery = addLivery; game.scene = scene; game.peds = peds;
 // the end credits after the final mission
 game.showCredits = () => {
@@ -2442,8 +2449,10 @@ function frame(now) {
   island.update(dt);
   story.update(dt);
   activities.update(dt);
+  rides.update(dt);
+  mainland.update(dt);
   updateFlat(dt, inp);
-  if (inp.enter && !game.jack && !game.inside) { if (player.car) exitCar(); else enterCar(); }
+  if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
   if (inp.weapon && !player.car) { player.cycleWeapon(); if (!player.hasWeapons) game.toast('No weapons yet. Just fists of mild fury.'); else game.toast(`${WEAPONS[player.weapon].icon} ${WEAPONS[player.weapon].name}`); }
   if (inp.power && player.car) { player.usePower(game); inp.powerPressed = false; }
