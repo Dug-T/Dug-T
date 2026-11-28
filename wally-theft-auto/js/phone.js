@@ -86,6 +86,7 @@ export function initPhone(game, scene, world) {
   };
   F.close = () => { if (!open) return; open = false; game.phoneOpen = false; el.classList.add('hidden'); game.relock && game.relock(); };
   F.isOpen = () => open;
+  F.owns = (id) => F.owned.has(id);
   $('tphone').addEventListener('click', () => F.open());
   $('phoneClose').addEventListener('click', () => (app === 'home' ? F.close() : show('home')));
   window.addEventListener('keydown', (e) => {

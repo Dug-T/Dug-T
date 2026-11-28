@@ -267,7 +267,8 @@ export function initIsland(game, scene, world) {
       d.h.root.rotation.y = a + (outer ? Math.PI : 0) + Math.sin(t * 4 + d.k) * 0.8;
       animateHuman(d.h, dt, { speed: 2.2 + Math.sin(t * 3 + d.k), mode: 'move' });
     }
-    // the band plays ceilidh music, louder the closer you are
+    // the band plays ceilidh music, louder the closer you are (unless Wally's murdering a song at the karaoke)
+    if (game.karaoke) return;
     const dd = Math.hypot(pl.x - S.x, pl.z - S.z);
     A().ambient = pl.car ? 0 : Math.max(0, 1 - dd / 70); A().ambientStation = 3;
     chatT -= dt;

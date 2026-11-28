@@ -27,6 +27,7 @@ import { initExtras } from './extras.js';
 import { initPhone } from './phone.js';
 import { initIsland } from './island.js';
 import { initStory } from './story.js';
+import { initActivities } from './activities.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -1917,7 +1918,7 @@ function updateMission(dt) {
 
 // ---------------- save ----------------
 function save(bed) {
-  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save() });
+  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save() });
 }
 // Wally never leaves the house without his Highland Rifle
 function defaultWeapon(equip) {
@@ -1942,6 +1943,7 @@ function load(fresh) {
   phone.load(s.extra3);
   island.load(s.extra4);
   story.load(s.extra5);
+  activities.load(s.extra6);
   game.stats.specs = game.collected.length;
   if (s.time) game.time = s.time;
   return s;
@@ -2292,6 +2294,9 @@ function updateAmbientFx(dt) {
 }
 function updateNessie(dt) {
   if (nessie.kidnapped) { nessie.group.visible = false; return; }
+  // she fades to see-through when the camera's up against her, so she never blocks the view
+  { const cd = Math.hypot(camera.position.x - nessie.x, camera.position.z - nessie.z), want = cd < 4.5 ? 0.3 : 1;
+    if (want !== nessie._fade) { nessie._fade = want; nessie.group.traverse((m) => { if (m.isMesh) { m.material.transparent = want < 1; m.material.opacity = want; m.material.depthWrite = want === 1; } }); } }
   if (!game.inside) nessie.update(dt, player);
   nessie.group.visible = !game.inside;
   if (game.intro || game.inside || player.dead) return;
@@ -2393,10 +2398,11 @@ game.map = { canvas: mapCanvas, island: ISLAND };
 game.nextMissionPos = () => (missionMarker && !game.mission ? { x: missionMarker.x, z: missionMarker.z } : null);
 game.dropCrate = (x, z) => addPickup('crate', x, z, {});
 game.renderNow = () => render();
-game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div>`; };
+game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div>`; };
 const phone = initPhone(game, scene, world); game.phone = phone;
 const island = initIsland(game, scene, world); game.island = island;
 const story = initStory(game, scene, world); game.story = story;
+const activities = initActivities(game, scene, world); game.activities = activities;
 game.addLivery = addLivery; game.scene = scene; game.peds = peds;
 // the end credits after the final mission
 game.showCredits = () => {
@@ -2435,6 +2441,7 @@ function frame(now) {
   phone.update(dt, inp);
   island.update(dt);
   story.update(dt);
+  activities.update(dt);
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');

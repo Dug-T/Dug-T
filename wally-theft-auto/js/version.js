@@ -1,7 +1,14 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.6';
+export const VERSION = '4.7';
 
 export const CHANGES = [
+  ['4.7', [
+    "Five-a-side fitba' in Neep Park against the Red Shirts, wi' radio commentary. First to three",
+    'Pitch and putt: three holes on the Isle of Neep. Get round under par for a prize',
+    'Fishing off the sea wall: cast, strike and reel. Haddock, cod, lobsters, boots, traffic cones... and something rarer. Fish fetch double if ye own the Chippy',
+    'Karaoke at the Scunnered Stag pub: hit the notes in time while the regulars heckle',
+    "Granda's pigeon racing outside the flat: pick a bird, place a bet, and cheer it home",
+  ]],
   ['4.6', [
     "The story's finale: Where It All Began (a flashback to wee Wally and the radioactive midgie), Follow That Van, and Showdown at Wally Tower, a boss fight wi' Captain Clyde on the roof of the tallest tower. Then the credits",
     "Wally Power upgrades: spend Golden Specs in the phone's new POWERS app on Flight (three levels), Recharge, Soft Landing and the Dive Bomb (FIRE while flying)",
