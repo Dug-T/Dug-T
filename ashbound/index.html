@@ -58,6 +58,8 @@
   #subs b { color: var(--lagoon); } #subs.on { opacity: 1; }
   #toast { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); font-size: 20px; font-weight: 600; text-shadow: var(--shadow); opacity: 0; transition: opacity .3s; text-align: center; }
   #toast.on { opacity: 1; }
+  #lbTop, #lbBot { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 4; pointer-events: none; transition: height .9s ease; } #lbTop { top: 0; } #lbBot { bottom: 0; }
+  body.cine #lbTop, body.cine #lbBot { height: 11vh; } body.cine #hud > *:not(#banner):not(#subs) { opacity: 0; transition: opacity .6s; }
   #banner { position: absolute; inset: 38% 0 auto 0; text-align: center; opacity: 0; transition: opacity .6s; pointer-events: none; }
   #banner h1 { font-size: clamp(38px, 8vw, 86px); margin: 0; color: var(--ember); text-shadow: 0 0 24px #ff6a1a88, 0 3px 0 #000; }
   #banner p { font-size: clamp(14px, 2.4vw, 22px); margin: 4px 0 0; text-shadow: var(--shadow); }
@@ -296,6 +298,7 @@
   <div class="ph-top">📷 PHOTO MODE <span>WASD / stick move · mouse (click first) or small stick to look · Space / Shift up and down · scroll or − + zoom · C snap · Esc exit</span></div>
   <div class="ph-btns"><button id="phFovM">−</button><button id="phFovP">+</button><button id="phDof">BLUR: OFF</button><button id="phSnap">📸 SNAP</button><button id="phExit">✕ EXIT</button></div>
 </div>
+<div id="lbTop"></div><div id="lbBot"></div>
 <div id="mods" class="screen hidden">
   <div class="card" style="min-width:min(520px,90vw)">
     <h2>Modifiers</h2>
@@ -317,7 +320,7 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'npcs', 'props', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
+  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

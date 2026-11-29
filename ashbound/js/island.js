@@ -151,7 +151,7 @@ export function buildIsland(scene, quality) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(ind, 1));
   geo.computeVertexNormals();
-  const tex = { sand: sandTexture(), grass: grassTexture(), rock: rockTexture(), ash: ashTexture(), noise: noiseTexture() };
+  const tex = { sand: sandTexture(), grass: grassTexture(), rock: rockTexture(), ash: ashTexture(), noise: noiseTexture() }; world.noiseTex = tex.noise;
   const U = world.uniforms;
   U.uAsh = { value: 0 }; U.uTime = { value: 0 }; U.uWind = { value: 0.4 }; U.uPush = { value: new THREE.Vector4(0, 0, 0, 0) }; U.uPush2 = { value: new THREE.Vector4(0, 0, 0, 0) }; U.uCloud = { value: 0.35 }; U.uFlash = { value: 0 }; U.uNight = { value: 0 }; U.uWet = { value: 0 }; U.uRain = { value: 0 }; U.uRainbow = { value: 0 };
   U.uGlow = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)) }; // lava glow spots: x, z, radius, strength
@@ -203,30 +203,37 @@ export function buildIsland(scene, quality) {
   world.heightTex = hTex;
 
   // ---- the sea ----
-  U.uSeaY = { value: SEA };
+  U.uSeaY = { value: SEA }; U.uSwell = { value: 0.6 };
   U.uSun = { value: new THREE.Vector3(0.3, 0.8, 0.5) }; U.uSunCol = { value: new THREE.Color('#fff2d0') }; U.uSky = { value: new THREE.Color('#8fc4ec') };
   const seaMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: U.uTime, tHeight: { value: hTex }, tNoise: { value: tex.noise }, uW: { value: W }, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky,
-      deepCol: { value: new THREE.Color('#083a6b') }, shallowCol: { value: new THREE.Color('#2fc6c0') }, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY,
+      deepCol: { value: new THREE.Color('#083a6b') }, shallowCol: { value: new THREE.Color('#2fc6c0') }, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY, uSwell: U.uSwell,
       tReflect: { value: null }, uReflect: { value: 0 }, uTexMat: { value: new THREE.Matrix4() },
     }]),
     transparent: true, fog: true, depthWrite: true,
-    vertexShader: `uniform float time; uniform mat4 uTexMat; varying vec3 vW; varying vec3 vN; varying vec4 vRefl;
+    vertexShader: `uniform float time, uSwell; uniform mat4 uTexMat; uniform sampler2D tHeight; uniform float uW; varying vec3 vW; varying vec3 vN; varying vec4 vRefl; varying float vCrest;
       #include <fog_pars_vertex>
       void main(){
         vec3 p = position; vec2 q = (modelMatrix * vec4(p, 1.0)).xz;
-        float h = 0.0, dx = 0.0, dz = 0.0;
-        #define WAVE(amp, len, spd, DX, DZ) { vec2 d = normalize(vec2(DX, DZ)); float k = 6.2831 / len; float ph = dot(d, q) * k + time * spd; h += amp * sin(ph); float c = cos(ph) * amp * k; dx += c * d.x; dz += c * d.y; }
-        WAVE(0.22, 26.0, 1.1, 1.0, 0.35) WAVE(0.14, 11.0, 1.7, -0.4, 1.0) WAVE(0.07, 5.0, 2.6, 0.7, -0.6) WAVE(0.04, 2.3, 3.4, -0.9, -0.3)
+        // swells die down over the shallows and steepen into breakers near the shore
+        float th = texture2D(tHeight, q / uW + 0.5).r * 200.0 - 60.0; float open = smoothstep(-1.0, -14.0, th);
+        float sw = uSwell * (0.35 + 0.65 * open);
+        float h = 0.0, dx = 0.0, dz = 0.0, cr = 0.0; vec2 off = vec2(0.0);
+        // Gerstner waves: the water moves in circles, so crests bunch up sharp and troughs stretch out flat
+        #define WAVE(amp, len, spd, DX, DZ, Q) { vec2 d = normalize(vec2(DX, DZ)); float k = 6.2831 / len; float ph = dot(d, q) * k + time * spd; float sn = sin(ph), cs = cos(ph); h += amp * sn; off += d * (Q * amp * cs); float c = cs * amp * k; dx += c * d.x; dz += c * d.y; cr += max(sn, 0.0) * amp; }
+        WAVE(0.55 * sw, 64.0, 0.75, 0.8, 0.45, 1.1) WAVE(0.3 * sw, 37.0, 1.0, 0.3, 1.0, 1.0)
+        WAVE(0.22, 26.0, 1.1, 1.0, 0.35, 0.8) WAVE(0.14, 11.0, 1.7, -0.4, 1.0, 0.7) WAVE(0.07, 5.0, 2.6, 0.7, -0.6, 0.5) WAVE(0.04, 2.3, 3.4, -0.9, -0.3, 0.4)
+        vCrest = cr / (0.85 * sw + 0.47);
+        p.x += off.x; p.y -= off.y; // local y is world -z on the flattened plane
         p.z += h; // the plane is rotated flat, so its local z is up
         vN = normalize(vec3(-dx, 1.0, -dz));
         vec4 wp = modelMatrix * vec4(p, 1.0); vW = wp.xyz; vRefl = uTexMat * vec4(position, 1.0);
         vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
-      varying vec3 vW; varying vec3 vN; varying vec4 vRefl;
+    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY, uSwell; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
+      varying vec3 vW; varying vec3 vN; varying vec4 vRefl; varying float vCrest;
       #include <fog_pars_fragment>
       void main(){
         float th = texture2D(tHeight, vW.xz / uW + 0.5).r * 200.0 - 60.0;
@@ -240,6 +247,8 @@ export function buildIsland(scene, quality) {
         float band = depth + n * 1.6 - 0.9 + 0.45 * sin(time * 1.4 - depth * 1.6 + n * 5.0);
         float foam = smoothstep(2.4, 0.2, band) * (0.55 + 0.45 * n);
         foam += smoothstep(0.72, 0.9, n) * 0.35 * (1.0 - smoothstep(0.0, 14.0, depth));
+        // whitecaps on the tops of the swells out in open water, more when the wind is up
+        foam += smoothstep(0.62, 0.95, vCrest) * smoothstep(0.35, 0.75, n) * smoothstep(3.0, 12.0, depth) * (0.35 + 0.4 * uSwell + 0.3 * uRain);
         foam *= 1.0 - flood * 0.75; col = mix(col, vec3(0.36, 0.3, 0.21) + n * 0.08, flood * 0.8);
         foam = clamp(foam, 0.0, 1.0);
         vec3 V = normalize(cameraPosition - vW); vec3 Nn = normalize(vN);
@@ -266,9 +275,13 @@ export function buildIsland(scene, quality) {
       }`,
   });
   // UniformsUtils.merge copies uniforms, so point the shared ones back at the live values
-  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY });
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600, hi ? 180 : 110, hi ? 180 : 110), seaMat);
-  sea.rotation.x = -Math.PI / 2; sea.position.y = SEA; sea.renderOrder = 2;
+  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY, uSwell: U.uSwell });
+  const seaGeo = new THREE.PlaneGeometry(2, 2, hi ? 200 : 120, hi ? 200 : 120);
+  { const sp = seaGeo.attributes.position, warp = (u) => Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 1500; for (let i = 0; i < sp.count; i++) sp.setXY(i, warp(sp.getX(i)), warp(sp.getY(i))); }
+  const sea = new THREE.Mesh(seaGeo, seaMat);
+  sea.rotation.x = -Math.PI / 2; sea.position.y = SEA; sea.renderOrder = 2; sea.frustumCulled = false;
+  // the grid is densest right under the camera, so it follows the camera around (in steps, so the waves don't swim)
+  world.followSea = (cam) => { const st = 8; sea.position.x = Math.round(cam.position.x / st) * st; sea.position.z = Math.round(cam.position.z / st) * st; };
   scene.add(sea);
   world.sea = sea;
   // Ultra: render the world upside down from below the waterline into a texture the sea samples (Lengyel oblique clipping
@@ -397,11 +410,21 @@ export function buildIsland(scene, quality) {
         #endif` : ''}`);
   });
   // ash settles on everything: colours drain toward grey as it thickens
+  U.uAshDepth = { value: 0 }; U.uWetAll = { value: 0 };
   const ashify = (mat) => { if (!mat || mat.userData.ashified) return; mat.userData.ashified = true; hook(mat, (sh) => {
-    sh.uniforms.uAsh = U.uAsh;
+    sh.uniforms.uAsh = U.uAsh; sh.uniforms.uAshDepth = U.uAshDepth; sh.uniforms.uWetX = mat.userData.wetU || U.uWetAll;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uAsh;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(0.78, 0.75, 0.72) + 0.12, uAsh * 0.8);');
+      .replace('#include <common>', '#include <common>\nuniform float uAsh, uAshDepth, uWetX;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(0.78, 0.75, 0.72) + 0.12, uAsh * 0.8);')
+      // ash settles on whatever faces the sky (roofs, the tops of leaves, shoulders), and rain or the sea darkens things and makes them shine
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float upF = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.58, 0.55), uAshDepth * smoothstep(0.2, 0.8, upF));
+          diffuseColor.rgb *= 1.0 - 0.38 * uWetX;
+          #ifdef STANDARD
+          roughnessFactor = mix(roughnessFactor, 0.28, uWetX * 0.75);
+          #endif
+        }`);
   }); };
   sway(bark, 9, 1.6, 0); sway(frondM, 9, 1.6, 1); sway(bushM, 1.5, 1, 1, true); sway(flowerM, 1.0, 1, 1, true);
   for (const m of [bark, frondM, bushM, flowerM, rockM]) ashify(m);
