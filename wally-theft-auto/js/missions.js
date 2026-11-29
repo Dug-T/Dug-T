@@ -1,5 +1,6 @@
 // Story missions. Each one is a small state machine driven by game.update.
 import { roadC, LANE, N, blockMin, blockMax } from './city.js';
+import * as THREE from 'three';
 import { addLivery, TrafficAI } from './vehicles.js';
 
 // Pamazon drop-offs: one doorstep on the north side of each of these blocks
@@ -429,6 +430,193 @@ export const MISSIONS = [
       return g.wanted.level === 0 ? 'pass' : null;
     },
     end(g) { g.clearMarkers(); g.setGps(null); },
+  },
+  {
+    id: 'circus', title: 'Nessie Kidnapped!', reward: 3000,
+    intro: ["NESSIE: Wally! WALLY! Help! They've got me in a cage!", "WALLY MAN: Nessie?! Who has?", "MR FUDGE: It's McGinty's Circus, Wally! They want her for the big top. Stop that lorry!"],
+    start(g) {
+      const pl = g.player, n = g.nessie;
+      this.van = g.spawnCar('van', 0, 0, 0, { paint: '#b3122e' });
+      addLivery(this.van, "McGINTY'S CIRCUS", 'See the monster! Two pound!', '#f2c200');
+      // the lorry sets off from just up the road
+      const i = 2, j = 2, d = [1, 0];
+      this.van.ai = new TrafficAI(this.van, i, j, d); this.van.driver = 'ai'; this.van.mission = true; this.van.health = 1800; this.van.name = 'Circus lorry';
+      const [sx, sz] = this.van.ai.path[0]; this.van.x = sx; this.van.z = sz; this.van.heading = Math.atan2(d[0], d[1]); this.van.ai.cruise = 15;
+      if (n) { n.kidnapped = true; n.group.visible = false; }
+      g.blip(this.van, 'target');
+    },
+    update(dt, g) {
+      const van = this.van;
+      g.setGps(van.x, van.z);
+      g.objective(`Stop the ~r~circus lorry~w~! Damage: ~y~${Math.max(0, Math.round((1800 - van.health) / 14))}%~w~`);
+      if (van.dead || van.health < 400) {
+        const n = g.nessie;
+        if (n) { n.kidnapped = false; n.group.visible = true; n.x = van.x + 3; n.z = van.z + 3; }
+        g.subs(['NESSIE: Ma hero! Ye smashed the cage wi\' yer face!', 'WALLY MAN: That was the plan. Mostly.']);
+        return 'pass';
+      }
+      return null;
+    },
+    end(g) { g.clearBlips(); g.setGps(null); if (this.van) this.van.mission = false; const n = g.nessie; if (n && n.kidnapped) { n.kidnapped = false; n.group.visible = true; } },
+  },
+  {
+    id: 'games', title: "Nessie's Big Day Out", reward: 2500, allowFerry: true,
+    intro: ["NESSIE: Wally, I've never seen the Highland Games. Can we go? Can we? Can we?", "WALLY MAN: They're on the Isle of Neep. We'll need the ferry.", "NESSIE: A boat! I love boats! Well. I've eaten a few."],
+    start(g) { this.stage = 0; this.best = 0; },
+    update(dt, g) {
+      const I = g.island, pl = g.player;
+      if (this.stage === 0) {
+        g.setGps(I.pierCity.x - 1.5, 0);
+        g.objective('Take the ~y~ferry~w~ to the Isle of Neep (white triangle on the radar).');
+        if (I.inIsle(pl.x, pl.z)) { this.stage = 1; g.onGamesResult = (ev, d) => { if (ev === 'caber') this.best = Math.max(this.best, d); }; }
+      } else {
+        g.setGps(I.field.x, I.field.z);
+        g.objective(`Toss the ~y~caber~w~ over 18 m at the Highland Games. Best: ~y~${this.best.toFixed(1)} m~w~`);
+        if (this.best >= 18) { g.subs(["NESSIE: WALLY! Ye're a Highland legend! I'm gonnae cry. Into the sea."]); return 'pass'; }
+      }
+      return null;
+    },
+    end(g) { g.setGps(null); g.onGamesResult = null; },
+  },
+  {
+    id: 'origin', title: 'Where It All Began', reward: 1000,
+    intro: ['NARRATOR: Wallypool. Twenty-five years ago.', 'NARRATOR: A wee boy called Wallace was sent for his mammy\'s messages...', 'WEE WALLY: A loaf, a pint o\' milk, and a scratchcard. I can remember that.'],
+    start(g) {
+      const pl = g.player, h = pl.h;
+      this.stage = 0; this.saved = { suit: g.wallySuit };
+      // a sepia flashback, and a wee Wally in his school uniform
+      document.getElementById('gl').style.filter = 'sepia(0.75) contrast(1.05)';
+      h.root.scale.setScalar(0.72); if (h.cape) h.cape.visible = false;
+      this.outfit = pl.outfit; for (const mt of pl.outfitMats.suit) mt.color.set('#7f8c8d'); for (const mt of pl.outfitMats.red) mt.color.set('#2c3e50');
+      const B = (bx, bz) => g.world.blocks[bx * N + bz];
+      const shop = B(2, 3); this.m = g.marker((shop.x0 + shop.x1) / 2, shop.z0 - 2.5, 'dest', 3);
+      const park = g.world.blocks.find((b) => b.kind === 'park'); this.park = [(park.x0 + park.x1) / 2, (park.z0 + park.z1) / 2];
+    },
+    update(dt, g) {
+      const pl = g.player, px = pl.x, pz = pl.z;
+      if (pl.car) { g.objective('Wee Wally cannae drive! Get oot!'); return null; }
+      if (this.stage === 0) {
+        g.objective('Get Mammy\'s ~y~messages~w~ from the corner shop.');
+        if (g.inMarker(this.m, px, pz)) { g.removeMarker(this.m); g.audio.pickup(); this.stage = 1; this.m = g.marker(this.park[0], this.park[1], 'dest', 4); g.subs(['WEE WALLY: Right. Shortcut through the park. What could possibly go wrong?']); }
+      } else if (this.stage === 1) {
+        g.objective('Take the shortcut through ~y~the park~w~.');
+        if (g.inMarker(this.m, px, pz)) { g.removeMarker(this.m); this.stage = 2; this.sw = { x: px + 18, z: pz + 18 }; g.subs(['WEE WALLY: Whit\'s that buzzing?', 'NARRATOR: It was a midgie. But no\' just any midgie.', 'NARRATOR: A RADIOACTIVE midgie. Fae the power station. Probably.']); }
+      } else if (this.stage === 2) {
+        // the glowing swarm chases him down
+        const s = this.sw, dx = px - s.x, dz = pz - s.z, d = Math.hypot(dx, dz);
+        s.x += dx / d * 6.2 * dt; s.z += dz / d * 6.2 * dt;
+        for (let k = 0; k < 4; k++) g.puff(s.x + (Math.random() - 0.5) * 2, 1.2 + Math.random() * 1.5, s.z + (Math.random() - 0.5) * 2, { color: '#b6ff4d', add: true, life: 0.4, size: 0.12, grow: 0, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 3, opacity: 1 });
+        if (Math.random() < dt * 6) g.audio.tone(600 + Math.random() * 200, 0.1, 'sawtooth', 0.02);
+        g.objective('~r~RUN!~w~ The glowing midgies are coming!');
+        if (d < 1.4) {
+          g.bigText('BITTEN!', 'Ma neck! It\'s glowing!', 2.5); g.audio.zap(); g.cam.shake = 0.6;
+          g.subs(['NARRATOR: And so Wallace was changed forever.', 'NARRATOR: He could now fly. Sometimes. A wee bit. If the wind was right.', 'NARRATOR: Twenty-five years later...']);
+          return 'pass';
+        }
+      }
+      return null;
+    },
+    end(g) {
+      const pl = g.player; document.getElementById('gl').style.filter = ''; pl.h.root.scale.setScalar(1); if (pl.h.cape) pl.h.cape.visible = true; pl.setOutfit(pl.outfit, g);
+      g.clearMarkers();
+    },
+  },
+  {
+    id: 'reveal', title: 'Follow That Van', reward: 2000,
+    intro: ['MRS McGLASHAN: Wally, the Red Shirts have a big boss. Naebody\'s ever seen him.', 'MRS McGLASHAN: There\'s a van that takes them their wages. Follow it. Dinnae get too close!', 'WALLY MAN: Tailing a van. I\'ve seen this on the telly. I\'ll need a motor and a doughnut.'],
+    start(g) {
+      const van = g.spawnCar('van', 0, 0, 0, { paint: '#9b111e' });
+      addLivery(van, 'TOTALLY NORMAL VAN', 'Nothing to see here', '#ffffff');
+      const i = 3, j = 4, d = [1, 0];
+      van.ai = new TrafficAI(van, i, j, d); van.driver = 'ai'; van.mission = true; van.health = 3000; van.ai.cruise = 12;
+      const [sx, sz] = van.ai.path[0]; van.x = sx; van.z = sz; van.heading = Math.atan2(d[0], d[1]);
+      this.van = van; this.t = 80; this.near = 0; g.blip(van, 'target');
+    },
+    update(dt, g) {
+      const pl = g.player, van = this.van, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
+      const d = Math.hypot(van.x - px, van.z - pz);
+      if (van.dead || van.health < 2400) { g.toast('Ye\'ve rammed it! Now they know they\'re being followed.'); return 'fail'; }
+      // first find the van; the tailing only starts once it's in sight
+      if (!this.found) { g.setGps(van.x, van.z); g.objective('Find the ~r~Red Shirts\' van~w~ (it\'s on yer GPS). Get a motor!'); if (d < 70) { this.found = true; g.setGps(null); g.toast('That\'s it. Now follow it... discreetly.'); } return null; }
+      this.t -= dt; g.timer(this.t);
+      if (d < 14) { this.near += dt; g.objective('~r~Too close!~w~ Back off before he spots ye!'); if (this.near > 3) { g.toast('The driver\'s spotted ye. Hopeless.'); return 'fail'; } }
+      else { this.near = Math.max(0, this.near - dt); g.objective(d > 90 ? '~r~Ye\'re losing him!~w~ Catch up!' : `Follow the ~r~van~w~ (stay ~y~14-110 m~w~ back). ${Math.ceil(this.t)}s`); }
+      if (d > 110) { g.toast('Ye lost the van.'); return 'fail'; }
+      if (this.t <= 0) {
+        g.subs(['NARRATOR: The van pulled up at the docks. A caped figure stepped out of the shadows.', 'CAPTAIN CLYDE: Good work, lads. Wally Man will never suspect a thing.', 'WALLY MAN: CAPTAIN CLYDE?! He\'s the Red Shirts\' boss?!', 'WALLY MAN: And I bought him chips! Twice!']);
+        return 'pass';
+      }
+      return null;
+    },
+    end(g) { g.clearBlips(); g.timer(null); if (this.van) this.van.mission = false; },
+  },
+  {
+    id: 'showdown', title: 'Showdown at Wally Tower', reward: 10000,
+    intro: ['CAPTAIN CLYDE: Wally Man! Meet me on the roof of the tallest tower in Wallypool. Just you and me.', 'CAPTAIN CLYDE: Bring a cape. Ye\'ll need it.', 'WALLY MAN: Right. Q for Wally Power. Mammy, if I don\'t come back... the cat\'s yours.'],
+    start(g) {
+      let best = null; for (const b of g.world.buildings) if (b.roof && !b.circle && (!best || b.roof > best.roof)) best = b;
+      this.b = best; this.cx = (best.x0 + best.x1) / 2; this.cz = (best.z0 + best.z1) / 2; this.roof = best.roof;
+      this.m = g.marker(this.cx, this.cz, 'dest', 5, this.roof);
+      g.player.flyBonus = 1; // for once, his powers work properly
+      this.stage = 0; this.hp = 900; this.t = 0; this.fireT = 3; this.swoopT = 9; this.bolts = [];
+      this.h = g.story.buildClyde(); this.x = this.cx; this.y = this.roof + 6; this.z = this.cz;
+      const self = this;
+      this.target = { get x() { return self.x; }, get y() { return self.y + 1; }, get z() { return self.z; }, r: 1.1, hit: (dmg) => { if (self.stage === 1) { self.hp -= dmg; g.puff(self.x, self.y + 1, self.z, { color: '#ffd080', add: true, life: 0.2, size: 0.5, opacity: 1 }); } } };
+      g.extraTargets.push(this.target);
+    },
+    update(dt, g) {
+      const pl = g.player; this.t += dt;
+      pl.powerCool = Math.min(pl.powerCool, 0.5);
+      const onRoof = pl.y > this.roof - 1.5 && pl.x > this.b.x0 && pl.x < this.b.x1 && pl.z > this.b.z0 && pl.z < this.b.z1;
+      // Clyde circles above the roof, sneering
+      const a = this.t * (this.stage === 1 ? 0.6 + (900 - this.hp) / 1200 : 0.3);
+      let tx = this.cx + Math.cos(a) * 9, tz = this.cz + Math.sin(a) * 9, ty = this.roof + 3.5 + Math.sin(this.t * 1.3);
+      if (this.swoop > 0) { this.swoop -= dt; tx = pl.x; tz = pl.z; ty = pl.y + 0.5; }
+      this.x += (tx - this.x) * Math.min(1, dt * (this.swoop > 0 ? 3.5 : 1.5)); this.z += (tz - this.z) * Math.min(1, dt * (this.swoop > 0 ? 3.5 : 1.5)); this.y += (ty - this.y) * Math.min(1, dt * 2);
+      this.h.root.position.set(this.x, this.y, this.z); this.h.root.rotation.y = Math.atan2(pl.x - this.x, pl.z - this.z);
+      g.story.animate(this.h, dt, { speed: 0, mode: 'fly', capeLift: 1.2 });
+      if (this.stage === 0) {
+        g.objective('Fly to the roof of ~y~Wally Tower~w~ (Q for Wally Power).');
+        if (onRoof) { this.stage = 1; g.bigText('CAPTAIN CLYDE', 'Boss of the Red Shirts', 2.6); g.subs(['CAPTAIN CLYDE: Every city needs ONE hero, Wally. And it\'s no\' gonnae be a ginger in a onesie!']); }
+        return null;
+      }
+      // the fight
+      g.objective(`Defeat ~r~Captain Clyde~w~! ${'█'.repeat(Math.ceil(this.hp / 90))}${'░'.repeat(10 - Math.ceil(this.hp / 90))}`);
+      this.fireT -= dt;
+      if (this.fireT <= 0) {
+        this.fireT = Math.max(0.9, 2.4 - (900 - this.hp) / 600);
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: '#4dfff3' }));
+        const dx = pl.x - this.x, dy = pl.y + 1 - (this.y + 1), dz = pl.z - this.z, l = Math.hypot(dx, dy, dz) || 1;
+        m.position.set(this.x, this.y + 1, this.z); g.scene.add(m);
+        this.bolts.push({ m, vx: dx / l * 17, vy: dy / l * 17, vz: dz / l * 17, t: 0 });
+        g.audio.zap();
+        if (Math.random() < 0.3) g.say({ x: this.x, y: this.y, z: this.z }, ['Clyde Bolt!', 'Take that, Wally!', 'Ma cape\'s better than yours!', 'Feel the power of the river!'][(Math.random() * 4) | 0]);
+      }
+      for (let i = this.bolts.length - 1; i >= 0; i--) {
+        const b = this.bolts[i]; b.t += dt; b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt;
+        g.puff(b.m.position.x, b.m.position.y, b.m.position.z, { color: '#4dfff3', add: true, life: 0.25, size: 0.25, grow: 0, vy: 0, opacity: 0.8 });
+        if (b.m.position.distanceTo(new THREE.Vector3(pl.x, pl.y + 1, pl.z)) < 1.1) { g.hurtPlayer(9, 'shot'); b.t = 9; }
+        if (b.t > 3.5) { g.scene.remove(b.m); b.m.geometry.dispose(); this.bolts.splice(i, 1); }
+      }
+      this.swoopT -= dt;
+      if (this.swoopT <= 0) { this.swoopT = 8 + Math.random() * 4; this.swoop = 1.3; g.say({ x: this.x, y: this.y, z: this.z }, 'SWOOP!'); }
+      if (this.swoop > 0 && Math.hypot(pl.x - this.x, pl.z - this.z) < 1.6 && Math.abs(pl.y - this.y) < 2) { this.swoop = 0; g.hurtPlayer(15, 'punch'); pl.vx = (pl.x - this.x) * 6; pl.vz = (pl.z - this.z) * 6; pl.vy = 7; pl.onGround = false; g.cam.shake = 0.5; }
+      // punches land if Wally gets close
+      if (pl.h.punchT > 0.25 && Math.hypot(pl.x - this.x, pl.z - this.z) < 2.4 && Math.abs(pl.y + 1 - this.y) < 2.5) { this.hp -= pl.superPunch > 0 ? 120 : 30; pl.h.punchT = 0.24; g.audio.punch(); }
+      if (this.hp <= 0) {
+        g.bigText('CAPTAIN CLYDE DEFEATED!', 'Wallypool is safe. Really, this time.', 4);
+        g.subs(['CAPTAIN CLYDE: Naw! Beaten by a man in a onesie!', 'WALLY MAN: It\'s a SUPERSUIT.', 'CAPTAIN CLYDE: It\'s got a hood wi\' ears on it, Wally.', 'NARRATOR: Captain Clyde was arrested and sentenced to forty years of community service. At the chippy.', 'MAMMY WALLY: Wallace! Yer tea\'s getting cold!', 'WALLY MAN: Coming, Mammy!']);
+        setTimeout(() => g.showCredits && g.showCredits(), 14000);
+        return 'pass';
+      }
+      return null;
+    },
+    end(g) {
+      g.player.flyBonus = 0;
+      g.scene.remove(this.h.root); for (const b of this.bolts) g.scene.remove(b.m); this.bolts = [];
+      g.extraTargets.splice(g.extraTargets.indexOf(this.target), 1);
+      g.clearMarkers();
+    },
   },
 ];
 

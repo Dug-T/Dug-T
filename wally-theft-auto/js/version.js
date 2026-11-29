@@ -1,7 +1,54 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.1';
+export const VERSION = '4.8';
 
 export const CHANGES = [
+  ['4.8', [
+    "Route 9: a red double-decker bus at the stop west of the flat. Drive it round six stops, stop to let folk on, and earn fares plus a $300 bonus",
+    "New rides: a motorbike outside the flat (it leans into the corners), a tractor on the Isle of Neep, and a jet ski to hire for $50 at the city pier",
+    "The mainland: drive across the new causeway off the north of the Isle of Neep to Ben Wally, a mountain wi' a winding road up to a snowy summit",
+    "The Ben Wally downhill race: stop at the summit and sound the horn, then race down through the checkpoints against the clock",
+    "Neep Gas & Scran by the causeway: car repairs for $50 and a pie for $10",
+    "Cars now drive up and down hills properly, and the ferry will take your motor too (stop at the ferry marker and sound the horn)",
+  ]],
+  ['4.7', [
+    "Five-a-side fitba' in Neep Park against the Red Shirts, wi' radio commentary. First to three",
+    'Pitch and putt: three holes on the Isle of Neep. Get round under par for a prize',
+    'Fishing off the sea wall: cast, strike and reel. Haddock, cod, lobsters, boots, traffic cones... and something rarer. Fish fetch double if ye own the Chippy',
+    'Karaoke at the Scunnered Stag pub: hit the notes in time while the regulars heckle',
+    "Granda's pigeon racing outside the flat: pick a bird, place a bet, and cheer it home",
+  ]],
+  ['4.6', [
+    "The story's finale: Where It All Began (a flashback to wee Wally and the radioactive midgie), Follow That Van, and Showdown at Wally Tower, a boss fight wi' Captain Clyde on the roof of the tallest tower. Then the credits",
+    "Wally Power upgrades: spend Golden Specs in the phone's new POWERS app on Flight (three levels), Recharge, Soft Landing and the Dive Bomb (FIRE while flying)",
+    "Side jobs: phone Granda (his telly), Mrs McGlashan (her escaped budgie) or Uncle Tam (some very dodgy deliveries)",
+    'Isle of Neep jobs: the Whisky Run at the distillery, a Sheep Round-Up, and a Castle Ghost Hunt at night',
+  ]],
+  ['4.5', [
+    "The Isle of Neep: take the ferry from the east promenade (white triangle on the radar) to an island wi' cottages, a ruined castle, standing stones, a distillery and a field full of sheep",
+    'The Highland Games on the island: toss the caber and throw the hammer with a power-and-timing meter. Beat the record for $500',
+    "Two new Nessie missions: Nessie Kidnapped! (stop McGinty's circus lorry) and Nessie's Big Day Out (take her to the Highland Games)",
+    'Night life: a ceilidh in Hero Square from 7pm to midnight, with dancers and a live band you can hear as you walk up, and fireworks over the bay from 10pm (a big show at Hogmanay)',
+    'Folk at home in the tenement windows at night, and the distant hills drawn as one mesh for a wee bit more speed',
+  ]],
+  ['4.4', [
+    "Buy property: The Chippy, Pie Palace, Haggis Hut, the Wally Wash and the Neep Market (green squares on the radar). Each pays you every hour",
+    "Wally's phone (T, the 📱 button, or Back on a controller): a full city map where you can tap to set a waypoint, contacts to phone (each does you a wee favour), property, stats and the camera",
+    'Photo mode from the phone camera: move round Wally, zoom, and snap a picture to your downloads',
+    'Three save slots on the title screen',
+  ]],
+  ['4.3', [
+    "Rampages: six red tokens around town (red squares on the radar). Walk into one for a timed challenge, like clattering 10 folk wi' Granda's golf club in a minute. $1500 each, $5000 bonus for all six",
+    'Rival superheroes: Captain Clyde and the Tartan Avenger drop in now and then and race you to a landmark. Beat them for $750',
+    'The polis helicopter comes out at 4 stars: it follows you, a marksman takes potshots, and at night its searchlight tracks you. Shoot it down if you dare',
+    'Roadblocks at 3 stars: polis cars and officers block the road ahead of you',
+  ]],
+  ['4.2', [
+    'Big frame rate boost: smoke, sparks and flames are now drawn on the graphics card in two batches instead of one object each, so explosions, flamethrowers and rain no longer make the game stutter',
+    "Cars are merged into a handful of pieces instead of about 110 each, and far-off cars skip shadows and wee details",
+    "Nessie, pickups, Golden Specs and litter are drawn in batches too: about a third fewer draw calls overall",
+    'Adaptive resolution: if the frame rate drops, the game quietly lowers the resolution a step and raises it again when there is headroom (shown on the FPS counter)',
+    'Phones: a slightly lower resolution cap, lighter shadow filtering and lighter anti-aliasing',
+  ]],
   ['4.1', [
     "Wally Man gets a quality upgrade: a knitted Lycra suit with a soft sheen, warmer skin, strand-textured ginger hair, catchlights and heavy lids on his eyes, a proper handlebar moustache, a darker cape lining, a gold W belt buckle, boot soles, smoother curves and a soft shadow underneath him",
     'Use your own 3D Wally: put a rigged glTF model at models/wally.glb and the game uses it, playing its idle, walk, run, jump and other animations automatically',

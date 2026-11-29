@@ -129,7 +129,7 @@ export class Player {
         this.vy -= 14 * dt;
         if (this.flyT <= 0 || (this.vy < 0 && this.y <= world.groundHeight(this.x, this.z, this.y) + 0.05)) { this.flyT = 0; }
       } else {
-        const sp = 17;
+        const sp = 17 + 3 * ((game.powers && game.powers.flight) || 0);
         const tx = fx * sp * (inp.my >= 0 ? 1 : 0.3), tz = fz * sp * (inp.my >= 0 ? 1 : 0.3);
         this.vx += (tx - this.vx) * Math.min(1, dt * 2); this.vz += (tz - this.vz) * Math.min(1, dt * 2);
         const wantVy = (inp.jump ? 7 : 0) + (inp.crouch ? -8 : 0) + (pitch + 0.15) * 14; // look up to climb
@@ -162,13 +162,15 @@ export class Player {
     this.x = cc.x; this.z = cc.z;
     const g = Math.max(world.groundHeight(this.x, this.z, this.y + 0.6), cc.floor);
     if (this.y <= g) {
-      if (prevVy < -15 && this.flyT <= 0) game.hurtPlayer((-prevVy - 15) * 6, 'fall');
+      if (this.diving) { this.diving = false; game.slam && game.slam(this.x, this.z); } // dive bomb: a shockwave, no damage to Wally
+      else if (prevVy < -15 && this.flyT <= 0) game.hurtPlayer((-prevVy - 15) * ((game.powers && game.powers.landing) ? 2 : 6), 'fall');
       if (!this.onGround && game.onLand) game.onLand(this, -prevVy);
       this.y = g; this.vy = 0;
       if (!this.onGround && this.flyT > 0 && !this.flail) { this.flyT = 0; }
       this.onGround = true;
     } else if (this.y > g + 0.05) this.onGround = false;
     if (this.y < -1.2) { game.hurtPlayer(999, 'drown'); }
+    if (this.flail && this.onGround && this.flyT <= 0.0001 && game.powers && game.powers.landing) { this.flail = false; game.toast('Soft landing! Like a ginger feather.'); }
     if (this.flail && this.onGround && this.flyT <= 0.0001) {
       this.flail = false; this.faceplantT = 1.4; game.audio.oof(); game.hurtPlayer(5, 'faceplant', true);
     }
@@ -177,6 +179,8 @@ export class Player {
     const W = WEAPONS[this.weapon];
     for (const id in this.models) this.models[id].visible = id === this.weapon && (id !== 'neep' || this.ammoOf.neep > 0);
     this.punchCool -= dt; this.fireT -= dt;
+    // dive bomb: fire while flying
+    if (inp.firePressed && this.flyT > 0 && !this.flail && game.powers && game.powers.dive) { this.flyT = 0; this.diving = true; this.vy = -34; game.audio.tone(900, 0.5, 'sawtooth', 0.12, -700); }
     if (inp.fire && this.flyT <= 0) {
       if (W.melee && this.punchCool <= 0) {
         this.punchCool = W.cool || 0.38; this.h.punchT = 0.3; this.h.punchSide = this.weapon === 'club' ? 1 : -this.h.punchSide;
@@ -212,12 +216,13 @@ export class Player {
   usePower(game) {
     if (this.powerCool > 0) { game.toast(`Wally Power recharging... ${Math.ceil(this.powerCool)}s`); return; }
     if (this.car) { game.toast('Wally Power needs a run-up. Get out the car!'); return; }
-    this.powerCool = 6;
+    const PW = game.powers || {};
+    this.powerCool = 6 - 1.5 * (PW.recharge || 0);
     game.audio.power();
     const r = Math.random();
-    const flyChance = 0.38 + this.flyBonus;
+    const flyChance = Math.min(0.95, 0.38 + this.flyBonus + 0.17 * (PW.flight || 0));
     if (r < flyChance) {
-      this.flyT = 4.5; this.flail = false; this.vy = 9; this.onGround = false;
+      this.flyT = 4.5 + 2.2 * (PW.flight || 0) + (this.flyBonus >= 1 ? 30 : 0); this.flail = false; this.vy = 9; this.onGround = false;
       game.bigText('WALLY POWER!', 'He... he\'s actually flying!', 1.6);
       game.quip && game.quip('powerFly', 1, true);
       game.stats.flights++;
