@@ -5,7 +5,9 @@ import { makeNoise, rng, sandTexture, grassTexture, rockTexture, ashTexture, bar
 export const W = 800;            // the world is W x W metres, centred on 0,0
 export const N = 256;            // heightfield cells per side
 export const CELL = W / N;
-export const SEA = 0;            // sea level
+export const SEA = 0;            // sea level at rest
+export const SEAOFF = { v: 0 };  // how far a tsunami has raised (or drawn down) the sea right now
+export const seaLevel = () => SEA + SEAOFF.v;
 export const VOLCANO = { x: 0, z: -110, peak: 0 }; // the summit height is filled in once the terrain is built
 
 // Places on the island. The terrain is flattened around each so buildings sit level.
@@ -20,7 +22,8 @@ export const POIS = {
   boatyard: { x: 214, z: 150, r: 20, y: 2.2, name: 'Raft Beach', icon: '⛵' },
   spring: { x: -58, z: 58, r: 12, y: 24, name: 'Jungle Spring', icon: '💧' },
   pool: { x: 96, z: 8, r: 12, y: 30, name: 'Rock Pool', icon: '💧' },
-  cave: { x: -120, z: -10, r: 10, y: 44, name: 'Vine Hollow', icon: '🌿' },
+  cave: { x: -120, z: -10, r: 10, y: 44, name: 'Lava Tube (west)', icon: '🕳️' },
+  tube: { x: 122, z: -16, r: 10, y: null, name: 'Lava Tube (east)', icon: '🕳️' },
 };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -200,11 +203,12 @@ export function buildIsland(scene, quality) {
   world.heightTex = hTex;
 
   // ---- the sea ----
+  U.uSeaY = { value: SEA };
   U.uSun = { value: new THREE.Vector3(0.3, 0.8, 0.5) }; U.uSunCol = { value: new THREE.Color('#fff2d0') }; U.uSky = { value: new THREE.Color('#8fc4ec') };
   const seaMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       time: U.uTime, tHeight: { value: hTex }, tNoise: { value: tex.noise }, uW: { value: W }, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky,
-      deepCol: { value: new THREE.Color('#083a6b') }, shallowCol: { value: new THREE.Color('#2fc6c0') }, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain,
+      deepCol: { value: new THREE.Color('#083a6b') }, shallowCol: { value: new THREE.Color('#2fc6c0') }, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY,
       tReflect: { value: null }, uReflect: { value: 0 }, uTexMat: { value: new THREE.Matrix4() },
     }]),
     transparent: true, fog: true, depthWrite: true,
@@ -221,20 +225,22 @@ export function buildIsland(scene, quality) {
         vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time, uW, uAsh, uRain; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
+    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
       varying vec3 vW; varying vec3 vN; varying vec4 vRefl;
       #include <fog_pars_fragment>
       void main(){
         float th = texture2D(tHeight, vW.xz / uW + 0.5).r * 200.0 - 60.0;
-        float depth = clamp(-th, 0.0, 40.0);
+        float depth = clamp(uSeaY - th, 0.0, 40.0);
         float n = texture2D(tNoise, vW.xz * 0.045 + vec2(time * 0.013, -time * 0.009)).r;
         float n3 = texture2D(tNoise, vW.xz * 0.012 - time * 0.004).r;
         vec3 col = mix(shallowCol, deepCol, smoothstep(0.0, 16.0, depth + (n3 - 0.5) * 6.0));
         col = mix(col, vec3(0.35, 0.37, 0.4), uAsh * 0.6);
+        float flood = smoothstep(-0.6, 0.6, th) * step(0.6, uSeaY); // the tsunami over normally dry land: churning brown water
         // breakers along the shore and foam patches
         float band = depth + n * 1.6 - 0.9 + 0.45 * sin(time * 1.4 - depth * 1.6 + n * 5.0);
         float foam = smoothstep(2.4, 0.2, band) * (0.55 + 0.45 * n);
         foam += smoothstep(0.72, 0.9, n) * 0.35 * (1.0 - smoothstep(0.0, 14.0, depth));
+        foam *= 1.0 - flood * 0.75; col = mix(col, vec3(0.36, 0.3, 0.21) + n * 0.08, flood * 0.8);
         foam = clamp(foam, 0.0, 1.0);
         vec3 V = normalize(cameraPosition - vW); vec3 Nn = normalize(vN);
         // fine ripples on top of the waves, for the glints
@@ -259,6 +265,8 @@ export function buildIsland(scene, quality) {
         #include <colorspace_fragment>
       }`,
   });
+  // UniformsUtils.merge copies uniforms, so point the shared ones back at the live values
+  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600, hi ? 180 : 110, hi ? 180 : 110), seaMat);
   sea.rotation.x = -Math.PI / 2; sea.position.y = SEA; sea.renderOrder = 2;
   scene.add(sea);
@@ -276,15 +284,16 @@ export function buildIsland(scene, quality) {
       if (!rt) { rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); seaMat.uniforms.tReflect.value = rt.texture; }
       else if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
       camPos.setFromMatrixPosition(camera.matrixWorld);
-      if (camPos.y < SEA + 0.2) { seaMat.uniforms.uReflect.value = 0; return; }
+      const SY = SEA + SEAOFF.v;
+      if (camPos.y < SY + 0.2) { seaMat.uniforms.uReflect.value = 0; return; }
       rot.extractRotation(camera.matrixWorld);
       look.set(0, 0, -1).applyMatrix4(rot).add(camPos);
-      rcam.position.set(camPos.x, 2 * SEA - camPos.y, camPos.z);
+      rcam.position.set(camPos.x, 2 * SY - camPos.y, camPos.z);
       rcam.up.set(0, 1, 0).applyMatrix4(rot); rcam.up.y = -rcam.up.y;
-      rcam.lookAt(look.x, 2 * SEA - look.y, look.z);
+      rcam.lookAt(look.x, 2 * SY - look.y, look.z);
       rcam.far = camera.far; rcam.updateMatrixWorld(); rcam.projectionMatrix.copy(camera.projectionMatrix);
       tm.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1); tm.multiply(rcam.projectionMatrix); tm.multiply(rcam.matrixWorldInverse); tm.multiply(sea.matrixWorld);
-      plane.setFromNormalAndCoplanarPoint(n, new THREE.Vector3(0, SEA, 0)); plane.applyMatrix4(rcam.matrixWorldInverse);
+      plane.setFromNormalAndCoplanarPoint(n, new THREE.Vector3(0, SY, 0)); plane.applyMatrix4(rcam.matrixWorldInverse);
       clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
       const pm = rcam.projectionMatrix.elements;
       q.x = (Math.sign(clip.x) + pm[8]) / pm[0]; q.y = (Math.sign(clip.y) + pm[9]) / pm[5]; q.z = -1; q.w = (1 + pm[10]) / pm[14];

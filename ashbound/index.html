@@ -113,6 +113,8 @@
   #title .logo span { display: block; font-size: .32em; letter-spacing: 7px; color: var(--gold); text-shadow: 0 2px 0 #000; margin-top: 6px; }
   #title .tagline { font-size: clamp(16px, 2.6vw, 22px); font-style: italic; margin: 14px 0 18px; text-shadow: var(--shadow); color: var(--sand); }
   #title .btn { max-width: 380px; margin: 8px auto; }
+  body.nohud #topleft, body.nohud #topright, body.nohud #compass, body.nohud #objective, body.nomap #compass { display: none !important; }
+  #modList .btn { display: block; width: 100%; margin: 6px 0; text-align: left; } #modList .btn.on { background: #c8501e; color: #fff; }
   #title .row { display: flex; gap: 8px; max-width: 380px; margin: 8px auto; } #title .row .btn { flex: 1; margin: 0; }
   #news { text-align: left; font-size: 13px; opacity: .8; max-width: 380px; margin: 6px auto; max-height: 90px; overflow: auto; }
   #news ul { margin: 2px 0 0 16px; padding: 0; }
@@ -201,7 +203,8 @@
     <button class="btn alt hidden" id="continue">↻ CONTINUE</button>
     <div class="row"><button class="btn dim" id="diff">PACE: STANDARD</button><button class="btn dim" id="gfx">GRAPHICS: HIGH</button></div>
     <div class="row"><button class="btn dim" id="howto">? HOW TO PLAY</button><button class="btn dim" id="snd">SOUND: ON</button><button class="btn dim" id="vox">VOICES: ON</button></div>
-    <button class="btn dim" id="achBtn" style="max-width:380px">🏆 ACHIEVEMENTS</button>
+    <div class="row"><button class="btn dim" id="achBtn">🏆 AWARDS</button><button class="btn dim" id="dailyBtn">📅 DAILY</button><button class="btn dim" id="modsBtn">⚙ MODIFIERS</button></div>
+    <div id="dailyInfo" class="hidden" style="font-size:12px;opacity:.85;margin-top:4px"></div>
     </div>
     <p id="copyright">© Douglas Thomson</p>
   </div>
@@ -213,7 +216,11 @@
     <p class="tag">⛵ <b>Raft</b>: 10 driftwood or palm logs, 3 ropes (braid vines) and the tarp from the plane wreck. Build it at Raft Beach and paddle past the reef.<br>
     🚤 <b>Skiff</b>: Kai's boat lies by the village jetty. Patch it with 2 logs and a rope and fit the plane's battery, then motor out past the reef. The battery is also what the radio needs, so choose.<br>
     📡 <b>Radio</b>: find the battery (wreck), antenna (ranger tower) and handset (village radio hut). Repair the ranger radio and board the helicopter at the helipad.<br>
-    🚪 <b>Bunker</b>: stock the old bunker with 4 waters, 4 meals and an ash mask, then seal the door and wait it out.</p>
+    🚪 <b>Bunker</b>: stock the old bunker with 4 waters, 4 meals and an ash mask, then seal the door and wait it out.<br>
+    🕳️ <b>Lava tube</b>: two old lava tubes cut through the flanks of the mountain, west and east. Before the eruption they're a shortcut to the other side; once the lava is flowing you can shelter deep inside one, but only an ash mask will get you through the surge.<br>
+    🚢 A coastguard cutter waits beyond the reef for anyone who gets out there by raft or skiff.</p>
+    <p class="tag">Survivors have skills once they're with you: Kai fixes the skiff with just the battery, Tomas wires the radio with just the battery and the handset, Lena marks supplies and gas on your map, Old Pete only needs half the bunker stores, and Dr Osei calls out where lava bombs will land. Rourke, a castaway at the plane wreck, is after the battery and the skiff for himself; if he gets the battery first, he'll sell it for 3 meals and 2 waters. After the ashfall, rivers of mud (lahars) pour down the valleys; they drag you and your car away. Late in the eruption the flank slumps into the sea: when the sea drains away, a tsunami is coming, so get high. The quad bike tows a trailer that carries two more survivors and scoops up anything you drive over.</p>
+    <p class="tag">📅 <b>Daily island</b>: the same day length, start and supplies for everyone, changing at midnight (UTC). ⚙ <b>Modifiers</b>: permadeath, no map, no HUD, starving and fragile, for when you know the island too well.</p>
     <p class="tag">Food: grab crabs on the beaches, and craft a fishing spear (a log, a stone and a vine) to spear fish from the shallows. Raw food makes you ill, so cook it: tap USE at a lit fire. Goats live on the high ridges. Build a lean-to (3 logs, 2 vines, 3 palm fronds) for shelter from the ash and a place to sleep. The ranger's quad bike at the station is quicker and climbs steeper than the jeep, and seats two. Rain squalls fill your canteen if you stand out in them. Twelve pages of Dr Osei's journal are scattered over the island. Photo mode is in the pause menu.</p>
     <p class="tag">The lighthouse on the western cliffs (🗼) has a lamp you can light with 2 logs and some cloth; once it's lit, the helicopter finds the island much faster. From the unrest onwards, sulphur gas pools in the hollows below the cone: if you smell rotten eggs, get uphill. Listen to the observatory's emergency broadcasts in the jeep or at the ranger station. Tap the map to set a waypoint.</p>
     <p class="tag">Some survivors won't leave without something they've lost. Ask them to come with you and they'll tell you what; it's then marked on your compass and map. Old Pete won't go anywhere without Biscuit, his dog.</p>
@@ -288,6 +295,14 @@
 <div id="photo" class="hidden">
   <div class="ph-top">📷 PHOTO MODE <span>WASD / stick move · mouse (click first) or small stick to look · Space / Shift up and down · scroll or − + zoom · C snap · Esc exit</span></div>
   <div class="ph-btns"><button id="phFovM">−</button><button id="phFovP">+</button><button id="phDof">BLUR: OFF</button><button id="phSnap">📸 SNAP</button><button id="phExit">✕ EXIT</button></div>
+</div>
+<div id="mods" class="screen hidden">
+  <div class="card" style="min-width:min(520px,90vw)">
+    <h2>Modifiers</h2>
+    <p style="opacity:.8;margin:0 0 10px">Make the island harder. They apply to new games and the daily island.</p>
+    <div id="modList"></div>
+    <button class="btn" id="modsBack">◀ BACK</button>
+  </div>
 </div>
 <div id="ach" class="screen hidden">
   <div class="card" style="min-width:min(520px,90vw)">

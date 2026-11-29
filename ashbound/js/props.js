@@ -264,6 +264,51 @@ export function buildLighthouse() {
   return { group: g, lamp, rot, beamM, light, top: H + 1.6 };
 }
 
+// the mouth of a lava tube: an arch of dark rock round a black opening, with vines hanging over it
+export function buildCaveMouth() {
+  const g = new THREE.Group(), rockM = mat('#625a52', 0.95, { flatShading: true }), rockD = mat('#4a443e', 0.95, { flatShading: true }), moss = mat('#3f6a2a', 0.9);
+  // a ring of boulders forming the arch
+  for (let i = 0; i <= 16; i++) {
+    const a = Math.PI * (i / 16), r = 3.3;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0 + (i % 3) * 0.3), i % 2 ? rockM : rockD);
+    st.position.set(Math.cos(a) * r, Math.sin(a) * r * 0.95, (i % 2) * 0.3); st.rotation.set(i, i * 2.1, i * 0.7); g.add(st);
+  }
+  for (let i = 0; i < 7; i++) { const st = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5 + (i % 2) * 0.6), i % 2 ? rockD : rockM); st.position.set((i - 3) * 1.6, 3.9 + (i % 2) * 0.7, -1.3); g.add(st); }
+  // the tube itself: a dark half-pipe running back into the mountain, with a dull red glow far inside
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.6, 9, 16, 1, true, -Math.PI / 2, Math.PI), mat('#1c1916', 1, { side: THREE.BackSide }));
+  tube.rotation.x = Math.PI / 2; tube.position.set(0, 0, -4.6); g.add(tube);
+  const end = new THREE.Mesh(new THREE.CircleGeometry(2.7, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#2a0d04' })); end.position.set(0, 0, -9); g.add(end);
+  const core = new THREE.Mesh(new THREE.CircleGeometry(1.2, 16, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#7a2a08', transparent: true, opacity: 0.7 })); core.position.set(0, 0, -8.95); g.add(core);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 9.5), mat('#262220', 1)); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.05, -4.3); g.add(floor);
+  // stalactites and hanging vines at the lip
+  for (let i = 0; i < 6; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.6 + (i % 3) * 0.3, 5), rockD); c.rotation.x = Math.PI; c.position.set(-1.6 + i * 0.65, 2.55 - (i % 2) * 0.2, -1.5 - (i % 3)); g.add(c); }
+  for (let i = 0; i < 7; i++) { const v = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 1.2 + (i % 3) * 0.7, 5), moss); v.position.set(-2 + i * 0.65, 2.7 - (i % 3) * 0.35, 0.4); g.add(v); }
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = m.material.type !== 'MeshBasicMaterial'; m.receiveShadow = true; } });
+  return g;
+}
+
+// the coastguard cutter waiting beyond the reef: a grey hull with a red band, a white bridge, a mast and a searchlight
+export function buildShip() {
+  const g = new THREE.Group(), hull = mat('#3c4248', 0.5, { metalness: 0.3 }), red = mat('#b3261e', 0.5), white = mat('#ecebe6', 0.55), dark = mat('#1a1c1f', 0.5), glass = mat('#1d3346', 0.2, { metalness: 0.5 });
+  const body = new THREE.Group(); g.add(body);
+  const h = box(7, 3.2, 26, hull); h.position.y = 0.6; body.add(h);
+  const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 3.5, 7, 4, 1), hull); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0); bow.scale.set(1, 1, 0.45); bow.position.set(0, 0.6, 16.4); body.add(bow);
+  const band = box(7.1, 0.7, 20, red); band.position.set(0, 1.6, 1); body.add(band);
+  const deck = box(6.6, 0.2, 25, mat('#6a6e72', 0.8)); deck.position.y = 2.25; body.add(deck);
+  const bridge = box(5, 3.2, 7, white); bridge.position.set(0, 3.9, 2); body.add(bridge);
+  const top = box(4, 1.8, 4.5, white); top.position.set(0, 6.3, 1.5); body.add(top);
+  const win = box(4.1, 0.7, 0.2, glass); win.position.set(0, 6.5, 3.8); body.add(win);
+  const win2 = box(5.1, 0.6, 0.2, glass); win2.position.set(0, 4.6, 5.55); body.add(win2);
+  const mast = cyl(0.12, 0.16, 7, dark, 8); mast.position.set(0, 10.5, 1.2); body.add(mast);
+  const yard = box(3, 0.12, 0.12, dark); yard.position.set(0, 12.3, 1.2); body.add(yard);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), new THREE.MeshStandardMaterial({ color: '#fff4d0', emissive: '#fff0c0', emissiveIntensity: 3 })); lamp.position.set(0, 7.5, 3.6); body.add(lamp);
+  for (const [x, c] of [[-2.6, '#ff2020'], [2.6, '#20ff40']]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 3 })); l.position.set(x, 5.6, 4); body.add(l); }
+  const stern = box(5, 1.2, 3, white); stern.position.set(0, 2.9, -10); body.add(stern);
+  const rib = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 2.6, 4, 10), mat('#e06a20', 0.7)); rib.rotation.x = Math.PI / 2; rib.position.set(2.4, 3.3, -8); body.add(rib);
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = true; } });
+  return g;
+}
+
 // ---- things to pick up ----
 const pickCache = {};
 export function pickupMesh(id) {
