@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.8';
+export const VERSION = '4.9';
 
 export const CHANGES = [
+  ['4.9', [
+    "Reputation: Wallypool decides if ye're a LOCAL HERO or PUBLIC ENEMY NUMBER ONE. Missions and sorting out thugs make ye a hero; flattening civilians and polis makes ye a menace",
+    "Heroes get cheered in the street and 10-20% off at Granda's Armoury. Menaces get booed, folk run away, and the prices go up",
+    "The Daily Neep: the front page pops up after missions, big polis chases and daft local news. Read the back issues in the phone's new NEWS app",
+    "Mammy Wally can phone in the middle of a polis chase, then turn up in her slippers, gie the polis a row and knock two stars off. Then she gies YOU a row",
+    "Nessie the sidekick: she tail-whips any thugs or chasing polis that come near her",
+    "Nessie's hats: phone Nessie (new contact) to change her hat: a tartan Tam o' Shanter, cool shades, a party hat, a wee crown, or a traffic cone",
+  ]],
   ['4.8', [
     "Route 9: a red double-decker bus at the stop west of the flat. Drive it round six stops, stop to let folk on, and earn fares plus a $300 bonus",
     "New rides: a motorbike outside the flat (it leans into the corners), a tractor on the Isle of Neep, and a jet ski to hire for $50 at the city pier",

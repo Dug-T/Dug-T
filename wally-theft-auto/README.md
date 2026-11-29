@@ -79,6 +79,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **4.9**: hero/menace reputation with cheaper or dearer shops, The Daily Neep front pages and a NEWS app, Mammy turning up in polis chases, Nessie's tail whip and hats
 - **4.8**: Route 9 bus, motorbike, tractor, jet ski hire, the causeway to the mainland and Ben Wally with a downhill race, petrol station, and the ferry carries cars
 - **4.7**: five-a-side fitba', pitch and putt, fishing, karaoke at the pub and pigeon racing
 - **4.6**: the story finale (origin flashback, tailing the van, the Captain Clyde boss fight and credits), Wally Power upgrades, side jobs for the cast, and island jobs

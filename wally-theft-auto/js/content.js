@@ -64,12 +64,14 @@ export function initContent(game, scene, world) {
   ];
   function renderShop() {
     const pl = game.player;
-    const rows = STOCK.map(([id, price]) => {
+    const mul = game.priceMul ? game.priceMul() : 1;
+    const rows = STOCK.map(([id, base]) => {
+      const price = Math.round(base * mul / 5) * 5;
       const W = WEAPONS[id], have = pl.owned[id], amt = W.pickup ? ` +${W.pickup}` : '';
       return `<button class="shopItem" data-id="${id}" data-price="${price}" ${pl.money < price ? 'disabled' : ''}><span>${W.icon}</span><b>${W.name}</b><i>${have ? (W.pickup ? 'ammo' + amt : 'owned') : 'buy' + amt}</i><em>$${price}</em></button>`;
     });
-    rows.push(`<button class="shopItem" data-id="armour" data-price="200" ${pl.money < 200 ? 'disabled' : ''}><span>🛡</span><b>Body Armour</b><i>full</i><em>$200</em></button>`);
-    rows.push(`<button class="shopItem" data-id="health" data-price="80" ${pl.money < 80 ? 'disabled' : ''}><span>❤</span><b>Fizzy Ginger Juice</b><i>full health</i><em>$80</em></button>`);
+    rows.push(`<button class="shopItem" data-id="armour" data-price="${Math.round(200 * mul)}" ${pl.money < 200 * mul ? 'disabled' : ''}><span>🛡</span><b>Body Armour</b><i>full</i><em>$${Math.round(200 * mul)}</em></button>`);
+    rows.push(`<button class="shopItem" data-id="health" data-price="${Math.round(80 * mul)}" ${pl.money < 80 * mul ? 'disabled' : ''}><span>❤</span><b>Fizzy Ginger Juice</b><i>full health</i><em>$${Math.round(80 * mul)}</em></button>`);
     $('shopList').innerHTML = rows.join('');
     $('shopMoney').textContent = '$' + Math.floor(pl.money);
     for (const b of document.querySelectorAll('.shopItem')) b.onclick = () => buy(b.dataset.id, +b.dataset.price);

@@ -30,6 +30,7 @@ import { initStory } from './story.js';
 import { initActivities } from './activities.js';
 import { initRides } from './rides.js';
 import { initMainland } from './mainland.js';
+import { initCharacters } from './characters.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -1922,7 +1923,7 @@ function updateMission(dt) {
 
 // ---------------- save ----------------
 function save(bed) {
-  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save(), extra7: rides.save(), extra8: mainland.save() });
+  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save(), extra7: rides.save(), extra8: mainland.save(), extra9: characters.save() });
 }
 // Wally never leaves the house without his Highland Rifle
 function defaultWeapon(equip) {
@@ -1948,7 +1949,7 @@ function load(fresh) {
   island.load(s.extra4);
   story.load(s.extra5);
   activities.load(s.extra6);
-  rides.load(s.extra7); mainland.load(s.extra8);
+  rides.load(s.extra7); mainland.load(s.extra8); characters.load(s.extra9);
   game.stats.specs = game.collected.length;
   if (s.time) game.time = s.time;
   return s;
@@ -2403,13 +2404,14 @@ game.map = { canvas: mapCanvas, island: ISLAND };
 game.nextMissionPos = () => (missionMarker && !game.mission ? { x: missionMarker.x, z: missionMarker.z } : null);
 game.dropCrate = (x, z) => addPickup('crate', x, z, {});
 game.renderNow = () => render();
-game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div><div class="stat">${rides.stats()}${mainland.bestTime ? ' · Ben Wally record: ' + mainland.bestTime.toFixed(1) + 's' : ''}</div>`; };
+game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div><div class="stat">${characters.stats()}</div><div class="stat">${rides.stats()}${mainland.bestTime ? ' · Ben Wally record: ' + mainland.bestTime.toFixed(1) + 's' : ''}</div>`; };
 const phone = initPhone(game, scene, world); game.phone = phone;
 const island = initIsland(game, scene, world); game.island = island;
 const story = initStory(game, scene, world); game.story = story;
 const activities = initActivities(game, scene, world); game.activities = activities;
 const rides = initRides(game, scene, world); game.rides = rides;
 const mainland = initMainland(game, scene, world); game.mainland = mainland;
+const characters = initCharacters(game, scene); game.characters = characters;
 game.addLivery = addLivery; game.scene = scene; game.peds = peds;
 // the end credits after the final mission
 game.showCredits = () => {
@@ -2451,6 +2453,7 @@ function frame(now) {
   activities.update(dt);
   rides.update(dt);
   mainland.update(dt);
+  characters.update(dt);
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
