@@ -1,6 +1,6 @@
 // The mountain: its plume, tremors, ashfall, lava bombs, lava flows and the final pyroclastic surge.
 import * as THREE from 'three';
-import { VOLCANO, heightAt, W } from './island.js';
+import { VOLCANO, heightAt, W, POIS } from './island.js';
 import { puffTexture, sparkTexture, lavaTexture, glowTexture, makeNoise } from './textures.js';
 import { stageAt } from './survival.js';
 import { makeFlame } from './flame.js';
@@ -124,6 +124,43 @@ export class Volcano {
     this.glow = new THREE.PointLight('#ff5a1a', 0, 260, 1.6); this.glow.position.set(VOLCANO.x, craterY + 20, VOLCANO.z); scene.add(this.glow);
     // the lava flows, hidden until the eruption
     this.flows = world.paths.map((pts, k) => this.buildFlow(pts, k));
+    // ---- lahars: rivers of mud that pour down the valleys once rain and ash have soaked the slopes ----
+    this.mudMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tLava: { value: lavaTex }, uFront: { value: 1e6 }, uTime: { value: 0 } }]), fog: true,
+      vertexShader: `attribute float aDist; varying float vDist; varying vec2 vUv; varying vec3 vN;
+        #include <fog_pars_vertex>
+        void main(){ vDist = aDist; vUv = uv; vN = normalize(normalMatrix * normal); vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+        }`,
+      fragmentShader: `uniform sampler2D tLava; uniform float uFront, uTime; varying float vDist; varying vec2 vUv; varying vec3 vN;
+        #include <fog_pars_fragment>
+        void main(){
+          if (vDist > uFront) discard;
+          // fast streaks of churning mud, grey-brown, with wet highlights and a frothy leading edge
+          float s1 = texture2D(tLava, vec2(vUv.x * 1.3, vUv.y * 0.6 - uTime * 0.55)).r, s2 = texture2D(tLava, vec2(vUv.x * 2.7 + 0.3, vUv.y * 1.4 - uTime * 0.9)).r;
+          float churn = s1 * 0.6 + s2 * 0.4;
+          vec3 col = mix(vec3(0.22, 0.17, 0.12), vec3(0.42, 0.34, 0.25), churn);
+          float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
+          col = mix(col * 0.7, col, edge);
+          float front = smoothstep(uFront - 14.0, uFront, vDist);
+          col = mix(col, vec3(0.55, 0.5, 0.44), front * 0.6 * (0.5 + 0.5 * s2));
+          float spec = pow(max(0.0, vN.y), 8.0) * smoothstep(0.55, 0.85, s2) * 0.25;
+          gl_FragColor = vec4(col + spec, 1.0);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.lahars = [];
+    {
+      const avoid = (x, z) => world.paths.some((pts) => pts.some((p) => Math.hypot(p.x - x, p.z - z) < 14));
+      const starts = [];
+      for (let a = 0.3; a < Math.PI * 2 && starts.length < 8; a += 0.3) { const x = VOLCANO.x + Math.cos(a) * 115, z = VOLCANO.z + Math.sin(a) * 115; if (heightAt(x, z) > 15 && !avoid(x, z) && !starts.some((q) => Math.hypot(q.x - x, q.z - z) < 80)) starts.push({ x, z }); }
+      // mud that would bury the camp, the wreck or the village (with people who can't move out of its way) is left out
+      const hitsPoi = (pts) => pts.some((q) => Object.entries(POIS).some(([k, P]) => k !== 'cave' && k !== 'tube' && Math.hypot(P.x - q.x, P.z - q.z) < (P.r || 10) + 12));
+      starts.forEach((st, k) => { const pts = walkDown(st.x, st.z, 50 + k); if (this.lahars.length < 4 && pts.length > 10 && !hitsPoi(pts)) { const j = this.lahars.length, f = this.buildFlow(pts, k, { mat: this.mudMat, wScale: 0.9, lift: 0.18, bulge: 0.35 }); f.start = j * 7; f.speed = 6 + j; this.lahars.push(f); } });
+    }
+    this.laharStarted = false;
     this.flowLights = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight('#ff6a20', 0, 110, 1.7); scene.add(l); this.flowLights.push(l); }
     this.bombLight = new THREE.PointLight('#ff7a30', 0, 140, 1.6); scene.add(this.bombLight);
     this.glow = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)); this.flash = 0; this.lightT = 6; this.nearFront = 1e9;
@@ -145,7 +182,7 @@ export class Volcano {
     this.scorches = [];
     this.noise = makeNoise(77);
   }
-  buildFlow(pts, k) {
+  buildFlow(pts, k, opt = {}) {
     const n = pts.length, across = 5, Nn = makeNoise(pts[0].x | 0);
     const pos = new Float32Array(n * across * 3), uv = new Float32Array(n * across * 2), dist = new Float32Array(n * across);
     const idxs = [];
@@ -156,14 +193,14 @@ export class Volcano {
       let tx = b.x - a.x, tz = b.z - a.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
       const px = -tz, pz = tx;
       if (i > 0) d += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
-      const w = (3.5 + 5.5 * Math.min(1, i / 40)) * (0.75 + 0.5 * Nn.n2(i * 0.2, 0)) * (1 + 0.6 * Math.max(0, 1 - Math.max(0, heightAt(p.x, p.z)) / 6)); // fans out on the beach
+      const w = (opt.wScale || 1) * (3.5 + 5.5 * Math.min(1, i / 40)) * (0.75 + 0.5 * Nn.n2(i * 0.2, 0)) * (1 + 0.6 * Math.max(0, 1 - Math.max(0, heightAt(p.x, p.z)) / 6)); // fans out on the beach
       widths.push(w);
       for (let k = 0; k < across; k++) {
         const u = k / (across - 1), off = (u - 0.5) * w;
         const x = p.x + px * off, z = p.z + pz * off;
         const bulge = Math.sin(u * Math.PI) * 0.9;
         const j = i * across + k;
-        pos[j * 3] = x; pos[j * 3 + 1] = heightAt(x, z) + 0.35 + bulge; pos[j * 3 + 2] = z;
+        pos[j * 3] = x; pos[j * 3 + 1] = heightAt(x, z) + (opt.lift != null ? opt.lift : 0.35) + bulge * (opt.bulge != null ? opt.bulge : 1); pos[j * 3 + 2] = z;
         uv[j * 2] = u; uv[j * 2 + 1] = d / 12; dist[j] = d;
       }
       if (i > 0) for (let k = 0; k < across - 1; k++) {
@@ -174,7 +211,7 @@ export class Volcano {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aDist', new THREE.BufferAttribute(dist, 1));
     g.setIndex(idxs); g.computeVertexNormals();
-    const mat = this.lavaMat.clone(); mat.uniforms.uFront.value = -1; mat.uniforms.uCool.value = 1;
+    const mat = (opt.mat || this.lavaMat).clone(); mat.uniforms.uFront.value = -1; if (mat.uniforms.uCool) mat.uniforms.uCool.value = 1;
     const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.visible = false; this.scene.add(m);
     return { pts, mesh: m, mat, length: d, widths, front: -1, burnIdx: 0, start: (k % 4) * 9 + (k * 7) % 11, speed: 2.4 + ((k * 13) % 7) * 0.25 };
   }
@@ -295,6 +332,12 @@ export class Volcano {
       // smoke and sparks off the fronts
       for (const f of this.flows) { const fp = this.frontPoint(f); if (fp && Math.random() < 0.6) { this.plume.emit(fp.x, fp.y + 1, fp.z, 0, 3, 0, 5, 8, 0.6, 0.45, 2); if (Math.random() < 0.5) this.embers.emit(fp.x, fp.y + 1, fp.z, (Math.random() - 0.5) * 6, 4 + Math.random() * 5, (Math.random() - 0.5) * 6, 0.8, 1.5, Math.random(), 1); } }
     }
+    // ---- lahars, from the middle of the ashfall ----
+    if (p >= 0.55) {
+      if (!this.laharStarted) { this.laharStarted = true; if (this.hooks.onLahar) this.hooks.onLahar(); }
+      const ls = (p - 0.55) * (ctx.duration || 1440);
+      for (const f of this.lahars) { f.front = Math.min(f.length + 10, (ls - f.start) * f.speed); f.mesh.visible = f.front > 0; f.mat.uniforms.uFront.value = f.front; f.mat.uniforms.uTime.value = this.t; }
+    }
     // ---- the surge ----
     if (stageIdx >= 4) {
       const st = (p - 0.94) / 0.06; // 0..1
@@ -347,6 +390,20 @@ export class Volcano {
     if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 26) best = 1;
     return best;
   }
+  // mud at a point: { k: 0..1 how deep in the flow, dx, dz: which way it's running }
+  mudAt(x, z) {
+    let best = 0, bx = 0, bz = 0;
+    for (const f of this.lahars) {
+      if (f.front <= 0) continue;
+      let d = 0;
+      for (let i = 1; i < f.pts.length && d <= f.front; i++) {
+        d += Math.hypot(f.pts[i].x - f.pts[i - 1].x, f.pts[i].z - f.pts[i - 1].z);
+        const p = f.pts[i], w = f.widths[i] * 0.45, dd = Math.hypot(x - p.x, z - p.z);
+        if (dd < w + 1.5) { const k = Math.min(1, (w + 1.5 - dd) / (w * 0.6 + 1.5)); if (k > best) { best = k; const q = f.pts[i - 1], l = Math.hypot(p.x - q.x, p.z - q.z) || 1; bx = (p.x - q.x) / l; bz = (p.z - q.z) / l; } }
+      }
+    }
+    return { k: best, dx: bx, dz: bz };
+  }
   launchBomb(target, rock = false) {
     const b = this.bombs.find((q) => !q.on); if (!b) return;
     b.on = true; b.m.visible = true; b.hot = !rock; b.m.material = rock ? this.rockM : this.hotM; b.s = (rock ? 0.5 : 0.7) + Math.random() * (rock ? 1.0 : 1.6); b.m.scale.setScalar(b.s);
@@ -360,7 +417,11 @@ export class Volcano {
       b.vx = (target.x + Math.cos(a) * err - VOLCANO.x) / tf; b.vz = (target.z + Math.sin(a) * err - VOLCANO.z) / tf;
     } else { const a = Math.random() * Math.PI * 2, sp = 8 + Math.random() * 38; b.vx = Math.cos(a) * sp; b.vz = Math.sin(a) * sp; }
     b.vy = up; b.whistled = false;
-    if (this.hooks.onLaunch) this.hooks.onLaunch(b);
+    if (this.hooks.onLaunch) {
+      let x = b.x, y = b.y, z = b.z, vy = b.vy;
+      for (let i = 0; i < 400; i++) { vy -= 9.81 * 0.05; x += b.vx * 0.05; y += vy * 0.05; z += b.vz * 0.05; if (vy < 0 && y <= Math.max(heightAt(x, z), 0) + b.s * 0.5) break; }
+      this.hooks.onLaunch(b, x, z, b.hot);
+    }
   }
   updateBombs(dt, playerPos) {
     let near = null, nd = 220;
@@ -407,4 +468,25 @@ export class Volcano {
     const s = makeFlame(); s.position.set(x, y, z); this.scene.add(s);
     this.fires.push({ s, x, y, z, t: life });
   }
+}
+
+// walk downhill from a point along the steepest descent, as water or mud would
+function walkDown(x0, z0, seed) {
+  // follow the ground downhill like water: look around in a fan ahead, take the lowest step, keep some momentum
+  const Nz = makeNoise(seed), pts = [];
+  let x = x0, z = z0, dirx = (x0 - VOLCANO.x), dirz = (z0 - VOLCANO.z); { const l = Math.hypot(dirx, dirz) || 1; dirx /= l; dirz /= l; }
+  for (let s = 0; s < 240; s++) {
+    const y = heightAt(x, z); pts.push(new THREE.Vector3(x, y, z));
+    if (y < 0.4 || s > 150) break;
+    if (s >= 20 && pts[s - 20].y - y < 0.4) break; // pooled in a hollow
+    let best = 1e9, bx = dirx, bz = dirz;
+    for (let k = -3; k <= 3; k++) {
+      const a = k * 0.32, c = Math.cos(a), sn = Math.sin(a), ux = dirx * c - dirz * sn, uz = dirx * sn + dirz * c;
+      const h = heightAt(x + ux * 6, z + uz * 6) + Math.abs(k) * 0.05 + (Nz.n2(s * 0.3 + k, seed) - 0.5) * 0.15;
+      if (h < best) { best = h; bx = ux; bz = uz; }
+    }
+    dirx = dirx * 0.35 + bx * 0.65; dirz = dirz * 0.35 + bz * 0.65; const l = Math.hypot(dirx, dirz) || 1; dirx /= l; dirz /= l;
+    x += dirx * 4; z += dirz * 4;
+  }
+  return pts;
 }

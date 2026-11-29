@@ -69,7 +69,7 @@ export function newStats() { return { health: 100, stamina: 100, hunger: 100, th
 
 // advance the body by dt seconds. ctx: { sprinting, swimming, ash (0..1 ash in the air), sheltered, mask, hard, moving }
 export function tickStats(s, dt, ctx) {
-  const k = ctx.hard ? 1.45 : 1;
+  const k = (ctx.hard ? 1.45 : 1) * (ctx.drain || 1);
   s.hunger -= dt * (100 / (30 * 60)) * k * (ctx.sprinting ? 1.6 : 1);
   s.thirst -= dt * (100 / (17 * 60)) * k * (ctx.sprinting ? 2.0 : ctx.moving ? 1.25 : 1) * (ctx.hot ? 1.6 : 1);
   if (ctx.sprinting) s.stamina -= dt * 13;
@@ -83,7 +83,7 @@ export function tickStats(s, dt, ctx) {
   let dmg = 0;
   if (s.hunger <= 0) dmg += 1.2; if (s.thirst <= 0) dmg += 2.0; if (s.air <= 0) dmg += 3.0;
   if (ctx.swimming && s.stamina <= 0) dmg += 6;
-  if (dmg > 0) s.health -= dmg * dt * k; else if (s.hunger > 50 && s.thirst > 50 && s.air > 30) s.health += dt * 0.6;
+  if (dmg > 0) s.health -= dmg * dt * k * (ctx.fragile ? 1.6 : 1); else if (s.hunger > 50 && s.thirst > 50 && s.air > 30) s.health += dt * 0.6;
   for (const key of Object.keys(s)) s[key] = Math.max(0, Math.min(100, s[key]));
   return dmg;
 }
@@ -124,6 +124,12 @@ export const ACHIEVEMENTS = [
   { id: 'early', name: 'Early bird', desc: 'Escape with a quarter of the time still left' },
   { id: 'healthy', name: 'Not a scratch', desc: 'Escape with 90 health or more' },
   { id: 'beacon', name: 'Keeper of the light', desc: 'Light the lighthouse beacon' },
+  { id: 'end_tube', name: 'Down the tube', desc: 'Ride out the surge deep in a lava tube' },
+  { id: 'ship', name: 'All hands', desc: 'Reach the coastguard ship' },
+  { id: 'tsunami', name: 'High ground', desc: 'Survive the tsunami' },
+  { id: 'trade', name: 'Fair trade', desc: 'Buy the battery back from Rourke' },
+  { id: 'daily', name: 'Island of the day', desc: 'Escape the daily island' },
+  { id: 'purist', name: 'Purist', desc: 'Escape with no map and no HUD' },
   { id: 'gas', name: 'Rotten eggs', desc: 'Walk out of a sulphur gas pocket alive' },
   { id: 'radio_ear', name: 'Stay tuned', desc: 'Hear three emergency broadcasts' },
 ];

@@ -1,7 +1,7 @@
 // Vehicles: the survey team's jeep. Arcade handling on the heightfield, suspension that leans with the
 // ground, steering wheels, headlights, an engine note, seats for your followers, and a dislike of deep water.
 import * as THREE from 'three';
-import { heightAt, normalAt, SEA } from './island.js';
+import { heightAt, normalAt, SEA, SEAOFF } from './island.js';
 import { resolveObstacles } from './npcs.js';
 import { mat } from './survivor.js';
 import { signTexture, metalTexture } from './textures.js';
@@ -124,6 +124,20 @@ export function buildQuad() {
   return { group: g, body, wheels, pivots, lamps, seats, paint };
 }
 
+// a small two-wheeled trailer for the quad: a slatted bed on a tow bar, with room for two to sit
+export function buildTrailer() {
+  const g = new THREE.Group(), wood = mat('#8a6a46', 0.9), steel = mat('#5a6068', 0.5, { metalness: 0.5 }), rubber = mat('#161616', 0.95);
+  const bed = box(1.3, 0.12, 1.6, wood); bed.position.y = 0.55; g.add(bed);
+  for (const sd of [-1, 1]) { const side = box(0.06, 0.3, 1.6, wood); side.position.set(sd * 0.65, 0.75, 0); g.add(side); }
+  const back = box(1.3, 0.3, 0.06, wood); back.position.set(0, 0.75, -0.8); g.add(back);
+  const bar = box(0.08, 0.08, 1.3, steel); bar.position.set(0, 0.5, 1.4); g.add(bar);
+  const axle = cyl(0.04, 0.04, 1.5, steel, 8); axle.rotation.z = Math.PI / 2; axle.position.y = 0.3; g.add(axle);
+  const wheels = [];
+  for (const sd of [-1, 1]) { const w = new THREE.Group(); w.position.set(sd * 0.78, 0.3, 0); const t = cyl(0.3, 0.3, 0.2, rubber, 16); t.rotation.z = Math.PI / 2; w.add(t); const h = cyl(0.13, 0.13, 0.22, steel, 8); h.rotation.z = Math.PI / 2; w.add(h); g.add(w); wheels.push(w); }
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  return { group: g, wheels, seats: [new THREE.Vector3(-0.3, 0.62, 0.1), new THREE.Vector3(0.3, 0.62, 0.1)], x: 0, z: 0, yaw: 0, init: false };
+}
+
 // what makes each land vehicle handle the way it does
 const LAND = {
   jeep: { build: buildJeep, label: 'jeep', maxF: 17, maxR: 6, radius: 1.3, climb: 0.56, wheelR: 0.42, base: 2.5, track: 1.84, corners: [[-0.92, 1.25], [0.92, 1.25], [-0.92, -1.25], [0.92, -1.25]], beam: 60, reach: 3.8 },
@@ -140,6 +154,7 @@ export class Jeep {
     this.group.position.set(x, this.y, z); this.group.rotation.y = yaw;
     scene.add(this.group);
     this.normal = new THREE.Vector3(0, 1, 0);
+    if (kind === 'quad') { this.trailer = buildTrailer(); scene.add(this.trailer.group); }
   }
   get name() { return this.spec.label; }
   get reach() { return this.spec.reach; }
@@ -151,7 +166,7 @@ export class Jeep {
     const grade = normalAt(this.x, this.z, this.normal);
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const uphill = -(grade.x * fx + grade.z * fz); // >0 when the nose points up a slope
-    const depth = SEA - heightAt(this.x, this.z);
+    const depth = SEA + SEAOFF.v - heightAt(this.x, this.z);
     // power, brakes and drag
     const sp = this.spec, maxF = sp.maxF, maxR = sp.maxR;
     let throttle = mv.y;
@@ -195,6 +210,17 @@ export class Jeep {
       w.rotation.x += this.speed / sp.wheelR * dt;
     });
     for (const p of this.pivots) p.rotation.y = this.steer;
+    // the trailer swings round behind on its tow bar
+    if (this.trailer) {
+      const T = this.trailer, hx = this.x - fx * 0.95, hz = this.z - fz * 0.95;
+      if (!T.init) { T.yaw = this.yaw; T.init = true; }
+      const tx = hx - Math.sin(T.yaw) * 1.4, tz = hz - Math.cos(T.yaw) * 1.4;
+      T.yaw = Math.atan2(hx - tx, hz - tz); T.x = hx - Math.sin(T.yaw) * 1.4; T.z = hz - Math.cos(T.yaw) * 1.4;
+      const ty = Math.max(heightAt(T.x, T.z), SEA - 0.6), tl = Math.cos(T.yaw), tlz = -Math.sin(T.yaw);
+      const roll = Math.atan2(heightAt(T.x + tl * 0.78, T.z + tlz * 0.78) - heightAt(T.x - tl * 0.78, T.z - tlz * 0.78), 1.56);
+      T.group.position.set(T.x, ty, T.z); T.group.rotation.set(Math.atan2(ty - (this.y + 0.1), 1.4) * 0.5, T.yaw, roll, 'YXZ');
+      for (const w of T.wheels) w.rotation.x += this.speed / 0.3 * dt;
+    }
     // headlights in the dark
     const want = ctx.dark && driving;
     if (want !== this.lightsOn) { this.lightsOn = want; this.lamps.forEach((l) => { if (l.isSpotLight) l.intensity = want ? sp.beam : 0; else if (l.material === beamMat) l.visible = want; else l.material.emissiveIntensity = want ? 2.5 : 0; }); }
@@ -216,8 +242,10 @@ export class Jeep {
   }
   seatFor(index) { return this.seats[Math.min(index, this.seats.length - 1)]; }
   // put a rig in a seat (it becomes a child of the body so it leans with the car)
-  seat(rig, index) { const s = this.seatFor(index); this.body.add(rig.root); rig.root.position.copy(s); rig.root.position.y -= 0.5; rig.root.rotation.set(0, 0, 0); }
-  unseat(rig, scene) { this.body.remove(rig.root); scene.add(rig.root); }
+  get capacity() { return this.seats.length - 1 + (this.trailer ? this.trailer.seats.length : 0); }
+  seat(rig, index) { if (this.trailer && index >= this.seats.length) { const s = this.trailer.seats[Math.min(index - this.seats.length, this.trailer.seats.length - 1)]; this.trailer.group.add(rig.root); rig.root.position.copy(s); rig.root.position.y -= 0.5; rig.root.rotation.set(0, Math.PI, 0); return; }
+    const s = this.seatFor(index); this.body.add(rig.root); rig.root.position.copy(s); rig.root.position.y -= 0.5; rig.root.rotation.set(0, 0, 0); }
+  unseat(rig, scene) { if (rig.root.parent) rig.root.parent.remove(rig.root); scene.add(rig.root); }
   // where to stand when you climb out: the driver's side, or the other side if that is blocked
   exitSpot() {
     const lx = Math.cos(this.yaw), lz = -Math.sin(this.yaw);
@@ -306,14 +334,14 @@ export class Boat {
     this.yaw -= this.steer * Math.min(1.2, 0.3 + Math.abs(this.speed) / 4) * dt * Math.sign(this.speed || 1);
     let nx = this.x + fx * this.speed * dt, nz = this.z + fz * this.speed * dt;
     // the hull grounds in the shallows and the reef
-    const depthAhead = SEA - heightAt(nx + fx * 2.2, nz + fz * 2.2), depthHere = SEA - heightAt(nx, nz);
+    const sl = SEA + SEAOFF.v, depthAhead = sl - heightAt(nx + fx * 2.2, nz + fz * 2.2), depthHere = sl - heightAt(nx, nz);
     this.aground = false;
     if (depthAhead < 0.5 || depthHere < 0.4) { if (Math.abs(this.speed) > 3 && ctx.onHit) ctx.onHit(Math.abs(this.speed)); this.hp -= Math.abs(this.speed) > 5 ? Math.abs(this.speed) * 0.8 : 0; this.speed *= -0.3; nx = this.x; nz = this.z; this.aground = true; }
-    const dc = Math.hypot(nx, nz); if (dc > 460) { nx *= 460 / dc; nz *= 460 / dc; this.speed *= -0.3; }
+    const dc = Math.hypot(nx, nz); if (dc > 760) { nx *= 760 / dc; nz *= 760 / dc; this.speed *= -0.3; }
     this.x = nx; this.z = nz;
     // ride the waves
     const wave = Math.sin(this.t * 1.3 + this.x * 0.2) * 0.12 + Math.sin(this.t * 2.1 + this.z * 0.3) * 0.06;
-    this.y = SEA + 0.05 + wave;
+    this.y = SEA + SEAOFF.v + 0.05 + wave;
     const pitchT = -this.speed * 0.012 + Math.sin(this.t * 1.6) * 0.03, rollT = Math.sin(this.t * 1.1 + 1) * 0.05 - this.steer * this.speed * 0.02;
     this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 4); this.roll += (rollT - this.roll) * Math.min(1, dt * 4);
     this.group.position.set(this.x, this.y, this.z); this.group.rotation.set(0, this.yaw, 0); this.body.rotation.set(this.pitch, 0, this.roll, 'YXZ');

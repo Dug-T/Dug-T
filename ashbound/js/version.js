@@ -1,7 +1,19 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '2.7';
+export const VERSION = '2.8';
 
 export const CHANGES = [
+  ['2.8', [
+    'Rescue ship: escape by raft or skiff and a coastguard cutter appears beyond the reef. Reach her to be saved',
+    'Lahars: after the ashfall, rivers of hot mud pour down the valleys, dragging you along and sweeping away the jeep and quad',
+    'Tsunami: late in the eruption part of the mountain slumps into the sea. The bay drains away, then the sea comes rushing back. Get to high ground',
+    'Lava tubes: two caves cut through the mountain, west and east. A shortcut before the eruption, and a last-ditch shelter from the surge (bring a mask)',
+    'Survivor skills: Kai fixes the skiff with just the battery, Tomas wires the radio faster, Lena marks supplies and gas on your map, Pete halves the bunker stores, and Dr Osei warns where lava bombs will land',
+    'Rourke, a rival castaway, is after the plane\'s battery and Kai\'s skiff. Beat him to it, or buy the battery off him',
+    'The quad bike tows a trailer that carries two more survivors and scoops up logs, stones, vines and fruit as you drive over them',
+    'Daily island: the same day length, start and supplies for everyone today, with your best time saved',
+    'Modifiers: permadeath, no map, no HUD, starving and fragile',
+    'The sea\'s waves, lava glow and ash tint now animate properly (they were stuck)',
+  ]],
   ['2.7', [
     'Realistic fire: campfires, fire pits, the torch and the forest fires now have living flames that sway, lick and flicker, from a white-hot core through orange to red tips with a blue base, and campfires give off a little smoke',
     'The rain and the fire are much quieter, and the rain is a softer patter',

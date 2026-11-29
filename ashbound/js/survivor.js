@@ -20,6 +20,7 @@ export const LOOKS = {
   kai: { skin: '#b7784f', hair: '#1a120c', shirt: '#2f6fd1', pants: '#d8d2c0', hat: 'none', shorts: true },
   tomas: { skin: '#e8c2a0', hair: '#7a4a24', shirt: '#f2f2ee', pants: '#1f2a44', hat: 'none', hurt: true },
   lena: { skin: '#f1c7a5', hair: '#b5782f', shirt: '#4a6b3a', pants: '#4a4a3a', hat: 'ranger', hatCol: '#6b5a3a', female: true },
+  rourke: { skin: '#d8a882', hair: '#3a2a1a', shirt: '#2a2a2e', pants: '#4a3a2a', hat: 'bandana', hatCol: '#8a1a1a', beard: true },
   pete: { skin: '#c68863', hair: '#9a9a9a', shirt: '#8a3a2a', pants: '#3a3a3a', hat: 'bandana', hatCol: '#1f3a93', beard: true },
 };
 

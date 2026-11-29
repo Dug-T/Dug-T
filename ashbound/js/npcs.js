@@ -5,7 +5,7 @@ import { buildSurvivor, animateSurvivor, LOOKS, groundTilt } from './survivor.js
 
 export const SURVIVORS = [
   {
-    id: 'amara', name: 'Dr Amara Osei', role: 'Volcanologist', home: 'camp', offset: [1.8, 1.2], pose: 'sit',
+    id: 'amara', skill: "Warns you where the next lava bomb will land", name: 'Dr Amara Osei', role: 'Volcanologist', home: 'camp', offset: [1.8, 1.2], pose: 'sit',
     want: { item: 'logger', where: 'the Ranger Station porch', ask: 'I\'m not leaving without the data logger from my seismometer. It\'s on the Ranger Station porch. Thirty days of readings. The next island to face this will need them.', thanks: 'My readings! Thank you. Now I\'m with you, wherever you\'re going.' },
     lines: {
       calm: ['The seismometer at the station went off the scale last night. This mountain is waking up.', 'The survey jeep is parked by the camp with the keys in it. It won\'t swim and it won\'t climb cliffs, but it beats walking. There\'s room for three of us in the back.', 'We have hours, not days. Three ways off this rock: the sea, the sky, or underground. Pick one and commit.', 'Kai in the village knows boats. Lena at the ranger station has a radio, if it still works.'],
@@ -17,7 +17,7 @@ export const SURVIVORS = [
     },
   },
   {
-    id: 'kai', name: 'Kai Tane', role: 'Fisherman', home: 'village', offset: [-4, 4], pose: 'stand',
+    id: 'kai', skill: "Patches the skiff for you: it only needs the battery", name: 'Kai Tane', role: 'Fisherman', home: 'village', offset: [-4, 4], pose: 'stand',
     want: { item: 'pendant', where: 'Raft Beach', ask: 'My grandmother\'s carved pendant came off when I was hauling driftwood on Raft Beach. I won\'t leave her behind. Find it and I\'ll come.', thanks: 'You found it! She\'d have liked you. Lead on.' },
     lines: {
       calm: ['My skiff, the Moana, is hauled up by the jetty with a split hull and a dead starter. Two logs and a rope to patch her, and a battery for the motor, and she\'ll run you past the reef in minutes.', 'There\'s only one battery on this island that I know of, in the nose of that plane. The ranger wants it for her radio. Your call.', 'A raft would do it: ten good logs, three ropes, and something for a sail. Build it on Raft Beach, east side, the current carries you off the reef there.', 'There\'s a survival tarp in that plane that came down in the jungle. Makes a fine sail.'],
@@ -29,7 +29,7 @@ export const SURVIVORS = [
     },
   },
   {
-    id: 'tomas', name: 'Tomas Reyes', role: 'Pilot', home: 'wreck', offset: [-9, 4], pose: 'lie', hurt: true,
+    id: 'tomas', skill: "Rigs an antenna from the plane's wiring: the radio only needs the battery and handset", name: 'Tomas Reyes', role: 'Pilot', home: 'wreck', offset: [-9, 4], pose: 'lie', hurt: true,
     lines: {
       hurt: ['My leg\'s busted. Bandage it and I can walk. There\'s cloth in the cabin seats... *coughs*'],
       healed: ['That\'ll hold. Thanks. The battery\'s in the nose of the plane, still good. Take it.', 'If the ranger\'s radio works, that battery will run it. Tell Lena the pilot sends his apologies about her tower.'],
@@ -42,7 +42,7 @@ export const SURVIVORS = [
     },
   },
   {
-    id: 'lena', name: 'Lena Hart', role: 'Park Ranger', home: 'tower', offset: [3, 6], pose: 'stand',
+    id: 'lena', skill: "Marks every important item, and every gas pocket, on your map", name: 'Lena Hart', role: 'Park Ranger', home: 'tower', offset: [3, 6], pose: 'stand',
     want: { item: 'logbook', where: 'the old bunker door', ask: 'Thirty years of island records are in the station logbook, and I left it by the old bunker door after the shelter inspection. Bring it back and I\'m yours.', thanks: 'The logbook. Thank you. Right, let\'s get everyone off this rock.' },
     lines: {
       calm: ['The old lighthouse on the western cliffs still has its lamp. Light it with a couple of logs and some rag, and any pilot coming in will find this island twice as fast.', 'The mast came down when that plane clipped it. Battery\'s flat. And the villagers borrowed my handset for their radio hut and never brought it back.', 'Get me a battery, the antenna from the mast and the handset, and I can raise the coastguard. A helicopter can be here in minutes.', 'The helipad is just east of here. Keep it clear.'],
@@ -55,7 +55,7 @@ export const SURVIVORS = [
     },
   },
   {
-    id: 'pete', name: 'Old Pete', role: 'Hermit', home: 'bunker', offset: [4, 5], pose: 'sit',
+    id: 'pete', skill: "Knows the bunker's old stores: it only needs 2 water and 2 food", name: 'Old Pete', role: 'Hermit', home: 'bunker', offset: [4, 5], pose: 'sit',
     want: { item: 'dog', where: 'near the jungle spring', ask: 'Biscuit bolted when the tremors started. Little brown dog, one floppy ear. She\'ll be hiding up near the jungle spring. I\'m not going anywhere without her.', thanks: 'Biscuit! Come here, you daft thing. Right. Lead on, I\'m with you.' },
     lines: {
       calm: ['Forty years I\'ve been on this island. She grumbles. She\'s never done this.', 'This shelter was dug in \'43. Steel door, two metres of rock, air vent out the back. Stock it with water and food and a mask for the ash, and she\'ll hold.', 'You seal that door, you stay sealed. No peeking.'],
@@ -141,9 +141,9 @@ export class NpcManager {
         n.wanderT -= dt;
         if (n.wanderT <= 0) { n.wanderT = 4 + Math.random() * 8; const a = Math.random() * Math.PI * 2, rr = Math.random() * 5; n.tx = n.home.x + Math.cos(a) * rr; n.tz = n.home.z + Math.sin(a) * rr; }
         const dx = n.tx - n.x, dz = n.tz - n.z, d = Math.hypot(dx, dz);
-        if (d > 0.6 && n.def.pose !== 'sit') { mx = dx / d; mz = dz / d; want = 1.4; }
+        if (d > 0.6 && n.def.pose !== 'sit') { mx = dx / d; mz = dz / d; want = d > 12 ? 4.5 : 1.4; } // hurrying somewhere new
         else if (n.def.pose === 'sit' && d < 0.6) mode = 'sit';
-        if (n.def.pose === 'sit' && d >= 0.6 && n.wanderT > 2) { mx = dx / d; mz = dz / d; want = 1.4; }
+        if (n.def.pose === 'sit' && d >= 0.6 && n.wanderT > 2) { mx = dx / d; mz = dz / d; want = d > 12 ? 4.5 : 1.4; }
       }
       // keep clear of lava
       if (want > 0 && heatAt(n.x + mx * 4, n.z + mz * 4) > 0) { const t = mx; mx = -mz; mz = t; }
