@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.9';
+export const VERSION = '5.0';
 
 export const CHANGES = [
+  ['5.0', [
+    "Seasons! They switch on by the date (Christmas: 1 Dec to 6 Jan, Burns Night: 18 to 31 Jan, Halloween: 18 Oct to 2 Nov), or pick one any time with the new SEASON button in the pause menu",
+    "Christmas: snow, fairy lights strung along every street, a giant tree in Hero Square, and Santa's Grotto. Help Santa fly six presents down the chimneys in three minutes for $1500 and a Christmas Jumper outfit",
+    "Burns Night: twelve wild haggis loose in the city and on the Isle of Neep (wee bonnets, shorter legs on one side). Catch them on foot for $100 each and $2000 for the lot",
+    "Burns Night poetry battle at the Scunnered Stag: finish Rabbie Burns' lines faster than Rab the Bard. Keys 1-3 or tap",
+    "Halloween: glowing jack-o'-lanterns on the pavements to smash ($20 each, $1000 for all), and wee guisers in ghost sheets, witch hats and pumpkin heads who come up and tell ye terrible jokes for a sweetie",
+    "New outfits at the wardrobe: Christmas Jumper Wally and Pumpkin Wally",
+  ]],
   ['4.9', [
     "Reputation: Wallypool decides if ye're a LOCAL HERO or PUBLIC ENEMY NUMBER ONE. Missions and sorting out thugs make ye a hero; flattening civilians and polis makes ye a menace",
     "Heroes get cheered in the street and 10-20% off at Granda's Armoury. Menaces get booed, folk run away, and the prices go up",

@@ -11,6 +11,8 @@ export const OUTFITS = [
   { name: 'Tartan Terror', suit: '#1d5a2e', red: '#b3122e', cape: '#1f3a93' },
   { name: 'Hi-Vis Hero', suit: '#e8ff3a', red: '#ff7a00', cape: '#ff7a00' },
   { name: 'Bubblegum Wally', suit: '#ff6fb0', red: '#ffffff', cape: '#8fd8ff' },
+  { name: 'Christmas Jumper Wally', suit: '#b3122e', red: '#ffffff', cape: '#1d6b2e' },
+  { name: 'Pumpkin Wally', suit: '#e8701a', red: '#1a1a1a', cape: '#3a1a4a' },
 ];
 
 const POWER_FAILS = [
