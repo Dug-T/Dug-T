@@ -566,6 +566,7 @@ function updateBroadcasts() {
 }
 // ---------------- clouds overhead and seabirds over the coast ----------------
 const clouds = buildClouds(scene, U, world.noiseTex, VOLCANO);
+if (phoneGPU) { scene.remove(clouds.layers[1]); clouds.layers.pop(); } // one layer is plenty on a phone
 const birds = new Birds(scene, [POIS.village, POIS.boatyard, { x: POIS.village.x - 160, z: POIS.village.z - 40 }], heightAt);
 function updateSky(dt, vfx) {
   clouds.update(camera, { visible: quality !== 'low' && !player.inBunker, cover: clamp(U.uCloud.value * 0.9 + volcano.ash * 0.3, 0.2, 0.95), hole: vfx.stageIdx >= 2 ? 40 + vfx.plume * 150 : 0, glow: (vfx.stageIdx >= 3 ? 1 : vfx.stageIdx >= 2 ? 0.6 : 0) * clamp(U.uNight.value * 1.2 + volcano.ash * 0.5, 0, 1) });
