@@ -1,7 +1,18 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '2.8';
+export const VERSION = '2.9';
 
 export const CHANGES = [
+  ['2.9', [
+    'Ultra: real shafts of sunlight through the trees, ash and rain, worked out from the sun\'s shadows',
+    'The ocean rolls with long swells that sharpen into crests, with whitecaps out in open water; swells grow with squalls and the eruption and die down over the reef',
+    'Two layers of cloud drift high over the island. The eruption column punches a hole through them, and at night the lava lights them orange from below',
+    'Lava pouring into the sea throws up bursts of steam and builds out new black rock with glowing seams',
+    'Hot air wavers above every lava flow in view',
+    'Ash settles and builds up on roofs, leaves, rocks, vehicles and shoulders as it falls',
+    'Rain and the sea soak you: clothes darken and shine when wet, and dry out slowly (faster by a fire). Everything else gets wet in the rain too',
+    'Flocks of seabirds wheel over the coast, and scatter out to sea when the ground shakes',
+    'Cinematic moments: time slows for a heartbeat when a lava bomb lands close by, and the camera swings round to the mountain, letterboxed, as it erupts',
+  ]],
   ['2.8', [
     'Rescue ship: escape by raft or skiff and a coastguard cutter appears beyond the reef. Reach her to be saved',
     'Lahars: after the ashfall, rivers of hot mud pour down the valleys, dragging you along and sweeping away the jeep and quad',

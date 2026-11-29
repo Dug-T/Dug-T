@@ -328,7 +328,15 @@ export class Volcano {
       this.flowLights.forEach((l, i) => { const f = fronts[i]; if (f) { l.position.set(f.fp.x, f.fp.y + 6, f.fp.z); l.intensity = 900 * (0.85 + 0.15 * Math.sin(this.t * 9 + i)); } else l.intensity = 0; });
       for (let i = 1; i < 8; i++) { const f = fronts[i - 1]; if (f) this.glow[i].set(f.fp.x, f.fp.z, 16, 0.9); else this.glow[i].w = 0; }
       // steam where lava pours into the sea
-      for (const f of this.flows) { const fp = this.frontPoint(f); if (fp && fp.y < 1.5 && f.front < f.length + 9) { for (let i = 0; i < (this.hi ? 3 : 1); i++) this.plume.emit(fp.x + (Math.random() - 0.5) * 8, 0.5, fp.z + (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 2, 4 + Math.random() * 4, (Math.random() - 0.5) * 2, 6 + Math.random() * 6, 7 + Math.random() * 4, 0.02, 0.6, 5, 1); } }
+      // steam where lava pours into the sea: a steady boil, and every so often a violent burst. Black rock builds out into the water.
+      for (const f of this.flows) {
+        const fp = this.frontPoint(f); if (!fp || fp.y >= 1.5) continue;
+        for (let i = 0; i < (this.hi ? 3 : 1); i++) this.plume.emit(fp.x + (Math.random() - 0.5) * 8, 0.5, fp.z + (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 2, 4 + Math.random() * 4, (Math.random() - 0.5) * 2, 6 + Math.random() * 6, 7 + Math.random() * 4, 0.02, 0.6, 5, 1);
+        f.burstT = (f.burstT || 0) - dt;
+        if (f.burstT <= 0) { f.burstT = 1.5 + Math.random() * 3; for (let i = 0; i < (this.hi ? 14 : 6); i++) this.plume.emit(fp.x + (Math.random() - 0.5) * 5, 0.8, fp.z + (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 9, 9 + Math.random() * 10, (Math.random() - 0.5) * 9, 4 + Math.random() * 5, 4 + Math.random() * 3, 0.01, 0.75, 6, 1); for (let i = 0; i < 6; i++) this.embers.emit(fp.x, 1, fp.z, (Math.random() - 0.5) * 10, 6 + Math.random() * 8, (Math.random() - 0.5) * 10, 0.6, 1.2, Math.random(), 1); if (this.hooks.onSteam) this.hooks.onSteam(fp.x, fp.z); }
+        if (!f.delta) { f.delta = buildDelta(); f.delta.position.set(fp.x, 0, fp.z); f.delta.rotation.y = Math.random() * 6; this.scene.add(f.delta); f.deltaK = 0.15; }
+        f.deltaK = Math.min(1, f.deltaK + dt / 70); f.delta.scale.set(f.deltaK, 0.5 + f.deltaK * 0.5, f.deltaK);
+      }
       // smoke and sparks off the fronts
       for (const f of this.flows) { const fp = this.frontPoint(f); if (fp && Math.random() < 0.6) { this.plume.emit(fp.x, fp.y + 1, fp.z, 0, 3, 0, 5, 8, 0.6, 0.45, 2); if (Math.random() < 0.5) this.embers.emit(fp.x, fp.y + 1, fp.z, (Math.random() - 0.5) * 6, 4 + Math.random() * 5, (Math.random() - 0.5) * 6, 0.8, 1.5, Math.random(), 1); } }
     }
@@ -471,6 +479,16 @@ export class Volcano {
 }
 
 // walk downhill from a point along the steepest descent, as water or mud would
+// the new land lava builds where it meets the sea: a spread of black, steaming rock with a few glowing seams
+const deltaRock = new THREE.MeshStandardMaterial({ color: '#191716', roughness: 0.85, flatShading: true });
+const deltaSeam = new THREE.MeshBasicMaterial({ color: '#ff5a10' });
+function buildDelta() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + Math.random(), r = 2 + Math.random() * 9; const m = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2 + Math.random() * 2.5), deltaRock); m.position.set(Math.cos(a) * r, -0.6 + Math.random() * 0.5, Math.sin(a) * r); m.scale.y = 0.35; m.rotation.set(Math.random(), Math.random() * 6, 0); m.receiveShadow = true; g.add(m); }
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 3 + Math.random() * 4), deltaSeam); m.position.set((Math.random() - 0.5) * 10, 0.35, (Math.random() - 0.5) * 10); m.rotation.y = Math.random() * 6; g.add(m); }
+  return g;
+}
+
 function walkDown(x0, z0, seed) {
   // follow the ground downhill like water: look around in a fan ahead, take the lowest step, keep some momentum
   const Nz = makeNoise(seed), pts = [];
