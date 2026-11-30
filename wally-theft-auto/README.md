@@ -79,6 +79,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **5.1**: fix for the wheels coming off cars in mid-air off ramps (they now tilt with the body)
 - **5.0**: seasons by the date or from the pause menu: Christmas (snow, lights, tree, Santa's rooftop deliveries), Burns Night (wild haggis hunt, poetry battle) and Halloween (pumpkins, joke-telling guisers), plus two new outfits
 - **4.9**: hero/menace reputation with cheaper or dearer shops, The Daily Neep front pages and a NEWS app, Mammy turning up in polis chases, Nessie's tail whip and hats
 - **4.8**: Route 9 bus, motorbike, tractor, jet ski hire, the causeway to the mainland and Ben Wally with a downhill race, petrol station, and the ferry carries cars

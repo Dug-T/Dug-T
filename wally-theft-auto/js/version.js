@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.0';
+export const VERSION = '5.1';
 
 export const CHANGES = [
+  ['5.1', [
+    "Fixed: the wheels came away from the car when it flew off a ramp. They now tilt with the body (off ramps, up hills, and when the motorbike leans) and drop a wee bit on the suspension in the air",
+  ]],
   ['5.0', [
     "Seasons! They switch on by the date (Christmas: 1 Dec to 6 Jan, Burns Night: 18 to 31 Jan, Halloween: 18 Oct to 2 Nov), or pick one any time with the new SEASON button in the pause menu",
     "Christmas: snow, fairy lights strung along every street, a giant tree in Hero Square, and Santa's Grotto. Help Santa fly six presents down the chimneys in three minutes for $1500 and a Christmas Jumper outfit",
