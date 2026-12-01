@@ -33,6 +33,7 @@ import { initMainland } from './mainland.js';
 import { initCharacters } from './characters.js';
 import { initSeasons } from './seasons.js';
 import { initFx } from './fx.js';
+import { initPolish } from './polish.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -1600,6 +1601,7 @@ function updateCamera(dt, inp) {
   }
   camera.position.set(ox - fx * d, Math.max(0.4, ty - fy * d), oz - fz * d);
   if (game.inside) { const B = flat.bounds; camera.position.x = Math.min(B.x1 - 0.25, Math.max(B.x0 + 0.25, camera.position.x)); camera.position.z = Math.min(B.z1 - 0.25, Math.max(B.z0 + 0.25, camera.position.z)); camera.position.y = Math.min(B.h - 0.3, camera.position.y); }
+  if (game.polish && game.polish.calm) cam.shake = 0; // calm mode: no camera shake
   if (cam.shake > 0) { cam.shake = Math.max(0, cam.shake - dt * 1.5); camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; }
   camera.lookAt(ox + fx * 10, ty + fy * 10, oz + fz * 10);
 }
@@ -1717,7 +1719,7 @@ function updateWeather(dt) {
   const wet = Math.min(1, wv.wet);
   const key = wet + wv.snow * 10;
   if (Math.abs(key - lastWet) > 0.01) { lastWet = key; world.setWet(wet, wv.snow); }
-  game.grip = 1 - wet * 0.16 - wv.snow * 0.3;
+  game.grip = (1 - wet * 0.16 - wv.snow * 0.3) * (game.iceGrip || 1); // black ice on snowy nights
   game.weatherDark = wv.light < 0.62;
   updateLens(dt, game.inside || player.car ? 0 : wv.rain); // slidier in the wet, worse in the snow
   audio.setRain(game.inside ? wv.rain * 0.25 : wv.rain, !!player.car);
@@ -1956,7 +1958,7 @@ function updateMission(dt) {
 
 // ---------------- save ----------------
 function save(bed) {
-  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save(), extra7: rides.save(), extra8: mainland.save(), extra9: characters.save(), extra10: seasons.save() });
+  store.set(slotKey(), { v: 2, savedAt: Date.now(), slept: !!(bed || (store.get(slotKey(), {}) || {}).slept), money: player.money, missionIdx: game.missionIdx, specs: game.collected || [], weapons: Object.keys(player.owned), ammoOf: player.ammoOf, stats: game.stats, time: game.time, outfit: player.outfit, extra: content.save(), extra2: extras.save(), extra3: phone.save(), extra4: island.save(), extra5: story.save(), extra6: activities.save(), extra7: rides.save(), extra8: mainland.save(), extra9: characters.save(), extra10: seasons.save(), extra11: polish.save() });
 }
 // Wally never leaves the house without his Highland Rifle
 function defaultWeapon(equip) {
@@ -1982,7 +1984,7 @@ function load(fresh) {
   island.load(s.extra4);
   story.load(s.extra5);
   activities.load(s.extra6);
-  rides.load(s.extra7); mainland.load(s.extra8); characters.load(s.extra9); seasons.load(s.extra10);
+  rides.load(s.extra7); mainland.load(s.extra8); characters.load(s.extra9); seasons.load(s.extra10); polish.load(s.extra11);
   game.stats.specs = game.collected.length;
   if (s.time) game.time = s.time;
   return s;
@@ -2438,7 +2440,7 @@ game.nextMissionPos = () => (missionMarker && !game.mission ? { x: missionMarker
 game.dropCrate = (x, z) => addPickup('crate', x, z, {});
 game.renderNow = () => render();
 game.gradeU = () => gradePass && gradePass.uniforms; // for testing
-game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div><div class="stat">${characters.stats()}</div><div class="stat">${seasons.stats()}</div><div class="stat">${rides.stats()}${mainland.bestTime ? ' · Ben Wally record: ' + mainland.bestTime.toFixed(1) + 's' : ''}</div>`; };
+game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div><div class="stat">${characters.stats()}</div><div class="stat">${seasons.stats()}</div><div class="stat">${polish.stats()}</div><div class="stat">${rides.stats()}${mainland.bestTime ? ' · Ben Wally record: ' + mainland.bestTime.toFixed(1) + 's' : ''}</div>`; };
 const phone = initPhone(game, scene, world); game.phone = phone;
 const island = initIsland(game, scene, world); game.island = island;
 const story = initStory(game, scene, world); game.story = story;
@@ -2449,6 +2451,9 @@ const characters = initCharacters(game, scene); game.characters = characters;
 game.outfits = OUTFITS; game.weatherId = () => weather.id;
 const seasons = initSeasons(game, scene, world); game.seasons = seasons;
 fx = initFx(game, scene, camera, weather); game.fx = fx;
+game.missionsTotal = MISSIONS.length;
+const polish = initPolish(game, world); game.polish = polish;
+for (const [id, label, act] of [['diffBtn', polish.diffLabel, polish.cycleDiff], ['subsBtn', polish.subsLabel, polish.cycleSubs], ['calmBtn', polish.calmLabel, polish.toggleCalm]]) { $(id).textContent = label(); $(id).onclick = () => { $(id).textContent = act(); }; }
 $('seasonBtn').textContent = seasons.label();
 $('seasonBtn').onclick = () => { $('seasonBtn').textContent = seasons.cycle(); };
 game.addLivery = addLivery; game.scene = scene; game.peds = peds;
@@ -2470,6 +2475,8 @@ function frame(now) {
   pad.poll(); padMenus(dt);
   if (!$('padscreen').classList.contains('hidden')) $('padLive').textContent = pad.live();
   if (!game.playing || game.paused || game.shopOpen || game.phoneOpen || !$('padscreen').classList.contains('hidden')) { if (!game.playing) titleCam(dt); if (game.shopOpen && pressed.has('Escape')) { pressed.clear(); game.closeShop(); } render(); return; }
+  // a TV replay of a big jump takes over the frame until it's done (or skipped)
+  if (game.replayStep && game.replayStep(dt)) { render(); return; }
   // slow motion while Wally's car is flying off a stunt ramp
   const wantScale = player.car && player.car.air ? 0.4 : 1;
   game.timeScale += (wantScale - game.timeScale) * Math.min(1, dt * 6);
@@ -2495,6 +2502,7 @@ function frame(now) {
   characters.update(dt);
   seasons.update(dt);
   fx.update(dt);
+  polish.update(dt);
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
@@ -2593,7 +2601,9 @@ function updatePost() {
   const sp = c ? c.speed : (player.flyT > 0 && !player.flail ? 22 : 0);
   const target = Math.min(1, Math.max(0, (sp - 16) / 26));
   const u = gradePass.uniforms;
-  u.uBlur.value += (target - u.uBlur.value) * 0.08;
+  const calm = game.polish && game.polish.calm;
+  u.uBlur.value += ((calm ? 0 : target) - u.uBlur.value) * 0.08;
+  u.uFringe.value = calm ? 0 : 0.0015;
   // where the sun is on screen, and how much it should shine (not at night, in cloud, fog or indoors)
   const sd = skyU.sunDir.value;
   sunScr.copy(camera.position).addScaledVector(sd, 2000).project(camera);
@@ -2607,7 +2617,7 @@ function updatePost() {
   u.uTime.value = (performance.now() / 1000) % 100;
   const hurtWant = player.dead || !game.playing ? 0 : Math.max(0, Math.min(1, (35 - player.health) / 25));
   u.uHurt.value += (hurtWant - u.uHurt.value) * 0.06;
-  u.uRain.value += ((fx ? fx.lensWet() : 0) - u.uRain.value) * 0.02;
+  u.uRain.value += ((fx && !calm ? fx.lensWet() : 0) - u.uRain.value) * 0.02;
   const gold = Math.max(0, Math.min(1, (0.32 - sd.y) / 0.25)) * Math.max(0, Math.min(1, (sd.y + 0.05) / 0.1)) * (1 - Math.min(1, skyU.cover.value * 1.2)) * (game.inside ? 0 : 1);
   u.uGold.value += (gold * 0.85 - u.uGold.value) * 0.08;
   u.uNightG.value = game.inside ? 0 : game.night;

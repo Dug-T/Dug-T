@@ -79,6 +79,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **5.3**: 25 achievements and a TROPHIES phone app, difficulty levels (Wee Bairn / Normal / Gallus), slow-motion TV replays of big jumps, gales that blow Wally about in flight, black ice on snowy nights, bigger subtitles and a calm mode
 - **5.2**: about 35-40% fewer triangles per frame (lighter lamps and trees, far-off folk skip shadows), shadows every other frame on phones when slow, rain drops on the lens, golden hour and blue night grading, morning mist, sunlit dust and dusk midgies, brighter wet-road lamp glow
 - **5.1**: fix for the wheels coming off cars in mid-air off ramps (they now tilt with the body)
 - **5.0**: seasons by the date or from the pause menu: Christmas (snow, lights, tree, Santa's rooftop deliveries), Burns Night (wild haggis hunt, poetry battle) and Halloween (pumpkins, joke-telling guisers), plus two new outfits

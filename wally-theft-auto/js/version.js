@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.2';
+export const VERSION = '5.3';
 
 export const CHANGES = [
+  ['5.3', [
+    "25 achievements, from First Wheels to Tosser of the Year. They pop up at the top of the screen, and the phone's new TROPHIES app shows what's left",
+    "Difficulty in the pause menu: WEE BAIRN (half damage, dozy polis), NORMAL, or GALLUS (extra damage and an angrier polis)",
+    "Stunt replays: land a big jump (over a second in the air) and the TV cameras show it again in slow motion. Tap or press any key to skip",
+    "Gales: in a storm the wind blows Wally about when he flies",
+    "Black ice: snowy nights make the roads like a rink",
+    "Accessibility in the pause menu: bigger subtitles (LARGE or HUGE), and CALM MODE, which turns off camera shake, speed blur, colour fringing, lens rain and the stunt replays",
+  ]],
   ['5.2', [
     "Faster: about 35-40% fewer triangles drawn every frame. The 768 street lamps and the park trees were far more detailed than they needed to be, and folk far away now skip their shadows (and aren't drawn at all past the fog)",
     "Faster on phones: when Wally's walking or standing about, the shadows are redrawn every other frame instead of every frame",
