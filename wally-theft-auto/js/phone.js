@@ -94,7 +94,7 @@ export function initPhone(game, scene, world) {
     if (e.code === 'KeyT' && game.playing && !photo) { e.preventDefault(); open ? F.close() : F.open(); }
     if (e.code === 'Escape' && open) { e.preventDefault(); e.stopImmediatePropagation(); app === 'home' ? F.close() : show('home'); }
   }, true);
-  const APPS = [['map', '🗺️', 'Map'], ['contacts', '📞', 'Contacts'], ['camera', '📸', 'Camera'], ['property', '🏠', 'Property'], ['powers', '⚡', 'Powers'], ['news', '📰', 'News'], ['stats', '📊', 'Stats'], ['close', '✖️', 'Close']];
+  const APPS = [['map', '🗺️', 'Map'], ['contacts', '📞', 'Contacts'], ['camera', '📸', 'Camera'], ['property', '🏠', 'Property'], ['powers', '⚡', 'Powers'], ['news', '📰', 'News'], ['trophies', '🏆', 'Trophies'], ['stats', '📊', 'Stats'], ['close', '✖️', 'Close']];
   function show(a) {
     app = a;
     $('phoneTitle').textContent = a === 'home' ? `${new Date().getHours()}:${String(new Date().getMinutes()).padStart(2, '0')} · WallyFone` : APPS.find((x) => x[0] === a)[2];
@@ -112,6 +112,7 @@ export function initPhone(game, scene, world) {
         props.map((p) => `<div class="prop ${F.owned.has(p.id) ? 'own' : ''}"><b>${p.name}</b><i>${F.owned.has(p.id) ? 'OWNED' : money(p.price)}</i><small>${p.blurb} ${money(p.income)} an hour.</small>${F.owned.has(p.id) ? '' : `<button data-go="${p.id}">Set GPS</button>`}</div>`).join('');
       for (const b of screen.querySelectorAll('[data-go]')) b.onclick = () => { const p = props.find((q) => q.id === b.dataset.go); game.waypoint = { x: p.x, z: p.z, name: p.name }; game.toast(`🧭 GPS: ${p.name}`); F.close(); };
     } else if (a === 'powers') game.story.renderPowers(screen);
+    else if (a === 'trophies') screen.innerHTML = `<div class="pstats">${game.polish ? game.polish.listHTML() : ''}</div>`;
     else if (a === 'news') { const ch = game.characters, n = (ch && ch.news) || []; screen.innerHTML = `<div class="pstats"><div class="stat" style="font:900 20px Georgia">The Daily Neep</div><div class="stat">Wallypool thinks ye're: <b>${ch ? ch.title() : ''}</b></div>${n.length ? n.map((x) => `<div class="stat"><b>${x.head}</b><br><i>${x.sub}</i></div>`).join('') : '<div class="stat">Nae news yet. Go and do something daft.</div>'}</div>`; }
     else if (a === 'stats') screen.innerHTML = `<div class="pstats">${game.statsHTML()}</div>`;
   }
