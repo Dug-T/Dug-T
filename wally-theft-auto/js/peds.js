@@ -241,7 +241,10 @@ export class PedManager {
       const d = Math.hypot(p.x - pl.x, p.z - pl.z);
       if ((d > 120 && !p.mission) || (p.state === 'dead' && p.deadT > 25) || (p.cop && game.wanted.level === 0 && d > 50)) { p.remove(); this.list.splice(i, 1); continue; }
       if (d < 150) p.update(dt, game);
-      p.h.root.visible = d < 150;
+      // level of detail: far-off folk stop casting shadows, and past the fog they aren't drawn at all
+      p.h.root.visible = d < 110 || p.mission;
+      const shad = d < 45;
+      if (shad !== p._shad) { p._shad = shad; p.h.root.traverse((m) => { if (m.isMesh) m.castShadow = shad; }); }
     }
   }
 }

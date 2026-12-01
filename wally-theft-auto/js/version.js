@@ -1,7 +1,16 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.1';
+export const VERSION = '5.2';
 
 export const CHANGES = [
+  ['5.2', [
+    "Faster: about 35-40% fewer triangles drawn every frame. The 768 street lamps and the park trees were far more detailed than they needed to be, and folk far away now skip their shadows (and aren't drawn at all past the fog)",
+    "Faster on phones: when Wally's walking or standing about, the shadows are redrawn every other frame instead of every frame",
+    "Rain on the lens: drops bead up on the camera, slide down and bend the view behind them (snow too)",
+    "Golden hour: the light goes warm and golden just after sunrise and before sunset, and the nights have a cool blue tint",
+    "Morning mist: low ground mist rolls through the streets after dawn and when the haar comes in",
+    "Floating dust sparkles in the sunshine, and at dusk, clouds of midgies come out (worse on the Isle of Neep). Wally is not happy about it",
+    "Wet roads at night reflect more of the street lamps' glow",
+  ]],
   ['5.1', [
     "Fixed: the wheels came away from the car when it flew off a ramp. They now tilt with the body (off ramps, up hills, and when the motorbike leans) and drop a wee bit on the suspension in the air",
   ]],

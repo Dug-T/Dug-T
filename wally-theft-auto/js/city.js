@@ -85,7 +85,7 @@ export function buildCity(scene, quality) {
   // surfaces that get darker and shinier in the rain
   world.wetMats = [roadMat, juncMat, paveMat, trimMat].map((m) => ({ m, rough: m.roughness, col: m.color.clone() }));
   const frost = new THREE.Color('#e9eef3');
-  world.setWet = (w, snow = 0) => { for (const e of world.wetMats) { e.m.roughness = e.rough - w * (1 - snow) * (e.rough - 0.28); e.m.color.copy(e.col).multiplyScalar(1 - w * (1 - snow) * 0.32); e.m.emissive.copy(frost).multiplyScalar(snow * 0.3); } };
+  world.setWet = (w, snow = 0) => { world._wet = w * (1 - snow); for (const e of world.wetMats) { e.m.roughness = e.rough - w * (1 - snow) * (e.rough - 0.28); e.m.color.copy(e.col).multiplyScalar(1 - w * (1 - snow) * 0.32); e.m.emissive.copy(frost).multiplyScalar(snow * 0.3); } };
   const darkMetal = new THREE.MeshStandardMaterial({ color: '#3b3f44', roughness: 0.5, metalness: 0.6 });
   const styles = ['brick', 'sandstone', 'concrete', 'glass', 'tenement', 'white', 'teal'];
   const facade = {};
@@ -374,9 +374,9 @@ export function buildCity(scene, quality) {
   const dummy = new THREE.Object3D();
   // lamps
   {
-    const pole = new THREE.CylinderGeometry(0.08, 0.12, 6.5, 10); pole.translate(0, 3.25 + KERB, 0);
-    const arm = new THREE.CylinderGeometry(0.05, 0.05, 1.6, 8); arm.rotateZ(Math.PI / 2); arm.translate(0.8, 6.5 + KERB, 0); arm.rotateY(0); // will be oriented by instance
-    const head = new THREE.CapsuleGeometry(0.18, 0.5, 4, 12); head.rotateZ(Math.PI / 2); head.translate(1.55, 6.4 + KERB, 0);
+    const pole = new THREE.CylinderGeometry(0.08, 0.12, 6.5, 6, 1, true); pole.translate(0, 3.25 + KERB, 0);
+    const arm = new THREE.CylinderGeometry(0.05, 0.05, 1.6, 5, 1, true); arm.rotateZ(Math.PI / 2); arm.translate(0.8, 6.5 + KERB, 0); arm.rotateY(0); // will be oriented by instance
+    const head = new THREE.CapsuleGeometry(0.18, 0.5, 2, 8); head.rotateZ(Math.PI / 2); head.translate(1.55, 6.4 + KERB, 0); // 768 of these: keep them light
     const poleM = new THREE.InstancedMesh(pole, darkMetal, lamps.length);
     const armM = new THREE.InstancedMesh(arm, darkMetal, lamps.length);
     const lampMat = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#ffcf7a', emissiveIntensity: 0.1 });
@@ -407,7 +407,7 @@ export function buildCity(scene, quality) {
     const trunk = new THREE.CylinderGeometry(0.18, 0.28, 3.2, 10); trunk.translate(0, 1.6 + KERB, 0);
     const rr = T.rng(5);
     const lobes = [[0, 4.6, 0, 1.55], [0.95, 4.0, 0.3, 1.2], [-0.8, 4.1, 0.55, 1.15], [0.1, 4.0, -0.95, 1.2], [-0.3, 5.5, -0.2, 1.05]].map(([lx, ly, lz, lr]) => {
-      const g = new THREE.IcosahedronGeometry(lr, 3);
+      const g = new THREE.IcosahedronGeometry(lr, 2); // flat-shaded, so detail 2 looks the same at street distance
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) { const k = 0.88 + rr() * 0.22; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
       g.computeVertexNormals(); g.translate(lx, ly + KERB, lz);
@@ -691,7 +691,7 @@ export function buildCity(scene, quality) {
     wn.offset.x = -t * 0.01; wn.offset.y = t * 0.006;
     for (const m of world.nightMats) m.emissiveIntensity = night * 1.2;
     if (world.lampMat) world.lampMat.emissiveIntensity = 0.1 + night * 3.5;
-    if (world.lampPoolMat) { world.lampPoolMat.opacity = Math.max(0, night - 0.15) * 0.75; world.lampPools.visible = night > 0.18; }
+    if (world.lampPoolMat) { world.lampPoolMat.opacity = Math.max(0, night - 0.15) * 0.75 * (1 + (world._wet || 0) * 0.7); world.lampPools.visible = night > 0.18; } // wet roads shine more
     if (world.beacons) world.beacons.visible = (Math.floor(t * 1.2) % 2) === 0;
   };
   return world;

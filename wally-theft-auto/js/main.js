@@ -32,6 +32,7 @@ import { initRides } from './rides.js';
 import { initMainland } from './mainland.js';
 import { initCharacters } from './characters.js';
 import { initSeasons } from './seasons.js';
+import { initFx } from './fx.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -136,7 +137,9 @@ scene.add(headlight, headlight.target);
 const flashLight = new THREE.PointLight('#ffaa55', 0, 40, 1.6);
 scene.add(flashLight);
 
-let composer = null, bloom = null, gradePass = null, basePR = 1, resScale = 1;
+let composer = null, bloom = null, gradePass = null, basePR = 1, resScale = 1, fx = null, shadowTick = 0;
+const lastShadowAt = [0, 0];
+renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
 function applyQuality() {
   const hi = quality === 'high';
   basePR = Math.min(window.devicePixelRatio || 1, hi ? (isTouch ? 1.6 : 2) : 1.1);
@@ -154,9 +157,9 @@ function applyQuality() {
     // gentle colour grade: a touch more contrast and colour, darker corners
     // colour grade + speed blur + chromatic fringe + film grain
     gradePass = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uFringe: { value: 0.0015 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uSunVis: { value: 0 }, uSunCol: { value: new THREE.Color('#ffe2a8') }, uAspect: { value: 1.7 }, uHurt: { value: 0 } },
+      uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uTime: { value: 0 }, uFringe: { value: 0.0015 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uSunVis: { value: 0 }, uSunCol: { value: new THREE.Color('#ffe2a8') }, uAspect: { value: 1.7 }, uHurt: { value: 0 }, uRain: { value: 0 }, uGold: { value: 0 }, uNightG: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur, uTime, uFringe, uSunVis, uAspect, uHurt; uniform vec2 uSun; uniform vec3 uSunCol; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur, uTime, uFringe, uSunVis, uAspect, uHurt, uRain, uGold, uNightG; uniform vec2 uSun; uniform vec3 uSunCol; varying vec2 vUv;
         float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime) * 43758.5453); }
         void main(){
           vec2 q = vUv - 0.5; float r2 = dot(q, q);
@@ -185,6 +188,29 @@ function applyQuality() {
             float g3 = smoothstep(0.1, 0.07, length((vUv - (uSun + axis * 1.7)) * a)) - smoothstep(0.07, 0.04, length((vUv - (uSun + axis * 1.7)) * a));
             c += (uSunCol * fl + vec3(0.5, 0.8, 1.0) * g1 * 0.05 + vec3(1.0, 0.6, 0.3) * g2 * 0.07 + vec3(0.6, 1.0, 0.7) * g3 * 0.05) * seen * uSunVis;
           }
+          // rain (or snow) on the lens: drops that bead up, slide down and refract the scene behind them
+          if (uRain > 0.01) {
+            for (int L = 0; L < 2; L++) {
+              float sc = L == 0 ? 7.0 : 13.0;
+              vec2 g = vUv * vec2(uAspect, 1.0) * sc; vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+              float h = fract(sin(dot(id + float(L) * 17.0, vec2(127.1, 311.7))) * 43758.5453);
+              float t = fract(uTime * (0.08 + h * 0.06) + h * 7.0);
+              vec2 p = vec2(fract(h * 7.31) - 0.5, fract(h * 13.17) - 0.5) * 0.55; p.y -= t * t * 0.45;
+              float r = (L == 0 ? 0.2 : 0.14) * (0.55 + h * 0.45) * (1.0 - t * 0.5);
+              vec2 dv = (f - p) * vec2(1.0, 0.85); float d = length(dv);
+              float m = smoothstep(r, r * 0.55, d) * step(h, uRain * (L == 0 ? 0.55 : 0.8)) * smoothstep(1.0, 0.85, t);
+              if (m > 0.001) {
+                vec2 n = dv / r;
+                vec3 refr = texture2D(tDiffuse, clamp(vUv - n * 0.07, 0.001, 0.999)).rgb;
+                float rim = smoothstep(0.6, 1.0, d / r);
+                float spec = pow(max(0.0, 1.0 - length(n - vec2(-0.35, 0.4))), 6.0);
+                c = mix(c, refr * 1.08 + vec3(0.06) * (1.0 - n.y) - rim * 0.18 + spec * 0.6, m * 0.95);
+              }
+            }
+          }
+          // time of day: golden hour warmth, cool blue nights
+          c = mix(c, c * vec3(1.1, 0.98, 0.84) + vec3(0.02, 0.01, 0.0), uGold);
+          c = mix(c, c * vec3(0.82, 0.93, 1.15), uNightG * 0.55);
           float l = dot(c, vec3(0.299, 0.587, 0.114));
           c = mix(vec3(l), c, 1.12);
           c = (c - 0.5) * 1.06 + 0.5;
@@ -1624,6 +1650,12 @@ function updateSky(dt) {
   const fxp = Math.round(focus.x / step) * step, fzp = Math.round(focus.z / step) * step;
   sun.target.position.set(fxp, 0, fzp);
   sun.position.set(fxp + lightDir.x * 250, lightDir.y * 250, fzp + lightDir.z * 250);
+  // phones: the shadow pass is a big chunk of the frame, so when Wally's slow (and the shadow camera
+  // hasn't snapped to a new spot) redraw it every other frame; anything fast gets it every frame
+  shadowTick++;
+  const fast = (player.car ? player.car.speed : (player.flyT > 0 ? 20 : 0)) > 8;
+  renderer.shadowMap.needsUpdate = !isTouch || fast || (shadowTick & 1) === 0 || fxp !== lastShadowAt[0] || fzp !== lastShadowAt[1];
+  lastShadowAt[0] = fxp; lastShadowAt[1] = fzp;
   if (bloom) bloom.strength = 0.25 + night * 0.55;
   sky.position.copy(camera.position);
   renderer.toneMappingExposure = 1.0 + night * 0.25;
@@ -2405,6 +2437,7 @@ game.map = { canvas: mapCanvas, island: ISLAND };
 game.nextMissionPos = () => (missionMarker && !game.mission ? { x: missionMarker.x, z: missionMarker.z } : null);
 game.dropCrate = (x, z) => addPickup('crate', x, z, {});
 game.renderNow = () => render();
+game.gradeU = () => gradePass && gradePass.uniforms; // for testing
 game.statsHTML = () => { const s = game.stats; return `<div class="stat">Missions: ${game.missionIdx} / ${MISSIONS.length}</div><div class="stat">Golden Specs: ${s.specs} / 20</div><div class="stat">Motors borrowed: ${s.cars} · Successful flights: ${s.flights}</div><div class="stat">Times hopeless: ${s.wasted} · Times nicked: ${s.busted}</div><div class="stat">${content.stats()}</div><div class="stat">${extras.stats()}</div><div class="stat">${phone.stats()}</div><div class="stat">${island.stats()}</div><div class="stat">${story.stats()}</div><div class="stat">${activities.stats()}</div><div class="stat">${characters.stats()}</div><div class="stat">${seasons.stats()}</div><div class="stat">${rides.stats()}${mainland.bestTime ? ' · Ben Wally record: ' + mainland.bestTime.toFixed(1) + 's' : ''}</div>`; };
 const phone = initPhone(game, scene, world); game.phone = phone;
 const island = initIsland(game, scene, world); game.island = island;
@@ -2415,6 +2448,7 @@ const mainland = initMainland(game, scene, world); game.mainland = mainland;
 const characters = initCharacters(game, scene); game.characters = characters;
 game.outfits = OUTFITS; game.weatherId = () => weather.id;
 const seasons = initSeasons(game, scene, world); game.seasons = seasons;
+fx = initFx(game, scene, camera, weather); game.fx = fx;
 $('seasonBtn').textContent = seasons.label();
 $('seasonBtn').onclick = () => { $('seasonBtn').textContent = seasons.cycle(); };
 game.addLivery = addLivery; game.scene = scene; game.peds = peds;
@@ -2460,6 +2494,7 @@ function frame(now) {
   mainland.update(dt);
   characters.update(dt);
   seasons.update(dt);
+  fx.update(dt);
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
@@ -2572,8 +2607,13 @@ function updatePost() {
   u.uTime.value = (performance.now() / 1000) % 100;
   const hurtWant = player.dead || !game.playing ? 0 : Math.max(0, Math.min(1, (35 - player.health) / 25));
   u.uHurt.value += (hurtWant - u.uHurt.value) * 0.06;
+  u.uRain.value += ((fx ? fx.lensWet() : 0) - u.uRain.value) * 0.02;
+  const gold = Math.max(0, Math.min(1, (0.32 - sd.y) / 0.25)) * Math.max(0, Math.min(1, (sd.y + 0.05) / 0.1)) * (1 - Math.min(1, skyU.cover.value * 1.2)) * (game.inside ? 0 : 1);
+  u.uGold.value += (gold * 0.85 - u.uGold.value) * 0.08;
+  u.uNightG.value = game.inside ? 0 : game.night;
 }
 function render() {
+  if (!game.playing) renderer.shadowMap.needsUpdate = true;
   updateFps(); updatePost(); if (composer && quality === 'high') composer.render(); else renderer.render(scene, camera); }
 
 // slow orbit behind the title screen
