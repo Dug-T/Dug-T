@@ -173,6 +173,7 @@ function makeDriverFig(x, y, z) {
   driver.visible = false;
   return driver;
 }
+const _wq = new THREE.Quaternion(), _wv = new THREE.Vector3();
 // simple wheels: tyre, a flat hub cover and a hub, on a steering pivot
 function simpleWheel(g, x, y, z, r, front, coverM, width = 0.24) {
   const tyreM = M('tyre', () => new THREE.MeshStandardMaterial({ color: '#18181a', roughness: 0.92 }));
@@ -899,6 +900,17 @@ export class Car {
     this.body.rotation.x = this.pitch;
     this.body.rotation.z = this.roll + (this.dead ? 0.1 : 0);
     if (this.type === 'bike') this.body.rotation.z = -(this.yawRate || 0) * Math.min(1, Math.abs(this.vf || 0) / 12) * 0.35; // lean into the corner
+    // the wheels hang off the chassis, so they tilt with the body (ramps, hills, leaning) instead of staying flat
+    // and coming away from it; in the air the suspension drops them a wee bit
+    const br = this.body.rotation, bp = this.body.position;
+    _wq.setFromEuler(br);
+    for (const w of this.wheels) {
+      if (!w.base) w.base = w.pivot.position.clone();
+      _wv.copy(w.base).sub(bp).applyQuaternion(_wq).add(bp);
+      if (this.air) _wv.y -= 0.08;
+      w.pivot.position.copy(_wv);
+      w.pivot.rotation.x = br.x; w.pivot.rotation.z = br.z;
+    }
   }
   remove() { this.scene.remove(this.group); disposeObject(this.group); }
   // where the driver's door is (left-hand side kerb side for UK... driver sits on the right)

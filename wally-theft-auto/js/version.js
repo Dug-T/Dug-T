@@ -1,7 +1,26 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.8';
+export const VERSION = '5.1';
 
 export const CHANGES = [
+  ['5.1', [
+    "Fixed: the wheels came away from the car when it flew off a ramp. They now tilt with the body (off ramps, up hills, and when the motorbike leans) and drop a wee bit on the suspension in the air",
+  ]],
+  ['5.0', [
+    "Seasons! They switch on by the date (Christmas: 1 Dec to 6 Jan, Burns Night: 18 to 31 Jan, Halloween: 18 Oct to 2 Nov), or pick one any time with the new SEASON button in the pause menu",
+    "Christmas: snow, fairy lights strung along every street, a giant tree in Hero Square, and Santa's Grotto. Help Santa fly six presents down the chimneys in three minutes for $1500 and a Christmas Jumper outfit",
+    "Burns Night: twelve wild haggis loose in the city and on the Isle of Neep (wee bonnets, shorter legs on one side). Catch them on foot for $100 each and $2000 for the lot",
+    "Burns Night poetry battle at the Scunnered Stag: finish Rabbie Burns' lines faster than Rab the Bard. Keys 1-3 or tap",
+    "Halloween: glowing jack-o'-lanterns on the pavements to smash ($20 each, $1000 for all), and wee guisers in ghost sheets, witch hats and pumpkin heads who come up and tell ye terrible jokes for a sweetie",
+    "New outfits at the wardrobe: Christmas Jumper Wally and Pumpkin Wally",
+  ]],
+  ['4.9', [
+    "Reputation: Wallypool decides if ye're a LOCAL HERO or PUBLIC ENEMY NUMBER ONE. Missions and sorting out thugs make ye a hero; flattening civilians and polis makes ye a menace",
+    "Heroes get cheered in the street and 10-20% off at Granda's Armoury. Menaces get booed, folk run away, and the prices go up",
+    "The Daily Neep: the front page pops up after missions, big polis chases and daft local news. Read the back issues in the phone's new NEWS app",
+    "Mammy Wally can phone in the middle of a polis chase, then turn up in her slippers, gie the polis a row and knock two stars off. Then she gies YOU a row",
+    "Nessie the sidekick: she tail-whips any thugs or chasing polis that come near her",
+    "Nessie's hats: phone Nessie (new contact) to change her hat: a tartan Tam o' Shanter, cool shades, a party hat, a wee crown, or a traffic cone",
+  ]],
   ['4.8', [
     "Route 9: a red double-decker bus at the stop west of the flat. Drive it round six stops, stop to let folk on, and earn fares plus a $300 bonus",
     "New rides: a motorbike outside the flat (it leans into the corners), a tractor on the Isle of Neep, and a jet ski to hire for $50 at the city pier",
