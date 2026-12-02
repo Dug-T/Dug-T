@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.3';
+export const VERSION = '5.4';
 
 export const CHANGES = [
+  ['5.4', [
+    "Install it as an app: tap 📲 INSTALL AS AN APP on the title screen (on an iPhone: Share, then Add to Home Screen). It gets its own icon, runs full screen, and plays offline once it's been opened online",
+    "Save codes: SAVE SLOTS → 📤 CODE turns a slot into a short code. Copy it to another phone or computer and use 📥 LOAD A SAVE CODE there to carry on where ye left off",
+    "Puddles: after the rain, the roads fill with puddles that mirror the sky, then slowly dry out",
+    "Sea foam: white surf laps along the sea walls and round the Isle of Neep",
+    "Footprints and tyre tracks in the snow",
+    "Steam rises from manholes (more on cold nights), and the tenements have chimney pots puffing smoke",
+  ]],
   ['5.3', [
     "25 achievements, from First Wheels to Tosser of the Year. They pop up at the top of the screen, and the phone's new TROPHIES app shows what's left",
     "Difficulty in the pause menu: WEE BAIRN (half damage, dozy polis), NORMAL, or GALLUS (extra damage and an angrier polis)",

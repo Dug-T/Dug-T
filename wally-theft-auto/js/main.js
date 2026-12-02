@@ -34,6 +34,8 @@ import { initCharacters } from './characters.js';
 import { initSeasons } from './seasons.js';
 import { initFx } from './fx.js';
 import { initPolish } from './polish.js';
+import { encodeSave, codeDialog } from './savecode.js';
+import { initWorldFx } from './worldfx.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -2453,6 +2455,7 @@ const seasons = initSeasons(game, scene, world); game.seasons = seasons;
 fx = initFx(game, scene, camera, weather); game.fx = fx;
 game.missionsTotal = MISSIONS.length;
 const polish = initPolish(game, world); game.polish = polish;
+const worldFx = initWorldFx(game, scene, world, weather); game.worldFx = worldFx;
 for (const [id, label, act] of [['diffBtn', polish.diffLabel, polish.cycleDiff], ['subsBtn', polish.subsLabel, polish.cycleSubs], ['calmBtn', polish.calmLabel, polish.toggleCalm]]) { $(id).textContent = label(); $(id).onclick = () => { $(id).textContent = act(); }; }
 $('seasonBtn').textContent = seasons.label();
 $('seasonBtn').onclick = () => { $('seasonBtn').textContent = seasons.cycle(); };
@@ -2503,6 +2506,7 @@ function frame(now) {
   seasons.update(dt);
   fx.update(dt);
   polish.update(dt);
+  worldFx.update(dt);
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
@@ -2674,8 +2678,10 @@ const NESSIE_BANTER = [
   ['NESSIE: Mammy Wally gave me a scone this morning.', 'WALLY MAN: She\'s never given ME a scone!', 'NESSIE: Ye\'re no\' as cute as me, Wally.'],
 ];
 const NESSIE_LINES = ['Och aye the noo!', 'Och aye the noo! Fancy a deep-fried Mars bar?', 'Och aye the noo! Seen ma loch anywhere?', 'Och aye the noo! Nae photos, I\'m shy.', 'Och aye the noo, Wally!'];
+let codeLoaded = false; // a save code went into the slot being played: load it fresh next time PLAY is pressed
 function startGame(fresh, reload) {
   audio.init();
+  if (codeLoaded) { reload = true; codeLoaded = false; }
   if (!started || fresh || reload) {
     const s = load(fresh);
     if (started) { for (const sp of game.specs) dropObject(sp.obj); for (const p of game.pickups) dropObject(p.obj); game.specs = []; game.pickups = []; failMission(); }
@@ -2732,11 +2738,26 @@ function slotSummary(i) {
   return `Missions ${s.missionIdx || 0} / ${MISSIONS.length} · $${(s.money || 0).toLocaleString('en-GB')} · Specs ${(s.specs || []).length} / 20<br><small>Saved ${when}</small>`;
 }
 function renderSlots() {
-  $('slotList').innerHTML = [0, 1, 2].map((i) => `<div class="slot ${i === saveSlot ? 'cur' : ''}"><b>SLOT ${i + 1}${i === saveSlot ? ' · current' : ''}</b><p>${slotSummary(i)}</p><button class="btn" data-play="${i}">▶ PLAY</button><button class="btn alt" data-del="${i}">✖ CLEAR</button></div>`).join('');
+  $('slotList').innerHTML = [0, 1, 2].map((i) => `<div class="slot ${i === saveSlot ? 'cur' : ''}"><b>SLOT ${i + 1}${i === saveSlot ? ' · current' : ''}</b><p>${slotSummary(i)}</p><button class="btn" data-play="${i}">▶ PLAY</button>${store.get(slotKey(i), null) && store.get(slotKey(i), {}).v ? `<button class="btn dim" data-code="${i}">📤 CODE</button>` : ''}<button class="btn alt" data-del="${i}">✖ CLEAR</button></div>`).join('');
+  for (const b of document.querySelectorAll('[data-code]')) b.onclick = async () => { const i = +b.dataset.code; if (i === saveSlot && started) save(); codeDialog({ title: `📤 Save code for slot ${i + 1}`, code: await encodeSave(store.get(slotKey(i), {})) }); };
   for (const b of document.querySelectorAll('[data-play]')) b.onclick = () => { const i = +b.dataset.play; const changed = i !== saveSlot; saveSlot = i; store.set('wta-slot', i); $('slots').classList.add('hidden'); startGame(false, changed); };
   for (const b of document.querySelectorAll('[data-del]')) b.onclick = () => { const i = +b.dataset.del; if (store.get(slotKey(i), null) && confirm(`Clear slot ${i + 1}? This can't be undone.`)) { store.set(slotKey(i), {}); if (i === saveSlot && started) startGame(true); renderSlots(); } };
 }
 $('slotsOpen').onclick = () => { renderSlots(); $('slots').classList.remove('hidden'); };
+$('codeIn').onclick = () => codeDialog({ title: '📥 Load a save code', onLoad: async (i, obj) => {
+  if (store.get(slotKey(i), null) && store.get(slotKey(i), {}).v && !confirm(`Replace what's in slot ${i + 1} with this save?`)) throw new Error('Cancelled. Nothing was changed.');
+  store.set(slotKey(i), obj); if (i === saveSlot) codeLoaded = true; renderSlots();
+} });
+// install as an app: Android/desktop Chrome hand us a prompt to show; iPhones need Share > Add to Home Screen
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!standalone()) $('installBtn').classList.remove('hidden'); });
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone()) $('installBtn').classList.remove('hidden');
+window.addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); game.toast('📲 Installed! Wally Theft Auto is on yer home screen now, and it works offline.'); });
+$('installBtn').onclick = async () => {
+  if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r && r.outcome === 'accepted') $('installBtn').classList.add('hidden'); installEvt = null; }
+  else alert('To install on an iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen".');
+};
 $('slotsBack').onclick = () => $('slots').classList.add('hidden');
 $('howto').onclick = () => { $('help').classList.remove('hidden'); };
 $('pauseHelp').onclick = () => { $('help').classList.remove('hidden'); };
