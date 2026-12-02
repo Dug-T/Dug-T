@@ -96,8 +96,10 @@ export class Volcano {
       fragmentShader: `uniform sampler2D tLava; uniform float uFront, uTime, uCool; varying float vDist; varying vec2 vUv;
         #include <fog_pars_fragment>
         void main(){
-          if (vDist > uFront) discard;
           vec3 t = texture2D(tLava, vec2(vUv.x, vUv.y - uTime * 0.025)).rgb;
+          // the front pushes forward in lobes and toes rather than a straight line
+          float lobe = texture2D(tLava, vec2(vUv.x * 0.35 + 0.2, uFront * 0.004)).g;
+          if (vDist > uFront + (lobe - 0.5) * 9.0 * smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x) - 2.0 * (1.0 - smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x))) discard;
           float crack = t.r;
           float front = smoothstep(uFront - 30.0, uFront, vDist);
           float edge = smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x);
@@ -109,6 +111,10 @@ export class Volcano {
           vec3 col = mix(vec3(0.09, 0.04, 0.03), vec3(1.0, 0.32, 0.05) * 1.8, heat) + vec3(1.0, 0.62, 0.22) * pow(heat, 3.0) * 1.7;
           vec3 crust = vec3(0.012, 0.011, 0.011) + vec3(1.0, 0.28, 0.04) * 2.2 * pow(cracks, 1.4);
           col = mix(col, crust, cool);
+          // breakouts: now and then the crust splits and fresh lava wells up through it, then skins over again
+          float bo = texture2D(tLava, vec2(vUv.x * 0.6 + 0.37, vDist * 0.006 - uTime * 0.004)).b;
+          float breakout = cool * smoothstep(0.78, 0.9, bo) * (0.55 + 0.45 * sin(uTime * 0.7 + vDist * 0.05));
+          col = mix(col, vec3(1.0, 0.45, 0.08) * 2.4 + vec3(1.0, 0.8, 0.4) * pow(crack, 2.0), breakout);
           gl_FragColor = vec4(col * 1.5, 1.0);
           #include <fog_fragment>
           #include <tonemapping_fragment>
@@ -124,6 +130,34 @@ export class Volcano {
     this.glow = new THREE.PointLight('#ff5a1a', 0, 260, 1.6); this.glow.position.set(VOLCANO.x, craterY + 20, VOLCANO.z); scene.add(this.glow);
     // the lava flows, hidden until the eruption
     this.flows = world.paths.map((pts, k) => this.buildFlow(pts, k));
+    // the pyroclastic surge: a ring-shaped wall of boiling ash rolling outward, glowing at its base
+    if (world.noiseTex) {
+      const wm = new THREE.ShaderMaterial({
+        uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tNoise: { value: null }, uTime: { value: 0 } }]), transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+        vertexShader: `uniform sampler2D tNoise; uniform float uTime; varying vec2 vUv; varying float vN;
+          #include <fog_pars_vertex>
+          void main(){ vUv = uv; vec3 p = position;
+            float n = texture2D(tNoise, vec2(uv.x * 6.0 + uTime * 0.01, uv.y * 0.8 - uTime * 0.04)).r; vN = n;
+            p.xz *= 1.0 + (n - 0.5) * 0.12 + uv.y * 0.06;   // billows bulge out, and the top leans forward
+            vec4 mvPosition = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition;
+            #include <fog_vertex>
+          }`,
+        fragmentShader: `uniform sampler2D tNoise; uniform float uTime; varying vec2 vUv; varying float vN;
+          #include <fog_pars_fragment>
+          void main(){
+            float n = texture2D(tNoise, vec2(vUv.x * 14.0 + uTime * 0.02, vUv.y * 2.2 - uTime * 0.07)).r * 0.6 + vN * 0.4;
+            float top = 1.0 - smoothstep(0.55 + n * 0.35, 0.95, vUv.y);
+            if (top < 0.02) discard;
+            vec3 col = mix(vec3(0.16, 0.14, 0.13), vec3(0.5, 0.46, 0.42), smoothstep(0.2, 0.9, n) * (0.4 + vUv.y));
+            col += vec3(1.0, 0.35, 0.08) * smoothstep(0.25, 0.0, vUv.y) * (0.6 + 0.6 * n) * 1.6;   // glowing where it scours the ground
+            gl_FragColor = vec4(col, top * 0.96);
+            #include <fog_fragment>
+          }`,
+      });
+      wm.uniforms.tNoise.value = world.noiseTex;
+      this.surgeWall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 160, 24, true), wm); this.surgeWall.geometry.translate(0, 0.5, 0);
+      this.surgeWall.position.set(VOLCANO.x, -5, VOLCANO.z); this.surgeWall.visible = false; this.surgeWall.frustumCulled = false; this.surgeWall.renderOrder = 3; scene.add(this.surgeWall);
+    }
     // every game the mountain behaves differently: which channels the lava takes, when and how fast, how often it throws bombs
     const R = rng((hooks.seed || 2024) * 13 + 5); this.seedR = R;
     this.flows.forEach((f) => { f.start = R() * 40; f.speed *= 0.75 + R() * 0.6; f.off = R() < 0.3; });
@@ -170,6 +204,7 @@ export class Volcano {
     this.flowLights = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight('#ff6a20', 0, 110, 1.7); scene.add(l); this.flowLights.push(l); }
     this.bombLight = new THREE.PointLight('#ff7a30', 0, 140, 1.6); scene.add(this.bombLight);
     this.glow = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)); this.flash = 0; this.lightT = 6; this.nearFront = 1e9;
+    this.bolts = []; this.boltMat = new THREE.LineBasicMaterial({ color: '#f4eeff', transparent: true, opacity: 1, fog: false }); this.toppling = []; this.charM = new THREE.MeshStandardMaterial({ color: '#1c1714', roughness: 1 });
     // a soft glow hanging over the crater, growing with the eruption
     this.craterGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ff6a20', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
     this.craterGlow.position.set(VOLCANO.x, this.craterY + 18, VOLCANO.z); scene.add(this.craterGlow);
@@ -297,7 +332,9 @@ export class Volcano {
     this.ashFall.update(dt, 0.05, 0, 0.1);
     // ---- lightning in the column ----
     this.flash *= Math.max(0, 1 - dt * 6);
-    if (stageIdx >= 3) { this.lightT -= dt; if (this.lightT <= 0) { this.lightT = 3 + Math.random() * 9; this.flash = 1; if (this.hooks.onLightning) this.hooks.onLightning(distP); } }
+    if (stageIdx >= 2) { this.lightT -= dt; if (this.lightT <= 0) { this.lightT = stageIdx >= 3 ? 1.5 + Math.random() * 4 : 5 + Math.random() * 10; this.flash = stageIdx >= 3 ? 1 : 0.5; this.bolt(); if (this.hooks.onLightning) this.hooks.onLightning(distP); } }
+    for (let i = this.bolts.length - 1; i >= 0; i--) { const b = this.bolts[i]; b.t -= dt; b.m.material.opacity = b.t > 0 ? (0.6 + 0.4 * Math.sin(b.t * 90)) * Math.min(1, b.t * 6) : 0; if (b.t <= 0) { this.scene.remove(b.m); b.m.geometry.dispose(); this.bolts.splice(i, 1); } }
+    for (let i = this.toppling.length - 1; i >= 0; i--) { const tp = this.toppling[i]; if (tp.a < 1.48) { tp.v += dt * 1.6 * Math.cos(tp.a) + dt * 0.15; tp.a = Math.min(1.48, tp.a + tp.v * dt); tp.pivot.rotation.x = tp.a; if (tp.a >= 1.48 && this.hooks.onTreeFall) this.hooks.onTreeFall(tp.x, tp.z); } tp.life -= dt; if (tp.flame) { const k = Math.max(0, Math.min(1, tp.life / 8)); tp.flame.scale.set(2.2 * k + 0.01, 3.6 * k + 0.01, 1); if (tp.life <= 0) { tp.pivot.remove(tp.flame); tp.flame = null; } } }
     this.glow[0].set(VOLCANO.x, VOLCANO.z, 70, [0, 0.15, 0.35, 0.9, 1][stageIdx]);
     { const g = [0, 0.1, 0.25, 0.7, 0.85][stageIdx] * (0.8 + 0.2 * Math.sin(this.t * 5.3) * Math.sin(this.t * 2.1)); this.craterGlow.material.opacity += (g - this.craterGlow.material.opacity) * Math.min(1, dt * 2); const sc = 70 + stageIdx * 40; this.craterGlow.scale.set(sc, sc * 0.8, 1); }
     if (p < 0.72) for (let i = 1; i < 8; i++) this.glow[i].w = 0;
@@ -363,6 +400,7 @@ export class Volcano {
       }
     }
     this.surge.update(dt, 0.25, -1.5, 0);
+    if (this.surgeWall) { const on = this.surgeR > 0; this.surgeWall.visible = on; if (on) { this.surgeWall.scale.set(this.surgeR, 150 + this.surgeR * 0.12, this.surgeR); this.surgeWall.material.uniforms.uTime.value = this.t; } }
     // fires burn down
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i]; f.t -= dt;
@@ -384,7 +422,7 @@ export class Volcano {
   burnAlongFlow(f) {
     const fp = this.frontPoint(f); if (!fp) return;
     for (const o of this.world.obstaclesNear(fp.x, fp.z)) {
-      if (o.alive && o.v != null && Math.hypot(o.x - fp.x, o.z - fp.z) < 9) { this.world.fellTree(o); if (this.fires.length < 40) this.fire(o.x, heightAt(o.x, o.z), o.z, 25); }
+      if (o.alive && o.v != null && Math.hypot(o.x - fp.x, o.z - fp.z) < 9) { this.topple(o); if (this.fires.length < 40) this.fire(o.x, heightAt(o.x, o.z), o.z, 25); }
     }
   }
   // how much lava heat is at a point: 1 inside a flow, fading to 0 within a couple of metres of its edge
@@ -467,7 +505,7 @@ export class Volcano {
     const sc = new THREE.Mesh(this.scorchG, this.scorchM); sc.rotation.x = -Math.PI / 2; sc.position.set(x, y + 0.15, z); sc.scale.setScalar(radius * 0.9); this.scene.add(sc); this.scorches.push(sc);
     if (this.scorches.length > 60) this.scene.remove(this.scorches.shift());
     if (this.fires.length < 40) this.fire(x, y, z, 45);
-    for (const o of this.world.obstaclesNear(x, z)) if (o.alive && o.v != null && Math.hypot(o.x - x, o.z - z) < radius) { this.world.fellTree(o); if (this.fires.length < 40 && Math.random() < 0.5) this.fire(o.x, heightAt(o.x, o.z), o.z, 30); }
+    for (const o of this.world.obstaclesNear(x, z)) if (o.alive && o.v != null && Math.hypot(o.x - x, o.z - z) < radius) { this.topple(o); if (this.fires.length < 40 && Math.random() < 0.5) this.fire(o.x, heightAt(o.x, o.z), o.z, 30); }
     if (this.hooks.onExplode) this.hooks.onExplode(x, y, z, radius, false);
   }
   // a cold rock lands: dust, a crater mark and anyone underneath it is crushed
@@ -477,6 +515,27 @@ export class Volcano {
     if (this.scorches.length > 60) this.scene.remove(this.scorches.shift());
     for (const o of this.world.obstaclesNear(x, z)) if (o.alive && o.v != null && Math.hypot(o.x - x, o.z - z) < radius * 0.6) this.world.fellTree(o);
     if (this.hooks.onExplode) this.hooks.onExplode(x, y, z, radius, false, true);
+  }
+  // a jagged bolt with a couple of branches, somewhere inside the ash column
+  bolt() {
+    const top = this.craterY || 120, pts = [], branch = (x, y, z, dx, dz, n, len) => { const seg = []; for (let i = 0; i < n; i++) { seg.push(new THREE.Vector3(x, y, z)); x += dx * len + (Math.random() - 0.5) * len * 1.4; z += dz * len + (Math.random() - 0.5) * len * 1.4; y -= len * (0.4 + Math.random() * 0.6); } seg.push(new THREE.Vector3(x, y, z)); return seg; };
+    const a = Math.random() * 6.28, r0 = Math.random() * 60, x0 = VOLCANO.x + Math.cos(a) * r0, z0 = VOLCANO.z + Math.sin(a) * r0, y0 = top + 40 + Math.random() * 120, da = a + (Math.random() - 0.5) * 2;
+    const main = branch(x0, y0, z0, Math.cos(da), Math.sin(da), 9, 14 + Math.random() * 10);
+    const add = (seg) => { for (let i = 0; i < seg.length - 1; i++) pts.push(seg[i], seg[i + 1]); };
+    add(main); for (let k = 0; k < 3; k++) { const s0 = main[2 + Math.floor(Math.random() * 5)], db = da + (Math.random() - 0.5) * 2.5; add(branch(s0.x, s0.y, s0.z, Math.cos(db), Math.sin(db), 4, 9)); }
+    const m = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), this.boltMat.clone()); m.frustumCulled = false; m.renderOrder = 5; this.scene.add(m);
+    this.bolts.push({ m, t: 0.35 + Math.random() * 0.3 });
+    const l = this.flashes.reduce((p, q) => (p.intensity < q.intensity ? p : q)); l.position.copy(main[4]); l.intensity = 9000; l.color.set('#c8c0ff'); setTimeout(() => l.color.set('#ffa040'), 200);
+  }
+  // a burning palm: it goes up in flames and topples over, leaving a charred trunk on the ground
+  topple(o) {
+    this.world.fellTree(o);
+    if (this.toppling.length > 30) return;
+    const pivot = new THREE.Group(), h = 7 + Math.random() * 3, trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, h, 7), this.charM);
+    trunk.position.y = h / 2; trunk.castShadow = true; pivot.add(trunk);
+    const flame = makeFlame(); flame.position.y = h * 0.7; pivot.add(flame);
+    pivot.position.set(o.x, heightAt(o.x, o.z), o.z); pivot.rotation.order = 'YXZ'; pivot.rotation.y = Math.random() * 6.28; this.scene.add(pivot);
+    this.toppling.push({ pivot, flame, a: 0, v: 0, life: 18 + Math.random() * 10, x: o.x, z: o.z });
   }
   fire(x, y, z, life) {
     const s = makeFlame(); s.position.set(x, y, z); this.scene.add(s);

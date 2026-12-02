@@ -13,7 +13,7 @@ const place = (g, x, z, y = null, yaw = 0) => { g.position.set(x, y == null ? he
 
 export function buildProps(scene, world, quality) {
   const hi = quality !== 'low';
-  const P = { shelters: [], water: [], fires: [], anim: [], signs: [] };
+  const P = { shelters: [], water: [], fires: [], anim: [], signs: [], huts: [] };
   const thatch = new THREE.MeshStandardMaterial({ map: thatchTexture(), roughness: 1 });
   const woodM = mat('#7a5a34', 0.9), darkWood = mat('#4a3520', 0.9), metal = new THREE.MeshStandardMaterial({ map: metalTexture(), roughness: 0.5, metalness: 0.6 });
   const concrete = new THREE.MeshStandardMaterial({ map: concreteTexture(), roughness: 0.95 }), steel = mat('#4a5058', 0.45, { metalness: 0.7 });
@@ -52,6 +52,7 @@ export function buildProps(scene, world, quality) {
       const g = hut(4 + r() * 1.5, 3.5 + r() * 1.5, 2.6);
       scene.add(shadow(place(g, v.x + dx, v.z + dz, v.y, yaw)));
       P.shelters.push({ x: v.x + dx, z: v.z + dz, r: 3 });
+      P.huts.push({ g, roof: g.children[1], walls: g.children[0], x: v.x + dx, z: v.z + dz, roofY: g.children[1].position.y, burn: 0 });
     });
     // the radio hut gets an aerial and a sign
     const aerial = cyl(0.03, 0.03, 4, steel, 6); place(aerial, v.x + 12 + 1.6, v.z + 2 - 1.5, v.y + 4.5); scene.add(aerial);

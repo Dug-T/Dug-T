@@ -90,9 +90,9 @@ function applyQuality() {
     composer.addPass(bloom);
     // a film grade: a soft vignette, a warm tint, grain, and the colour draining out as the ash thickens
     gradePass = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAsh: { value: 0 }, uHurt: { value: 0 }, uHeat: { value: 0 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uShaft: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAberr: { value: 0 }, uBlur: { value: 0 }, uFlare: { value: 0 }, uAspect: { value: 1.6 }, uLava: { value: 0 } },
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAsh: { value: 0 }, uHurt: { value: 0 }, uHeat: { value: 0 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uShaft: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAberr: { value: 0 }, uBlur: { value: 0 }, uFlare: { value: 0 }, uAspect: { value: 1.6 }, uLava: { value: 0 }, uUnder: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uAsh, uHurt, uHeat, uShaft, uAberr, uBlur, uFlare, uAspect, uLava; uniform vec2 uSun; uniform vec3 uTint; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime, uAsh, uHurt, uHeat, uShaft, uAberr, uBlur, uFlare, uAspect, uLava, uUnder; uniform vec2 uSun; uniform vec3 uTint; varying vec2 vUv;
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         void main(){
           vec2 uv = vUv;
@@ -104,6 +104,7 @@ function applyQuality() {
             for (int i = 1; i <= 4; i++) { vec3 sm = texture2D(tDiffuse, vUv - vec2(0.0, 0.012 * float(i))).rgb; hot = max(hot, smoothstep(0.8, 1.8, sm.r - sm.b * 1.2) * (1.0 - float(i) * 0.18)); }
             if (hot > 0.0) { float w = sin(vUv.y * 110.0 + uTime * 9.0) * cos(vUv.x * 80.0 - uTime * 6.0) + 0.5 * sin(vUv.y * 230.0 - uTime * 13.0); uv += vec2(w * 0.8, w * 0.4) * 0.003 * hot * uLava; }
           }
+          if (uUnder > 0.01) uv += vec2(sin(uv.y * 38.0 + uTime * 2.1), cos(uv.x * 29.0 + uTime * 1.7)) * 0.0028 * uUnder;
           vec4 c = texture2D(tDiffuse, uv);
           // the colours split at the edges when you are hurt, cooking or being shaken
           if (uAberr > 0.002) { vec2 off = (uv - 0.5) * uAberr * 0.014; c.r = texture2D(tDiffuse, uv + off).r; c.b = texture2D(tDiffuse, uv - off).b; }
@@ -111,6 +112,11 @@ function applyQuality() {
           if (uBlur > 0.002) { vec2 dir = (uv - 0.5) * uBlur * 0.07; vec3 acc = c.rgb; for (int i = 1; i < 8; i++) acc += texture2D(tDiffuse, uv - dir * float(i) / 8.0).rgb; c.rgb = acc / 8.0; }
           // shafts of light: bright sky sampled along the line to the sun
           if (uShaft > 0.002) { vec2 dd = (uSun - uv) / 28.0; vec2 pp = uv; vec3 acc = vec3(0.0); float wgt = 1.0; for (int i = 0; i < 28; i++) { pp += dd; vec3 sm = texture2D(tDiffuse, pp).rgb; acc += max(sm - 1.1, 0.0) * wgt; wgt *= 0.95; } c.rgb += acc * 0.045 * uShaft; }
+          // under the sea: the picture wobbles and slanting beams of sunlight sway down from the surface
+          if (uUnder > 0.01) {
+            float rays = 0.0; for (int i = 0; i < 3; i++) { float fi = float(i); rays += smoothstep(0.75, 1.0, sin((vUv.x + vUv.y * 0.35) * (13.0 + fi * 7.0) + uTime * (0.6 + fi * 0.35) + fi * 2.0)); }
+            c.rgb += vec3(0.45, 0.75, 0.8) * rays * 0.12 * smoothstep(0.1, 1.0, vUv.y) * uUnder;
+          }
           vec2 d = vUv - 0.5; float vig = 1.0 - smoothstep(0.35, 1.05, dot(d, d) * 2.2);
           c.rgb *= mix(0.55, 1.0, vig);
           // a lens flare: ghosts strung along the line through the centre, and a faint halo, when the sun is in view and not hidden
@@ -259,6 +265,7 @@ const volcano = new Volcano(scene, world, quality, {
     { const db = Math.hypot(x - boat.x, z - boat.z); if (db < r * 1.6) boat.damage((cold ? 90 : 70) * (1 - db / (r * 1.6)), { onDestroyed: () => { toast('The skiff is wrecked!', 3); } }); }
     for (const v of cars) { const dj = Math.hypot(x - v.x, z - v.z); if (dj < r * 1.6) v.damage((cold ? 90 : 70) * (1 - dj / (r * 1.6)), { onDestroyed: () => { toast(`The ${v.name} is wrecked!`, 3); } }); }
     scareSurvivors(x, z, 60, 8);
+    if (!cold) for (const h of props.huts) if (Math.hypot(h.x - x, h.z - z) < r * 1.4 + 3) igniteHut(h);
     if (d < r * 1.5 && !player.inBunker) { const dmg = (cold ? 110 : 75) * (1 - d / (r * 1.5)); hurt(dmg, cold ? 'crushed by a falling rock' : 'blown apart by a lava bomb'); injure(cold ? 'cut' : 'burn'); cam.kick = Math.min(1, cam.kick + 0.6); }
     else if (d < 60) cam.kick = Math.min(1, cam.kick + 0.25);
     if (d < 28 && !player.inBunker && !player.dead && !game.over && game.t - (game.lastSlow || -99) > 10) { game.slow = 1.1; game.lastSlow = game.t; }
@@ -841,6 +848,26 @@ function updateQuakes(dt) {
   }
   if (game.quakeT > 0) { game.quakeT -= dt; cam.kick = Math.max(cam.kick, 0.7 * Math.min(1, game.quakeT)); }
   if (bridge) bridge.update(dt);
+}
+
+// ---------------- huts: they burn when a bomb lands on them, and their roofs sag under the weight of ash ----------------
+const charM = new THREE.MeshStandardMaterial({ color: '#221c18', roughness: 1 });
+function igniteHut(h) {
+  if (h.burn) return; h.burn = 1; h.flame = makeFlame(); h.flame.position.set(h.x, h.g.position.y + h.roofY, h.z); h.flame.scale.set(4, 6, 1); scene.add(h.flame);
+  h.roof.material = h.roof.material.clone(); h.walls.material = h.walls.material.clone(); h.c0 = h.roof.material.color.clone(); h.w0 = h.walls.material.color.clone();
+  if (Math.hypot(h.x - player.x, h.z - player.z) < 120) toast('A hut has caught fire!', 2.5);
+}
+function updateHuts(dt) {
+  const sag = clamp((U.uAshDepth.value - 0.35) / 0.5, 0, 1);
+  for (const h of props.huts) {
+    if (h.burn) {
+      h.burn += dt; const k = clamp(h.burn / 40, 0, 1);
+      h.roof.material.color.copy(h.c0).lerp(charM.color, k); h.walls.material.color.copy(h.w0).lerp(charM.color, k * 0.8);
+      const f = h.burn < 55 ? Math.min(1, h.burn / 4) * (1 - smooth(40, 55, h.burn)) : 0; h.flame.scale.set(4 * f + 0.01, 6 * f + 0.01, 1);
+      if (Math.random() < 0.3 * f) volcano.plume.emit(h.x, h.g.position.y + h.roofY + 2, h.z, 0, 3, 0, 4, 7, 0.75, 0.4, 1.6);
+      if (h.burn > 35) { h.roof.position.y = h.roofY - Math.min(2.2, (h.burn - 35) * 0.25); h.roof.rotation.z = Math.min(0.35, (h.burn - 35) * 0.04); }
+    } else if (sag > 0) { h.roof.scale.set(1, 1 - sag * 0.3, 1); h.roof.position.y = h.roofY - sag * 0.35; h.roof.rotation.x = sag * 0.12; }
+  }
 }
 
 // ---------------- one hazard test for everyone: lava, mud and floodwater ----------------
@@ -1581,6 +1608,7 @@ function updatePlayer(dt) {
   const g2 = walkHeight(player.x, player.z, player.y);
   // jumping and gravity
   if (player.swimming) { updateDive(dt); player.vy = 0; player.onGround = true; }
+  else if (player.breath !== undefined && player.breath < 1) { player.breath = Math.min(1, player.breath + dt / 2.5); setHTML('breath', player.breath < 0.98 ? '🫧'.repeat(Math.ceil(player.breath * 8)) : ''); }
   else {
     if (player.onGround && input.pressed('jump') && s.stamina > 5) { player.vy = 5.2; player.onGround = false; s.stamina -= 5; audio.jump(); }
     player.vy -= 14 * dt; player.y += player.vy * dt;
@@ -1683,6 +1711,8 @@ function updateAtmosphere(dt, vfx) {
   U.uSkyTop.value.set('#2a72d6').lerp(tmpC.set('#3b4a7a'), dusk).lerp(tmpC.set('#050915'), night);
   U.uHorizon.value.set('#cfe4f5').lerp(tmpC.set('#ffb080'), dusk * (0.4 + 0.6 * dayK)).lerp(tmpC.set('#101a30'), night * 0.92);
   if (game.rain > 0.01) { U.uSkyTop.value.lerp(tmpC.set('#56606c').multiplyScalar(0.3 + 0.7 * dayK), game.rain * 0.65); U.uHorizon.value.lerp(tmpC.set('#8a949c').multiplyScalar(0.3 + 0.7 * dayK), game.rain * 0.55); U.uCloud.value = Math.max(U.uCloud.value, 0.3 + game.rain * 0.65); }
+  { const redK = dusk * clamp(smooth(0.25, 0.5, p) + ash * 2.5, 0, 1) * (1 - smooth(0.55, 0.9, ash)) * (1 - game.rain);
+    U.uHorizon.value.lerp(tmpC.set('#d8401c'), redK * 0.75); U.uSkyTop.value.lerp(tmpC.set('#5a1a24'), redK * 0.55); U.uSunCol.value.lerp(tmpC.set('#ff3a10'), redK * 0.7); }
   U.uSky.value.copy(U.uHorizon.value).lerp(tmpC.set('#4a4542').multiplyScalar(0.25 + 0.75 * dayK), ash);
   // one shadow-casting light: the sun by day, the moon by night, swapped at the horizon where both are faint
   if (sy > -0.02) { lightDir.copy(U.uSun.value); sun.color.copy(U.uSunCol.value); sun.intensity = 2.8 * (1 - ash * 0.8) * smooth(-0.02, 0.25, sy) * (0.55 + 0.45 * Math.max(0, sy)); }
@@ -1702,8 +1732,8 @@ function updateAtmosphere(dt, vfx) {
   const rbWant = game.wet > 0.2 && game.rain < 0.12 && dayK > 0.6 && sy < 0.5 && ash < 0.2 ? 1 : 0; U.uRainbow.value += (rbWant - U.uRainbow.value) * Math.min(1, dt * 0.15);
   // mist lying in the low ground at dawn and after the rain
   { const dawnK = clamp(1 - Math.abs(dayNight.hour - 6.6) / 2.4, 0, 1), mk = clamp(dawnK + game.wet * 0.35 * dayK, 0, 1) * (1 - ash) * (player.inBunker ? 0 : 1);
-    fx.mistAcc = (fx.mistAcc || 0) + dt * mk * (quality === 'low' ? 3 : 7);
-    while (fx.mistAcc >= 1) { fx.mistAcc--; const a = Math.random() * 6.3, r = 20 + Math.random() * 150, x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r, h = heightAt(x, z); if (h < 1 || h > 32) continue; fx.mist.emit(x, h + 1.5 + Math.random() * 3, z, 0.3 + Math.random() * 0.3, 0.05, (Math.random() - 0.5) * 0.3, 26 + Math.random() * 24, 18 + Math.random() * 10, Math.random(), 0.16, 1.2, 1); }
+    fx.mistAcc = (fx.mistAcc || 0) + dt * mk * (quality === 'low' ? 4 : 11);
+    while (fx.mistAcc >= 1) { fx.mistAcc--; const a = Math.random() * 6.3, r = 20 + Math.random() * 150, x = player.x + Math.cos(a) * r, z = player.z + Math.sin(a) * r, h = heightAt(x, z); if (h < 1 || h > 40) continue; const hollow = (heightAt(x + 25, z) + heightAt(x - 25, z) + heightAt(x, z + 25) + heightAt(x, z - 25)) / 4 - h; if (hollow < 1.5 && Math.random() < 0.7) continue; fx.mist.emit(x, h + 1 + Math.random() * 2.5, z, 0.3 + Math.random() * 0.3, 0.05, (Math.random() - 0.5) * 0.3, 26 + Math.random() * 24, 18 + Math.random() * 10, Math.random(), 0.16, 1.2, 1); }
     fx.mist.update(dt, 0.02, 0, 0.15); fx.mist.u.uScale.value = innerHeight * 1.1; fx.mist.u.uLight.value = 0.25 + 0.75 * dayK; } hemi.intensity += (vfx.flash || 0) * 1.8;
   for (let i = 0; i < 8; i++) U.uGlow.value[i].copy(volcano.glow[i]);
   if (gradePass) {
@@ -2096,7 +2126,7 @@ function frame(now) {
     npcs.update(dt, { player, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
     updateHeli(dt);
     wild.update(dt, { player, stageIdx: vfx.stageIdx, heatAt: hazardAt });
-    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt);
+    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt);
     updateGas(dt, vfx.stageIdx); updateWaypoint(dt); updateBroadcasts();
     if (player.wasSwimming && !player.swimming && !player.inBoat) lensBurst = 14;
     updateLens(dt, lensBurst); lensBurst = 0;
@@ -2142,7 +2172,7 @@ function frame(now) {
   budgetLights();
   world.followSea(camera);
   { // under the surface: murky blue-green and short sight (further with a dive mask)
-    const uw = game.started && camera.position.y < seaY() - 0.05; document.body.classList.toggle('uw', uw);
+    const uw = game.started && camera.position.y < seaY() - 0.05; document.body.classList.toggle('uw', uw); if (gradePass) gradePass.uniforms.uUnder.value = uw ? (1 - volcano.ash) * (1 - dayNight.night) : 0;
     if (uw) { scene.fog.color.set(volcano.ash > 0.3 ? '#2a3a38' : '#0b4a58'); scene.fog.near = 0.5; scene.fog.far = player.inv.count('divemask') ? 45 : 16; }
   }
   try { world.reflect(renderer, camera, scene, quality === 'ultra' && game.started && !player.inBunker, [...world.smallPlants, rainLines, gasFx.points, fx.dust.points, fx.spray.points, fx.mist.points, fx.leaves.points, fx.fireflies.points, fx.sparks.points, volcano.ashFall.points, decals.foot.m, decals.tyre.m, pillar]);
@@ -2162,7 +2192,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');
