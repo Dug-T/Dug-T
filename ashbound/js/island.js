@@ -158,12 +158,12 @@ export function buildIsland(scene, quality) {
   const bumpTex = tex.noise.clone(); bumpTex.repeat.set(140, 140); bumpTex.needsUpdate = true;
   const ground = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, bumpMap: bumpTex, bumpScale: hi ? 0.9 : 0.5 });
   ground.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tSand: { value: tex.sand }, tGrass: { value: tex.grass }, tRock: { value: tex.rock }, tAsh: { value: tex.ash }, tNoise: { value: tex.noise }, uAsh: U.uAsh, uTime: U.uTime, uCloud: U.uCloud, uGlow: U.uGlow, uNight: U.uNight, uWet: U.uWet });
+    Object.assign(sh.uniforms, { tSand: { value: tex.sand }, tGrass: { value: tex.grass }, tRock: { value: tex.rock }, tAsh: { value: tex.ash }, tNoise: { value: tex.noise }, uAsh: U.uAsh, uTime: U.uTime, uCloud: U.uCloud, uGlow: U.uGlow, uNight: U.uNight, uWet: U.uWet }); sh.uniforms.uSkyC = U.uSky;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNormal;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNormal = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNormal; uniform sampler2D tSand, tGrass, tRock, tAsh, tNoise; uniform float uAsh, uTime, uCloud, uNight, uWet; uniform vec4 uGlow[8]; vec3 lavaGlow = vec3(0.0);')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNormal; uniform sampler2D tSand, tGrass, tRock, tAsh, tNoise; uniform float uAsh, uTime, uCloud, uNight, uWet; uniform vec3 uSkyC; uniform vec4 uGlow[8]; vec3 lavaGlow = vec3(0.0); float puddle = 0.0;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float hgt = vWPos.y; float slope = 1.0 - vWNormal.y;
         float n = texture2D(tNoise, vWPos.xz * 0.011).r;
@@ -180,6 +180,11 @@ export function buildIsland(scene, quality) {
         col *= mix(0.68, 1.0, smoothstep(-0.6, 1.3, hgt));
         col *= mix(1.0, 0.68 + 0.12 * sandW, uWet * smoothstep(0.2, 1.0, hgt)); // rain darkens the ground
         col = mix(col, vec3(0.4, 0.38, 0.36) * (0.7 + 0.6 * n), uAsh * smoothstep(0.4, 3.0, hgt) * 0.9);
+        // puddles collect in the flat ground as it rains, and the soil around them turns to dark glossy mud
+        { float pn = texture2D(tNoise, vWPos.xz * 0.045 + 0.17).r; float flatK = 1.0 - smoothstep(0.03, 0.09, slope);
+          puddle = smoothstep(0.7 - uWet * 0.12, 0.74 - uWet * 0.12, pn) * flatK * smoothstep(0.35, 0.8, uWet) * smoothstep(0.6, 1.5, hgt) * (1.0 - rockW);
+          float mud = smoothstep(0.6 - uWet * 0.12, 0.7 - uWet * 0.12, pn) * flatK * uWet * (1.0 - rockW);
+          col = mix(col, col * vec3(0.55, 0.48, 0.4), mud * 0.7); col = mix(col, vec3(0.1, 0.09, 0.08), puddle * 0.85); }
         // sunlight dancing on the shallow seabed
         if (hgt < 0.2) { float ca = texture2D(tNoise, vWPos.xz * 0.07 + uTime * 0.025).r * texture2D(tNoise, vWPos.xz * 0.1 - uTime * 0.02 + 0.5).r; col += vec3(0.5, 0.6, 0.55) * pow(ca, 2.2) * 4.0 * smoothstep(-14.0, -1.0, hgt) * (1.0 - uAsh) * (1.0 - uNight); }
         // cloud shadows drifting over the island
@@ -188,8 +193,8 @@ export function buildIsland(scene, quality) {
         // the ground lit orange around the lava
         for (int gi = 0; gi < 8; gi++) { float gd = distance(vWPos.xz, uGlow[gi].xy); lavaGlow += vec3(1.0, 0.38, 0.08) * uGlow[gi].w * smoothstep(uGlow[gi].z, 0.0, gd) * (0.85 + 0.15 * sin(uTime * 3.0 + gd * 0.5)); }
         diffuseColor.rgb *= col;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, uWet * (1.0 - rockW * 0.3) * smoothstep(0.2, 1.0, hgt));')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lavaGlow * diffuseColor.rgb * 2.5 + lavaGlow * 0.25;');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, uWet * (1.0 - rockW * 0.3) * smoothstep(0.2, 1.0, hgt)); roughnessFactor = mix(roughnessFactor, 0.04, puddle);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lavaGlow * diffuseColor.rgb * 2.5 + lavaGlow * 0.25;\n{ float fres = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0); totalEmissiveRadiance += (uSkyC * (0.25 + 0.75 * fres) * 0.55 + lavaGlow * 0.6) * puddle; }');
   };
   const terrain = new THREE.Mesh(geo, ground);
   terrain.receiveShadow = true; terrain.castShadow = false;

@@ -1,7 +1,17 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.3';
+export const VERSION = '3.4';
 
 export const CHANGES = [
+  ['3.4', [
+    'Volcanic lightning: jagged bolts crackle through the ash column during the ashfall and the eruption, lighting the clouds from inside',
+    'The pyroclastic surge is now a towering, boiling wall of ash rolling out from the mountain, glowing where it scours the ground',
+    'Lava fronts push forward in lobes and toes, and fresh lava breaks out through the cooled black crust behind them',
+    'Burning world: palms caught by lava or bombs go up in flames and topple over, village huts hit by bombs burn, char and cave in, and roofs sag under the weight of ash',
+    'Puddles form in flat ground during the rain and mirror the sky (and the lava glow), with dark glossy mud around them',
+    'Under the sea: slanting sunbeams sway down from the surface and the view wobbles gently',
+    'Thicker banks of mist settle in the valleys at dawn and after the rain',
+    'Volcanic sunsets: as fine ash spreads through the sky, dusk turns deep blood red',
+  ]],
   ['3.3', [
     'Diving: press JUMP while swimming to dive. Craft a dive mask to stay down longer and go deeper, explore the coral reef off the village, find the ferry\'s lost cargo in four sunken crates, and spear the giant groupers',
     'A new way off the island: the seaplane off Raft Beach. Find two jerrycans of fuel, patch a leaking float and fly out with up to three survivors, but only before the ash gets too thick for its engine',
