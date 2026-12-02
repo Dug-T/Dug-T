@@ -380,7 +380,18 @@ function driveTick(dt) {
     onFlood: () => { audio.flood(); toast(`The engine floods. Deep water and a ${car.name} don't mix.`, 3); voice.say('The engine\'s flooded. Out, out!', 'You', true); },
     onDestroyed: () => { toast(`The ${car.name} is wrecked!`, 3); audio.explosion(0); } });
   car.trackDist = (car.trackDist || 0) + Math.abs(car.speed) * dt;
-  if (car.trackDist > 0.7) { car.trackDist = 0; const fx2 = Math.sin(car.yaw), fz2 = Math.cos(car.yaw), lx = fz2, lz = -fx2, [cx, cz] = car.spec.corners[2]; for (const sd of [1, -1]) { const x = car.x + lx * cx * sd + fx2 * cz, z = car.z + lz * cx * sd + fz2 * cz; if (marksOn(x, z)) stamp(decals.tyre, x, z, car.yaw); } }
+  // tyre tracks: laid every 0.6 m along the path the back wheels took since the last ones, so they don't break up at speed
+  { const fx2 = Math.sin(car.yaw), fz2 = Math.cos(car.yaw), lx = fz2, lz = -fx2, [cx, cz] = car.spec.corners[2];
+    const ax = car.x + fx2 * cz, az = car.z + fz2 * cz, L = car.lastMark;
+    if (!L || Math.hypot(ax - L.x, az - L.z) > 12) car.lastMark = { x: ax, z: az };
+    else {
+      const d = Math.hypot(ax - L.x, az - L.z), n = Math.floor(d / 0.6);
+      for (let i = 1; i <= n; i++) {
+        const t = (i * 0.6) / d, px = L.x + (ax - L.x) * t, pz = L.z + (az - L.z) * t;
+        if (car.y - heightAt(car.x, car.z) < 1.2) for (const sd of [1, -1]) { const x = px + lx * cx * sd, z = pz + lz * cx * sd, col = tyreMark(x, z); if (col) stamp(decals.tyre, x, z, car.yaw, col); }
+      }
+      if (n > 0) { const t = (n * 0.6) / d; car.lastMark = { x: L.x + (ax - L.x) * t, z: L.z + (az - L.z) * t }; }
+    } }
   if (car === quad) { game.stats.quadDist += Math.abs(quad.speed) * dt; if (game.stats.quadDist > 1000) unlock('quad'); }
   if (game.progress >= 0.55) {
     const m = volcano.mudAt(car.x, car.z);
@@ -419,14 +430,17 @@ const decals = (() => {
   const paint = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); fn(x, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const footTex = paint(64, 128, (x) => { x.fillStyle = '#fff'; x.beginPath(); x.ellipse(32, 44, 18, 30, 0, 0, 7); x.fill(); x.beginPath(); x.ellipse(32, 100, 14, 20, 0, 0, 7); x.fill(); x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 6; i++) { x.fillRect(10, 22 + i * 9, 44, 3); } });
   const tyreTex = paint(64, 128, (x) => { x.fillStyle = '#fff'; x.fillRect(6, 0, 52, 128); x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 9; i++) { x.save(); x.translate(32, i * 15 + 4); x.rotate(i % 2 ? 0.5 : -0.5); x.fillRect(-20, -3, 40, 6); x.restore(); } });
-  const mk = (tex, n, w, l) => { const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: tex, color: '#1a120a', transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true }), n); m.frustumCulled = false; m.count = 0; m.renderOrder = 1; scene.add(m); return { m, n, i: 0, filled: 0 }; };
-  return { foot: mk(footTex, 260, 0.2, 0.36), tyre: mk(tyreTex, 420, 0.34, 0.8) };
+  const mk = (tex, n, w, l) => { const g = new THREE.PlaneGeometry(w, l); g.rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: tex, color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true }), n); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setColorAt(i, new THREE.Color('#1a120a')); m.count = 0; m.renderOrder = 1; scene.add(m); return { m, n, i: 0, filled: 0 }; };
+  return { foot: mk(footTex, 260, 0.2, 0.36), tyre: mk(tyreTex, 1400, 0.34, 0.8) };
 })();
 const _dq = new THREE.Quaternion(), _dy = new THREE.Quaternion(), _dm = new THREE.Matrix4(), _dv = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), _ONE = new THREE.Vector3(1, 1, 1), _dn = new THREE.Vector3();
-function stamp(d, x, z, yaw) {
+function stamp(d, x, z, yaw, col = MARK_COL.dirt) {
   normalAt(x, z, _dn); _dq.setFromUnitVectors(_UP, _dn); _dy.setFromAxisAngle(_UP, yaw); _dq.multiply(_dy);
-  _dm.compose(_dv.set(x, heightAt(x, z) + 0.07, z), _dq, _ONE); d.m.setMatrixAt(d.i, _dm); d.i = (d.i + 1) % d.n; d.filled = Math.min(d.n, d.filled + 1); d.m.count = d.filled; d.m.instanceMatrix.needsUpdate = true;
+  _dm.compose(_dv.set(x, heightAt(x, z) + 0.07, z), _dq, _ONE); d.m.setMatrixAt(d.i, _dm); d.m.setColorAt(d.i, col); d.m.instanceColor.needsUpdate = true; d.i = (d.i + 1) % d.n; d.filled = Math.min(d.n, d.filled + 1); d.m.count = d.filled; d.m.instanceMatrix.needsUpdate = true;
 }
+const MARK_COL = { dirt: new THREE.Color('#1a120a'), grass: new THREE.Color('#1c2410'), ash: new THREE.Color('#2a2622') };
+// tyres leave a mark on everything except bare rock and water: dark ruts in sand, ash and mud, crushed grass elsewhere
+function tyreMark(x, z) { const h = heightAt(x, z); if (h < SEA + SEAOFF.v + 0.1 || h > 92) return null; if (volcano.ash > 0.35) return MARK_COL.ash; if (h < 4.5 || game.wet > 0.4) return MARK_COL.dirt; return MARK_COL.grass; }
 const marksOn = (x, z) => { const sf = surfaceAt(x, z); return sf === 'sand' || sf === 'ash' || (game.wet > 0.4 && sf === 'grass'); };
 
 // what is underfoot, for footsteps
