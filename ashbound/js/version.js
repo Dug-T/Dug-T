@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.2';
+export const VERSION = '3.3';
 
 export const CHANGES = [
+  ['3.3', [
+    'Diving: press JUMP while swimming to dive. Craft a dive mask to stay down longer and go deeper, explore the coral reef off the village, find the ferry\'s lost cargo in four sunken crates, and spear the giant groupers',
+    'A new way off the island: the seaplane off Raft Beach. Find two jerrycans of fuel, patch a leaking float and fly out with up to three survivors, but only before the ash gets too thick for its engine',
+    'Earthquakes: three big quakes during the game. Landslides block the way between places, cracks split the ground, and the last one brings down the rope bridge across the gorge',
+    'A rope bridge across one of the gorges: a shortcut, and a way over the mudflows, until the earthquake takes it',
+    'Pumice rafts: late in the eruption, floating stone drifts off the coast. You can walk on it, but it chokes a boat\'s engine',
+    'Three new achievements',
+  ]],
   ['3.2', [
     'New ULTIMATE pace: just 5 minutes to the surge, one life, no saves, faster hunger and thirst, and everything hurts more',
     'A different mountain every game: which lava channels flow, when and how fast, where the mudflows run, how often bombs fall, when the squalls come, and where supplies lie all change with each new game',

@@ -77,6 +77,8 @@
   #photo .ph-btns #phSnap { background: var(--ember); border-color: #fff; }
   body.touch #photo .ph-top span { display: none; }
   #injuries { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; } #injuries span { font: 700 11px 'Barlow'; background: #a01818cc; color: #fff; border-radius: 9px; padding: 2px 7px; }
+  #breath { font-size: 16px; letter-spacing: -2px; min-height: 0; }
+  #uw { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(ellipse at 50% -10%, #6ad0e066, #0a3a4a88 55%, #021a24cc); z-index: 1; } body.uw #uw { opacity: 1; }
   #fps { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 162px); left: max(14px, env(safe-area-inset-left)); font: 600 13px 'Barlow'; color: #9f9; text-shadow: var(--shadow); z-index: 9; display: none; letter-spacing: 1px; }
   #cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #fff9; border-radius: 50%; }
   /* ---------- touch controls ---------- */
@@ -163,6 +165,7 @@
     <div class="stat" data-s="thirst"><span class="ic">💧</span><div class="bar" id="thirst"><i></i></div></div>
     <div class="stat" data-s="air"><span class="ic">🫁</span><div class="bar" id="air"><i></i></div></div>
     <div id="injuries"></div>
+    <div id="breath"></div>
   </div>
   <div id="topright">
     <div id="clock">--:--</div>
@@ -226,6 +229,7 @@
     🚢 A coastguard cutter waits beyond the reef for anyone who gets out there by raft or skiff.</p>
     <p class="tag">Survivors have skills once they're with you: Kai fixes the skiff with just the battery, Tomas wires the radio with just the battery and the handset, Lena marks supplies and gas on your map, Old Pete only needs half the bunker stores, and Dr Osei calls out where lava bombs will land. Rourke, a castaway at the plane wreck, is after the battery and the skiff for himself; if he gets the battery first, he'll sell it for 3 meals and 2 waters. After the ashfall, rivers of mud (lahars) pour down the valleys; they drag you and your car away. Late in the eruption the flank slumps into the sea: when the sea drains away, a tsunami is coming, so get high. The quad bike tows a trailer that carries two more survivors and scoops up anything you drive over.</p>
     <p class="tag">Every new game the mountain behaves differently: different lava channels, mudflows and timing. Falls can sprain your ankle (craft a splint), lava and bombs burn you (find aloe in the lowlands) and crashes and rocks cut you (bandage it); injuries heal faster with a survivor beside you. Survivors get frightened as the eruption builds (😊 😐 😨 😱): a terrified survivor won't follow you, and may bolt, until you share some food or they sit by a fire, while a calm one helps you chop. The map only shows where you've been. Dr Osei's three seismometers are in a crate at the camp: set them up at the marked sites for a countdown to each stage, lava bomb warnings and early warning of the mudflows and tsunami.</p>
+    <p class="tag">🤿 Press JUMP while swimming to dive (JUMP again to come up). A dive mask (1 cloth, 2 vines) lets you stay down longer and go deeper: the ferry's cargo lies in four crates on the reef off the village, and big groupers cruise around it. 🛩️ A seaplane sits off Raft Beach: two jerrycans of fuel (one at the ranger station, one in the sunken cargo), a log and a rope to patch a float, and you can fly out, but only before the ash gets thick. Three big earthquakes shake the island: landslides block the way between places, cracks open, and the last one brings down the rope bridge over the gorge. Late in the eruption, rafts of pumice float off the coast: you can stand on them, but they choke a boat's engine.</p>
     <p class="tag">☠️ <b>Ultimate</b> pace: five minutes, one life, no saves, faster hunger and thirst, and everything hurts more.</p>
     <p class="tag">📅 <b>Daily island</b>: the same day length, start and supplies for everyone, changing at midnight (UTC). ⚙ <b>Modifiers</b>: permadeath, no map, no HUD, starving and fragile, for when you know the island too well.</p>
     <p class="tag">Food: grab crabs on the beaches, and craft a fishing spear (a log, a stone and a vine) to spear fish from the shallows. Raw food makes you ill, so cook it: tap USE at a lit fire. Goats live on the high ridges. Build a lean-to (3 logs, 2 vines, 3 palm fronds) for shelter from the ash and a place to sleep. The ranger's quad bike at the station is quicker and climbs steeper than the jeep, and seats two. Rain squalls fill your canteen if you stand out in them. Twelve pages of Dr Osei's journal are scattered over the island. Photo mode is in the pause menu.</p>
@@ -303,7 +307,7 @@
   <div class="ph-top">📷 PHOTO MODE <span>WASD / stick move · mouse (click first) or small stick to look · Space / Shift up and down · scroll or − + zoom · C snap · Esc exit</span></div>
   <div class="ph-btns"><button id="phFovM">−</button><button id="phFovP">+</button><button id="phDof">BLUR: OFF</button><button id="phSnap">📸 SNAP</button><button id="phExit">✕ EXIT</button></div>
 </div>
-<div id="lbTop"></div><div id="lbBot"></div>
+<div id="uw"></div><div id="lbTop"></div><div id="lbBot"></div>
 <div id="mods" class="screen hidden">
   <div class="card" style="min-width:min(520px,90vw)">
     <h2>Modifiers</h2>
@@ -325,7 +329,7 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
+  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
