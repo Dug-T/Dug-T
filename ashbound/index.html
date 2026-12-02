@@ -58,6 +58,8 @@
   #subs b { color: var(--lagoon); } #subs.on { opacity: 1; }
   #toast { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); font-size: 20px; font-weight: 600; text-shadow: var(--shadow); opacity: 0; transition: opacity .3s; text-align: center; }
   #toast.on { opacity: 1; }
+  .coopRow { display: flex; gap: 8px; align-items: center; margin: 8px 0; } .coopRow span { min-width: 90px; text-align: left; } .coopRow input { flex: 1; min-width: 0; font: 700 18px 'Barlow'; padding: 8px 10px; border-radius: 8px; border: 2px solid #fff4; background: #0006; color: #fff; letter-spacing: 2px; } .coopRow .btn { margin: 0; width: auto; padding: 8px 16px; }
+  #coopCodeBig { font: 700 42px 'Bebas Neue', 'Barlow'; letter-spacing: 8px; color: #ffd23f; }
   #lbTop, #lbBot { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 4; pointer-events: none; transition: height .9s ease; } #lbTop { top: 0; } #lbBot { bottom: 0; }
   body.cine #lbTop, body.cine #lbBot { height: 11vh; } body.cine #hud > *:not(#banner):not(#subs) { opacity: 0; transition: opacity .6s; }
   #banner { position: absolute; inset: 38% 0 auto 0; text-align: center; opacity: 0; transition: opacity .6s; pointer-events: none; }
@@ -212,6 +214,7 @@
     <div class="row"><button class="btn dim" id="diff">PACE: STANDARD</button><button class="btn dim" id="gfx">GRAPHICS: HIGH</button></div>
     <div class="row"><button class="btn dim" id="howto">? HOW TO PLAY</button><button class="btn dim" id="snd">SOUND: ON</button><button class="btn dim" id="vox">VOICES: ON</button></div>
     <div class="row"><button class="btn dim" id="achBtn">🏆 AWARDS</button><button class="btn dim" id="dailyBtn">📅 DAILY</button><button class="btn dim" id="modsBtn">⚙ MODIFIERS</button></div>
+    <button class="btn alt" id="coopBtn" style="max-width:380px">👥 CO-OP (ONLINE)</button>
     <div id="dailyInfo" class="hidden" style="font-size:12px;opacity:.85;margin-top:4px"></div>
     </div>
     <p id="copyright">© Douglas Thomson</p>
@@ -230,6 +233,7 @@
     <p class="tag">Survivors have skills once they're with you: Kai fixes the skiff with just the battery, Tomas wires the radio with just the battery and the handset, Lena marks supplies and gas on your map, Old Pete only needs half the bunker stores, and Dr Osei calls out where lava bombs will land. Rourke, a castaway at the plane wreck, is after the battery and the skiff for himself; if he gets the battery first, he'll sell it for 3 meals and 2 waters. After the ashfall, rivers of mud (lahars) pour down the valleys; they drag you and your car away. Late in the eruption the flank slumps into the sea: when the sea drains away, a tsunami is coming, so get high. The quad bike tows a trailer that carries two more survivors and scoops up anything you drive over.</p>
     <p class="tag">Every new game the mountain behaves differently: different lava channels, mudflows and timing. Falls can sprain your ankle (craft a splint), lava and bombs burn you (find aloe in the lowlands) and crashes and rocks cut you (bandage it); injuries heal faster with a survivor beside you. Survivors get frightened as the eruption builds (😊 😐 😨 😱): a terrified survivor won't follow you, and may bolt, until you share some food or they sit by a fire, while a calm one helps you chop. The map only shows where you've been. Dr Osei's three seismometers are in a crate at the camp: set them up at the marked sites for a countdown to each stage, lava bomb warnings and early warning of the mudflows and tsunami.</p>
     <p class="tag">🤿 Press JUMP while swimming to dive (JUMP again to come up). A dive mask (1 cloth, 2 vines) lets you stay down longer and go deeper: the ferry's cargo lies in four crates on the reef off the village, and big groupers cruise around it. 🛩️ A seaplane sits off Raft Beach: two jerrycans of fuel (one at the ranger station, one in the sunken cargo), a log and a rope to patch a float, and you can fly out, but only before the ash gets thick. Three big earthquakes shake the island: landslides block the way between places, cracks open, and the last one brings down the rope bridge over the gorge. Late in the eruption, rafts of pumice float off the coast: you can stand on them, but they choke a boat's engine.</p>
+    <p class="tag">👥 <b>Co-op</b>: one player hosts and gets a five-character code, and up to three friends join with it (before or after the game starts). Everyone shares the island, the clock and progress on the escapes: logs on the raft, supplies in the bunker, fuel in the seaplane and so on. Survivors follow whoever recruited them. The host's game is the one that saves.</p>
     <p class="tag">☠️ <b>Ultimate</b> pace: five minutes, one life, no saves, faster hunger and thirst, and everything hurts more.</p>
     <p class="tag">📅 <b>Daily island</b>: the same day length, start and supplies for everyone, changing at midnight (UTC). ⚙ <b>Modifiers</b>: permadeath, no map, no HUD, starving and fragile, for when you know the island too well.</p>
     <p class="tag">Food: grab crabs on the beaches, and craft a fishing spear (a log, a stone and a vine) to spear fish from the shallows. Raw food makes you ill, so cook it: tap USE at a lit fire. Goats live on the high ridges. Build a lean-to (3 logs, 2 vines, 3 palm fronds) for shelter from the ash and a place to sleep. The ranger's quad bike at the station is quicker and climbs steeper than the jeep, and seats two. Rain squalls fill your canteen if you stand out in them. Twelve pages of Dr Osei's journal are scattered over the island. Photo mode is in the pause menu.</p>
@@ -308,6 +312,18 @@
   <div class="ph-btns"><button id="phFovM">−</button><button id="phFovP">+</button><button id="phDof">BLUR: OFF</button><button id="phSnap">📸 SNAP</button><button id="phExit">✕ EXIT</button></div>
 </div>
 <div id="uw"></div><div id="lbTop"></div><div id="lbBot"></div>
+<div id="coop" class="screen hidden">
+  <div class="card" style="min-width:min(520px,92vw)">
+    <h2>Co-op</h2>
+    <p class="tag" style="margin:0 0 10px">Up to four players on the same island, sharing the clock and the escapes. One player hosts and shares the code; friends type it in to join.</p>
+    <div class="coopRow"><span>Your name</span><input id="coopName" maxlength="14" placeholder="Name"></div>
+    <button class="btn" id="coopHost">🏝️ HOST A GAME</button>
+    <div class="coopRow"><span>Game code</span><input id="coopCode" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase"><button class="btn dim" id="coopJoin">JOIN</button></div>
+    <div id="coopStatus" class="tag" style="min-height:2.6em"></div>
+    <button class="btn alt hidden" id="coopStart">▶ START THE GAME</button>
+    <button class="btn dim" id="coopBack">◀ BACK</button>
+  </div>
+</div>
 <div id="mods" class="screen hidden">
   <div class="card" style="min-width:min(520px,90vw)">
     <h2>Modifiers</h2>
@@ -329,7 +345,7 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
+  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'coop', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

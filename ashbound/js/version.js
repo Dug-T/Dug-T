@@ -1,7 +1,12 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.5';
+export const VERSION = '3.6';
 
 export const CHANGES = [
+  ['3.6', [
+    'Online co-op for up to four players: choose CO-OP on the title screen, host a game and share its five-character code, or type a friend\'s code to join, even after they have started',
+    'Everyone shares the same island and clock, sees each other with name tags (and on the compass and map), and pools progress on the escapes: raft logs, bunker supplies, the radio, the beacon, seaplane fuel, sunken crates and seismometers',
+    'Survivors follow whoever recruited them, picked-up supplies and felled palms disappear for everyone, and you see each other driving the jeep, quad and skiff',
+  ]],
   ['3.5', [
     'More lifelike characters: mouths that move in time with their spoken lines (following the voice word by word where the browser allows), blinking eyes that glance about, teeth, fuller lips, locks of hair instead of a smooth cap, and creased, woven clothing',
     'Distant palms switch to light stand-ins beyond a couple of hundred metres, so the whole jungle still shows to the horizon while costing far less to draw (a frame-rate boost on phones too)',

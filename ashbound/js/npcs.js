@@ -84,7 +84,8 @@ export class NpcManager {
   }
   byId(id) { return this.list.find((n) => n.def.id === id); }
   nearest(x, z, maxD = 3) { let best = null, bd = maxD; for (const n of this.list) { if (n.dead || n.saved) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } } return best; }
-  followers() { return this.list.filter((n) => n.state === 'follow' && !n.dead); }
+  // in co-op, each player's followers are their own (this.me is set by the co-op code)
+  followers() { return this.list.filter((n) => n.state === 'follow' && !n.dead && (!this.me || (n.leader || 'host') === this.me)); }
   // what this survivor says right now
   line(n, stageId, flags = {}) {
     const L = n.def.lines;
@@ -121,8 +122,21 @@ export class NpcManager {
   // run from an explosion
   scare(x, z, r) { for (const n of this.list) { const d = Math.hypot(n.x - x, n.z - z); if (d < r + 25 && !n.hurt && !n.saved) { n.fleeT = 3; n.fleeDir = Math.atan2(n.x - x, n.z - z); } } }
   update(dt, ctx) {
-    const { player, heatAt, surgeR, volcano, hiddenInBunker } = ctx;
+    const { heatAt, surgeR, volcano, hiddenInBunker } = ctx;
     for (const n of this.list) {
+      const player = (ctx.playerFor && ctx.playerFor(n)) || ctx.player;
+      // a co-op guest doesn't run the survivors: it eases them towards where the host says they are
+      if (ctx.remote) {
+        if (n.saved) { n.rig.root.visible = false; continue; }
+        if (n.dead) { animateSurvivor(n.rig, dt, { mode: 'dead' }); continue; }
+        n.rig.root.visible = !n.riding;
+        const nx = n.netX ?? n.x, nz = n.netZ ?? n.z, dx = nx - n.x, dz = nz - n.z, d = Math.hypot(dx, dz);
+        if (d > 25) { n.x = nx; n.z = nz; } else { n.x += dx * Math.min(1, dt * 8); n.z += dz * Math.min(1, dt * 8); }
+        n.speed = n.netSpeed || 0; n.yaw = n.netYaw ?? n.yaw; n.y = heightAt(n.x, n.z); n.talkT -= dt;
+        n.rig.root.position.set(n.x, Math.max(n.y, SEA - 0.3), n.z); n.rig.root.rotation.y = n.yaw;
+        animateSurvivor(n.rig, dt, { mode: n.hurt ? 'lie' : 'move', speed: n.speed, talk: n.talkT > 0, hurt: n.def.id === 'tomas', tilt: n.hurt ? [0, 0] : groundTilt(normalAt(n.x, n.z, tmpN), n.yaw) });
+        continue;
+      }
       if (n.saved) { n.rig.root.visible = false; continue; }
       if (n.dead) { animateSurvivor(n.rig, dt, { mode: 'dead' }); continue; }
       if (n.riding) { n.talkT -= dt; animateSurvivor(n.rig, dt, { mode: 'sit', talk: n.talkT > 0 }); continue; }
@@ -132,7 +146,7 @@ export class NpcManager {
       else if (n.fleeT > 0) { n.fleeT -= dt; mx = Math.sin(n.fleeDir); mz = Math.cos(n.fleeDir); want = 6.0; }
       else if (n.state === 'follow') {
         const dx = player.x - n.x, dz = player.z - n.z, d = Math.hypot(dx, dz);
-        const idx = ctx.followIndex(n);
+        const idx = Math.max(0, ctx.followIndex(n));
         const keep = 2.6 + idx * 1.3;
         if (d > keep) { mx = dx / d; mz = dz / d; want = d > keep + 6 ? 6.0 : 2.6; }
         if (d > 90) { n.x = player.x - dx / d * 8; n.z = player.z - dz / d * 8; } // lost: catch up the cheap way

@@ -4,5 +4,6 @@
 - Mention the new version number in the commit message and the pull request title.
 - Files in `js/` are loaded through the version-stamped loader at the bottom of `index.html`. If you add a new file to `js/`, add its name to the `files` list there, or it can be served stale from the browser cache.
 - Everything is generated in code (terrain, textures, models, sound). No asset downloads at runtime; Three.js is bundled in `lib/`.
+- Co-op (`js/coop.js`) uses the bundled `lib/peerjs.min.js`, loaded only when co-op is chosen, and the public PeerJS broker to introduce players; game data then flows browser to browser. For local testing run a PeerServer and open the game with `?peerhost=127.0.0.1:9000`.
 - The game must stay playable on phones (touch), PC and Mac (keyboard and mouse) and on game controllers. Test the Low graphics setting as well as High.
 - `window.ASH` exposes the live game objects for debugging and automated tests (`ASH.game`, `ASH.player`, `ASH.volcano`, `ASH.npcs`, `ASH.props`, `ASH.world`).

@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **3.6**: online co-op for up to four players with shared island, clock and escape progress.
 - **3.5**: lip sync, blinking and glancing eyes, hair locks and creased clothes; distant palm stand-ins; anti-aliased foliage edges.
 - **3.4**: volcanic lightning, a rolling surge wall, lava breakouts, toppling burning palms, burning and sagging huts, puddles, underwater sunbeams, valley mist and red volcanic sunsets.
 - **3.3**: diving with a reef, sunken crates and groupers; the seaplane escape; earthquakes with landslides, cracks and a collapsing rope bridge; pumice rafts.
