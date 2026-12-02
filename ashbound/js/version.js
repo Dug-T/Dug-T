@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.0';
+export const VERSION = '3.1';
 
 export const CHANGES = [
+  ['3.1', [
+    'Characters stand properly on slopes: instead of the whole body tipping over with the hillside, they stay upright and lean a little into the hill, the downhill leg reaches down and the uphill knee bends',
+    'Feet stay planted: walking and running, a foot is always on the ground instead of hovering above it',
+  ]],
   ['3.0', [
     'Tyre tracks no longer vanish: the jeep and quad now leave tracks on grass (crushed grass), dirt, sand and ash, laid continuously so they don\'t break up at speed, and they stay on the ground much longer',
     'Phones: the look stick (👁) now sits on the right, just above the buttons, well away from the movement stick',
