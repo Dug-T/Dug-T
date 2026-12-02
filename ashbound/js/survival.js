@@ -36,16 +36,21 @@ export const ITEMS = {
   handset: { name: 'Radio handset', icon: '📻', desc: 'From the village radio hut.' },
   splint: { name: 'Splint', icon: '🦯', desc: 'A stick bound tight with vine. Fixes a sprained ankle.', use: {} },
   aloe: { name: 'Aloe leaf', icon: '🪴', desc: 'Cool sap for burns. Heals a burn and a little health.', use: { health: 10 } },
+  divemask: { name: 'Dive mask', icon: '🤿', desc: 'Hold your breath longer and dive deeper. Press JUMP while swimming to dive.', tool: true },
+  jerrycan: { name: 'Jerrycan of fuel', icon: '⛽', desc: 'Aviation fuel. The seaplane needs two.' },
+  grouper: { name: 'Grouper', icon: '🐠', desc: 'A huge reef fish. Cook it on a fire.', use: { hunger: 14, health: -8 } },
+  grouper_cooked: { name: 'Grilled grouper', icon: '🍖', desc: 'A feast. Fills you right up.', use: { hunger: 70, stamina: 40 } },
   seismo: { name: 'Seismometer', icon: '📡', desc: 'One of Dr Osei\'s field seismometers. Place it at a marked site on the mountain.' },
 };
-export const FOOD = ['coconut', 'banana', 'mango', 'fish_cooked', 'crab_cooked'];
-export const COOKS = { fish_raw: 'fish_cooked', crab: 'crab_cooked' };
+export const FOOD = ['coconut', 'banana', 'mango', 'fish_cooked', 'crab_cooked', 'grouper_cooked'];
+export const COOKS = { fish_raw: 'fish_cooked', crab: 'crab_cooked', grouper: 'grouper_cooked' };
 
 export const RECIPES = [
   { id: 'rope', name: 'Rope', needs: { vine: 3 }, gives: { rope: 1 } },
   { id: 'axe', name: 'Stone axe', needs: { wood: 2, stone: 1, vine: 1 }, gives: { axe: 1 }, once: true },
   { id: 'mask', name: 'Ash mask', needs: { cloth: 2, vine: 1 }, gives: { mask: 1 }, once: true },
   { id: 'bandage', name: 'Bandage', needs: { cloth: 1 }, gives: { bandage: 1 } },
+  { id: 'divemask', name: 'Dive mask', needs: { cloth: 1, vine: 2 }, gives: { divemask: 1 }, once: true },
   { id: 'splint', name: 'Splint', needs: { wood: 1, vine: 1 }, gives: { splint: 1 } },
   { id: 'torch', name: 'Torch', needs: { wood: 1, cloth: 1 }, gives: { torch: 1 }, once: true },
   { id: 'spear', name: 'Fishing spear', needs: { wood: 1, stone: 1, vine: 1 }, gives: { spear: 1 }, once: true },
@@ -111,6 +116,9 @@ export class Inventory {
 }
 
 export const ACHIEVEMENTS = [
+  { id: 'end_plane', name: 'Wheels up', desc: 'Escape in the seaplane' },
+  { id: 'diver', name: 'Treasure hunter', desc: 'Open all four of the ferry\'s sunken crates' },
+  { id: 'grouper', name: 'The big one', desc: 'Spear a grouper on the reef' },
   { id: 'ultimate', name: 'Five minutes of fame', desc: 'Survive on Ultimate' },
   { id: 'seismic', name: 'Listening to the mountain', desc: 'Place all three of Dr Osei\'s seismometers' },
   { id: 'medic', name: 'Field medic', desc: 'Treat a sprain, a burn and a cut in one game' },
