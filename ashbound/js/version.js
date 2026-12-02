@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '2.9';
+export const VERSION = '3.0';
 
 export const CHANGES = [
+  ['3.0', [
+    'Tyre tracks no longer vanish: the jeep and quad now leave tracks on grass (crushed grass), dirt, sand and ash, laid continuously so they don\'t break up at speed, and they stay on the ground much longer',
+    'Phones: the look stick (👁) now sits on the right, just above the buttons, well away from the movement stick',
+  ]],
   ['2.9', [
     'Ultra: real shafts of sunlight through the trees, ash and rain, worked out from the sun\'s shadows',
     'The ocean rolls with long swells that sharpen into crests, with whitecaps out in open water; swells grow with squalls and the eruption and die down over the reef',

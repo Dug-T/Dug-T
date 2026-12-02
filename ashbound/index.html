@@ -84,7 +84,8 @@
   body.touch #cross { display: none; }
   #stick, #lstick { position: absolute; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 18px); width: 130px; height: 130px; border-radius: 50%; background: #0005; border: 3px solid #fff6; pointer-events: auto; }
   #stick { left: calc(max(18px, env(safe-area-inset-left)) + 14px); }
-  #lstick { left: calc(max(18px, env(safe-area-inset-left)) + 164px); width: 96px; height: 96px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 24px); }
+  /* the look stick sits on the right, just above the action buttons, well away from the movement stick */
+  #lstick { left: auto; right: calc(max(18px, env(safe-area-inset-right)) + 150px); width: 96px; height: 96px; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 172px); }
   #knob, #lknob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fffc; box-shadow: 0 2px 6px #000a; display: grid; place-items: center; color: #000; font-weight: 700; }
   #lknob { width: 40px; height: 40px; margin: -20px; font-size: 18px; }
   #tbtns { position: absolute; right: calc(max(18px, env(safe-area-inset-right)) + 10px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 10px); display: grid; grid-template-columns: repeat(3, 70px); gap: 10px; pointer-events: auto; }

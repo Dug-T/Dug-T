@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **3.0**: unbroken tyre tracks on every kind of ground; the phone look stick moved to the right, above the buttons.
 - **2.9**: volumetric light shafts (Ultra), rolling ocean swells and whitecaps, cloud layers lit by the eruption, lava steam and new rock at the sea, heat haze over lava, ash build-up, wet clothes, seabird flocks, slow-motion and an eruption camera sweep.
 - **2.8**: rescue ship, lahars, tsunami, lava tubes, survivor skills, rival survivor Rourke, quad trailer, daily island and modifiers; sea waves animate again.
 - **2.7**: animated, realistic flames for every fire and the torch; quieter rain and fire sounds.
