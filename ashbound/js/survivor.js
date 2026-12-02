@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/utils/BufferGeometryUtils.js';
 import { heightAt } from './island.js';
+import { fabricTexture } from './textures.js';
 
 const matCache = new Map();
 export function mat(color, rough = 0.7, extra = {}) {
@@ -50,7 +51,8 @@ function handGeometry(side) {
 
 export function buildSurvivor(o = {}) {
   const skin = mat(o.skin || '#d9a57c', 0.62), hairM = mat(o.hair || '#2c1a0f', 0.9);
-  const shirt = mat(o.shirt || '#2d8c7a', 0.82), pants = mat(o.pants || '#5a4a3a', 0.86), shoe = mat('#2a2420', 0.6), sole = mat('#d8d2c4', 0.8);
+  const cloth = (col, rough) => new THREE.MeshStandardMaterial({ color: col, roughness: rough, bumpMap: fabricTexture(), bumpScale: 1.6 });
+  const shirt = cloth(o.shirt || '#2d8c7a', 0.82), pants = cloth(o.pants || '#5a4a3a', 0.86), shoe = mat('#2a2420', 0.6), sole = mat('#d8d2c4', 0.8);
   const female = !!o.female;
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; // yaw first, then the lean into a slope
   const hips = new THREE.Bone(); hips.position.y = 0.92; root.add(hips);
@@ -78,21 +80,41 @@ export function buildSurvivor(o = {}) {
   const cheeks = sphere(hr * 0.9, skin, 28, 16); cheeks.position.set(0, 0.07, 0.015); cheeks.scale.set(1.0, 0.7, 0.95); head.add(cheeks);
   const nose = sphere(0.02, skin, 14, 10); nose.position.set(0, 0.078, hr * 1.0); nose.scale.set(0.85, 1.15, 1.25); head.add(nose);
   const bridge = capsule(0.011, 0.035, skin, 10); bridge.position.set(0, 0.1, hr * 0.98); bridge.rotation.x = 0.35; head.add(bridge);
-  const white = mat('#f4f0ea', 0.3), iris = mat(o.eyes || '#3a2a1a', 0.2);
+  const white = mat('#f4f0ea', 0.3), iris = mat(o.eyes || '#3a2a1a', 0.2), eyes = [], lids = [];
   for (const s of [-1, 1]) {
     const ear = sphere(0.027, skin, 14, 10); ear.position.set(s * hr * 0.95, 0.1, 0); ear.scale.set(0.45, 1, 0.8); head.add(ear);
     const eb = sphere(0.021, white, 14, 10); eb.position.set(s * 0.042, 0.113, hr * 0.86); eb.scale.set(1, 0.8, 0.7); head.add(eb);
-    const ir = sphere(0.0105, iris, 12, 8); ir.position.set(s * 0.042, 0.113, hr * 0.86 + 0.013); ir.scale.set(1, 1, 0.45); head.add(ir);
-    const pu = sphere(0.005, mat('#0b0b0b', 0.1), 8, 6); pu.position.set(s * 0.042, 0.113, hr * 0.86 + 0.0175); pu.scale.set(1, 1, 0.4); head.add(pu);
+    const ir = acc(sphere(0.0105, iris, 12, 8)); ir.position.set(s * 0.042, 0.113, hr * 0.86 + 0.013); ir.scale.set(1, 1, 0.45); head.add(ir); eyes.push(ir);
+    const pu = acc(sphere(0.005, mat('#0b0b0b', 0.1), 8, 6)); pu.position.set(0, 0, 0.011); pu.scale.set(1, 1, 0.9); ir.add(pu);
+    const shut = acc(sphere(0.0225, skin, 14, 10)); shut.position.set(s * 0.042, 0.113, hr * 0.86); shut.scale.set(1, 0.82, 0.78); shut.visible = false; head.add(shut); lids.push(shut);
     const lid = new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), skin); lid.position.set(s * 0.042, 0.115, hr * 0.86); lid.scale.set(1, 0.8, 0.75); head.add(lid);
     const brow = capsule(0.006, 0.036, hairM, 8); brow.rotation.z = Math.PI / 2 + s * 0.15; brow.position.set(s * 0.045, 0.148, hr * 0.95); head.add(brow);
   }
-  const lip = capsule(0.0065, 0.03, mat('#8a4a44', 0.5), 8); lip.rotation.z = Math.PI / 2; lip.position.set(0, 0.04, hr * 0.92); lip.scale.set(1, 1, 0.6); head.add(lip);
+  const lipM = mat(o.lips || '#8a4a44', 0.45);
+  const lip = capsule(0.0058, 0.03, lipM, 8); lip.rotation.z = Math.PI / 2; lip.position.set(0, 0.045, hr * 0.925); lip.scale.set(1, 1, 0.6); head.add(lip);
+  const mouthIn = acc(sphere(0.016, mat('#2a0c0a', 0.9), 12, 8)); mouthIn.position.set(0, 0.04, hr * 0.9); mouthIn.scale.set(1.35, 0.15, 0.5); head.add(mouthIn);
+  const teeth = acc(new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.005, 0.004), mat('#f0ece0', 0.3))); teeth.position.set(0, 0.0045, 0.006); mouthIn.add(teeth); teeth.scale.set(1, 6.6, 2); 
+  const lowLip = acc(capsule(0.0062, 0.026, lipM, 8)); lowLip.rotation.z = Math.PI / 2; lowLip.position.set(0, 0.035, hr * 0.92); lowLip.scale.set(1, 1, 0.6); head.add(lowLip);
   if (o.beard) { const b = sphere(hr * 0.82, hairM, 24, 14); b.position.set(0, 0.015, 0.03); b.scale.set(1.05, 0.9, 1); head.add(b); }
   if (o.glasses) { for (const s of [-1, 1]) { const rim = acc(new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 8, 20), mat('#222', 0.3))); rim.position.set(s * 0.045, 0.113, hr * 1.08); head.add(rim); const arm = acc(new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.005, hr * 1.0), mat('#222', 0.3))); arm.position.set(s * hr * 0.97, 0.115, hr * 0.56); head.add(arm); } const br = acc(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.005, 0.005), mat('#222', 0.3))); br.position.set(0, 0.115, hr * 1.08); head.add(br); }
   // hair and hats
   const theta = (female ? 0.6 : 0.46) * Math.PI;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.06, 32, 16, 0, Math.PI * 2, 0, theta), hairM); hair.scale.set(0.97, 1.12, 1.04); hair.position.y = 0.1; hair.rotation.x = -0.25; head.add(hair);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.06, 32, 16, 0, Math.PI * 2, 0, Math.min(theta, 0.46 * Math.PI)), hairM); hair.scale.set(0.97, 1.12, 1.04); hair.position.y = 0.1; hair.rotation.x = -0.25; head.add(hair);
+  // longer hair comes down the sides and back, leaving the face open
+  if (theta > 0.46 * Math.PI) { const back = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.06, 32, 8, Math.PI / 2 + 0.9, Math.PI * 2 - 1.8, 0.46 * Math.PI, theta - 0.46 * Math.PI), hairM); back.scale.copy(hair.scale); back.position.copy(hair.position); back.rotation.x = -0.25; head.add(back); }
+  { // locks of hair over the cap so it reads as hair rather than a helmet
+    const hr2 = mat(o.hair || '#2c1a0f', 0.62), rr = (k) => { const v = Math.sin(k * 127.1 + (o.hair || '').length * 3.7) * 43758.5; return v - Math.floor(v); }, locks = [];
+    const n = o.hat ? 22 : 44;
+    for (let i = 0; i < n; i++) {
+      const az = rr(i) * Math.PI * 2, el = (o.hat ? 0.62 : 0.15) + rr(i + 50) * (o.hat ? 0.3 : 0.75) * (female ? 1.15 : 1);
+      if (Math.cos(az) > (o.hat ? 0.1 : 0.45) && el > (o.hat ? 0.3 : 0.62)) continue; // keep the face and forehead clear
+      const len = (female ? 0.07 : 0.045) + rr(i + 9) * 0.035, g = new THREE.ConeGeometry(0.014 + rr(i + 3) * 0.008, len, 5); g.translate(0, -len / 2, 0);
+      const dir = new THREE.Vector3(Math.sin(az) * Math.sin(el), Math.cos(el), Math.cos(az) * Math.sin(el));
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(dir.x * 0.6, -0.8, dir.z * 0.6 - 0.25).normalize());
+      g.applyQuaternion(q); g.translate(dir.x * hr * 1.03, 0.1 + dir.y * hr * 1.12, dir.z * hr * 1.03); locks.push(g);
+    }
+    if (locks.length) { const lm = acc(new THREE.Mesh(mergeGeometries(locks), hr2)); lm.rotation.x = -0.12; head.add(lm); }
+  }
   if (female) { const tail = capsule(0.045, 0.2, hairM, 14); tail.position.set(0, -0.01, -0.12); tail.rotation.x = 0.3; head.add(tail); const band = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.01, 8, 16), mat('#c9473a', 0.6)); band.position.set(0, 0.09, -0.11); band.rotation.x = 0.3; head.add(band); }
   if (o.hat === 'cap') {
     const hc = mat(o.hatCol || '#c9473a', 0.7);
@@ -144,7 +166,7 @@ export function buildSurvivor(o = {}) {
   const body = skinBody(root, { hips, spine, neck, head, arms, legs });
   root.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
   if (o.scale) root.scale.setScalar(o.scale);
-  return { root, hips, spine, neck, head, arms, legs, body, t: Math.random() * 10, phase: Math.random() * 6, chopT: 0, waveT: 0, lookT: 0, lookY: 0, shift: 0 };
+  return { root, hips, spine, neck, head, arms, legs, body, eyes, lids, mouth: { low: lowLip, inner: mouthIn, y0: lowLip.position.y }, speakT: 0, blinkT: 2 + Math.random() * 3, gaze: [0, 0], gazeT: 1, t: Math.random() * 10, phase: Math.random() * 6, chopT: 0, waveT: 0, lookT: 0, lookY: 0, shift: 0 };
 }
 
 // Merge every body part into one SkinnedMesh. Each vertex is weighted to its own bone, blending with the
@@ -345,6 +367,20 @@ export function animateSurvivor(h, dt, st) {
     l.hip.rotation.x -= th * 0.5; l.knee.rotation.x += th;
   });
   h.hips.position.y = hipY;
+  // the face: blinking, glancing about, and the mouth moving with speech
+  if (h.mouth) {
+    h.blinkT -= dt; const shut = h.blinkT < 0.12 || st.mode === 'dead' || st.mode === 'lie' && st.sleep; if (h.blinkT < 0) h.blinkT = 2 + Math.random() * 4;
+    for (const l of h.lids) l.visible = shut;
+    h.gazeT -= dt; if (h.gazeT <= 0) { h.gazeT = 0.6 + Math.random() * 2.2; h.gaze = [(Math.random() - 0.5) * 0.008, (Math.random() - 0.5) * 0.004]; }
+    for (const e of h.eyes) { e.position.x += ((Math.sign(e.position.x) * 0.042 + h.gaze[0]) - e.position.x) * Math.min(1, dt * 20); e.position.y += ((0.113 + h.gaze[1]) - e.position.y) * Math.min(1, dt * 20); }
+    h.speakT = Math.max(0, h.speakT - dt);
+    const talking = h.speakT > 0 || (st.talk && h.speakT === 0 && st.mode !== 'dead');
+    // syllables: a fast open-close with slower word gaps, so it reads as speech rather than flapping
+    const syl = talking ? Math.max(0, Math.sin(t * 15) * 0.6 + 0.4) * Math.max(0, Math.sin(t * 3.1 + Math.sin(t * 1.7) * 2) * 0.7 + 0.5) : 0;
+    h.mouthOpen = lerp(h.mouthOpen || 0, Math.min(1, syl), Math.min(1, dt * 18));
+    const m = h.mouthOpen + (st.mode === 'swim' ? 0.2 : 0) + (st.hurt ? 0.25 : 0);
+    h.mouth.low.position.y = h.mouth.y0 - m * 0.014; h.mouth.inner.scale.y = 0.15 + m * 0.9;
+  }
   h.root.rotation.x = lerp(h.root.rotation.x, 0, Math.min(1, dt * 6)); h.root.rotation.z = lerp(h.root.rotation.z, 0, Math.min(1, dt * 6));
   // finally, plant the body: settle the hips so the lowest heel or toe rests exactly on the ground beneath it
   if (onFeet) {

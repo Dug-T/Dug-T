@@ -44,7 +44,7 @@ export class Voice {
   }
   setOn(on) { this.on = on; if (!on) this.stop(); }
   // speak a line as a character. Important lines (prio) cut off whatever is being said.
-  say(text, who = 'Narrator', prio = true) {
+  say(text, who = 'Narrator', prio = true, onWord = null, onEnd = null) {
     if (!this.ok || !this.on || !text) return;
     if (!prio && speechSynthesis.speaking) return;
     if (prio) speechSynthesis.cancel();
@@ -54,6 +54,9 @@ export class Voice {
     const u = new SpeechSynthesisUtterance(spoken);
     const v = this.cast && this.cast[who]; if (v) { u.voice = v; u.lang = v.lang; }
     u.pitch = c.pitch; u.rate = c.rate; u.volume = 1;
+    // lip sync: each word the browser reaches, and the end of the line
+    if (onWord) u.onboundary = (e) => { if (e.name === 'word' || e.name === undefined) onWord(); };
+    if (onEnd) { const t0 = performance.now(); u.onend = () => { if (performance.now() - t0 > 400) onEnd(); }; } // a voice that fails at once leaves the estimate in charge
     this.current = u; // keep a reference: some browsers garbage-collect an utterance mid-sentence otherwise
     try { speechSynthesis.speak(u); } catch (e) { /* not available */ }
   }

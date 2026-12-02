@@ -386,6 +386,8 @@ export function buildIsland(scene, quality) {
   const frondM = new THREE.MeshStandardMaterial({ map: frondTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, color: '#dfe9c9' });
   const bushM = new THREE.MeshStandardMaterial({ map: bushTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
   const flowerM = new THREE.MeshStandardMaterial({ map: flowerTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
+  // alpha to coverage: with multisampling, leaf edges are smoothed instead of cut out in hard stair-steps
+  for (const m of [frondM, bushM, flowerM]) m.alphaToCoverage = true;
   const rockM = new THREE.MeshStandardMaterial({ map: tex.rock, roughness: 0.9, color: '#9a9690' });
   // wind sway for leaves, driven by uTime and uWind
   // chain shader hooks so a material can both sway and grey over with ash
@@ -465,7 +467,7 @@ export function buildIsland(scene, quality) {
   }
   const more = ultra ? 1.4 : 1;
   const counts = { palm: Math.round((hi ? 1100 : 650) * more), bush: Math.round((hi ? 2600 : 1300) * more), flower: hi ? 600 : 300, rock: hi ? 420 : 240, tuft: Math.round((hi ? 6000 : 2500) * more) };
-  const tuftM = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }); sway(tuftM, 0.8, 1, 1, true); ashify(tuftM);
+  const tuftM = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, alphaToCoverage: true }); sway(tuftM, 0.8, 1, 1, true); ashify(tuftM);
   const palmLists = variants.map(() => []);
   const bushes = [], flowers = [], rocks = [], tufts = [];
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
@@ -513,7 +515,7 @@ export function buildIsland(scene, quality) {
     tufts.push({ x, z, y: h - 0.03, yaw: r() * Math.PI * 2, s: 0.5 + r() * 0.7 });
   }
   const CELL_M = 100;
-  world.chunks = [];
+  world.chunks = []; world.palmCells = new Map();
   // returns the meshes made; opts: { castShadow, receiveShadow, drawDist, margin }
   const place = (list, geo, mat, opts = {}) => {
     const cells = new Map();
@@ -530,16 +532,45 @@ export function buildIsland(scene, quality) {
       mesh.computeBoundingSphere(); mesh.boundingSphere.radius += opts.margin || 3; // room for the wind to move them
       mesh.frustumCulled = true; mesh.castShadow = !!opts.castShadow; mesh.receiveShadow = !!opts.receiveShadow;
       if (opts.drawDist) world.chunks.push({ mesh, c: mesh.boundingSphere.center.clone(), r: mesh.boundingSphere.radius, far: opts.drawDist });
+      if (opts.palm) { const k = Math.floor(items[0].x / CELL_M) + ':' + Math.floor(items[0].z / CELL_M); const cell = world.palmCells.get(k) || { real: [], imp: null, c: mesh.boundingSphere.center.clone(), r: mesh.boundingSphere.radius }; cell.real.push(mesh); world.palmCells.set(k, cell); }
       scene.add(mesh); meshes.push(mesh);
     }
     return meshes;
   };
-  // hide small-plant cells beyond their draw distance (cheap: about a hundred distance checks)
-  world.cullVegetation = (x, z, scale = 1) => { for (const ch of world.chunks) ch.mesh.visible = Math.hypot(ch.c.x - x, ch.c.z - z) - ch.r < ch.far * scale; };
+  // hide small-plant cells beyond their draw distance; palms swap to flat stand-ins further out (cheap: a few hundred distance checks)
+  world.cullVegetation = (x, z, scale = 1) => {
+    for (const ch of world.chunks) ch.mesh.visible = Math.hypot(ch.c.x - x, ch.c.z - z) - ch.r < ch.far * scale;
+    const near = 230 * scale;
+    for (const cell of world.palmCells.values()) { const n = Math.hypot(cell.c.x - x, cell.c.z - z) - cell.r < near; for (const m of cell.real) m.visible = n; if (cell.imp) cell.imp.visible = !n; }
+  };
   variants.forEach((v, k) => {
     const list = palmLists[k];
-    place(list, v.trunk, bark, { castShadow: hi, margin: 4 }); place(list, v.crown, frondM, { castShadow: hi, margin: 5 });
+    place(list, v.trunk, bark, { castShadow: hi, margin: 4, palm: true }); place(list, v.crown, frondM, { castShadow: hi, margin: 5, palm: true });
   });
+  // distant palms: two crossed cards painted with a palm, one draw call per area, used beyond a couple of hundred metres
+  {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d');
+    const tr = rng(808);
+    x.strokeStyle = '#6a5034'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(64, 256); x.quadraticCurveTo(58, 150, 66, 70); x.stroke();
+    x.strokeStyle = '#4a3622'; x.lineWidth = 2; for (let yy = 250; yy > 80; yy -= 9) { x.beginPath(); x.moveTo(60, yy); x.lineTo(68, yy - 2); x.stroke(); }
+    for (let i = 0; i < 11; i++) {
+      const a = -Math.PI / 2 + (i / 10 - 0.5) * 3.2 + (tr() - 0.5) * 0.2, L = 48 + tr() * 16, ex = 66 + Math.cos(a) * L, ey = 70 + Math.sin(a) * L * 0.6 + L * 0.45;
+      x.strokeStyle = ['#3f6a22', '#4f7a2a', '#36591c'][i % 3]; x.lineWidth = 9; x.beginPath(); x.moveTo(66, 70); x.quadraticCurveTo(66 + Math.cos(a) * L * 0.6, 70 + Math.sin(a) * L * 0.5 - 12, ex, ey); x.stroke();
+      x.lineWidth = 3; x.strokeStyle = '#5f8a34'; x.beginPath(); x.moveTo(66, 70); x.quadraticCurveTo(66 + Math.cos(a) * L * 0.6, 70 + Math.sin(a) * L * 0.5 - 12, ex, ey); x.stroke();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const impM = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, alphaToCoverage: true });
+    ashify(impM);
+    const impG = mergeGeos([0, 1].map((k) => { const g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0); g.rotateY(k * Math.PI / 2); return g; }));
+    const cells = new Map();
+    for (const list of palmLists) for (const o of list) { const k = Math.floor(o.x / CELL_M) + ':' + Math.floor(o.z / CELL_M); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }
+    for (const [k, items] of cells) {
+      const mesh = new THREE.InstancedMesh(impG, impM, items.length);
+      items.forEach((o, i) => { const h = variants[o.tree.v].h * o.s; E.set(0, o.yaw, 0); Q.setFromEuler(E); S.set(h * 0.62, h * 1.05, h * 0.62); P.set(o.x, o.y, o.z); M.compose(P, Q, S); mesh.setMatrixAt(i, M); o.tree.parts.push({ mesh, i }); });
+      mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); mesh.visible = false; scene.add(mesh);
+      const cell = world.palmCells.get(k); if (cell) cell.imp = mesh;
+    }
+  }
   const bushG = mergeGeos([0, 1, 2].map((k) => { const g = new THREE.PlaneGeometry(2.4, 2.0); g.translate(0, 1.0, 0); g.rotateY(k * Math.PI / 3); return g; }));
   const bushMesh = place(bushes, bushG, bushM, { drawDist: 260, margin: 2 });
   const flowerG = mergeGeos([0, 1].map((k) => { const g = new THREE.PlaneGeometry(1.3, 1.1); g.translate(0, 0.55, 0); g.rotateY(k * Math.PI / 2); return g; }));

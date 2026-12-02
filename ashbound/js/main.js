@@ -1131,7 +1131,13 @@ function renderAchievements() {
 let toastT = 0, bannerT = 0, subsT = 0;
 function toast(msg, secs = 2.5) { $('toast').textContent = msg; $('toast').classList.add('on'); toastT = secs; }
 function banner(h, p, secs = 4) { $('banner').querySelector('h1').textContent = h; $('banner').querySelector('p').textContent = p || ''; $('banner').classList.add('on'); bannerT = secs; if (p) voice.say(h.toLowerCase() === 'ashbound' ? p : h + '. ' + p, 'Narrator', true); }
-function say(name, text, secs = 7, who = name) { $('subs').innerHTML = `<b>${name}:</b> ${text}`; $('subs').classList.add('on'); subsT = secs; if (voice.on && voice.ok) voice.say(text, who, true); else audio.talk(); }
+// whose mouth moves when a line is spoken
+function speakerRig(name) { if (name === 'You') return player.rig; if (name === 'Rourke') return rourke.rig; const n = npcs.list.find((q) => q.def.name === name || q.def.name.split(' ').pop() === name); return n ? n.rig : null; }
+function say(name, text, secs = 7, who = name) {
+  $('subs').innerHTML = `<b>${name}:</b> ${text}`; $('subs').classList.add('on'); subsT = secs;
+  const rig = speakerRig(name); if (rig) rig.speakT = Math.min(secs, 0.4 + text.length * 0.062); // an estimate until the voice says otherwise
+  if (voice.on && voice.ok) voice.say(text, who, true, rig ? () => { rig.speakT = Math.max(rig.speakT, 0.5); } : null, rig ? () => { rig.speakT = 0; } : null); else audio.talk();
+}
 function show(id, on = true) { $(id).classList.toggle('hidden', !on); }
 
 // ---------------- objectives and escapes ----------------
