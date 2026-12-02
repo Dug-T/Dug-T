@@ -76,7 +76,8 @@
   #photo .ph-btns button { font: 700 15px 'Barlow'; color: #fff; background: #000a; border: 2px solid #fff8; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
   #photo .ph-btns #phSnap { background: var(--ember); border-color: #fff; }
   body.touch #photo .ph-top span { display: none; }
-  #fps { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 136px); left: max(14px, env(safe-area-inset-left)); font: 600 13px 'Barlow'; color: #9f9; text-shadow: var(--shadow); z-index: 9; display: none; letter-spacing: 1px; }
+  #injuries { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; } #injuries span { font: 700 11px 'Barlow'; background: #a01818cc; color: #fff; border-radius: 9px; padding: 2px 7px; }
+  #fps { position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 162px); left: max(14px, env(safe-area-inset-left)); font: 600 13px 'Barlow'; color: #9f9; text-shadow: var(--shadow); z-index: 9; display: none; letter-spacing: 1px; }
   #cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: #fff9; border-radius: 50%; }
   /* ---------- touch controls ---------- */
   #touch { position: fixed; inset: 0; pointer-events: none; display: none; }
@@ -161,6 +162,7 @@
     <div class="stat" data-s="hunger"><span class="ic">🍗</span><div class="bar" id="hunger"><i></i></div></div>
     <div class="stat" data-s="thirst"><span class="ic">💧</span><div class="bar" id="thirst"><i></i></div></div>
     <div class="stat" data-s="air"><span class="ic">🫁</span><div class="bar" id="air"><i></i></div></div>
+    <div id="injuries"></div>
   </div>
   <div id="topright">
     <div id="clock">--:--</div>
@@ -223,6 +225,8 @@
     🕳️ <b>Lava tube</b>: two old lava tubes cut through the flanks of the mountain, west and east. Before the eruption they're a shortcut to the other side; once the lava is flowing you can shelter deep inside one, but only an ash mask will get you through the surge.<br>
     🚢 A coastguard cutter waits beyond the reef for anyone who gets out there by raft or skiff.</p>
     <p class="tag">Survivors have skills once they're with you: Kai fixes the skiff with just the battery, Tomas wires the radio with just the battery and the handset, Lena marks supplies and gas on your map, Old Pete only needs half the bunker stores, and Dr Osei calls out where lava bombs will land. Rourke, a castaway at the plane wreck, is after the battery and the skiff for himself; if he gets the battery first, he'll sell it for 3 meals and 2 waters. After the ashfall, rivers of mud (lahars) pour down the valleys; they drag you and your car away. Late in the eruption the flank slumps into the sea: when the sea drains away, a tsunami is coming, so get high. The quad bike tows a trailer that carries two more survivors and scoops up anything you drive over.</p>
+    <p class="tag">Every new game the mountain behaves differently: different lava channels, mudflows and timing. Falls can sprain your ankle (craft a splint), lava and bombs burn you (find aloe in the lowlands) and crashes and rocks cut you (bandage it); injuries heal faster with a survivor beside you. Survivors get frightened as the eruption builds (😊 😐 😨 😱): a terrified survivor won't follow you, and may bolt, until you share some food or they sit by a fire, while a calm one helps you chop. The map only shows where you've been. Dr Osei's three seismometers are in a crate at the camp: set them up at the marked sites for a countdown to each stage, lava bomb warnings and early warning of the mudflows and tsunami.</p>
+    <p class="tag">☠️ <b>Ultimate</b> pace: five minutes, one life, no saves, faster hunger and thirst, and everything hurts more.</p>
     <p class="tag">📅 <b>Daily island</b>: the same day length, start and supplies for everyone, changing at midnight (UTC). ⚙ <b>Modifiers</b>: permadeath, no map, no HUD, starving and fragile, for when you know the island too well.</p>
     <p class="tag">Food: grab crabs on the beaches, and craft a fishing spear (a log, a stone and a vine) to spear fish from the shallows. Raw food makes you ill, so cook it: tap USE at a lit fire. Goats live on the high ridges. Build a lean-to (3 logs, 2 vines, 3 palm fronds) for shelter from the ash and a place to sleep. The ranger's quad bike at the station is quicker and climbs steeper than the jeep, and seats two. Rain squalls fill your canteen if you stand out in them. Twelve pages of Dr Osei's journal are scattered over the island. Photo mode is in the pause menu.</p>
     <p class="tag">The lighthouse on the western cliffs (🗼) has a lamp you can light with 2 logs and some cloth; once it's lit, the helicopter finds the island much faster. From the unrest onwards, sulphur gas pools in the hollows below the cone: if you smell rotten eggs, get uphill. Listen to the observatory's emergency broadcasts in the jeep or at the ranger station. Tap the map to set a waypoint.</p>

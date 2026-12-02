@@ -1,7 +1,7 @@
 // The mountain: its plume, tremors, ashfall, lava bombs, lava flows and the final pyroclastic surge.
 import * as THREE from 'three';
 import { VOLCANO, heightAt, W, POIS } from './island.js';
-import { puffTexture, sparkTexture, lavaTexture, glowTexture, makeNoise } from './textures.js';
+import { puffTexture, sparkTexture, lavaTexture, glowTexture, makeNoise, rng } from './textures.js';
 import { stageAt } from './survival.js';
 import { makeFlame } from './flame.js';
 
@@ -124,6 +124,11 @@ export class Volcano {
     this.glow = new THREE.PointLight('#ff5a1a', 0, 260, 1.6); this.glow.position.set(VOLCANO.x, craterY + 20, VOLCANO.z); scene.add(this.glow);
     // the lava flows, hidden until the eruption
     this.flows = world.paths.map((pts, k) => this.buildFlow(pts, k));
+    // every game the mountain behaves differently: which channels the lava takes, when and how fast, how often it throws bombs
+    const R = rng((hooks.seed || 2024) * 13 + 5); this.seedR = R;
+    this.flows.forEach((f) => { f.start = R() * 40; f.speed *= 0.75 + R() * 0.6; f.off = R() < 0.3; });
+    while (this.flows.filter((f) => !f.off).length < Math.min(3, this.flows.length)) this.flows.find((f) => f.off).off = false;
+    this.bombMul = 0.75 + R() * 0.6;
     // ---- lahars: rivers of mud that pour down the valleys once rain and ash have soaked the slopes ----
     this.mudMat = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { tLava: { value: lavaTex }, uFront: { value: 1e6 }, uTime: { value: 0 } }]), fog: true,
@@ -155,10 +160,11 @@ export class Volcano {
     {
       const avoid = (x, z) => world.paths.some((pts) => pts.some((p) => Math.hypot(p.x - x, p.z - z) < 14));
       const starts = [];
-      for (let a = 0.3; a < Math.PI * 2 && starts.length < 8; a += 0.3) { const x = VOLCANO.x + Math.cos(a) * 115, z = VOLCANO.z + Math.sin(a) * 115; if (heightAt(x, z) > 15 && !avoid(x, z) && !starts.some((q) => Math.hypot(q.x - x, q.z - z) < 80)) starts.push({ x, z }); }
+      for (let a = 0.3 + this.seedR() * 0.3; a < Math.PI * 2 + 0.3 && starts.length < 8; a += 0.3) { const x = VOLCANO.x + Math.cos(a) * 115, z = VOLCANO.z + Math.sin(a) * 115; if (heightAt(x, z) > 15 && !avoid(x, z) && !starts.some((q) => Math.hypot(q.x - x, q.z - z) < 80)) starts.push({ x, z }); }
       // mud that would bury the camp, the wreck or the village (with people who can't move out of its way) is left out
       const hitsPoi = (pts) => pts.some((q) => Object.entries(POIS).some(([k, P]) => k !== 'cave' && k !== 'tube' && Math.hypot(P.x - q.x, P.z - q.z) < (P.r || 10) + 12));
-      starts.forEach((st, k) => { const pts = walkDown(st.x, st.z, 50 + k); if (this.lahars.length < 4 && pts.length > 10 && !hitsPoi(pts)) { const j = this.lahars.length, f = this.buildFlow(pts, k, { mat: this.mudMat, wScale: 0.9, lift: 0.18, bulge: 0.35 }); f.start = j * 7; f.speed = 6 + j; this.lahars.push(f); } });
+      starts.sort(() => this.seedR() - 0.5);
+      starts.forEach((st, k) => { const pts = walkDown(st.x, st.z, 50 + k + ((hooks.seed || 0) % 97)); if (this.lahars.length < 4 && pts.length > 10 && !hitsPoi(pts)) { const j = this.lahars.length, f = this.buildFlow(pts, k, { mat: this.mudMat, wScale: 0.9, lift: 0.18, bulge: 0.35 }); f.start = j * 7; f.speed = 6 + j; this.lahars.push(f); } });
     }
     this.laharStarted = false;
     this.flowLights = []; for (let i = 0; i < 3; i++) { const l = new THREE.PointLight('#ff6a20', 0, 110, 1.7); scene.add(l); this.flowLights.push(l); }
@@ -303,7 +309,7 @@ export class Volcano {
     if (stageIdx >= 3) {
       this.bombT -= dt;
       if (this.bombT <= 0) {
-        this.bombT = stageIdx === 4 ? 0.5 + Math.random() * 0.8 : 0.9 + Math.random() * 1.6;
+        this.bombT = (stageIdx === 4 ? 0.5 + Math.random() * 0.8 : 0.9 + Math.random() * 1.6) * this.bombMul;
         this.launchBomb(playerPos, Math.random() < 0.4);
       }
     }
@@ -314,7 +320,7 @@ export class Volcano {
       // lava creeps at a few metres a second, each flow setting off a little after the last
       const erupS = (p - 0.72) * (ctx.duration || 1440);
       for (const f of this.flows) {
-        f.front = Math.min(f.length + 10, (erupS - f.start) * f.speed);
+        f.front = f.off ? -1 : Math.min(f.length + 10, (erupS - f.start) * f.speed);
         f.mesh.visible = f.front > 0;
         if (f.front <= 0) continue;
         f.mat.uniforms.uFront.value = f.front; f.mat.uniforms.uTime.value = this.t;

@@ -45,7 +45,10 @@ let voicesOn = store.get('ash-voice', true);
 // the daily island: a seed from today's date shuffles the supplies, the weather, where you start and how long the mountain gives you
 const todayKey = new Date().toISOString().slice(0, 10);
 const daily = store.get('ash-mode', 'normal') === 'daily';
-const gameSeed = daily ? parseInt(todayKey.replace(/-/g, ''), 10) : 2024;
+// a fresh seed for every new game (kept while there is a save to continue), so the mountain behaves differently each time
+let runSeed = store.get('ash-run-seed', 0);
+if (!runSeed || !localStorage.getItem('ashbound-save')) { runSeed = 1 + Math.floor(Math.random() * 1e9); store.set('ash-run-seed', runSeed); }
+const gameSeed = daily ? parseInt(todayKey.replace(/-/g, ''), 10) : runSeed;
 const seedR = rng(gameSeed * 7 + 3);
 // run modifiers chosen on the title screen
 const MODS = { permadeath: 'Permadeath: no saving; one life', nomap: 'No map or compass', nohud: 'No HUD: no bars, clock or objectives', starving: 'Starving: hunger and thirst twice as fast', fragile: 'Fragile: everything hurts more' };
@@ -239,6 +242,7 @@ const game = {
   ending: null, intro: 0, saved: 0, journal: new Set(), stats: { crabs: 0, fish: 0, cooked: 0, quadDist: 0, slept: 0, photos: 0 }, rain: 0, wet: 0, seaFlash: 0, rainCatch: 0, photo: null, deaths: 0, bombsNear: 0, startedAt: 0, lastSave: 0, fpsAcc: 0, fpsN: 0,
 };
 const volcano = new Volcano(scene, world, quality, {
+  seed: gameSeed,
   onStage: (st) => { if (game.started && st.id !== 'calm') { banner(st.name.toUpperCase(), st.desc); audio.stageSting(); } if (game.started && st.id === 'eruption' && !player.inBunker && !player.inHeli && !game.photo) { game.sweep = SWEEP; document.body.classList.add('cine'); } },
   onTremor: (v) => audio.tremor(v),
   onWhistle: () => audio.whistle(),
@@ -253,7 +257,8 @@ const volcano = new Volcano(scene, world, quality, {
     if (dog && !dog.hidden && Math.hypot(x - dog.x, z - dog.z) < (cold ? r : r * 1.1)) killDog('rock');
     { const db = Math.hypot(x - boat.x, z - boat.z); if (db < r * 1.6) boat.damage((cold ? 90 : 70) * (1 - db / (r * 1.6)), { onDestroyed: () => { toast('The skiff is wrecked!', 3); } }); }
     for (const v of cars) { const dj = Math.hypot(x - v.x, z - v.z); if (dj < r * 1.6) v.damage((cold ? 90 : 70) * (1 - dj / (r * 1.6)), { onDestroyed: () => { toast(`The ${v.name} is wrecked!`, 3); } }); }
-    if (d < r * 1.5 && !player.inBunker) { const dmg = (cold ? 110 : 75) * (1 - d / (r * 1.5)); hurt(dmg, cold ? 'crushed by a falling rock' : 'blown apart by a lava bomb'); cam.kick = Math.min(1, cam.kick + 0.6); }
+    scareSurvivors(x, z, 60, 8);
+    if (d < r * 1.5 && !player.inBunker) { const dmg = (cold ? 110 : 75) * (1 - d / (r * 1.5)); hurt(dmg, cold ? 'crushed by a falling rock' : 'blown apart by a lava bomb'); injure(cold ? 'cut' : 'burn'); cam.kick = Math.min(1, cam.kick + 0.6); }
     else if (d < 60) cam.kick = Math.min(1, cam.kick + 0.25);
     if (d < 28 && !player.inBunker && !player.dead && !game.over && game.t - (game.lastSlow || -99) > 10) { game.slow = 1.1; game.lastSlow = game.t; }
   },
@@ -350,7 +355,7 @@ function boatTick(dt) {
     onHit: (v) => { audio.crash(Math.min(1, v / 10)); cam.kick = Math.min(1, cam.kick + 0.25); if (boat.aground) toast('Aground! Back off the shallows.', 1.5); } });
   animateSurvivor(player.rig, dt, { mode: 'drive', steer: boat.steer });
   const s = player.stats;
-  tickStats(s, dt, { sprinting: false, swimming: false, ash: volcano.ash, sheltered: false, mask: player.inv.count('mask') > 0, hard: difficulty === 'hardcore', drain: mods.starving ? 2 : 1, fragile: mods.fragile, moving: false, hot: false });
+  tickStats(s, dt, { sprinting: false, swimming: false, ash: volcano.ash, sheltered: false, mask: player.inv.count('mask') > 0, hard: difficulty === 'hardcore' || difficulty === 'ultimate', ultimate: difficulty === 'ultimate', noRegen: !!(player.inj && player.inj.burn), drain: mods.starving ? 2 : 1, fragile: mods.fragile, moving: false, hot: false });
   if (s.health <= 0) die(s.air <= 0 ? 'choked by the ash' : s.thirst <= 0 ? 'lost to thirst' : 'lost to hunger');
   if (boat.dead) { exitBoat(); toast('The skiff goes down under you', 3); }
   const sea = heightAt(boat.x, boat.z);
@@ -376,7 +381,7 @@ function exitJeep() {
 function driveTick(dt) {
   const mv = input.move();
   car.update({ dt, move: mv, brake: input.down('jump') || input.down('sprint'), world, heatAt: (x, z) => volcano.heatAt(x, z), dark: dayNight.night > 0.35 || volcano.ash > 0.3, fx: fx.dust,
-    onHit: (v) => { audio.crash(Math.min(1, v / 15)); cam.kick = Math.min(1, cam.kick + 0.3); if (v > 11) hurt((v - 11) * 3, 'killed in a crash'); },
+    onHit: (v) => { audio.crash(Math.min(1, v / 15)); cam.kick = Math.min(1, cam.kick + 0.3); if (v > 11) { hurt((v - 11) * 3, 'killed in a crash'); injure('cut'); } },
     onFlood: () => { audio.flood(); toast(`The engine floods. Deep water and a ${car.name} don't mix.`, 3); voice.say('The engine\'s flooded. Out, out!', 'You', true); },
     onDestroyed: () => { toast(`The ${car.name} is wrecked!`, 3); audio.explosion(0); } });
   car.trackDist = (car.trackDist || 0) + Math.abs(car.speed) * dt;
@@ -412,7 +417,7 @@ function driveTick(dt) {
   }
   animateSurvivor(player.rig, dt, { mode: 'drive', steer: car.steer });
   const s = player.stats, nearLava = volcano.heatAt(player.x, player.z);
-  tickStats(s, dt, { sprinting: false, swimming: false, ash: volcano.ash, sheltered: false, mask: player.inv.count('mask') > 0, hard: difficulty === 'hardcore', drain: mods.starving ? 2 : 1, fragile: mods.fragile, moving: false, hot: nearLava > 0 || distToVolcano(player.x, player.z) < 140 });
+  tickStats(s, dt, { sprinting: false, swimming: false, ash: volcano.ash, sheltered: false, mask: player.inv.count('mask') > 0, hard: difficulty === 'hardcore' || difficulty === 'ultimate', ultimate: difficulty === 'ultimate', noRegen: !!(player.inj && player.inj.burn), drain: mods.starving ? 2 : 1, fragile: mods.fragile, moving: false, hot: nearLava > 0 || distToVolcano(player.x, player.z) < 140 });
   if (s.health <= 0) die(s.air <= 0 ? 'choked by the ash' : s.thirst <= 0 ? 'lost to thirst' : 'lost to hunger');
   if (nearLava > 0.3) hurt(nearLava * 25 * dt, 'taken by the lava');
   if (car.dead || car.flooded) { const wasDead = car.dead; exitJeep(); if (wasDead) hurt(25, `burned with the ${car.name}`); }
@@ -423,7 +428,8 @@ const npcs = new NpcManager(scene, world, {
   onWant: (n) => { toast(`${n.def.name} will come with you now`, 3); audio.success(); },
   onStep: (n) => { const d = Math.hypot(n.x - player.x, n.z - player.z); if (d < 14) audio.step(surfaceAt(n.x, n.z), 0.35 * (1 - d / 14)); },
   onDeath: (n, how) => { toast(n.def.name + (how === 'rock' ? ' was hit by a falling rock' : ' didn\'t make it'), 4); audio.fail(); voice.say(n.def.name + (how === 'rock' ? ' was hit by a falling rock.' : ' didn\'t make it.'), 'Narrator', false); },
-});
+});for (const n of npcs.list) n.morale = 60;
+
 
 // footprints and tyre tracks pressed into sand, ash and wet ground
 const decals = (() => {
@@ -468,7 +474,7 @@ function trySleep(sheltered) {
 // ---------------- the player ----------------
 const player = {
   rig: buildSurvivor(LOOKS.player), x: POIS.camp.x - 2, y: POIS.camp.y, z: POIS.camp.z + 3, vy: 0, yaw: Math.PI, speed: 0, vx: 0, vz: 0,
-  stats: newStats(), inv: new Inventory(), onGround: true, swimming: false, dead: false, chop: 0, chopTree: null, chopHits: 0, inBunker: false, onRaft: false, inHeli: false, mode: 'move', hurtFlash: 0, lastDmg: '',
+  stats: newStats(), inv: new Inventory(), inj: { sprain: 0, burn: 0, cut: 0 }, onGround: true, swimming: false, dead: false, chop: 0, chopTree: null, chopHits: 0, inBunker: false, onRaft: false, inHeli: false, mode: 'move', hurtFlash: 0, lastDmg: '',
 };
 scene.add(player.rig.root);
 player.rig.arms[0].grip.add(torchModel);
@@ -586,6 +592,106 @@ function updateSky(dt, vfx) {
   clouds.update(camera, { visible: quality !== 'low' && !player.inBunker, cover: clamp(U.uCloud.value * 0.9 + volcano.ash * 0.3, 0.2, 0.95), hole: vfx.stageIdx >= 2 ? 40 + vfx.plume * 150 : 0, glow: (vfx.stageIdx >= 3 ? 1 : vfx.stageIdx >= 2 ? 0.6 : 0) * clamp(U.uNight.value * 1.2 + volcano.ash * 0.5, 0, 1) });
   if ((volcano.shake > 0.35 || vfx.stageIdx >= 3) && !birds.flocks[0].scared) birds.scare(VOLCANO.x, VOLCANO.z);
   birds.update(dt, game.t, !player.inBunker && U.uNight.value < 0.7);
+}
+
+// ---------------- injuries: sprains, burns and cuts ----------------
+const INJ = { sprain: { icon: '🦶', name: 'Sprained ankle', fix: 'splint', secs: 150, tip: 'A splint (a log and a vine) will help.' }, burn: { icon: '🔥', name: 'Burn', fix: 'aloe', secs: 200, tip: 'Aloe from the lowlands soothes burns.' }, cut: { icon: '🩸', name: 'Bleeding cut', fix: 'bandage', secs: 120, tip: 'A bandage will stop the bleeding.' } };
+function injure(kind) {
+  if (player.dead || game.over || player.inj[kind] > 0) return;
+  player.inj[kind] = INJ[kind].secs; toast(`${INJ[kind].icon} ${INJ[kind].name}! ${INJ[kind].tip}`, 4);
+}
+function treat(kind) { if (!player.inj[kind]) return false; player.inj[kind] = 0; (game.flags.treated ||= {})[kind] = true; if (Object.keys(game.flags.treated).length >= 3) unlock('medic'); return true; }
+function updateInjuries(dt) {
+  const I = player.inj, helped = npcs.followers().some((n) => Math.hypot(n.x - player.x, n.z - player.z) < 6);
+  for (const k of Object.keys(INJ)) if (I[k] > 0) { I[k] = Math.max(0, I[k] - dt * (helped ? 2 : 1)); if (I[k] === 0) toast(`${INJ[k].name} has healed`, 2); }
+  if (I.cut > 0 && !player.inBunker) { player.stats.health -= dt * 0.25; if (player.stats.health <= 0) die('bled out from a cut'); }
+}
+
+// ---------------- survivor morale ----------------
+// Frightened survivors refuse to come with you, or bolt; calm ones help (palms come down faster with a calm survivor beside you)
+const mood = (n) => (n.morale >= 70 ? '😊' : n.morale >= 35 ? '😐' : n.morale >= 15 ? '😨' : '😱');
+let moraleT = 0;
+function updateMorale(dt) {
+  moraleT -= dt; if (moraleT > 0) return; moraleT = 1;
+  const st = game.stage ? STAGES.indexOf(game.stage) : 0;
+  for (const n of npcs.list) {
+    if (n.dead || n.saved) continue;
+    let d = -0.12 * Math.max(0, st - 1);
+    if (volcano.ash > 0.3 && !props.shelters.some((q) => Math.hypot(q.x - n.x, q.z - n.z) < q.r)) d -= 0.25;
+    if (litFireNear(n.x, n.z, 7)) d += 1.5;
+    if (n.state === 'follow') d += player.stats.health > 50 ? 0.15 : -0.1;
+    if (n.hurt) d -= 0.1;
+    n.morale = clamp(n.morale + d, 0, 100);
+    if (n.state === 'follow' && n.morale < 12 && !n.riding) {
+      n.state = 'home'; const a = Math.random() * 6.28; n.home = { x: n.x + Math.cos(a) * 45, z: n.z + Math.sin(a) * 45 }; n.tx = n.home.x; n.tz = n.home.z; n.wanderT = 30;
+      toast(`${n.def.name} panicked and ran off!`, 4); voice.say(`${n.def.name} panicked and ran off.`, 'Narrator', false);
+    }
+  }
+}
+function scareSurvivors(x, z, r, amt) { for (const n of npcs.list) if (!n.dead && !n.saved && Math.hypot(n.x - x, n.z - z) < r) n.morale = clamp(n.morale - amt, 0, 100); }
+// talking to someone too scared to move: share food to calm them
+function calmSurvivor(n) {
+  const food = FOOD.find((f) => player.inv.count(f) > 0);
+  if (food) { player.inv.add(food, -1); n.morale = clamp(n.morale + 40, 0, 100); audio.eat(); say(n.def.name, 'Thank you... okay. Okay. I can do this. I\'m with you.', 5); return true; }
+  say(n.def.name, 'I can\'t... I just can\'t move. Not like this.', 5); toast(`${n.def.name} is too frightened to follow. Share some food, or let them sit by a fire.`, 4); return false;
+}
+
+// ---------------- the map: only what you've seen ----------------
+const FOG_N = 48, fogCell = W / FOG_N;
+const landCells = []; for (let j = 0; j < FOG_N; j++) for (let i = 0; i < FOG_N; i++) if (heightAt((i + 0.5) * fogCell - W / 2, (j + 0.5) * fogCell - W / 2) > 0.3) landCells.push(j * FOG_N + i);
+let fogT = 0;
+function updateFog(dt) {
+  fogT -= dt; if (fogT > 0) return; fogT = 0.5;
+  const F = game.flags.fog || (game.flags.fog = new Array(FOG_N * FOG_N).fill(0));
+  const reveal = (x, z, r) => { const c0 = Math.floor((x + W / 2 - r) / fogCell), c1 = Math.floor((x + W / 2 + r) / fogCell), r0 = Math.floor((z + W / 2 - r) / fogCell), r1 = Math.floor((z + W / 2 + r) / fogCell);
+    for (let i = Math.max(0, c0); i <= Math.min(FOG_N - 1, c1); i++) for (let j = Math.max(0, r0); j <= Math.min(FOG_N - 1, r1); j++) { const cx = (i + 0.5) * fogCell - W / 2, cz = (j + 0.5) * fogCell - W / 2; if (Math.hypot(cx - x, cz - z) < r) F[j * FOG_N + i] = 1; } };
+  reveal(player.x, player.z, player.y > 60 ? 140 : 70);
+  if (withYou('lena')) reveal(player.x, player.z, 170);
+  if (!game.flags.fogDone) { let n = 0; for (const i of landCells) n += F[i]; if (n >= landCells.length * 0.75) { game.flags.fogDone = true; unlock('explorer'); } }
+}
+
+// ---------------- Dr Osei's seismometers ----------------
+const seisSites = (() => {
+  const r = rng(gameSeed * 3 + 11), out = [];
+  for (let k = 0; k < 3; k++) {
+    // look in this third of the mountain first, getting less fussy (and searching wider) the longer it takes
+    for (let t = 0; t < 600; t++) {
+      const loose = t / 600, a = (k / 3) * Math.PI * 2 + r() * (2.1 + loose * 2), d = 120 + r() * (90 + loose * 120), x = VOLCANO.x + Math.sin(a) * d, z = VOLCANO.z + Math.cos(a) * d;
+      if (heightAt(x, z) > 10 - loose * 7 && normalAt(x, z).y > 0.8 - loose * 0.15 && !Object.values(POIS).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 12) && !out.some((q) => Math.hypot(q.x - x, q.z - z) < 80)) { out.push({ x, z }); break; }
+    }
+  }
+  return out;
+})();
+function buildSeismo() {
+  const g = new THREE.Group(), legM = new THREE.MeshStandardMaterial({ color: '#c8ccd0', metalness: 0.6, roughness: 0.4 }), boxM = new THREE.MeshStandardMaterial({ color: '#e8a020', roughness: 0.5 });
+  for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 6), legM); const a = i * 2.09; l.position.set(Math.sin(a) * 0.25, 0.5, Math.cos(a) * 0.25); l.rotation.set(Math.cos(a) * 0.25, 0, -Math.sin(a) * 0.25); g.add(l); }
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.22, 0.28), boxM); box.position.y = 1.05; g.add(box);
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.7, 4), legM); ant.position.set(0.12, 1.45, 0); g.add(ant);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#30ff60' })); led.position.set(-0.1, 1.17, 0.12); g.add(led); g.userData.led = led;
+  return g;
+}
+const seisMeshes = [];
+function placeSeismo(i, quiet) {
+  const p = seisSites[i]; (game.flags.seis ||= [false, false, false])[i] = true;
+  const g = buildSeismo(); g.position.set(p.x, heightAt(p.x, p.z), p.z); scene.add(g); seisMeshes.push(g);
+  if (quiet) return;
+  player.inv.add('seismo', -1); audio.craft();
+  const n = game.flags.seis.filter(Boolean).length;
+  const what = ['You can now see how long until the mountain\'s next stage.', 'You\'ll be warned where lava bombs will land, even without Dr Osei.', 'Full coverage: you\'ll get early warning of mudflows and the tsunami.'][n - 1];
+  banner(`SEISMOMETER ${n} OF 3`, what, 5); if (n === 3) unlock('seismic');
+}
+const seisCount = () => (game.flags.seis || []).filter(Boolean).length;
+function nextStageText() {
+  const i = STAGES.indexOf(game.stage), nx = STAGES[i + 1]; if (!nx) return '';
+  const secs = Math.max(0, (nx.from - game.progress) * game.duration);
+  return ` · ${nx.name} in ${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+}
+function updateSeismo() {
+  for (const g of seisMeshes) g.userData.led.visible = Math.sin(game.t * 6 + g.position.x) > 0;
+  if (seisCount() < 3) return;
+  const F = game.flags, lead = 30 / game.duration;
+  if (!F.earlyLahar && game.progress >= 0.55 - lead && game.progress < 0.55) { F.earlyLahar = true; banner('SEISMOMETERS', 'Mudflows are about to break loose down the valleys. Get out of them in the next 30 seconds.', 5); }
+  if (!F.earlyTsu && game.progress >= 0.76 - lead && game.progress < 0.76) { F.earlyTsu = true; banner('SEISMOMETERS', 'The east flank is slipping. A tsunami is coming: head for high ground now.', 5); }
 }
 
 // ---------------- one hazard test for everyone: lava, mud and floodwater ----------------
@@ -748,7 +854,7 @@ const warnRings = [];
 const warnGeo = new THREE.RingGeometry(0.82, 1, 48); warnGeo.rotateX(-Math.PI / 2);
 let lastWarn = 0;
 function warnBomb(b, x, z, hot) {
-  if (!withYou('amara') || player.inBunker || game.over) return;
+  if (!(withYou('amara') || seisCount() >= 2) || player.inBunker || game.over) return;
   if (Math.hypot(x - player.x, z - player.z) > 55) return;
   const m = new THREE.Mesh(warnGeo, new THREE.MeshBasicMaterial({ color: hot ? '#ff3a1a' : '#ffb020', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
   const r = hot ? 7 + b.s * 3.5 : 3 + b.s * 2.5; m.scale.setScalar(r * 1.25); m.position.set(x, heightAt(x, z) + 0.2, z); m.renderOrder = 6; scene.add(m);
@@ -820,6 +926,9 @@ function scatterPickups() {
   // things the survivors won't leave without
   spawnPickup('logger', 224.8, 38.1); spawnPickup('pendant', POIS.boatyard.x - 10, POIS.boatyard.z + 8); spawnPickup('logbook', -174.2, 150.3);
   for (let i = 0; i < 8; i++) spawnPickup('wood', POIS.boatyard.x + (r() - 0.5) * 30, POIS.boatyard.z + (r() - 0.5) * 22);
+  // aloe grows in the damp lowlands; Dr Osei's spare seismometers sit in a crate at the camp
+  scatter('aloe', 14, (x, z, h) => h > 2 && h < 22 && !nearPoi(x, z) && distToVolcano(x, z) > 130);
+  for (let i = 0; i < 3; i++) spawnPickup('seismo', POIS.camp.x - 4 + i * 1.1, POIS.camp.z + 4.5);
   for (let i = 0; i < 4; i++) spawnPickup('coconut', POIS.camp.x + (r() - 0.5) * 14, POIS.camp.z + (r() - 0.5) * 14);
 }
 scatterPickups();
@@ -875,7 +984,7 @@ function nearestInteractable() {
   const px = player.x, pz = player.z;
   const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
   const infront = (x, z, slack) => { const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); return d < 0.8 || (dx * fx + dz * fz) / (d || 1) > -slack; };
-  const npcPrompt = (n) => ({ kind: 'npc', n, label: n.hurt ? `Help <b>${n.def.name}</b>` : n.talkT > 0 ? (n.state === 'follow' ? `<b>${n.def.name}</b>: wait here` : `<b>${n.def.name}</b>: come with me`) : `Talk to <b>${n.def.name}</b>` });
+  const npcPrompt = (n) => ({ kind: 'npc', n, label: (n.hurt ? `Help <b>${n.def.name}</b>` : n.talkT > 0 ? (n.state === 'follow' ? `<b>${n.def.name}</b>: wait here` : `<b>${n.def.name}</b>: come with me`) : `Talk to <b>${n.def.name}</b>`) + ` ${mood(n)}` });
   // the dog, and any survivor you're facing, come before everything else around them
   if (!dog.follow && !dog.dead && Math.hypot(dog.x - px, dog.z - pz) < 4) return { kind: 'dog', label: 'Call <b>Biscuit</b>' };
   { const n = npcs.nearest(px, pz, 3.0); if (n) { const dx = n.x - px, dz = n.z - pz, d = Math.hypot(dx, dz) || 1; if ((dx * fx + dz * fz) / d > 0.45) return npcPrompt(n); } }
@@ -912,6 +1021,7 @@ function nearestInteractable() {
     const can = (player.inv.count('water') > 0 && game.flags.bunker.water < bunkerNeeds().water) || (player.inv.foodCount() > 0 && game.flags.bunker.food < bunkerNeeds().food) || (player.inv.count('mask') > 0 && game.flags.bunker.mask < 1);
     return { kind: 'bunker', label: can ? 'Stock the <b>bunker</b>' : `Bunker needs: ${needsText(bunkerNeeds(), (k) => game.flags.bunker[k])}`, can };
   }
+  if (player.inv.count('seismo')) for (let i = 0; i < seisSites.length; i++) if (!(game.flags.seis || [])[i] && Math.hypot(seisSites[i].x - px, seisSites[i].z - pz) < 4) return { kind: 'seismo', i, label: '<b>Set up the seismometer</b> here' };
   for (const t of tubes) if (Math.hypot(t.x - px, t.z - pz) < 4.5) {
     if (game.progress >= 0.72) return { kind: 'tube', t, label: '<b>Shelter deep in the lava tube</b>' + (npcs.followers().length ? ` with ${npcs.followers().length} survivor${npcs.followers().length > 1 ? 's' : ''}` : '') + (player.inv.count('mask') ? '' : ' (no mask!)') };
     return { kind: 'tubeGo', t, label: `<b>Go through the lava tube</b> to the ${t.key === 'cave' ? 'east' : 'west'} side` };
@@ -924,7 +1034,7 @@ function nearestInteractable() {
   }
   for (const v of cars) if (Math.hypot(v.x - px, v.z - pz) < v.reach) { const f = npcs.followers().filter((q) => !q.riding).length, room = v.capacity; return v.dead ? { kind: 'none', label: `The ${v.name} is a burnt-out wreck` } : { kind: 'car', car: v, label: `<b>Get on the ${v.name}</b>` + (f ? ` with ${Math.min(room, f)} survivor${Math.min(room, f) > 1 ? 's' : ''}` : '') }; }
   const n = npcs.nearest(px, pz, 3.0);
-  if (n && infront(n.x, n.z, 0.2)) return { kind: 'npc', n, label: n.hurt ? `Help <b>${n.def.name}</b>` : n.talkT > 0 ? (n.state === 'follow' ? `<b>${n.def.name}</b>: wait here` : `<b>${n.def.name}</b>: come with me`) : `Talk to <b>${n.def.name}</b>` };
+  if (n && infront(n.x, n.z, 0.2)) return { kind: 'npc', n, label: (n.hurt ? `Help <b>${n.def.name}</b>` : n.talkT > 0 ? (n.state === 'follow' ? `<b>${n.def.name}</b>: wait here` : `<b>${n.def.name}</b>: come with me`) : `Talk to <b>${n.def.name}</b>`) + ` ${mood(n)}` };
   // chop a palm
   if (player.inv.count('axe')) {
     let bt = null, btd = 2.3;
@@ -937,6 +1047,7 @@ function doInteract(it) {
   if (!it) return;
   if (it.kind === 'pickup' && it.p.id === 'page') { readPage(it.p); return; }
   if (it.kind === 'pickup') { it.p.taken = true; scene.remove(it.p.m); player.inv.add(it.p.id); audio.pickup(); toast(`+1 ${ITEMS[it.p.id].name}`, 1.2); if (it.p.id === 'axe') { /* n/a */ } }
+  else if (it.kind === 'npc' && it.n.morale < 35 && !it.n.hurt && it.n.state !== 'follow' && !calmSurvivor(it.n)) { /* too scared to come */ }
   else if (it.kind === 'npc') { const r = npcs.interact(it.n, { inventory: player.inv, stageId: game.stage.id, radioFixed: game.flags.radioFixed }); say(r.name, r.text); if (it.n.def.id === 'amara') game.flags.talkedAmara = true; }
   else if (it.kind === 'water') { voice.say('Fresh water. That\'s better.', 'You', false); player.stats.thirst = 100; const add = Math.max(0, 4 - player.inv.count('water')); if (add) player.inv.add('water', add); audio.drink(); toast(add ? `You drink your fill and refill the canteen (+${add} water)` : 'You drink your fill'); }
   else if (it.kind === 'raft') {
@@ -946,7 +1057,7 @@ function doInteract(it) {
   } else if (it.kind === 'launch') launchRaft();
   else if (it.kind === 'radio') {
     if (!it.can) { toast('You still need parts for the radio'); return; }
-    player.inv.take(radioNeeds()); game.flags.radioFixed = true; game.flags.heliT = Math.min(difficulty === 'hardcore' ? 90 : 120, game.duration * 0.25) * (game.flags.beacon ? 0.6 : 1); game.flags.heliState = 'coming';
+    player.inv.take(radioNeeds()); game.flags.radioFixed = true; game.flags.heliT = Math.min(difficulty === 'ultimate' ? 50 : difficulty === 'hardcore' ? 90 : 120, game.duration * 0.25) * (game.flags.beacon ? 0.6 : 1); game.flags.heliState = 'coming';
     props.radioLamp.material.emissiveIntensity = 3; audio.radioStatic();
     const lena = npcs.byId('lena'); say(lena.def.name, lena.def.lines.fixed[0], 9); banner('MAYDAY SENT', 'Helicopter inbound. Get everyone to the helipad.');
   } else if (it.kind === 'heli') boardHeli();
@@ -962,6 +1073,7 @@ function doInteract(it) {
   else if (it.kind === 'car') enterJeep(it.car);
   else if (it.kind === 'boat') enterBoat();
   else if (it.kind === 'rourke') rourkeTalk();
+  else if (it.kind === 'seismo') placeSeismo(it.i);
   else if (it.kind === 'tube') shelterInTube(it.t);
   else if (it.kind === 'tubeGo') goThroughTube(it.t);
   else if (it.kind === 'sleep') trySleep(true);
@@ -1086,6 +1198,9 @@ function useSlot(i) {
   const list = player.inv.list(); const id = list[i]; if (!id) return;
   const it = ITEMS[id]; if (!it.use) { toast(it.desc, 2); return; }
   const s = player.stats;
+  const fixes = { splint: 'sprain', aloe: 'burn', bandage: 'cut' }[id];
+  if (id === 'splint' && !player.inj.sprain) { toast('Nothing to splint'); return; }
+  if (fixes && treat(fixes)) { for (const [k, v] of Object.entries(it.use)) s[k] = clamp(s[k] + v, 0, 100); player.inv.add(id, -1); audio.craft(); toast(`${INJ[fixes].icon} ${INJ[fixes].name} treated`, 2); return; }
   if (it.use.health > 0 && s.health > 98) { toast('You are not hurt'); return; }
   for (const [k, v] of Object.entries(it.use)) s[k] = clamp(s[k] + v, 0, 100);
   player.inv.add(id, -1);
@@ -1100,7 +1215,7 @@ function renderInv() {
 }
 
 // ---------------- damage, death and endings ----------------
-function hurt(amount, cause) { if (player.dead || game.over) return; amount *= mods.fragile ? 1.6 : 1; player.stats.health -= amount; player.hurtFlash = 1; player.lastDmg = cause; audio.hurt(); if (player.stats.health <= 0) die(cause); }
+function hurt(amount, cause) { if (player.dead || game.over) return; amount *= (mods.fragile ? 1.6 : 1) * (difficulty === 'ultimate' ? 1.3 : 1); player.stats.health -= amount; player.hurtFlash = 1; player.lastDmg = cause; audio.hurt(); if (player.stats.health <= 0) die(cause); }
 function die(cause) {
   if (game.over) return; player.dead = true; game.over = true; game.ending = 'dead'; unlock('end_dead');
   audio.fail(); store.del(SAVE_KEY);
@@ -1109,6 +1224,8 @@ function die(cause) {
 function win(kind) {
   if (game.over) return;
   unlock('end_' + kind);
+  if (difficulty === 'ultimate') unlock('ultimate');
+  { const sv = npcs.list.filter((n) => n.saved); if (sv.length >= 2 && sv.every((n) => n.morale >= 50)) unlock('morale'); }
   if (player.stats.health >= 90) unlock('healthy');
   if (game.t < game.duration * 0.75) unlock('early');
   if (!dog.dead && (dog.follow === 'player' || (dog.follow === 'pete' && npcs.byId('pete').saved))) dog.saved = true; game.over = true; game.ending = kind; audio.success(); store.del(SAVE_KEY);
@@ -1138,7 +1255,8 @@ function endScreen(title, text) {
 
 // ---------------- save & load ----------------
 function save() {
-  if (game.over || !game.started || mods.permadeath) return;
+  if (game.over || !game.started || mods.permadeath || difficulty === 'ultimate') return;
+  game.flags.inj = player.inj; game.flags.morale = Object.fromEntries(npcs.list.map((n) => [n.def.id, n.morale]));
   const data = {
     v: 1, t: game.t, difficulty, player: { x: player.inJeep ? car.exitSpot().x : player.inBoat ? boat.exitSpot().x : player.x, y: player.y, z: player.inJeep ? car.exitSpot().z : player.inBoat ? boat.exitSpot().z : player.z, yaw: player.yaw, stats: player.stats, inv: player.inv.items, onRaft: player.onRaft, inBunker: player.inBunker },
     flags: game.flags, saved: game.saved, taken: pickups.filter((p) => p.taken).map((p) => p.idx), felled: world.trees.map((t, i) => (t.alive ? -1 : i)).filter((i) => i >= 0),
@@ -1182,6 +1300,9 @@ function load(data) {
   if (game.flags.ship) placeShip(game.flags.ship.x, game.flags.ship.z);
   if (game.flags.boatStolen) { boat.stolen = true; boat.group.visible = false; rourke.gone = true; scene.remove(rourke.rig.root); }
   if (game.flags.tube) { player.inTube = game.flags.tube; player.inBunker = true; }
+  if (game.flags.inj) player.inj = Object.assign({ sprain: 0, burn: 0, cut: 0 }, game.flags.inj);
+  if (game.flags.morale) for (const n of npcs.list) if (game.flags.morale[n.def.id] != null) n.morale = game.flags.morale[n.def.id];
+  (game.flags.seis || []).forEach((on, i) => { if (on && seisSites[i]) placeSeismo(i, true); });
 }
 
 // ---------------- the helicopter ----------------
@@ -1263,10 +1384,10 @@ function updatePlayer(dt) {
   const depth = SEA + SEAOFF.v - ground;
   player.swimming = depth > 1.15;
   const resting = !!(currentInteract && currentInteract.kind === 'rest' && input.down('interact') && mv.l < 0.15);
-  const sprint = input.down('sprint') && s.stamina > 2 && mv.l > 0.2 && !player.swimming;
+  const sprint = input.down('sprint') && s.stamina > 2 && mv.l > 0.2 && !player.swimming && !player.inj.sprain;
   const tired = s.stamina <= 0.5;
   let maxSpeed = player.swimming ? 1.9 : sprint ? 6.0 : 2.7;
-  if (tired) maxSpeed *= 0.55; if (s.health < 25) maxSpeed *= 0.8;
+  if (tired) maxSpeed *= 0.55; if (s.health < 25) maxSpeed *= 0.8; if (player.inj.sprain && !player.swimming) maxSpeed *= 0.6;
   const mud = game.progress >= 0.55 ? volcano.mudAt(player.x, player.z) : null;
   if (mud && mud.k > 0) maxSpeed *= 1 - 0.65 * mud.k;
   const slope = normalAt(player.x, player.z, tmpN);
@@ -1296,7 +1417,7 @@ function updatePlayer(dt) {
   else {
     if (player.onGround && input.pressed('jump') && s.stamina > 5) { player.vy = 5.2; player.onGround = false; s.stamina -= 5; audio.jump(); }
     player.vy -= 14 * dt; player.y += player.vy * dt;
-    if (player.y <= g2) { if (!player.onGround && player.vy < -2.5) audio.land(surfaceAt(player.x, player.z), clamp(-player.vy / 9, 0.3, 1)); if (!player.onGround && player.vy < -11) hurt((-player.vy - 11) * 8, 'killed by a fall'); player.y = g2; player.vy = 0; player.onGround = true; }
+    if (player.y <= g2) { if (!player.onGround && player.vy < -2.5) audio.land(surfaceAt(player.x, player.z), clamp(-player.vy / 9, 0.3, 1)); if (!player.onGround && player.vy < -11) hurt((-player.vy - 11) * 8, 'killed by a fall'); if (!player.onGround && player.vy < -8.5) injure('sprain'); player.y = g2; player.vy = 0; player.onGround = true; }
   }
   if (player.swimming && !player.wasSwimming) audio.splash(); player.wasSwimming = player.swimming;
   // chopping (hold USE at a palm with an axe)
@@ -1307,15 +1428,16 @@ function updatePlayer(dt) {
     if (player.rig.chopT <= 0) { player.rig.chopT = 0.7; player.strikeTool = 'axe'; }
     if (player.chop >= 0.7) {
       player.chop = 0; player.chopHits++; audio.chop(); s.stamina = Math.max(0, s.stamina - 4);
-      if (player.chopHits >= 3) { world.fellTree(it.tree); for (let i = 0; i < 3; i++) spawnPickup('wood', it.tree.x + Math.cos(i * 2.1) * 1.5, it.tree.z + Math.sin(i * 2.1) * 1.5); pickups.slice(-3).forEach((p) => { p.m.visible = true; }); spawnPickup('frond', it.tree.x + 1.8, it.tree.z - 0.6); spawnPickup('frond', it.tree.x - 1.2, it.tree.z + 1.6); pickups.slice(-2).forEach((p) => { p.m.visible = true; }); toast('The palm comes down: 3 logs and some fronds'); player.chopTree = null; }
+      if (player.chopHits >= (npcs.followers().some((n) => n.morale >= 70 && Math.hypot(n.x - player.x, n.z - player.z) < 10) ? 2 : 3)) { world.fellTree(it.tree); for (let i = 0; i < 3; i++) spawnPickup('wood', it.tree.x + Math.cos(i * 2.1) * 1.5, it.tree.z + Math.sin(i * 2.1) * 1.5); pickups.slice(-3).forEach((p) => { p.m.visible = true; }); spawnPickup('frond', it.tree.x + 1.8, it.tree.z - 0.6); spawnPickup('frond', it.tree.x - 1.2, it.tree.z + 1.6); pickups.slice(-2).forEach((p) => { p.m.visible = true; }); toast('The palm comes down: 3 logs and some fronds'); player.chopTree = null; }
     }
     axeModel.visible = true; spearModel.visible = false;
   } else { player.chop = 0; player.chopTree = null; axeModel.visible = player.rig.chopT > 0 && player.strikeTool !== 'spear'; spearModel.visible = player.rig.chopT > 0 && player.strikeTool === 'spear'; }
   // the body
   const nearLava = volcano.heatAt(player.x, player.z);
   const sheltered = player.inBunker || props.shelters.some((z) => Math.hypot(z.x - player.x, z.z - player.z) < z.r);
-  const dmg = tickStats(s, dt, { sprinting: sprint, swimming: player.swimming, ash: volcano.ash, sheltered, mask: player.inv.count('mask') > 0, hard: difficulty === 'hardcore', drain: mods.starving ? 2 : 1, fragile: mods.fragile, moving: mv.l > 0.2, hot: nearLava > 0 || distToVolcano(player.x, player.z) < 140 });
+  const dmg = tickStats(s, dt, { sprinting: sprint, swimming: player.swimming, ash: volcano.ash, sheltered, mask: player.inv.count('mask') > 0, hard: difficulty === 'hardcore' || difficulty === 'ultimate', ultimate: difficulty === 'ultimate', noRegen: !!(player.inj && player.inj.burn), drain: mods.starving ? 2 : 1, fragile: mods.fragile, moving: mv.l > 0.2, hot: nearLava > 0 || distToVolcano(player.x, player.z) < 140 });
   if (dmg > 0 && s.health <= 0) die(s.air <= 0 ? 'choked by the ash' : s.thirst <= 0 ? 'lost to thirst' : s.hunger <= 0 ? 'lost to hunger' : 'drowned');
+  if (nearLava > 0.25) injure('burn');
   if (nearLava > 0) { hurt(nearLava * nearLava * 70 * dt, 'taken by the lava'); if (nearLava >= 0.999) die('taken by the lava'); }
   // a fire warms you and resting beside one restores you; the night air saps you a little without one
   if (litFireNear(player.x, player.z, 4.5)) {
@@ -1474,7 +1596,7 @@ function updateAtmosphere(dt, vfx) {
 }
 
 // ---------------- weather: tropical squalls before the ash comes ----------------
-const SQUALLS = daily ? [0, 1, 2].map((i) => ({ at: 0.05 + i * 0.15 + seedR() * 0.08, len: 0.025 + seedR() * 0.02 })) : [{ at: 0.07, len: 0.035 }, { at: 0.24, len: 0.04 }, { at: 0.4, len: 0.03 }];
+const SQUALLS = [0, 1, 2].map((i) => ({ at: 0.05 + i * 0.15 + seedR() * 0.08, len: 0.025 + seedR() * 0.02 }));
 const rainLines = (() => {
   const n = quality === 'low' ? 500 : 1400, pos = new Float32Array(n * 6), g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
@@ -1531,9 +1653,10 @@ function updateHUD(dt) {
   const left = Math.max(0, game.duration - game.t), m = Math.floor(left / 60), sec = Math.floor(left % 60);
   setText('clock', (game.progress >= 0.94 ? 'SURGE ' : 'SURGE IN ') + `${m}:${String(sec).padStart(2, '0')}`);
   $('clock').classList.toggle('urgent', left < 180);
-  setText('stage', game.stage.name);
+  setText('stage', game.stage.name + (seisCount() >= 1 ? nextStageText() : ''));
   const sb = $('stageBar').firstElementChild, sw = (game.progress * 100).toFixed(1) + '%'; if (domCache.get('sb') !== sw) { domCache.set('sb', sw); sb.style.width = sw; }
-  const fol = npcs.followers(); const pup = dog.follow && !dog.dead && !dog.saved ? ' 🐕' : ''; setHTML('companions', fol.length || pup ? `👥 ${fol.map((n) => n.def.name.split(' ').pop()).join(', ')}${pup}` : '');
+  const fol = npcs.followers(); const pup = dog.follow && !dog.dead && !dog.saved ? ' 🐕' : ''; setHTML('companions', fol.length || pup ? `👥 ${fol.map((n) => n.def.name.split(' ').pop() + mood(n)).join(', ')}${pup}` : '');
+  { const I = player.inj; setHTML('injuries', Object.keys(INJ).filter((k) => I[k] > 0).map((k) => `<span>${INJ[k].icon} ${INJ[k].name}</span>`).join('')); }
   hudSlow -= dt; const slow = hudSlow <= 0; if (slow) hudSlow = 0.1;
   if (slow) setText('objective', objectiveText());
   setText('tod', `${dayNight.night > 0.5 ? '🌙' : dayNight.dusk > 0.5 ? '🌅' : '☀️'} Day ${dayNight.day} · ${String(Math.floor(dayNight.hour)).padStart(2, '0')}:${String(Math.floor((dayNight.hour % 1) * 60)).padStart(2, '0')}`);
@@ -1547,6 +1670,7 @@ function updateHUD(dt) {
   for (const n of npcs.list) if (!n.dead && !n.saved && n.state !== 'follow') items.push({ x: n.x, z: n.z, icon: '🧍', name: n.def.name.split(' ').pop() });
   for (const w of wantedMarkers()) items.push(w);
   if (ship) items.push({ x: ship.position.x, z: ship.position.z, icon: '🚢', name: 'Ship' });
+  if (player.inv.count('seismo')) seisSites.forEach((q, i) => { if (!(game.flags.seis || [])[i]) items.push({ x: q.x, z: q.z, icon: '📡', name: 'Seismometer site' }); });
   if (!rourke.dead && !rourke.gone) items.push({ x: rourke.x, z: rourke.z, icon: '🧔', name: 'Rourke' });
   if (game.flags.waypoint) items.push({ x: game.flags.waypoint.x, z: game.flags.waypoint.z, icon: '📍', name: 'Waypoint' });
   let html = '';
@@ -1600,6 +1724,8 @@ function drawMap() {
   const c = $('mapCanvas'), x = c.getContext('2d'), S = c.width, k = S / W;
   x.save(); x.translate(S, S); x.scale(-1, -1); x.drawImage(world.mapCanvas, 0, 0, S, S); x.restore();
   const px = (v) => (W / 2 - v) * k;
+  // fog over everywhere you haven't been yet
+  { const F = game.flags.fog; if (F) { x.fillStyle = 'rgba(14,16,20,0.88)'; const cs = fogCell * k + 0.6; for (let j = 0; j < FOG_N; j++) for (let i = 0; i < FOG_N; i++) if (!F[j * FOG_N + i]) { const wx = (i + 0.5) * fogCell - W / 2, wz = (j + 0.5) * fogCell - W / 2; x.fillRect(px(wx) - cs / 2, px(wz) - cs / 2, cs, cs); } } }
   // lava flows so far
   if (game.progress >= 0.72) { x.strokeStyle = '#ff5a10'; x.lineWidth = 6; x.lineCap = 'round'; for (const f of volcano.flows) { if (f.front <= 0) continue; x.beginPath(); let d = 0; for (let i = 0; i < f.pts.length && d <= f.front; i++) { if (i) d += Math.hypot(f.pts[i].x - f.pts[i - 1].x, f.pts[i].z - f.pts[i - 1].z); const p = f.pts[i]; if (i === 0) x.moveTo(px(p.x), px(p.z)); else x.lineTo(px(p.x), px(p.z)); } x.stroke(); } }
   // mudflows
@@ -1612,6 +1738,7 @@ function drawMap() {
     for (const g of gasPockets) { x.strokeStyle = 'rgba(220,210,90,0.8)'; x.lineWidth = 2; x.beginPath(); x.arc(px(g.x), px(g.z), g.r * k * 1.4, 0, 7); x.stroke(); }
   }
   if (ship) { x.font = '20px sans-serif'; x.textAlign = 'center'; x.fillText('🚢', px(ship.position.x), px(ship.position.z)); }
+  if (player.inv.count('seismo') || seisCount()) { x.font = '16px sans-serif'; x.textAlign = 'center'; seisSites.forEach((q, i) => x.fillText((game.flags.seis || [])[i] ? '✅' : '📡', px(q.x), px(q.z))); }
   if (volcano.surgeR > 0) { x.fillStyle = 'rgba(60,50,45,0.6)'; x.beginPath(); x.arc(px(VOLCANO.x), px(VOLCANO.z), volcano.surgeR * k, 0, 7); x.fill(); }
   x.font = '22px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText('🌋', px(VOLCANO.x), px(VOLCANO.z));
@@ -1722,10 +1849,10 @@ $('news').innerHTML = CHANGES.slice(0, 1).map(([v, l]) => `<b>What's new in ${v}
 const saved = store.get(SAVE_KEY, null);
 if (saved && saved.v === 1) { show('continue'); $('play').textContent = '▶ NEW GAME'; }
 const relaunch = (mode) => { store.set('ash-mode', mode); store.del(SAVE_KEY); store.set('ash-autostart', true); location.reload(); };
-$('play').onclick = () => { if (daily) relaunch('normal'); else { store.del(SAVE_KEY); startGame(null); } };
+$('play').onclick = () => { if (daily || (saved && saved.v === 1)) relaunch('normal'); else { store.del(SAVE_KEY); startGame(null); } }; // a new game is a new mountain: reload with a fresh seed
 $('continue').onclick = () => startGame(saved);
 $('dailyBtn').onclick = () => relaunch('daily');
-if (mods.permadeath) show('continue', false);
+if (mods.permadeath || difficulty === 'ultimate') show('continue', false);
 { const best = store.get('ash-daily-best', null); if (daily || (best && best.date === todayKey)) { show('dailyInfo'); $('dailyInfo').textContent = (daily ? `Daily island ${todayKey} is loaded. ` : '') + (best && best.date === todayKey ? `Today's best: out with ${Math.floor(best.left / 60)}m ${String(Math.floor(best.left % 60)).padStart(2, '0')}s to spare.` : ''); } }
 if (daily) $('dailyBtn').textContent = '📅 RESTART DAILY';
 const renderMods = () => { $('modList').innerHTML = Object.entries(MODS).map(([k, d]) => `<button class="btn dim${mods[k] ? ' on' : ''}" data-mod="${k}">${mods[k] ? '☑' : '☐'} ${d}</button>`).join(''); $('modList').querySelectorAll('[data-mod]').forEach((b) => { b.onclick = () => { mods[b.dataset.mod] = !mods[b.dataset.mod]; store.set('ash-mods', mods); renderMods(); }; }); };
@@ -1799,7 +1926,7 @@ function frame(now) {
     npcs.update(dt, { player, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
     updateHeli(dt);
     wild.update(dt, { player, stageIdx: vfx.stageIdx, heatAt: hazardAt });
-    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt);
+    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo();
     updateGas(dt, vfx.stageIdx); updateWaypoint(dt); updateBroadcasts();
     if (player.wasSwimming && !player.swimming && !player.inBoat) lensBurst = 14;
     updateLens(dt, lensBurst); lensBurst = 0;
@@ -1861,7 +1988,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');

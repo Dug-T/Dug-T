@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **3.2**: Ultimate 5-minute pace, a different mountain every game, injuries, survivor morale, map fog of war, and Dr Osei's seismometers.
 - **3.1**: characters stay upright on slopes with each foot placed on the ground, and a foot always planted while walking and running.
 - **3.0**: unbroken tyre tracks on every kind of ground; the phone look stick moved to the right, above the buttons.
 - **2.9**: volumetric light shafts (Ultra), rolling ocean swells and whitecaps, cloud layers lit by the eruption, lava steam and new rock at the sea, heat haze over lava, ash build-up, wet clothes, seabird flocks, slow-motion and an eruption camera sweep.
