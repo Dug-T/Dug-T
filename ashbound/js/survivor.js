@@ -2,6 +2,7 @@
 // posed in code. Clothing extras (hats, glasses, the backpack) ride on the bones as separate meshes.
 import * as THREE from 'three';
 import { mergeGeometries } from '../lib/utils/BufferGeometryUtils.js';
+import { heightAt } from './island.js';
 
 const matCache = new Map();
 export function mat(color, rough = 0.7, extra = {}) {
@@ -318,12 +319,43 @@ export function animateSurvivor(h, dt, st) {
   // carrying a torch: forearm raised in front, the flame held up and out
   if (st.torch && (st.mode === 'move' || !st.mode)) { la.sh.rotation.x = -0.45 + (speed > 0.15 ? S(h.phase) * 0.12 : S(t * 1.3) * 0.03); la.sh.rotation.z = la.side * 0.18; la.el.rotation.x = -1.25; la.el.rotation.z = 0; }
   if (h.waveT > 0) { h.waveT -= dt; ra.sh.rotation.x = -2.9; ra.sh.rotation.z = -0.4 + S(t * 9) * 0.35; ra.el.rotation.x = -0.4; }
+  // on a slope the body stays upright and leans a little into the hill (st.tilt = [pitch, roll] of the ground)
+  const tp = st.tilt && st.mode !== 'swim' ? st.tilt[0] : 0;
+  lean += -tp * 0.6 * Math.min(1, speed / 1.5);
   h.spine.rotation.x += lean;
+  // and each foot finds the ground under it: the hips drop to the lower foot, the knee on the higher side bends
+  const onFeet = (!st.mode || st.mode === 'move') && !st.air && st.tilt;
+  if (!h.ik) h.ik = [0, 0, 0];
+  const R = h.root, cy = Math.cos(R.rotation.y), sy = Math.sin(R.rotation.y), sc = R.scale.y || 1;
+  const want = [0, 0];
+  if (onFeet) {
+    h.legs.forEach((l, i) => {
+      const lx = l.side * 0.125 * sc, lz = -Math.sin(l.hip.rotation.x) * 0.85 * sc; // where this foot is, roughly, in the body's frame
+      want[i] = (heightAt(R.position.x + lx * cy + lz * sy, R.position.z - lx * sy + lz * cy) - R.position.y) / sc;
+    });
+  }
+  const drop = Math.min(0.38, Math.max(0, -Math.min(want[0], want[1])));
+  const k = Math.min(1, dt * 14);
+  h.ik[2] = lerp(h.ik[2], drop, k);
+  hipY -= h.ik[2];
+  h.legs.forEach((l, i) => {
+    h.ik[i] = lerp(h.ik[i], onFeet ? Math.min(0.42, Math.max(0, want[i] + drop)) : 0, k);
+    const d = h.ik[i]; if (d < 0.004) return;
+    const th = 2 * Math.acos(Math.max(0.2, 1 - d / 0.87)); // bend that shortens a 0.87 m leg by d
+    l.hip.rotation.x -= th * 0.5; l.knee.rotation.x += th;
+  });
   h.hips.position.y = hipY;
-  // stand on the slope rather than hover over it: tilt a little with the ground (st.tilt = [pitch, roll])
-  const tp = st.tilt && st.mode !== 'swim' ? st.tilt[0] : 0, tr = st.tilt && st.mode !== 'swim' ? st.tilt[1] : 0;
-  h.root.rotation.x = lerp(h.root.rotation.x, tp, Math.min(1, dt * 6)); h.root.rotation.z = lerp(h.root.rotation.z, tr, Math.min(1, dt * 6));
+  h.root.rotation.x = lerp(h.root.rotation.x, 0, Math.min(1, dt * 6)); h.root.rotation.z = lerp(h.root.rotation.z, 0, Math.min(1, dt * 6));
+  // finally, plant the body: settle the hips so the lowest heel or toe rests exactly on the ground beneath it
+  if (onFeet) {
+    R.updateMatrixWorld(true);
+    let gap = 1e9;
+    for (const l of h.legs) for (const z of [-0.07, 0.15]) { _sole.set(0, -0.455, z).applyMatrix4(l.knee.matrixWorld); gap = Math.min(gap, _sole.y - heightAt(_sole.x, _sole.z)); }
+    h.ik[3] = lerp(h.ik[3] || 0, Math.max(-0.12, Math.min(0.25, gap / sc)), Math.min(1, dt * 18));
+    h.hips.position.y = hipY - h.ik[3];
+  } else h.ik[3] = 0;
 }
+const _sole = new THREE.Vector3();
 
 // how much a character standing at (x, z) and facing yaw should tilt with the ground
 export function groundTilt(normal, yaw, k = 0.55) {
