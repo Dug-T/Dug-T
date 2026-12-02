@@ -1,7 +1,16 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.1';
+export const VERSION = '3.2';
 
 export const CHANGES = [
+  ['3.2', [
+    'New ULTIMATE pace: just 5 minutes to the surge, one life, no saves, faster hunger and thirst, and everything hurts more',
+    'A different mountain every game: which lava channels flow, when and how fast, where the mudflows run, how often bombs fall, when the squalls come, and where supplies lie all change with each new game',
+    'Injuries: a bad fall sprains your ankle (craft a splint from a log and a vine), lava and bombs burn you (find aloe in the lowlands) and crashes and falling rocks cut you (bandage it). Injuries heal twice as fast with a survivor beside you',
+    'Survivor morale: survivors get frightened as the eruption builds. A terrified survivor refuses to follow and may run off until you share food or they sit by a fire; calm survivors help, so palms come down faster',
+    'Fog of war: the map only shows what you have explored. High ground lets you see further, and Lena reveals much more',
+    'Dr Osei\'s seismometers: set up all three at the marked sites for a countdown to each stage, lava bomb warnings and early warning of the mudflows and tsunami',
+    'Five new achievements',
+  ]],
   ['3.1', [
     'Characters stand properly on slopes: instead of the whole body tipping over with the hillside, they stay upright and lean a little into the hill, the downhill leg reaches down and the uphill knee bends',
     'Feet stay planted: walking and running, a foot is always on the ground instead of hovering above it',

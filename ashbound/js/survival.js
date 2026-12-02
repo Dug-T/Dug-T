@@ -4,6 +4,7 @@ export const DIFFICULTY = {
   relaxed: { name: 'Relaxed', minutes: 40, desc: '40 minutes to the final surge. Time to explore.' },
   standard: { name: 'Standard', minutes: 24, desc: '24 minutes. The intended experience.' },
   hardcore: { name: 'Hardcore', minutes: 14, desc: '14 minutes, and everything hurts more.' },
+  ultimate: { name: 'Ultimate', minutes: 5, desc: 'ULTIMATE: 5 minutes. One life, no saves, everything hurts more and you starve faster. Good luck.' },
 };
 
 export const ITEMS = {
@@ -33,6 +34,9 @@ export const ITEMS = {
   battery: { name: 'Battery', icon: '🔋', desc: 'The plane\'s battery. Still holds a charge.' },
   antenna: { name: 'Antenna', icon: '📶', desc: 'The mast from the ranger tower.' },
   handset: { name: 'Radio handset', icon: '📻', desc: 'From the village radio hut.' },
+  splint: { name: 'Splint', icon: '🦯', desc: 'A stick bound tight with vine. Fixes a sprained ankle.', use: {} },
+  aloe: { name: 'Aloe leaf', icon: '🪴', desc: 'Cool sap for burns. Heals a burn and a little health.', use: { health: 10 } },
+  seismo: { name: 'Seismometer', icon: '📡', desc: 'One of Dr Osei\'s field seismometers. Place it at a marked site on the mountain.' },
 };
 export const FOOD = ['coconut', 'banana', 'mango', 'fish_cooked', 'crab_cooked'];
 export const COOKS = { fish_raw: 'fish_cooked', crab: 'crab_cooked' };
@@ -42,6 +46,7 @@ export const RECIPES = [
   { id: 'axe', name: 'Stone axe', needs: { wood: 2, stone: 1, vine: 1 }, gives: { axe: 1 }, once: true },
   { id: 'mask', name: 'Ash mask', needs: { cloth: 2, vine: 1 }, gives: { mask: 1 }, once: true },
   { id: 'bandage', name: 'Bandage', needs: { cloth: 1 }, gives: { bandage: 1 } },
+  { id: 'splint', name: 'Splint', needs: { wood: 1, vine: 1 }, gives: { splint: 1 } },
   { id: 'torch', name: 'Torch', needs: { wood: 1, cloth: 1 }, gives: { torch: 1 }, once: true },
   { id: 'spear', name: 'Fishing spear', needs: { wood: 1, stone: 1, vine: 1 }, gives: { spear: 1 }, once: true },
   { id: 'shelter', name: 'Lean-to shelter', needs: { wood: 3, vine: 2, frond: 3 }, build: 'shelter', icon: '⛺', desc: 'Built where you stand. Keeps the ash off, and you can sleep under it.' },
@@ -69,7 +74,7 @@ export function newStats() { return { health: 100, stamina: 100, hunger: 100, th
 
 // advance the body by dt seconds. ctx: { sprinting, swimming, ash (0..1 ash in the air), sheltered, mask, hard, moving }
 export function tickStats(s, dt, ctx) {
-  const k = (ctx.hard ? 1.45 : 1) * (ctx.drain || 1);
+  const k = (ctx.ultimate ? 2.2 : ctx.hard ? 1.45 : 1) * (ctx.drain || 1);
   s.hunger -= dt * (100 / (30 * 60)) * k * (ctx.sprinting ? 1.6 : 1);
   s.thirst -= dt * (100 / (17 * 60)) * k * (ctx.sprinting ? 2.0 : ctx.moving ? 1.25 : 1) * (ctx.hot ? 1.6 : 1);
   if (ctx.sprinting) s.stamina -= dt * 13;
@@ -83,7 +88,7 @@ export function tickStats(s, dt, ctx) {
   let dmg = 0;
   if (s.hunger <= 0) dmg += 1.2; if (s.thirst <= 0) dmg += 2.0; if (s.air <= 0) dmg += 3.0;
   if (ctx.swimming && s.stamina <= 0) dmg += 6;
-  if (dmg > 0) s.health -= dmg * dt * k * (ctx.fragile ? 1.6 : 1); else if (s.hunger > 50 && s.thirst > 50 && s.air > 30) s.health += dt * 0.6;
+  if (dmg > 0) s.health -= dmg * dt * k * (ctx.fragile ? 1.6 : 1); else if (s.hunger > 50 && s.thirst > 50 && s.air > 30 && !ctx.noRegen) s.health += dt * 0.6;
   for (const key of Object.keys(s)) s[key] = Math.max(0, Math.min(100, s[key]));
   return dmg;
 }
@@ -106,6 +111,11 @@ export class Inventory {
 }
 
 export const ACHIEVEMENTS = [
+  { id: 'ultimate', name: 'Five minutes of fame', desc: 'Survive on Ultimate' },
+  { id: 'seismic', name: 'Listening to the mountain', desc: 'Place all three of Dr Osei\'s seismometers' },
+  { id: 'medic', name: 'Field medic', desc: 'Treat a sprain, a burn and a cut in one game' },
+  { id: 'morale', name: 'Keep calm', desc: 'Escape with every survivor in good spirits' },
+  { id: 'explorer', name: 'Cartographer', desc: 'Uncover three quarters of the map' },
   { id: 'end_raft', name: 'Castaway', desc: 'Escape on the raft you built' },
   { id: 'end_boat', name: 'Open throttle', desc: 'Escape in Kai\'s skiff' },
   { id: 'end_rescue', name: 'Airlifted', desc: 'Escape by helicopter' },
