@@ -247,3 +247,20 @@ export function glowTexture() {
   x.fillStyle = g; x.fillRect(0, 0, 256, 256);
   const t = tex(c, false); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
+
+// cloth: a fine weave with soft creases and folds, used as a bump map on shirts and trousers
+let _fabric = null;
+export function fabricTexture() {
+  if (_fabric) return _fabric;
+  const [c, x] = canvas(256, 256), r = rng(404);
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 256; i += 2) { x.fillStyle = i % 4 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'; x.fillRect(0, i, 256, 1); x.fillRect(i, 0, 1, 256); }
+  // creases: soft dark and light streaks running mostly around the limb, the way cloth bunches at elbows and knees
+  for (let i = 0; i < 26; i++) {
+    const y = r() * 256, w = 40 + r() * 140, x0 = r() * 256, a = (r() - 0.5) * 0.5, th = 2 + r() * 5;
+    const g = x.createLinearGradient(0, y - th, 0, y + th); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.45, 'rgba(0,0,0,0.35)'); g.addColorStop(0.55, 'rgba(255,255,255,0.25)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.save(); x.translate(x0, y); x.rotate(a); x.translate(-x0, -y); x.fillStyle = g; x.beginPath(); x.ellipse(x0, y, w / 2, th, 0, 0, 7); x.fill(); x.restore();
+  }
+  _fabric = tex(c, true, false); _fabric.repeat.set(2, 2);
+  return _fabric;
+}

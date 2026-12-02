@@ -1,7 +1,12 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.4';
+export const VERSION = '3.5';
 
 export const CHANGES = [
+  ['3.5', [
+    'More lifelike characters: mouths that move in time with their spoken lines (following the voice word by word where the browser allows), blinking eyes that glance about, teeth, fuller lips, locks of hair instead of a smooth cap, and creased, woven clothing',
+    'Distant palms switch to light stand-ins beyond a couple of hundred metres, so the whole jungle still shows to the horizon while costing far less to draw (a frame-rate boost on phones too)',
+    'Smoother edges on palm fronds, bushes, flowers and grass: leaf cut-outs are now anti-aliased instead of jagged',
+  ]],
   ['3.4', [
     'Volcanic lightning: jagged bolts crackle through the ash column during the ashfall and the eruption, lighting the clouds from inside',
     'The pyroclastic surge is now a towering, boiling wall of ash rolling out from the mountain, glowing where it scours the ground',
