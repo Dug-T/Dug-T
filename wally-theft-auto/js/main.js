@@ -2839,6 +2839,15 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || mat
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (!standalone()) $('installBtn').classList.remove('hidden'); });
 if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone()) $('installBtn').classList.remove('hidden');
 window.addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); game.toast('📲 Installed! Wally Theft Auto is on yer home screen now, and it works offline.'); });
+// quit: save, leave full screen and close the window. Browsers only let a page close itself when it's an
+// installed app or a window the game opened, so otherwise show a goodbye screen saying it's safe to close
+$('quitGame').onclick = () => {
+  try { if (started) save(); } catch (e) { /* ignore */ }
+  try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ }
+  $('quitScreen').classList.add('on');
+  setTimeout(() => { try { window.close(); } catch (e) { /* not allowed */ } }, 250);
+};
+$('quitBack').onclick = () => { $('quitScreen').classList.remove('on'); lockLandscape(); };
 $('installBtn').onclick = async () => {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; if (r && r.outcome === 'accepted') $('installBtn').classList.add('hidden'); installEvt = null; }
   else alert('To install on an iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen".');

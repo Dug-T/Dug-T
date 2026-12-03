@@ -205,6 +205,12 @@
 #rotate p { font-size: 18px; margin: 0; opacity: 0.85; max-width: 320px; }
 #fsTap { display: none; position: fixed; inset: 0; z-index: 99998; background: radial-gradient(circle at 50% 40%, #1d3b6e, #0a1226 70%); color: #fff; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-family: Oswald, sans-serif; cursor: pointer; }
 #fsTap.on { display: flex; }
+#quitScreen { display: none; position: fixed; inset: 0; z-index: 99997; background: radial-gradient(circle at 50% 40%, #1d3b6e, #0a1226 70%); color: #fff; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-family: Oswald, sans-serif; padding: 24px; }
+#quitScreen.on { display: flex; }
+#quitScreen h1 { font: 400 clamp(44px, 9vw, 90px)/0.9 Bangers, Impact; color: #ffd23f; -webkit-text-stroke: 2px #000; text-shadow: 0 5px 0 #000; margin: 0 0 14px; letter-spacing: 2px; }
+#quitScreen p { font-size: 20px; margin: 0 0 6px; }
+#quitScreen p.small { font-size: 15px; opacity: 0.7; }
+#quitBack { margin-top: 22px; font: 700 20px Oswald, sans-serif; letter-spacing: 1px; color: #000; background: #ffd23f; border: 3px solid #000; border-radius: 10px; padding: 10px 22px; cursor: pointer; }
 #fsTap h1 { font: 400 clamp(40px, 9vw, 84px)/0.9 Bangers, Impact; color: #ffd23f; -webkit-text-stroke: 2px #000; text-shadow: 0 5px 0 #000; margin: 0 0 14px; letter-spacing: 2px; }
 #fsTap p { font-size: 20px; margin: 0; animation: rblink 1.4s ease-in-out infinite; }
 #rotate p.small { font-size: 14px; margin-top: 18px; opacity: 0.7; }
@@ -272,6 +278,7 @@
     <button class="btn dim" id="padOpen2">🎮 CONTROLLER</button>
     <button class="btn dim" id="gfx">GRAPHICS: HIGH</button>
     <button class="btn dim" id="vox">VOICES: ON</button>
+    <button class="btn alt" id="quitGame">✖ QUIT GAME</button>
   </div>
 </div>
 <div id="help" class="screen hidden">
@@ -332,6 +339,7 @@
     <button class="btn" onclick="location.reload()" style="margin:10px auto">↻ RELOAD THE GAME</button>
   </div>
 </div>
+<div id="quitScreen"><h1>CHEERIO!</h1><p>Yer game's saved. Thanks for playing Wally Theft Auto.</p><p class="small">Ye can close this tab or app now.</p><button id="quitBack">▶ BACK TO THE GAME</button></div>
 <div id="fsTap"><h1>WALLY THEFT AUTO</h1><p>👆 TAP ANYWHERE TO PLAY FULL SCREEN</p></div>
 <div id="rotate"><div class="phone"></div><h2>TURN YER PHONE SIDEWAYS</h2><p>Wally Theft Auto only plays in landscape. Even Wally Man cannae drive sideways.</p><button id="rotateGo">↻ TURN IT FOR ME</button><p class="small">Turned it and nothing happened? Auto-rotate is probably off: swipe down from the top of the screen and switch on <b>Auto rotate</b>, or tap the button above.</p></div>
 <div id="padscreen" class="screen hidden">
