@@ -102,6 +102,8 @@
   #replayTag small { color: #fff; font-size: 12px; margin-left: 8px; animation: none; }
   @keyframes rblink { 50% { opacity: .4; } }
   .pstats .ach { opacity: .55; } .pstats .ach.got { opacity: 1; } .pstats .ach span { font-size: 18px; }
+  #codeBox { z-index: 70; }
+  #codeBox textarea { width: 100%; box-sizing: border-box; height: 110px; margin: 6px 0; padding: 8px; border-radius: 8px; border: 2px solid #ffffff33; background: #0a1226; color: #bfe3ff; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; word-break: break-all; resize: vertical; }
   #fps { position: fixed; top: max(6px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); z-index: 30; font: 600 12px/1 ui-monospace, Menlo, Consolas, monospace; color: #7dff8a; background: #000a; padding: 4px 7px; border-radius: 5px; pointer-events: none; display: none; }
   #zone { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(26px, env(safe-area-inset-bottom)); font: 400 34px 'Bangers', Impact, sans-serif; letter-spacing: 2px; color: #fff; text-shadow: var(--shadow); opacity: 0; transition: opacity .6s; text-align: right; }
   #zone small { display: block; font: 700 16px 'Oswald'; color: var(--gold); }
@@ -257,6 +259,7 @@
     <button class="btn" id="play">▶ PLAY</button>
     <button class="btn alt" id="newgame">↺ NEW GAME</button>
     <button class="btn dim" id="slotsOpen">💾 SAVE SLOTS</button>
+    <button class="btn dim hidden" id="installBtn">📲 INSTALL AS AN APP</button>
     <button class="btn dim" id="howto">? CONTROLS</button>
     <button class="btn dim" id="padOpen2">🎮 CONTROLLER</button>
     <button class="btn dim" id="gfx">GRAPHICS: HIGH</button>
@@ -356,9 +359,11 @@
     <h2>💾 Save slots</h2>
     <p class="tag">Three separate games. Sleeping in Wally's bed and finishing missions save to the current slot.</p>
     <div id="slotList"></div>
+    <button class="btn dim" id="codeIn">📥 LOAD A SAVE CODE</button>
     <button class="btn alt" id="slotsBack">◀ BACK</button>
   </div>
 </div>
+<div id="codeBox" class="screen hidden"></div>
 <div id="phone" class="hidden">
   <div class="handset">
     <div class="phoneTop"><span id="phoneTitle">WallyFone</span></div>
@@ -390,13 +395,15 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'city', 'content', 'custommodel', 'extras', 'flat', 'humans', 'gamepad', 'island', 'missions', 'nessie', 'peds', 'phone', 'story', 'activities', 'rides', 'mainland', 'characters', 'seasons', 'fx', 'polish', 'player', 'radio', 'textures', 'ufo', 'vehicles', 'version', 'voice', 'weapons', 'weather'];
+  var files = ['savecode', 'main', 'audio', 'city', 'content', 'custommodel', 'extras', 'flat', 'humans', 'gamepad', 'island', 'missions', 'nessie', 'peds', 'phone', 'story', 'activities', 'rides', 'mainland', 'characters', 'seasons', 'fx', 'polish', 'worldfx', 'player', 'radio', 'textures', 'ufo', 'vehicles', 'version', 'voice', 'weapons', 'weather'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
     var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
     var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v; document.body.appendChild(s);
   }
+  // offline support: lets the game be installed as an app and played with no signal
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
   fetch('js/version.js', { cache: 'no-store' })
     .then(function (r) { return r.text(); })
     .then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); })
