@@ -236,7 +236,12 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
   if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); }
 }
-window.addEventListener('resize', resize);
+// phones report the new size a moment after turning, so check again shortly after
+const resizeSoon = () => { resize(); setTimeout(resize, 250); setTimeout(resize, 700); };
+window.addEventListener('resize', resizeSoon);
+window.addEventListener('orientationchange', resizeSoon);
+screen.orientation?.addEventListener?.('change', resizeSoon);
+window.visualViewport?.addEventListener('resize', resize);
 
 // ---------------- world ----------------
 const world = buildCity(scene, quality);
@@ -2728,6 +2733,8 @@ const portrait = matchMedia('(orientation: portrait)');
 const onTurn = () => { if (isTouch && portrait.matches && game.playing && !game.paused) togglePause(true); };
 portrait.addEventListener ? portrait.addEventListener('change', onTurn) : portrait.addListener(onTurn);
 for (const id of ['play', 'newgame']) $(id).addEventListener('click', lockLandscape);
+// with auto-rotate off the phone never turns, so let the rotate screen force landscape itself (full screen + lock)
+$('rotateGo').onclick = () => { lockLandscape(); resizeSoon(); };
 $('play').onclick = () => startGame(false);
 $('newgame').onclick = () => { if (!store.get(slotKey(), null) || confirm(`Start a new game in slot ${saveSlot + 1}? That slot's progress will be wiped.`)) { store.set(slotKey(), {}); startGame(true); } };
 // the save slots screen
