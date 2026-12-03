@@ -84,6 +84,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **5.5**: fix for the rotate screen getting stuck when auto-rotate is off (new TURN IT FOR ME button), more reliable resizing when the phone is turned
 - **5.4**: install as an app with offline play, save codes to move progress between devices, mirror-like puddles after rain, sea foam, footprints and tyre tracks in snow, manhole steam and chimney smoke
 - **5.3**: 25 achievements and a TROPHIES phone app, difficulty levels (Wee Bairn / Normal / Gallus), slow-motion TV replays of big jumps, gales that blow Wally about in flight, black ice on snowy nights, bigger subtitles and a calm mode
 - **5.2**: about 35-40% fewer triangles per frame (lighter lamps and trees, far-off folk skip shadows), shadows every other frame on phones when slow, rain drops on the lens, golden hour and blue night grading, morning mist, sunlit dust and dusk midgies, brighter wet-road lamp glow

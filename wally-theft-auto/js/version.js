@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.4';
+export const VERSION = '5.5';
 
 export const CHANGES = [
+  ['5.5', [
+    "Fixed: on a phone with auto-rotate switched off, the 'turn yer phone sideways' screen could get stuck. It now has a ↻ TURN IT FOR ME button that goes full screen and flips the game to landscape itself",
+    "The game now resizes properly the moment ye turn the phone, instead of sometimes keeping the old shape",
+  ]],
   ['5.4', [
     "Install it as an app: tap 📲 INSTALL AS AN APP on the title screen (on an iPhone: Share, then Add to Home Screen). It gets its own icon, runs full screen, and plays offline once it's been opened online",
     "Save codes: SAVE SLOTS → 📤 CODE turns a slot into a short code. Copy it to another phone or computer and use 📥 LOAD A SAVE CODE there to carry on where ye left off",
