@@ -1675,19 +1675,23 @@ function updateSky(dt) {
 }
 
 // reflections: bake the current sky into a PMREM environment map
-const pmrem = new THREE.PMREMGenerator(renderer);
+// v5.9: renders into one cube target that's reused, and three.js re-blurs it in place. The old way made a
+// brand new PMREM texture each time, so every material in the city re-set itself up: a big stutter
+// at dawn, dusk and every weather change, worst on phones
+const envCubeRT = new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType });
+const envCam = new THREE.CubeCamera(0.1, 500, envCubeRT);
 const envScene = new THREE.Scene();
 const envSky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), sky.material);
 envScene.add(envSky);
 const envGround = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: '#4a4c50' }));
 envGround.rotation.x = -Math.PI / 2; envGround.position.y = -2; envScene.add(envGround);
-let envNight = -1, envRT = null, envCloud = 0;
+let envNight = -1, envCloud = 0;
 function refreshEnv(night) {
   envNight = night;
   envGround.material.color.setScalar(0.25 * (1 - night) + 0.02);
-  const rt = pmrem.fromScene(envScene, 0.02, 0.1, 500);
-  if (envRT) envRT.dispose();
-  envRT = rt; scene.environment = rt.texture;
+  envCam.update(renderer, envScene);
+  envCubeRT.texture.needsPMREMUpdate = true;
+  if (scene.environment !== envCubeRT.texture) scene.environment = envCubeRT.texture;
 }
 
 // ---------------- raindrops on the lens ----------------
@@ -2255,7 +2259,8 @@ function updateFlat(dt, inp) {
 }
 
 // ---------------- intro: a UFO drops Wally off outside his flat ----------------
-let ufo = null;
+// built up front and only shown/hidden, so its shaders are ready and the light count never changes
+const ufo = buildUFO(); ufo.group.visible = false; scene.add(ufo.group, ufo.glow);
 const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 // exhaust puffs from Wally's motor, and litter blowing about the streets
 const litter = [];
@@ -2369,8 +2374,7 @@ function updateNessie(dt) {
   }
 }
 function startIntro() {
-  if (!ufo) ufo = buildUFO();
-  scene.add(ufo.group);
+  ufo.group.visible = true;
   const h = world.specials.home;
   const land = [player.x, player.z];
   game.intro = { t: 0, land, hoverY: 17, from: [land[0] - 140, 70, land[1] + 90], skipReady: 0.6, said: false };
@@ -2382,7 +2386,7 @@ function endIntro() {
   const I = game.intro; if (!I) return;
   game.intro = null; player.jackPose = null; player.introHidden = false;
   player.place(I.land[0], I.land[1], 0); player.y = world.groundHeight(I.land[0], I.land[1], 1);
-  scene.remove(ufo.group); ufo.beamOn = 0;
+  ufo.group.visible = false; ufo.beamOn = 0; ufo.glow.intensity = 0;
   audio.ufoHum(false);
   document.body.classList.remove('cine');
   cam.yaw = 0; cam.pitch = -0.18; cam.dist = 4.4;
@@ -2829,6 +2833,9 @@ $('verTitle').textContent = 'v' + VERSION; $('verPause').textContent = 'v' + VER
 $('news').innerHTML = `<b>What's new in v${VERSION}:</b><ul>${CHANGES[0][1].map((c) => `<li>${c}</li>`).join('')}</ul>`;
 // a few cars about town before the player arrives
 for (let i = 0; i < 6; i++) { player.x = world.specials.plaza.x; player.z = world.specials.plaza.z; spawnParked(); }
+// v5.9: get every shader built now, behind the title screen, instead of one by one in the first minute
+// of play (each one a stutter, especially on iPhones). Includes hidden things like puddles and the UFO.
+try { refreshEnv(0); renderer.compile(scene, camera); renderer.shadowMap.needsUpdate = true; } catch (e) { /* not fatal */ }
 $('loading').classList.add('hidden');
 requestAnimationFrame(frame);
 window.__game = game; game.voice = voice; game.flat = flat; game.content = content; game.camera = camera; game.scene = scene; game.renderer = renderer; // handy for debugging in the console
