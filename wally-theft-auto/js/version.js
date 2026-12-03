@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.5';
+export const VERSION = '5.6';
 
 export const CHANGES = [
+  ['5.6', [
+    "Fixed: opened from Facebook (or Messenger or Instagram), the game was stuck on the 'turn yer phone sideways' screen, because their built-in browser can't turn. It now spots that and offers a button to open the game in Chrome (or Safari on an iPhone), where it plays properly",
+  ]],
   ['5.5', [
     "Fixed: on a phone with auto-rotate switched off, the 'turn yer phone sideways' screen could get stuck. It now has a ↻ TURN IT FOR ME button that goes full screen and flips the game to landscape itself",
     "The game now resizes properly the moment ye turn the phone, instead of sometimes keeping the old shape",

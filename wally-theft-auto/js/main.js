@@ -2735,6 +2735,26 @@ portrait.addEventListener ? portrait.addEventListener('change', onTurn) : portra
 for (const id of ['play', 'newgame']) $(id).addEventListener('click', lockLandscape);
 // with auto-rotate off the phone never turns, so let the rotate screen force landscape itself (full screen + lock)
 $('rotateGo').onclick = () => { lockLandscape(); resizeSoon(); };
+// Facebook, Messenger and Instagram open links in their own wee browser, which is stuck upright
+// and won't go full screen, so the game can never turn sideways there: send folk to a real browser
+const inApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|Snapchat|TikTok|musical_ly/i.test(navigator.userAgent);
+if (inApp && isTouch) {
+  const android = /Android/i.test(navigator.userAgent);
+  const r = $('rotate');
+  r.querySelector('h2').textContent = 'OPEN IT IN YER PROPER BROWSER';
+  r.querySelector('p').textContent = "Facebook's built-in browser won't let games turn sideways. Open Wally Theft Auto in " + (android ? 'Chrome' : 'Safari') + ' instead and it plays fine.';
+  r.querySelector('p.small').innerHTML = android
+    ? 'If the button does nothing: tap the <b>⋮</b> menu at the top right, then <b>Open in Chrome</b> (or <b>Open in external browser</b>).'
+    : 'Tap the <b>⋯</b> menu at the top right, then <b>Open in external browser</b> (or <b>Open in Safari</b>).';
+  const go = $('rotateGo');
+  if (android) {
+    go.textContent = '🌐 OPEN IN CHROME';
+    go.onclick = () => { location.href = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end'; };
+  } else {
+    go.textContent = '📋 COPY THE GAME LINK';
+    go.onclick = async () => { try { await navigator.clipboard.writeText(location.href); go.textContent = '✅ COPIED: PASTE IT IN SAFARI'; } catch (e) { prompt('Copy this link and open it in Safari:', location.href); } };
+  }
+}
 $('play').onclick = () => startGame(false);
 $('newgame').onclick = () => { if (!store.get(slotKey(), null) || confirm(`Start a new game in slot ${saveSlot + 1}? That slot's progress will be wiped.`)) { store.set(slotKey(), {}); startGame(true); } };
 // the save slots screen
