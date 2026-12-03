@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.7';
+export const VERSION = '5.8';
 
 export const CHANGES = [
+  ['5.8', [
+    "Full screen game mode on phones: the game opens on a TAP TO PLAY screen that hides the browser's address bar and buttons, and if the phone ever drops out of full screen, the next tap puts it straight back",
+  ]],
   ['5.7', [
     "Opened from Facebook, Messenger or Instagram, the game now jumps straight out to Chrome (or Safari on an iPhone) by itself, so it can turn sideways. If that's blocked, the button on the screen still does it",
   ]],
