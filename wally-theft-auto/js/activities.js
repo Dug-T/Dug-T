@@ -20,7 +20,7 @@ export function initActivities(game, scene, world) {
   const press = () => { const i = game._inp; return !!(i && (i.firePressed || i.enter || i.jumpPressed)); };
   const freeze = () => { const i = game._inp; if (!i) return; i.fire = i.firePressed = i.enter = i.jump = i.jumpPressed = false; };
   const spots = [];
-  const addSpot = (x, z, label, start, opts = {}) => { const m = game.marker(x, z, 'pickup', 1.7, opts.y); m.persistent = true; spots.push({ m, x, z, label, start, ...opts }); game.staticBlips.push({ x, z, col: '#3fd2ff', shape: 'sq' }); };
+  const addSpot = (x, z, label, start, opts = {}) => { const m = game.marker(x, z, 'pickup', 1.7, opts.y); m.persistent = true; const ex = (label.match(/\((.*)\)$/) || [])[1]; game.label(m, label.replace(/ \(.*\)$/, '').toUpperCase(), ex ? `Walk in to play · ${ex}` : 'Walk in to play'); spots.push({ m, x, z, label, start, ...opts }); game.staticBlips.push({ x, z, col: '#3fd2ff', shape: 'sq' }); };
 
   // ======================= five-a-side fitba' =======================
   const park = world.blocks.find((b) => b.kind === 'park');
@@ -250,7 +250,8 @@ export function initActivities(game, scene, world) {
     };
   }
   const home = world.specials.home;
-  addSpot(home.x + 8, home.z - 0.5, "Granda's pigeon racing", pigeons);
+  // v6.0: further along the street, it used to sit right on top of Wally's front door
+  addSpot(home.x + 15, home.z - 0.5, "Granda's pigeon racing", pigeons);
 
   // ======================= the activity runner =======================
   function start(s) {

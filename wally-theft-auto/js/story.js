@@ -150,7 +150,7 @@ export function initStory(game, scene, world) {
   function buildIsle() {
     isleBuilt = true;
     const sp = I().spots;
-    const mk = (x, z, id, label) => { const m = game.marker(x, z, 'pickup', 1.6); m.persistent = true; m.job = id; m.label = label; isleMarks.push(m); };
+    const mk = (x, z, id, label) => { const m = game.marker(x, z, 'pickup', 1.6); m.persistent = true; m.job = id; m.label = label; const ex = (label.match(/\((.*)\)$/) || [])[1]; game.label(m, label.replace(/ \(.*\)$/, '').toUpperCase(), 'Side job · walk in to start' + (ex ? ' · ' + ex : '')); isleMarks.push(m); };
     mk(sp.distillery[0], sp.distillery[1], 'whisky', 'The Whisky Run ($800)');
     const pen = { x: I().field.x + 30, z: -32 };
     mk(pen.x - 8, pen.z, 'sheep', 'Sheep Round-Up ($700)');

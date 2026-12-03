@@ -50,7 +50,7 @@ export function initRides(game, scene, world) {
   let hireMark = null, spray = 0;
   function updateJetski(dt) {
     const pl = P(), I = game.island;
-    if (!hireMark && I && I.pierCity) { hireMark = game.marker(I.pierCity.x - 1.5, 9, 'pickup', 1.7); hireMark.persistent = true; game.staticBlips.push({ x: I.pierCity.x, z: 9, col: '#ff9a1c', shape: 'sq' }); }
+    if (!hireMark && I && I.pierCity) { hireMark = game.marker(I.pierCity.x - 1.5, 9, 'pickup', 1.7); hireMark.persistent = true; game.label(hireMark, 'JET SKI HIRE', 'Walk in to hire one · $50'); game.staticBlips.push({ x: I.pierCity.x, z: 9, col: '#ff9a1c', shape: 'sq' }); }
     if (!hireMark) return;
     const c = pl.car;
     if (c && c.type === 'jetski') {

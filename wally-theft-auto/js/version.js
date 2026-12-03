@@ -1,7 +1,12 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '5.9';
+export const VERSION = '6.0';
 
 export const CHANGES = [
+  ['6.0', [
+    "Floating signs above every activation zone, so ye can see what's what from down the street: missions (with the reward), Wally's flat, Granda's Armoury, activities, side jobs, the ferry, jet ski hire, properties for sale, the garage and the downhill race",
+    "Wally's flat is easier to get into: his front door has a proper pink marker with a WALLY'S FLAT sign over it, and the spot ye walk into is bigger. Pull up in a motor and it tells ye to get out first",
+    "Granda's pigeon racing has moved further along the street. It used to sit right beside Wally's front door and get in the way",
+  ]],
   ['5.9', [
     "Smoother start: the game now prepares all its graphics while the title screen is up, instead of in the first minute of play, which made the frame rate dip badly at first (especially on iPhones)",
     "Fewer stutters later on: the sky reflections no longer get rebuilt from scratch at dawn, dusk and every change in the weather, and the UFO no longer makes the whole city re-prepare its graphics",

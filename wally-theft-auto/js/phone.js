@@ -37,7 +37,7 @@ export function initPhone(game, scene, world) {
     if (p.at === 'garage') { const g = world.specials.garage; x = g.x + 7; z = g.z - 2; }
     else { const [bx, bz] = p.at; x = (blockMin(bx) + blockMax(bx)) / 2 + 6; z = blockMin(bz) + 1.6; }
     const sign = game.addSign('FOR SALE', '#1e6b3a', '#ffffff', x, z + 0.4);
-    const m = game.marker(x, z - 1.2, 'pickup', 1.6); m.persistent = true;
+    const m = game.marker(x, z - 1.2, 'pickup', 1.6); m.persistent = true; game.label(m, `${p.name.toUpperCase()} · FOR SALE`, `Walk in to buy · $${p.price.toLocaleString()} · earns $${p.income} a day`);
     const blip = { x, z, col: '#2ecc71', shape: 'sq', prop: p.id };
     game.staticBlips.push(blip);
     return { ...p, x, z: z - 1.2, sign, m, blip };
