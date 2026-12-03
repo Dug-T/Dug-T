@@ -84,7 +84,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
-- **6.0**: floating signs above all activation zones (missions, flat, shop, activities, jobs, ferry, properties), easier to get into Wally's flat, pigeon racing moved away from the front door
+- **6.0**: floating signs above all activation zones (missions, flat, shop, activities, jobs, ferry, properties), easier to get into Wally's flat, pigeon racing moved away from the front door, quit game button on the title screen
 - **5.9**: smoother start (all shaders prepared behind the title screen) and fewer stutters later (sky reflections updated in place, UFO light kept in the scene)
 - **5.8**: full screen game mode on phones: a tap-to-play screen hides the browser bars, and the next tap restores full screen if it is lost
 - **5.7**: opened from Facebook, Messenger or Instagram, the game now opens itself in Chrome or Safari automatically

@@ -3,6 +3,7 @@ export const VERSION = '6.0';
 
 export const CHANGES = [
   ['6.0', [
+    "✖ QUIT GAME button on the title screen: saves yer game and closes it (in a browser tab it says cheerio and ye can close the tab)",
     "Floating signs above every activation zone, so ye can see what's what from down the street: missions (with the reward), Wally's flat, Granda's Armoury, activities, side jobs, the ferry, jet ski hire, properties for sale, the garage and the downhill race",
     "Wally's flat is easier to get into: his front door has a proper pink marker with a WALLY'S FLAT sign over it, and the spot ye walk into is bigger. Pull up in a motor and it tells ye to get out first",
     "Granda's pigeon racing has moved further along the street. It used to sit right beside Wally's front door and get in the way",
