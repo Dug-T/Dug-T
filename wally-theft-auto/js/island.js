@@ -98,6 +98,8 @@ export function initIsland(game, scene, world) {
   game.addSign('🚢 FERRY TO THE ISLE OF NEEP', '#c0392b', '#ffffff', pierCity.x - 3, 6, -Math.PI / 2);
   const ferryMarkCity = game.marker(pierCity.x - 1.5, 0, 'pickup', 1.8); ferryMarkCity.persistent = true;
   const ferryMarkIsle = game.marker(pierIsle.x + 2, 0, 'pickup', 1.8); ferryMarkIsle.persistent = true;
+  game.label(ferryMarkCity, 'FERRY TO THE ISLE OF NEEP', 'Walk in, or drive in and sound the horn, to sail');
+  game.label(ferryMarkIsle, 'FERRY BACK TO THE CITY', 'Walk in, or drive in and sound the horn, to sail');
   game.staticBlips.push({ x: pierCity.x, z: 0, col: '#ffffff', shape: 'tri' });
   // the ferry shuttles across on its own; when you take it there's a short crossing
   let fT = 0, crossing = null, ferryCool = 0;
@@ -173,7 +175,7 @@ export function initIsland(game, scene, world) {
 
   // ======================= Highland Games =======================
   const field = { x: IX0 + 60, z: 0 };
-  const gamesMark = game.marker(field.x, field.z, 'pickup', 2.2); gamesMark.persistent = true;
+  const gamesMark = game.marker(field.x, field.z, 'pickup', 2.2); gamesMark.persistent = true; game.label(gamesMark, 'HIGHLAND GAMES', 'Walk in to compete');
   game.addSign('HIGHLAND GAMES', '#1f4fa0', '#ffd23f', field.x, field.z + 6, Math.PI);
   // a wee grandstand of crowd folk who cheer
   const crowd = [];

@@ -55,7 +55,7 @@ export function initContent(game, scene, world) {
   const shopBlock = world.blocks[1 * N + 2];
   const shopX = (shopBlock.x0 + shopBlock.x1) / 2, shopZ = shopBlock.z0 + 2.2;
   game.addSign("GRANDA'S ARMOURY", '#4a1010', '#ffd23f', shopX, shopBlock.z0 + 3.2);
-  const shopMk = game.marker(shopX, shopZ, 'pickup', 1.1); shopMk.persistent = true;
+  const shopMk = game.marker(shopX, shopZ, 'pickup', 1.1); shopMk.persistent = true; game.label(shopMk, "GRANDA'S ARMOURY", 'Walk in to buy weapons');
   game.shopPos = { x: shopX, z: shopZ };
   const STOCK = [
     ['blaster', 150], ['scatter', 300], ['laser', 500], ['gatling', 900], ['sniper', 700], ['soaker', 100], ['tattie', 200],

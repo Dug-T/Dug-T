@@ -525,7 +525,7 @@ const markerTex = (() => {
   const g = x.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,1)');
   x.fillStyle = g; x.fillRect(0, 0, 4, 64); const t = new THREE.CanvasTexture(c); return t;
 })();
-const MCOL = { mission: '#ffd23f', dest: '#ffd23f', check: '#ff4fb8', ghost: '#ff4fb8', pickup: '#5fe36a' };
+const MCOL = { home: '#ff4fb8', mission: '#ffd23f', dest: '#ffd23f', check: '#ff4fb8', ghost: '#ff4fb8', pickup: '#5fe36a' };
 game.marker = (x, z, type = 'dest', r = 3, y = null) => {
   const g = new THREE.Group();
   const col = MCOL[type] || '#fff';
@@ -542,7 +542,35 @@ game.marker = (x, z, type = 'dest', r = 3, y = null) => {
   game.markers.push(m);
   return m;
 };
+// v6.0: floating text above activation zones, so ye can see what each one is from a distance
+const labelTex = (title, sub, col) => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d');
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  let fs = 96; x.font = `400 ${fs}px Bangers, Impact, sans-serif`;
+  while (x.measureText(title).width > 980 && fs > 40) { fs -= 4; x.font = `400 ${fs}px Bangers, Impact, sans-serif`; }
+  x.lineWidth = 16; x.strokeStyle = '#000'; x.strokeText(title, 512, sub ? 96 : 128);
+  x.fillStyle = col; x.fillText(title, 512, sub ? 96 : 128);
+  if (sub) {
+    let ss = 54; x.font = `700 ${ss}px Oswald, Arial, sans-serif`;
+    while (x.measureText(sub).width > 980 && ss > 26) { ss -= 2; x.font = `700 ${ss}px Oswald, Arial, sans-serif`; }
+    x.lineWidth = 12; x.strokeText(sub, 512, 196); x.fillStyle = '#fff'; x.fillText(sub, 512, 196);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+};
+game.label = (m, title, sub = '', col = null, y = 7.4) => {
+  if (!m) return m;
+  const o = m.obj.userData;
+  if (o.label) { o.label.material.map.dispose(); o.label.material.dispose(); m.obj.remove(o.label); }
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(title, sub, col || MCOL[m.type] || '#ffd23f'), transparent: true, depthWrite: false, fog: false }));
+  sp.scale.set(6.6, 1.65, 1); sp.position.y = y; sp.renderOrder = 5;
+  m.obj.add(sp); o.label = sp; o.labelY = y; m.labelText = title;
+  return m;
+};
 game.inMarker = (m, x, z) => m && Math.hypot(m.x - x, m.z - z) < m.r;
+// v6.0: a proper marker at Wally's front door, with floating text (it used to be just a wee pink ring)
+const flatMk = game.marker(flat.door[0], flat.door[1] - 0.3, 'home', 1.3);
+flatMk.persistent = true;
+game.label(flatMk, "WALLY'S FLAT", 'Walk in to go inside · sleep in the bed to save');
 game.removeMarker = (m) => { if (!m) return; scene.remove(m.obj); game.markers = game.markers.filter((q) => q !== m); };
 const keepMarker = (m) => m.type === 'mission' || m.persistent;
 game.clearMarkers = () => { for (const m of game.markers) if (!keepMarker(m)) scene.remove(m.obj); game.markers = game.markers.filter(keepMarker); };
@@ -1917,6 +1945,8 @@ function placeMissionMarker() {
   if (game.mission || game.missionIdx >= MISSIONS.length) return;
   const [x, z] = missionStartPoint(world);
   missionMarker = game.marker(x, z - 1.5, 'mission', 1.6);
+  const nm = MISSIONS[game.missionIdx];
+  game.label(missionMarker, `MISSION ${game.missionIdx + 1}: ${nm.title.toUpperCase()}`, `Walk in to start · $${nm.reward}`);
 }
 function startMission() {
   const m = MISSIONS[game.missionIdx];
@@ -2242,10 +2272,11 @@ function sleepAndSave() {
 }
 function updateFlat(dt, inp) {
   flat.update(dt, performance.now() / 1000, game.inside, game.night);
+  if (player.car && !game.inside && !player.dead && Math.hypot(player.car.x - flat.door[0], player.car.z - flat.door[1]) < 6) { $('prompt').textContent = isTouch ? 'Get oot the motor to go in yer flat' : 'Get oot the motor (E) to go in yer flat'; $('prompt').classList.remove('hidden'); return; }
   if (player.car || player.dead || game.intro || game.jack || performance.now() < doorUntil || game.sleeping) { $('prompt').classList.add('hidden'); return; }
   const near = (p, r) => Math.hypot(player.x - p[0], player.z - p[1]) < r;
   let prompt = game._extraPrompt || ''; game._extraPrompt = '';
-  if (!game.inside) { if (near(flat.door, 0.9)) enterFlat(); }
+  if (!game.inside) { if (near(flat.door, 1.4) || near([flatMk.x, flatMk.z], 1.3)) enterFlat(); }
   else {
     if (near(flat.exitMarker, 0.8)) exitFlat();
     else if (near(flat.bedMarker, 1.0)) { prompt = isTouch ? 'Tap ENTER to sleep and SAVE' : 'Press F to sleep and SAVE'; if (inp.enter) { inp.enter = false; sleepAndSave(); } }
@@ -2532,7 +2563,11 @@ function frame(now) {
   updatePickups(dt);
   updateGarage(dt);
   updateMission(dt);
-  for (const m of game.markers) { if (m.obj.userData.arrow) { m.obj.userData.arrow.position.y = 5 + Math.sin(now / 250) * 0.4; m.obj.userData.arrow.rotation.y += dt * 2; } }
+  for (const m of game.markers) {
+    const u = m.obj.userData;
+    if (u.arrow) { u.arrow.position.y = 5 + Math.sin(now / 250) * 0.4; u.arrow.rotation.y += dt * 2; }
+    if (u.label) { const d = Math.hypot(camera.position.x - m.x, camera.position.z - m.z); u.label.visible = d < 90 && !game.inside; u.label.material.opacity = Math.min(1, (90 - d) / 25); u.label.position.y = u.labelY + Math.sin(now / 250) * 0.4; }
+  }
   updateNeeps(dt);
   updateShots(dt);
   updateParticles(dt);

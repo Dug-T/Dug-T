@@ -87,11 +87,11 @@ export function initMainland(game, scene, world) {
     const shop = new THREE.Mesh(new THREE.BoxGeometry(10, 3.4, 6), white); shop.position.set(PS.x, h + 1.7, PS.z + 10); shop.castShadow = true; scene.add(shop); world.addCollider({ x0: PS.x - 5, z0: PS.z + 7, x1: PS.x + 5, z1: PS.z + 13, h: 3.4 });
     game.addSign('NEEP GAS & SCRAN', '#1e8a4a', '#ffffff', PS.x, PS.z + 6.6, Math.PI);
   }
-  const garageMark = game.marker(PS.x, PS.z, 'pickup', 3, H(PS.x, PS.z)); garageMark.persistent = true;
+  const garageMark = game.marker(PS.x, PS.z, 'pickup', 3, H(PS.x, PS.z)); garageMark.persistent = true; game.label(garageMark, 'NEEP GAS & SCRAN', 'Drive in for repairs $50 · walk in for a pie $10');
   let fixCool = 0;
 
   // ---------- the downhill race ----------
-  const startMark = game.marker(SX - 4, SZ - 2, 'pickup', 2.5, H(SX - 4, SZ - 2)); startMark.persistent = true;
+  const startMark = game.marker(SX - 4, SZ - 2, 'pickup', 2.5, H(SX - 4, SZ - 2)); startMark.persistent = true; game.label(startMark, 'DOWNHILL RACE', 'Drive in and sound the horn to start');
   let race = null;
   function updateRace(dt) {
     const pl = P(), c = pl.car;
