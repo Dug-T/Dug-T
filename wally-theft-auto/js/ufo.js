@@ -48,11 +48,13 @@ export function buildUFO() {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 3.2, 1, 48, 1, true),
     new THREE.MeshBasicMaterial({ color: '#8ff8ff', map: beamTex, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   beam.position.y = -0.93; g.add(beam);
-  const glow = new THREE.PointLight('#8ff8ff', 0, 40, 1.5); glow.position.y = -2; g.add(glow);
+  // the glow light lives in the scene for good (main.js adds it), not in the saucer: adding or removing
+  // a light makes the phone rebuild every material's shader, which was a big stutter
+  const glow = new THREE.PointLight('#8ff8ff', 0, 40, 1.5);
   g.traverse((m) => { if (m.isMesh && m !== beam && m !== belly) m.castShadow = true; });
 
   const ufo = {
-    group: g, beamOn: 0, t: 0,
+    group: g, glow, beamOn: 0, t: 0,
     // height = distance from the saucer down to the ground, so the beam reaches it
     update(dt, height) {
       this.t += dt;
@@ -62,7 +64,7 @@ export function buildUFO() {
       beam.scale.set(1, h, 1); beam.position.y = -0.93 - h / 2;
       beam.material.opacity = this.beamOn * (0.35 + Math.sin(this.t * 20) * 0.05);
       beamTex.offset.y = -this.t * 1.5;
-      glow.intensity = this.beamOn * 120;
+      glow.intensity = this.beamOn * 120; glow.position.set(g.position.x, g.position.y - 2, g.position.z);
       belly.material.color.setScalar(0.5 + this.beamOn * 0.5);
     },
   };
