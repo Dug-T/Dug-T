@@ -2796,22 +2796,15 @@ if (inApp && isTouch) {
   const android = /Android/i.test(navigator.userAgent);
   const r = $('rotate');
   r.querySelector('h2').textContent = 'OPEN IT IN YER PROPER BROWSER';
-  r.querySelector('p').textContent = "Facebook's built-in browser won't let games turn sideways. Open Wally Theft Auto in " + (android ? 'Chrome' : 'Safari') + ' instead and it plays fine.';
+  r.querySelector('p').textContent = "Facebook's built-in browser won't let games turn sideways. Open Wally Theft Auto in Chrome instead and it plays fine.";
   r.querySelector('p.small').innerHTML = android
     ? 'If the button does nothing: tap the <b>⋮</b> menu at the top right, then <b>Open in Chrome</b> (or <b>Open in external browser</b>).'
-    : 'Tap the <b>⋯</b> menu at the top right, then <b>Open in external browser</b> (or <b>Open in Safari</b>).';
+    : 'If the button does nothing: tap the <b>⋯</b> menu, then <b>Open in external browser</b>. No Chrome? Get it free from the App Store, or it opens in Safari.';
   const go = $('rotateGo');
-  if (android) {
-    go.textContent = '🌐 OPEN IN CHROME';
-    go.onclick = () => { location.href = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end'; };
-  } else {
-    go.textContent = '🧭 OPEN IN SAFARI';
-    // newer iPhones (iOS 17+) understand x-safari-https:// and hop straight to Safari; older ones get the link copied
-    go.onclick = () => {
-      location.href = 'x-safari-https://' + location.host + location.pathname + location.search;
-      setTimeout(async () => { if (document.hidden) return; try { await navigator.clipboard.writeText(location.href.split('#')[0]); go.textContent = '✅ LINK COPIED: PASTE IT IN SAFARI'; } catch (e) { prompt('Copy this link and open it in Safari:', location.href.split('#')[0]); } }, 1500);
-    };
-  }
+  go.textContent = '🌐 OPEN IN CHROME';
+  go.onclick = null; // the tap-anywhere listener below handles the button too
+  // a tap counts as the player asking, which in-app browsers are far likelier to allow, so any tap tries again
+  document.addEventListener('pointerup', () => window.wtaOpenChrome?.(), true);
 }
 $('play').onclick = () => startGame(false);
 $('newgame').onclick = () => { if (!store.get(slotKey(), null) || confirm(`Start a new game in slot ${saveSlot + 1}? That slot's progress will be wiped.`)) { store.set(slotKey(), {}); startGame(true); } };
