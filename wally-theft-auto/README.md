@@ -84,6 +84,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **5.7**: opened from Facebook, Messenger or Instagram, the game now opens itself in Chrome or Safari automatically
 - **5.6**: opened from Facebook, Messenger or Instagram, the game now offers to open itself in Chrome or Safari, since their built-in browsers cannae turn sideways
 - **5.5**: fix for the rotate screen getting stuck when auto-rotate is off (new TURN IT FOR ME button), more reliable resizing when the phone is turned
 - **5.4**: install as an app with offline play, save codes to move progress between devices, mirror-like puddles after rain, sea foam, footprints and tyre tracks in snow, manhole steam and chimney smoke

@@ -393,6 +393,20 @@
 <div id="fade"></div>
 <div id="loading">BUILDING WALLYPOOL...</div>
 <script>
+// Opened from Facebook, Messenger or Instagram? Their built-in browsers can't turn sideways,
+// so jump straight out to the phone's real browser (once per visit, so it can never loop).
+(function () {
+  var ua = navigator.userAgent;
+  if (!/FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(ua) || /stay/.test(location.hash)) return;
+  try { if (sessionStorage.getItem('wta-ext')) return; sessionStorage.setItem('wta-ext', '1'); } catch (e) { /* storage blocked */ }
+  var rest = location.host + location.pathname + location.search;
+  // if the hop was blocked and we're still here, reload normally so the game isn't left half-loaded
+  setTimeout(function () { if (!document.hidden) { location.hash = 'stay'; location.reload(); } }, 2500);
+  if (/Android/i.test(ua)) location.href = 'intent://' + rest + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + rest + '#stay') + ';end';
+  else if (/iPhone|iPad|iPod/i.test(ua)) location.href = 'x-safari-https://' + rest;
+})();
+</script>
+<script>
 // Cache-proof loader: ask the server (never the cache) which version is live, then load
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.

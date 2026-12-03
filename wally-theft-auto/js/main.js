@@ -2751,8 +2751,12 @@ if (inApp && isTouch) {
     go.textContent = '🌐 OPEN IN CHROME';
     go.onclick = () => { location.href = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(location.href) + ';end'; };
   } else {
-    go.textContent = '📋 COPY THE GAME LINK';
-    go.onclick = async () => { try { await navigator.clipboard.writeText(location.href); go.textContent = '✅ COPIED: PASTE IT IN SAFARI'; } catch (e) { prompt('Copy this link and open it in Safari:', location.href); } };
+    go.textContent = '🧭 OPEN IN SAFARI';
+    // newer iPhones (iOS 17+) understand x-safari-https:// and hop straight to Safari; older ones get the link copied
+    go.onclick = () => {
+      location.href = 'x-safari-https://' + location.host + location.pathname + location.search;
+      setTimeout(async () => { if (document.hidden) return; try { await navigator.clipboard.writeText(location.href.split('#')[0]); go.textContent = '✅ LINK COPIED: PASTE IT IN SAFARI'; } catch (e) { prompt('Copy this link and open it in Safari:', location.href.split('#')[0]); } }, 1500);
+    };
   }
 }
 $('play').onclick = () => startGame(false);
