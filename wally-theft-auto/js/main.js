@@ -2735,6 +2735,21 @@ portrait.addEventListener ? portrait.addEventListener('change', onTurn) : portra
 for (const id of ['play', 'newgame']) $(id).addEventListener('click', lockLandscape);
 // with auto-rotate off the phone never turns, so let the rotate screen force landscape itself (full screen + lock)
 $('rotateGo').onclick = () => { lockLandscape(); resizeSoon(); };
+// full screen game mode on phones: browsers only allow full screen after a tap, so open on a
+// "tap to play" screen, and slip back into full screen on the next tap if the phone ever leaves it
+// (an installed app is already full screen, and iPhones can't do it in Safari, so skip those)
+{
+  const el = document.documentElement;
+  const canFs = isTouch && !!(el.requestFullscreen || el.webkitRequestFullscreen);
+  const appMode = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  if (canFs && !appMode()) {
+    const tap = $('fsTap');
+    tap.classList.add('on');
+    tap.addEventListener('click', () => { lockLandscape(); tap.classList.remove('on'); resizeSoon(); });
+    document.addEventListener('pointerup', () => { if (!isFs() && !tap.classList.contains('on') && !appMode()) { lockLandscape(); resizeSoon(); } }, true);
+  }
+}
 // Facebook, Messenger and Instagram open links in their own wee browser, which is stuck upright
 // and won't go full screen, so the game can never turn sideways there: send folk to a real browser
 const inApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram|Line\/|Snapchat|TikTok|musical_ly/i.test(navigator.userAgent);
