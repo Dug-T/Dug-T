@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.0';
+export const VERSION = '6.1';
 
 export const CHANGES = [
+  ['6.1', [
+    "Opened from a Facebook, Messenger or Instagram link, the game now always jumps to Chrome, on iPhones too (if Chrome's not installed on an iPhone it uses Safari). If Facebook blocks the jump, any tap on the screen tries again",
+  ]],
   ['6.0', [
     "✖ QUIT GAME button on the title screen: saves yer game and closes it (in a browser tab it says cheerio and ye can close the tab)",
     "Floating signs above every activation zone, so ye can see what's what from down the street: missions (with the reward), Wally's flat, Granda's Armoury, activities, side jobs, the ferry, jet ski hire, properties for sale, the garage and the downhill race",

@@ -409,16 +409,24 @@
 <div id="loading">BUILDING WALLYPOOL...</div>
 <script>
 // Opened from Facebook, Messenger or Instagram? Their built-in browsers can't turn sideways,
-// so jump straight out to the phone's real browser (once per visit, so it can never loop).
+// so always jump straight out to Chrome. (#stay marks a page we came back to after a failed hop,
+// so it can never loop.)
+window.wtaOpenChrome = function () {
+  var ua = navigator.userAgent, rest = location.host + location.pathname + location.search;
+  if (/Android/i.test(ua)) {
+    location.href = 'intent://' + rest + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + rest + '#stay') + ';end';
+  } else if (/iPhone|iPad|iPod/i.test(ua)) {
+    // Chrome for iPhone answers to googlechromes://; if it's not installed, try Safari instead (iOS 17+)
+    location.href = 'googlechromes://' + rest;
+    setTimeout(function () { if (!document.hidden) location.href = 'x-safari-https://' + rest; }, 1200);
+  }
+};
+window.wtaInApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(navigator.userAgent);
 (function () {
-  var ua = navigator.userAgent;
-  if (!/FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(ua) || /stay/.test(location.hash)) return;
-  try { if (sessionStorage.getItem('wta-ext')) return; sessionStorage.setItem('wta-ext', '1'); } catch (e) { /* storage blocked */ }
-  var rest = location.host + location.pathname + location.search;
+  if (!window.wtaInApp || /stay/.test(location.hash)) return;
   // if the hop was blocked and we're still here, reload normally so the game isn't left half-loaded
-  setTimeout(function () { if (!document.hidden) { location.hash = 'stay'; location.reload(); } }, 2500);
-  if (/Android/i.test(ua)) location.href = 'intent://' + rest + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + rest + '#stay') + ';end';
-  else if (/iPhone|iPad|iPod/i.test(ua)) location.href = 'x-safari-https://' + rest;
+  setTimeout(function () { if (!document.hidden) { location.hash = 'stay'; location.reload(); } }, 3000);
+  window.wtaOpenChrome();
 })();
 </script>
 <script>
