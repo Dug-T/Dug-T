@@ -89,6 +89,9 @@ export function initContent(game, scene, world) {
   }
   game.closeShop = () => { game.shopOpen = false; $('shop').classList.add('hidden'); C.shopCool = performance.now() + 2500; game.relock && game.relock(); };
   $('shopClose').onclick = () => game.closeShop();
+  $('shopX').onclick = () => game.closeShop();
+  // tapping the dark space round the menu closes it too
+  $('shop').addEventListener('click', (e) => { if (e.target === $('shop')) game.closeShop(); });
 
   // ================= ice cream van =================
   let iceCool = 0, chimeT = 0;

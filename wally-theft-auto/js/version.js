@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.2';
+export const VERSION = '6.3';
 
 export const CHANGES = [
+  ['6.3', [
+    "Fixed: on a phone held sideways (iPhones especially), Granda's Armoury filled the screen and pushed the LEAVE SHOP button off the bottom, so ye were stuck. The shop now scrolls, has a big red ✖ at the top that always stays in view, and tapping outside it closes it too",
+  ]],
   ['6.2', [
     "The goodbye screen after ✖ QUIT GAME now shows how to close the browser or app fully on yer phone, with steps for iPhone, Android or a computer",
   ]],
