@@ -84,6 +84,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **6.3**: fixed getting stuck in Granda's Armoury on phones: the shop scrolls, has an always-visible ✖ close button, and closes when ye tap outside it
 - **6.2**: the quit goodbye screen shows step-by-step instructions to fully close the browser or app on iPhone, Android or a computer
 - **6.1**: links from Facebook, Messenger and Instagram always open the game in Chrome (iPhone too, Safari if Chrome is missing), and any tap retries if the jump was blocked
 - **6.0**: floating signs above all activation zones (missions, flat, shop, activities, jobs, ferry, properties), easier to get into Wally's flat, pigeon racing moved away from the front door, quit game button on the title screen

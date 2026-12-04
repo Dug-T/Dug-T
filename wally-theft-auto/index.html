@@ -141,6 +141,13 @@
   #prompt { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); padding: 8px 16px; background: #000b; border: 2px solid var(--gold); border-radius: 8px; font: 700 18px 'Oswald'; color: var(--gold); }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; z-index: 30; display: grid; place-items: center; font: 400 48px 'Bangers', Impact; color: #9fb6ff; letter-spacing: 8px; }
   body.inside #radarWrap { display: none; }
+  /* v6.3: the shop scrolls and its close button stays in view (on a sideways phone the list used to push LEAVE SHOP off the screen) */
+  #shop .card { background: #0d1630ee; border: 3px solid var(--gold); border-radius: 12px; padding: 0 20px 14px; max-width: 94vw; max-height: 92vh; max-height: 92dvh; overflow: auto; box-sizing: border-box; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .screen .card { touch-action: pan-y; }
+  .screen > .card { max-height: 92vh; max-height: 92dvh; overflow: auto; box-sizing: border-box; }
+  .shopHead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0d1630; padding: 12px 0 6px; margin: 0 -4px; }
+  .shopHead h2 { margin: 0; }
+  #shopX { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 3px solid #000; background: #e74c3c; color: #fff; font: 700 24px/1 Oswald, sans-serif; cursor: pointer; box-shadow: 0 3px 0 #000; }
   #shopList { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-bottom: 10px; max-width: 820px; }
   .shopItem { display: grid; grid-template-columns: 34px 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 0 8px; padding: 8px 10px; background: #1b2747; border: 2px solid #3d5288; border-radius: 8px; color: #fff; text-align: left; cursor: pointer; pointer-events: auto; font-family: 'Oswald'; }
   .shopItem:hover:not([disabled]) { border-color: var(--gold); background: #24345e; }
@@ -331,7 +338,7 @@
 </div>
 <div id="shop" class="screen hidden">
   <div class="card">
-    <h2>Granda's Armoury <span id="shopMoney" class="ver"></span></h2>
+    <div class="shopHead"><h2>Granda's Armoury <span id="shopMoney" class="ver"></span></h2><button id="shopX" aria-label="Leave the shop">✖</button></div>
     <p class="tag" style="margin:4px 0 12px">"If it's no' nailed doon, I'll sell it ye." Buying a gun you've got tops up its ammo.</p>
     <div id="shopList"></div>
     <button class="btn" id="shopClose">◀ LEAVE SHOP</button>
