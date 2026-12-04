@@ -2834,9 +2834,33 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone()) $('installBtn
 window.addEventListener('appinstalled', () => { $('installBtn').classList.add('hidden'); game.toast('📲 Installed! Wally Theft Auto is on yer home screen now, and it works offline.'); });
 // quit: save, leave full screen and close the window. Browsers only let a page close itself when it's an
 // installed app or a window the game opened, so otherwise show a goodbye screen saying it's safe to close
+// browsers never let a page shut the browser itself, so the goodbye screen says how to do it on this phone
+function quitSteps() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/i.test(ua);
+  const app = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone;
+  const where = app ? 'the Wally Theft Auto app' : (/CriOS|Chrome/.test(ua) && !/EdgA|EdgiOS|SamsungBrowser/.test(ua) ? 'Chrome' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : ios ? 'Safari' : 'yer browser');
+  const list = (hd, steps) => `<b class="hd">${hd}</b><ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol>`;
+  if (ios) return list(`TO CLOSE ${where.toUpperCase()} ON YER ${/iPad/.test(ua) ? 'IPAD' : 'IPHONE'}`, [
+    'Swipe up from the very bottom edge of the screen and <b>hold</b> yer finger in the middle for a second.',
+    `All yer open apps show up as cards. Find <b>${where}</b>.`,
+    'Flick its card <b>up and off the top</b> of the screen. That shuts it right down.',
+  ]);
+  if (android) return list(`TO CLOSE ${where.toUpperCase()} ON YER ANDROID`, [
+    'Tap the <b>Recents</b> button (the <b>|||</b> or <b>▢</b> at the bottom), or swipe up from the bottom and hold.',
+    `Find the <b>${where}</b> card.`,
+    'Swipe it <b>up</b> (or sideways) to close it, or tap <b>Close all</b>.',
+  ]);
+  return list('TO CLOSE IT', [
+    'Close this tab with the <b>×</b> on it, or press <b>Ctrl + W</b> (<b>⌘ + W</b> on a Mac).',
+    'To shut the whole browser: <b>Alt + F4</b> on Windows, <b>⌘ + Q</b> on a Mac.',
+  ]);
+}
 $('quitGame').onclick = () => {
   try { if (started) save(); } catch (e) { /* ignore */ }
   try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ }
+  $('quitSteps').innerHTML = quitSteps();
   $('quitScreen').classList.add('on');
   setTimeout(() => { try { window.close(); } catch (e) { /* not allowed */ } }, 250);
 };

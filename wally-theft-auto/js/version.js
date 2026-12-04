@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.1';
+export const VERSION = '6.2';
 
 export const CHANGES = [
+  ['6.2', [
+    "The goodbye screen after ✖ QUIT GAME now shows how to close the browser or app fully on yer phone, with steps for iPhone, Android or a computer",
+  ]],
   ['6.1', [
     "Opened from a Facebook, Messenger or Instagram link, the game now always jumps to Chrome, on iPhones too (if Chrome's not installed on an iPhone it uses Safari). If Facebook blocks the jump, any tap on the screen tries again",
   ]],
