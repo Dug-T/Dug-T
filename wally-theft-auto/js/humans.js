@@ -325,6 +325,7 @@ export function buildHuman(o = {}) {
 
   const h = {
     root, hips, spine, neck, head, arms, legs, cape, tails, wally, body,
+    mats: { skin, hair: hairM, legs: legsM, shoe: shoeM, suit, fore: wally ? red : (cop ? suit : skin) },
     phase: Math.random() * 6, t: 0, punchT: 0, punchSide: 1, weapon: null,
   };
   return h;
