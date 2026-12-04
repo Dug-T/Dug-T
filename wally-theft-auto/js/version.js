@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.3';
+export const VERSION = '6.4';
 
 export const CHANGES = [
+  ['6.4', [
+    "Shoot bits aff! Arms, legs and heads come flying off in a spray of cartoon blood that splats all over the street. Lose a leg and they hop about, flapping and complaining; shoot a polis's gun arm and he cannae shoot back",
+    "Headshots count now: aim for the head for 2.5x damage. Shots also hit where ye aim (heads and feet used to be missed)",
+    "Guns hit harder: the Wally Blaster drops most folk in one shot, and the Wee Rattler, Gatling, rifles, revolver and shotguns all got a boost. Dead means dead: nobody gets back up once they're down for good",
+    "The claymore lops bits off, and big explosions blow folk apart",
+    "BLOOD: ON/OFF in the pause menu, if ye'd rather keep it clean",
+    "A daft new title tune, \"Wally's Jig\": kazoo, oom-pah bass, bagpipe drone, bodhran, a slide whistle and a boing",
+  ]],
   ['6.3', [
     "Fixed: on a phone held sideways (iPhones especially), Granda's Armoury filled the screen and pushed the LEAVE SHOP button off the bottom, so ye were stuck. The shop now scrolls, has a big red ✖ at the top that always stays in view, and tapping outside it closes it too",
   ]],

@@ -36,6 +36,7 @@ import { initFx } from './fx.js';
 import { initPolish } from './polish.js';
 import { encodeSave, codeDialog } from './savecode.js';
 import { initWorldFx } from './worldfx.js';
+import { initGore } from './gore.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -787,9 +788,17 @@ game.playerShoot = (W = WEAPONS.blaster) => {
       if (blocked) { best = t; hit = { kind: 'wall' }; break; }
     }
     for (const p of peds.list) {
-      if (p.state === 'dead') continue;
-      const t = raySphere(origin, dir, tmpV2.set(p.x, p.y + 1.05, p.z), 0.5);
-      if (t > minT && t < best) { best = t; hit = { kind: 'ped', p }; }
+      if (p.state === 'dead' && !gore.on) continue;
+      const sc = (p.h && p.h.root.scale.y) || 1;
+      if (p.state === 'dead' || p.state === 'down' || p.state === 'tumble') {
+        const t = raySphere(origin, dir, tmpV2.set(p.x, p.y + 0.35, p.z), 0.75);
+        if (t > minT && t < best) { best = t; hit = { kind: 'ped', p, lying: true }; }
+        continue;
+      }
+      for (const [hy, r] of [[1.66, 0.21], [1.16, 0.42], [0.5, 0.34]]) {
+        const t = raySphere(origin, dir, tmpV2.set(p.x, p.y + hy * sc, p.z), r * sc);
+        if (t > minT && t < best) { best = t; hit = { kind: 'ped', p }; }
+      }
     }
     for (const c of cars) {
       if (c === player.car) continue;
@@ -823,8 +832,11 @@ game.playerShoot = (W = WEAPONS.blaster) => {
         if (p.cop) game.wanted.add(1); else if (!p.thug) game.wanted.add(0.2);
         continue;
       }
-      p.hurt(W.dmg, game, player.x, player.z, 'shot');
+      // where it landed decides the damage: headshots x2.5, and limbs can come clean off
+      const zone = hit.lying ? ['armL', 'armR', 'legL', 'legR', 'head'][(Math.random() * 5) | 0] : gore.zoneAt(p, end.x, end.y, end.z);
+      p.hurt(W.dmg, game, player.x, player.z, 'shot', zone);
       puff(end.x, end.y, end.z, { color: '#ff3030', life: 0.4, size: 0.4, opacity: 0.9 });
+      gore.spray(end.x, end.y, end.z, dir.x, dir.z, zone === 'head' ? 10 : 6, 3);
       if (p.cop) game.wanted.add(1.5 / W.pellets * 1.5); else if (!p.thug) game.wanted.add(0.4 / Math.sqrt(W.pellets));
     } else if (hit.kind === 'car') {
       if (W.soak) { if (hit.c.health <= 0 && hit.c.burnT > 0) { hit.c.burnT = Math.max(0.001, hit.c.burnT - 0.3); } continue; } // hose down a fire
@@ -949,7 +961,7 @@ function updateShots(dt) {
     if (s.kind === 'haggis' || s.kind === 'caber') { game.onExplosion(nx, ny, nz, null); game.wanted.add(1); continue; }
     if (s.kind === 'bolt') { // a crossbow bolt: a hard thunk and a big hit
       audio.hit('shinty');
-      if (victim) { victim.vx = s.vx * 0.12; victim.vz = s.vz * 0.12; victim.vy = 2; victim.state = 'tumble'; victim.hurt(s.W.dmg, game, player.x, player.z, 'shot'); if (victim.cop) game.wanted.add(1.5); else if (!victim.thug) game.wanted.add(0.4); }
+      if (victim) { victim.vx = s.vx * 0.12; victim.vz = s.vz * 0.12; victim.vy = 2; victim.state = 'tumble'; victim.hurt(s.W.dmg, game, player.x, player.z, 'shot', gore.zoneAt(victim, nx, ny, nz)); gore.spray(nx, ny, nz, s.vx * 0.05, s.vz * 0.05, 12, 3); if (victim.cop) game.wanted.add(1.5); else if (!victim.thug) game.wanted.add(0.4); }
       if (car) { car.damage(s.W.dmg * 2, game, 'shot'); if (car.ai) car.ai.panic = 4; }
       puff(nx, ny, nz, { color: '#c9b08a', life: 0.4, size: 0.3, opacity: 0.9 });
       continue;
@@ -957,7 +969,7 @@ function updateShots(dt) {
     // a potato to the face
     audio.punch();
     puff(nx, ny, nz, { color: '#c9a36a', life: 0.4, size: 0.4, opacity: 0.9 });
-    if (victim) { victim.vx = s.vx * 0.35; victim.vz = s.vz * 0.35; victim.vy = 3; victim.state = 'tumble'; victim.hurt(s.W.dmg, game, player.x, player.z, 'car'); if (victim.cop) game.wanted.add(1); else if (!victim.thug) game.wanted.add(0.3); }
+    if (victim) { victim.vx = s.vx * 0.35; victim.vz = s.vz * 0.35; victim.vy = 3; victim.state = 'tumble'; victim.hurt(s.W.dmg, game, player.x, player.z, 'car', gore.zoneAt(victim, nx, ny, nz)); if (victim.cop) game.wanted.add(1); else if (!victim.thug) game.wanted.add(0.3); }
     if (car) { car.damage(s.W.dmg * 2, game, 'shot'); if (car.ai) car.ai.panic = 4; }
   }
 }
@@ -1047,6 +1059,7 @@ game.playerPunch = (weapon = 'fists') => {
     if (d < reach && (dx * fx + dz * fz) / (d || 1) > 0.3) {
       any = true;
       if (sup) { p.vx = fx * 18; p.vz = fz * 18; p.vy = 9; p.state = 'tumble'; p.hurt(30, game, player.x, player.z, 'car'); }
+      else if (weapon === 'claymore') { const zone = ['head', 'armL', 'armR', 'armL', 'armR', 'legL', 'legR'][(Math.random() * 7) | 0]; p.hurt(W.dmg, game, player.x, player.z, 'punch', zone); gore.spray(p.x, p.y + 1.2, p.z, fx, fz, 10, 3); }
       else p.hurt(club ? W.dmg : 22, game, player.x, player.z, 'punch');
       if (p.cop) game.wanted.add(2); else if (!p.thug) game.wanted.add(0.5);
     }
@@ -2496,7 +2509,8 @@ fx = initFx(game, scene, camera, weather); game.fx = fx;
 game.missionsTotal = MISSIONS.length;
 const polish = initPolish(game, world); game.polish = polish;
 const worldFx = initWorldFx(game, scene, world, weather); game.worldFx = worldFx;
-for (const [id, label, act] of [['diffBtn', polish.diffLabel, polish.cycleDiff], ['subsBtn', polish.subsLabel, polish.cycleSubs], ['calmBtn', polish.calmLabel, polish.toggleCalm]]) { $(id).textContent = label(); $(id).onclick = () => { $(id).textContent = act(); }; }
+const gore = initGore(game, scene, audio); game.gore = gore;
+for (const [id, label, act] of [['bloodBtn', gore.label, gore.toggle], ['diffBtn', polish.diffLabel, polish.cycleDiff], ['subsBtn', polish.subsLabel, polish.cycleSubs], ['calmBtn', polish.calmLabel, polish.toggleCalm]]) { $(id).textContent = label(); $(id).onclick = () => { $(id).textContent = act(); }; }
 $('seasonBtn').textContent = seasons.label();
 $('seasonBtn').onclick = () => { $('seasonBtn').textContent = seasons.cycle(); };
 game.addLivery = addLivery; game.scene = scene; game.peds = peds;
@@ -2547,6 +2561,7 @@ function frame(now) {
   fx.update(dt);
   polish.update(dt);
   worldFx.update(dt);
+  gore.update(dt, peds.list);
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
@@ -2724,7 +2739,7 @@ const NESSIE_BANTER = [
 const NESSIE_LINES = ['Och aye the noo!', 'Och aye the noo! Fancy a deep-fried Mars bar?', 'Och aye the noo! Seen ma loch anywhere?', 'Och aye the noo! Nae photos, I\'m shy.', 'Och aye the noo, Wally!'];
 let codeLoaded = false; // a save code went into the slot being played: load it fresh next time PLAY is pressed
 function startGame(fresh, reload) {
-  audio.init();
+  audio.init(); audio.titleTune(false);
   if (codeLoaded) { reload = true; codeLoaded = false; }
   if (!started || fresh || reload) {
     const s = load(fresh);
@@ -2806,6 +2821,9 @@ if (inApp && isTouch) {
   // a tap counts as the player asking, which in-app browsers are far likelier to allow, so any tap tries again
   document.addEventListener('pointerup', () => window.wtaOpenChrome?.(), true);
 }
+// "Wally's Jig" on the title screen: starts with the first tap or key (browsers won't play sound before one)
+const titleMusic = () => { if (game.playing || $('title').classList.contains('hidden')) return; audio.init(); if (audio.on !== false) audio.titleTune(true); };
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, titleMusic, true);
 $('play').onclick = () => startGame(false);
 $('newgame').onclick = () => { if (!store.get(slotKey(), null) || confirm(`Start a new game in slot ${saveSlot + 1}? That slot's progress will be wiped.`)) { store.set(slotKey(), {}); startGame(true); } };
 // the save slots screen
@@ -2858,6 +2876,7 @@ function quitSteps() {
   ]);
 }
 $('quitGame').onclick = () => {
+  audio.titleTune(false);
   try { if (started) save(); } catch (e) { /* ignore */ }
   try { if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ }
   $('quitSteps').innerHTML = quitSteps();
@@ -2874,7 +2893,7 @@ $('howto').onclick = () => { $('help').classList.remove('hidden'); };
 $('pauseHelp').onclick = () => { $('help').classList.remove('hidden'); };
 $('helpBack').onclick = () => $('help').classList.add('hidden');
 $('resume').onclick = () => togglePause(false);
-$('quit').onclick = () => { save(); game.playing = false; game.paused = false; $('pause').classList.add('hidden'); $('hud').classList.add('hidden'); $('title').classList.remove('hidden'); if (audio.ctx) audio.ctx.resume(); };
+$('quit').onclick = () => { save(); game.playing = false; game.paused = false; $('pause').classList.add('hidden'); $('hud').classList.add('hidden'); $('title').classList.remove('hidden'); if (audio.ctx) audio.ctx.resume(); if (audio.on !== false) audio.titleTune(true); };
 const toggleGfx = () => { quality = quality === 'high' ? 'low' : 'high'; store.set('wta-gfx', quality); applyQuality(); };
 $('gfx').onclick = toggleGfx; $('gfx2').onclick = toggleGfx;
 const toggleVox = () => { voice.on = !voice.on; store.set('wta-vox', voice.on); if (!voice.on) voice.stop(); else voice.say('Aye, I can talk now.', 'WALLY', true); applyQuality(); };

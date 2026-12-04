@@ -353,6 +353,76 @@ export class Audio {
       default: this.tone(f, dur, kind, vol, 0, when, m);
     }
   }
+  // a wet comedy squelch when a bit comes off (and a cartoon pop for a head)
+  splat(head) {
+    if (!this.ctx) return;
+    this.noise(0.22, 700, 0.7, 'lowpass', 2);
+    this.tone(head ? 900 : 420, head ? 0.25 : 0.18, 'sine', 0.35, head ? -800 : -300);
+    if (head) this.tone(160, 0.35, 'triangle', 0.25, 600, 0.12);
+  }
+
+  // ---- the title screen tune: "Wally's Jig", a daft wee ceilidh romp ----
+  // kazoo lead, oom-pah bass, a bagpipe drone, bodhran, and a slide whistle and a boing at the end of each round
+  titleTune(on) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    if (on) {
+      if (this.tt) return;
+      const g = c.createGain(); g.gain.value = 0; g.connect(this.master); g.gain.setTargetAtTime(0.9, c.currentTime, 0.4);
+      this.tt = { g, step: 0, next: c.currentTime + 0.15, loop: 0 };
+      this.ttTimer = setInterval(() => this.ttSchedule(), 90);
+      this.ttSchedule();
+    } else if (this.tt) {
+      const { g } = this.tt; this.tt = null; clearInterval(this.ttTimer);
+      g.gain.setTargetAtTime(0, c.currentTime, 0.25); setTimeout(() => g.disconnect(), 1500);
+    }
+  }
+  ttSchedule() {
+    const T = this.tt, c = this.ctx; if (!T) return;
+    // 6/8 jig at 116 dotted-crotchet beats: six quavers a bar, 8 bars a round. Notes are semitones above D.
+    const sp = 60 / 116 / 3, D = 293.66, f = (s) => D * Math.pow(2, s / 12);
+    const MEL = [
+      [0, null, 4, 7, null, 4], [5, 4, 2, 0, null, -3], [0, null, 4, 7, null, 9], [12, null, 10, 9, null, 7],
+      [9, null, 7, 5, null, 4], [2, 4, 5, 7, null, null], [12, 10, 9, 7, 5, 4], [2, null, 0, 'S', null, 'B'],
+    ];
+    const ROOT = [0, 0, 5, 7, 0, 5, 7, 0];
+    if (T.next < c.currentTime - 0.3) T.next = c.currentTime + 0.05; // tab was asleep: pick up from now
+    while (T.next < c.currentTime + 0.35) {
+      const when = T.next - c.currentTime, bar = Math.floor(T.step / 6) % 8, k = T.step % 6, n = MEL[bar][k], up = T.loop % 2 ? 12 : 0;
+      const dest = T.g;
+      // drone on the first beat of every second bar
+      if (k === 0 && bar % 2 === 0) { this.tone(f(-24), sp * 12.5, 'sawtooth', 0.03, 0, when, dest); this.tone(f(-17), sp * 12.5, 'sawtooth', 0.022, 0, when, dest); }
+      // oom-pah: root on 1, fifth on 4
+      if (k === 0) this.tone(f(ROOT[bar] - 24), sp * 1.6, 'triangle', 0.2, 0, when, dest);
+      if (k === 3) this.tone(f(ROOT[bar] - 17), sp * 1.4, 'triangle', 0.15, 0, when, dest);
+      // bodhran and a wee shaker
+      if (k === 0 || k === 3) { this.tone(110, 0.18, 'sine', 0.3, -50, when, dest); this.tone(220, 0.04, 'triangle', 0.06, -100, when, dest); }
+      else this.ttShake(when, dest);
+      // the kazoo melody (an octave up every other round, on the pipes)
+      if (n === 'S') { this.tone(f(0 + up), sp * 2.2, 'sine', 0.12, f(24 + up) - f(0 + up), when, dest); } // slide whistle up
+      else if (n === 'B') { this.tone(f(7), 0.4, 'sine', 0.2, -f(7) * 0.7, when, dest); this.tone(f(7) * 1.5, 0.3, 'triangle', 0.08, -f(7), when, dest); } // boing
+      else if (n !== null) this.ttKazoo(f(n + up), sp * (MEL[bar][k + 1] === null ? 1.9 : 0.95), when, dest, T.loop % 2 === 1);
+      T.step++; T.next += sp;
+      if (T.step % 48 === 0) T.loop++;
+    }
+  }
+  ttKazoo(fq, dur, when, dest, pipes) {
+    const c = this.ctx, t = c.currentTime + when;
+    const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), bp = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
+    o.type = 'sawtooth'; o2.type = pipes ? 'square' : 'sawtooth'; o.frequency.value = fq; o2.frequency.value = fq * (pipes ? 2 : 1.008);
+    bp.type = 'bandpass'; bp.frequency.value = pipes ? 1800 : 1100; bp.Q.value = pipes ? 1.2 : 2.5; // the kazoo's nasal buzz
+    lfo.frequency.value = 6.5; lg.gain.value = fq * 0.012; lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+    const v = pipes ? 0.09 : 0.14;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.setValueAtTime(v, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(bp); o2.connect(bp); bp.connect(g); g.connect(dest);
+    o.start(t); o2.start(t); lfo.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+  }
+  ttShake(when, dest) {
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.noiseBuf;
+    const fl = c.createBiquadFilter(); fl.type = 'highpass'; fl.frequency.value = 6000;
+    const g = c.createGain(), t = c.currentTime + when; g.gain.setValueAtTime(0.035, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    s.connect(fl); fl.connect(g); g.connect(dest); s.start(t, Math.random()); s.stop(t + 0.06);
+  }
   kick(when, v = 1) { this.tone(140, 0.18, 'sine', 0.5 * v, -100, when, this.music); }
   bodhran(when, v = 1) { this.tone(110, 0.2, 'sine', 0.4 * v, -50, when, this.music); this.tone(220, 0.05, 'triangle', 0.08 * v, -100, when, this.music); }
   snare(when, v = 1) {

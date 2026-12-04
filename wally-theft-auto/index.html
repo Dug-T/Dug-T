@@ -332,6 +332,7 @@
     <button class="btn dim" id="diffBtn">DIFFICULTY: NORMAL</button>
     <button class="btn dim" id="subsBtn">SUBTITLES: NORMAL</button>
     <button class="btn dim" id="calmBtn">CALM MODE: OFF</button>
+    <button class="btn dim" id="bloodBtn">BLOOD: ON</button>
     <button class="btn dim" id="padOpen">🎮 CONTROLLER</button>
     <button class="btn alt" id="quit">⌂ TITLE SCREEN</button>
   </div>
@@ -446,7 +447,7 @@ window.wtaInApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(navigator.u
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['savecode', 'main', 'audio', 'city', 'content', 'custommodel', 'extras', 'flat', 'humans', 'gamepad', 'island', 'missions', 'nessie', 'peds', 'phone', 'story', 'activities', 'rides', 'mainland', 'characters', 'seasons', 'fx', 'polish', 'worldfx', 'player', 'radio', 'textures', 'ufo', 'vehicles', 'version', 'voice', 'weapons', 'weather'];
+  var files = ['savecode', 'main', 'audio', 'city', 'content', 'custommodel', 'extras', 'flat', 'humans', 'gamepad', 'island', 'missions', 'nessie', 'peds', 'phone', 'story', 'activities', 'rides', 'mainland', 'characters', 'seasons', 'fx', 'polish', 'worldfx', 'gore', 'player', 'radio', 'textures', 'ufo', 'vehicles', 'version', 'voice', 'weapons', 'weather'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

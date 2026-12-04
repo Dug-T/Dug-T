@@ -55,9 +55,16 @@ export class Ped {
     cs.forEach((c, i) => { const d = Math.hypot(c[0] - this.x, c[1] - this.z); if (d < bd) { bd = d; best = i; } });
     this.corner = best;
   }
-  hurt(amount, game, fromX, fromZ, kind) {
-    if (this.state === 'dead') return false;
+  // zone (optional): 'head', 'torso', 'armL', 'armR', 'legL' or 'legR', for where a shot landed
+  hurt(amount, game, fromX, fromZ, kind, zone) {
+    const G = game && game.gore;
+    // already down for good: bits can still be shot off, but nothing else happens (no getting back up)
+    if (this.state === 'dead' || this.health <= 0) { if (G && zone) G.limbHit(this, zone, amount * 1.5, fromX, fromZ, false); return false; }
     if (game && game.onPedHit) game.onPedHit(this, kind);
+    if (zone === 'head') amount *= 2.5; else if (zone && zone !== 'torso') amount *= 0.8;
+    // limbs come off when they've taken enough; a head off (or both legs) finishes them
+    if (G && zone && G.limbHit(this, zone, amount, fromX, fromZ, true)) amount = Math.max(amount, this.health + 1);
+    if (G && kind === 'car' && amount >= 150 && Math.random() < 0.75) G.blowApart(this, fromX, fromZ);
     this.health -= amount;
     const dx = this.x - fromX, dz = this.z - fromZ, d = Math.hypot(dx, dz) || 1;
     if (this.health <= 0) {
@@ -128,7 +135,7 @@ export class Ped {
     else if (this.cop && this.state === 'chase' && game.wanted.level === 0) this.state = 'walk';
     if (this.state === 'chase') {
       const px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
-      const shooter = this.thug || game.wanted.level >= 3;
+      const shooter = (this.thug || game.wanted.level >= 3) && !this.disarmed;
       if (this.gun) this.gun.visible = shooter;
       const d = Math.hypot(px - this.x, pz - this.z);
       tx = px; tz = pz; spd = d > (shooter ? 9 : 1.1) ? 5.2 : 0;
@@ -189,6 +196,7 @@ export class Ped {
       // panic if a car is bombing at us or guns are out
       if (game.alarm && Math.hypot(game.alarm[0] - this.x, game.alarm[1] - this.z) < 25) { this.state = 'flee'; this.fleeFrom = game.alarm; this.fleeT = 7; if (Math.random() < 0.15) game.say(this, pick(LINES.flee)); }
     }
+    if (this.hop) spd = Math.min(spd, 2.4);
     const dx = tx - this.x, dz = tz - this.z, d = Math.hypot(dx, dz);
     if (d > 0.05 && spd > 0) {
       const want = Math.atan2(dx, dz);
@@ -204,7 +212,16 @@ export class Ped {
     anim.speed = spd;
     h.root.position.set(this.x, this.y, this.z);
     h.root.rotation.y = this.heading;
+    // one leg left: hop about on it, leaning over, arms flapping for balance
+    if (this.hop) {
+      const hopping = spd > 0.1;
+      h.root.position.y += hopping ? Math.abs(Math.sin(this.t * 7)) * 0.38 : 0;
+      h.root.rotation.z = this.hop * 0.14 + (hopping ? Math.sin(this.t * 7) * 0.05 : 0);
+      anim.speed = 0; anim.flail = hopping;
+      if (hopping && Math.sin(this.t * 7) * Math.sin((this.t - dt) * 7) < 0 && game.gore) game.gore.splat(this.x, this.z, 0.25);
+    } else h.root.rotation.z = 0;
     animateHuman(h, dt, anim);
+    if (anim.flail) for (const a of h.arms) { a.sh.rotation.z = a.side * (1.3 + Math.sin(this.t * 14 + a.side) * 0.5); a.el.rotation.x = -0.4; }
   }
 }
 
