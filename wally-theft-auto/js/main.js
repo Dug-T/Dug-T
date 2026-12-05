@@ -44,6 +44,24 @@ import { DJ_LINES } from './radio.js';
 import { OUTFITS } from './player.js';
 
 const $ = (id) => document.getElementById(id);
+// v6.7 self-heal: if anything goes wrong while BUILDING WALLYPOOL is up (most often the phone kept an
+// old copy of the page that's missing buttons the new code expects), reload once with a fresh copy
+// of the page. If that fails too, say so and offer a tap to try again instead of hanging forever.
+const freshUrl = () => location.pathname + '?fresh=' + Date.now() + location.hash;
+let healing = false;
+const bootHeal = (msg, soft) => {
+  const l = document.getElementById('loading'); if (!l || l.classList.contains('hidden') || healing) return;
+  let tried = false;
+  try { tried = sessionStorage.getItem('wta-heal') === '1'; sessionStorage.setItem('wta-heal', '1'); } catch (e) { tried = /[?&]fresh=/.test(location.search); }
+  if (!tried) { healing = true; location.replace(freshUrl()); return; }
+  if (soft) return; // only a missing extra: play on without it
+  l.style.cssText += ';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer;text-align:center';
+  l.innerHTML = "<span>WALLY'S GOT STUCK!</span><span style=\"font:500 18px Oswald,sans-serif;color:#fff\">TAP TO TRY AGAIN</span><span style=\"font:400 12px monospace;color:#8899bb;letter-spacing:0\"></span>";
+  l.lastElementChild.textContent = String(msg || '').slice(0, 160);
+  l.onclick = () => { try { sessionStorage.removeItem('wta-heal'); } catch (e) { /* ignore */ } location.replace(freshUrl()); };
+};
+window.addEventListener('error', (e) => bootHeal(e.message));
+window.addEventListener('unhandledrejection', (e) => bootHeal(e.reason && e.reason.message));
 // per-frame HUD writes only touch the page when the value actually changes
 const domCache = new Map();
 const setText = (id, v) => { const k = id + ':t'; if (domCache.get(k) !== v) { domCache.set(k, v); $(id).textContent = v; } };
@@ -2516,11 +2534,14 @@ const gore = initGore(game, scene, audio); game.gore = gore;
 // v6.6 age check: a content warning on first launch; under-16s play with the blood locked off
 const ageLabel = () => 'AGE CHECK: ' + (gore.age === 'young' ? 'UNDER 16' : '16+');
 const answerAge = (a) => { gore.setAge(a); $('ageGate').classList.add('hidden'); $('bloodBtn').textContent = gore.label(); $('ageBtn').textContent = ageLabel(); };
-$('ageYes').onclick = () => answerAge('adult');
-$('ageNo').onclick = () => answerAge('young');
-$('ageBtn').onclick = () => $('ageGate').classList.remove('hidden');
-$('ageBtn').textContent = ageLabel();
-if (gore.age !== 'adult' && gore.age !== 'young') $('ageGate').classList.remove('hidden');
+if ($('ageGate') && $('ageYes') && $('ageNo') && $('ageBtn')) {
+  $('ageYes').onclick = () => answerAge('adult');
+  $('ageNo').onclick = () => answerAge('young');
+  $('ageBtn').onclick = () => $('ageGate').classList.remove('hidden');
+  $('ageBtn').textContent = ageLabel();
+  if (gore.age !== 'adult' && gore.age !== 'young') $('ageGate').classList.remove('hidden');
+} else bootHeal('old copy of the page', true); // stale page: fetch a fresh one so the age check shows
+
 for (const [id, label, act] of [['bloodBtn', gore.label, gore.toggle], ['diffBtn', polish.diffLabel, polish.cycleDiff], ['subsBtn', polish.subsLabel, polish.cycleSubs], ['calmBtn', polish.calmLabel, polish.toggleCalm]]) { $(id).textContent = label(); $(id).onclick = () => { $(id).textContent = act(); }; }
 $('seasonBtn').textContent = seasons.label();
 $('seasonBtn').onclick = () => { $('seasonBtn').textContent = seasons.cycle(); };
@@ -2930,5 +2951,7 @@ for (let i = 0; i < 6; i++) { player.x = world.specials.plaza.x; player.z = worl
 // of play (each one a stutter, especially on iPhones). Includes hidden things like puddles and the UFO.
 try { refreshEnv(0); renderer.compile(scene, camera); renderer.shadowMap.needsUpdate = true; } catch (e) { /* not fatal */ }
 $('loading').classList.add('hidden');
+// loaded fine: clear the self-heal flag and tidy the ?fresh= off the address
+if (!healing) try { sessionStorage.removeItem('wta-heal'); if (/[?&]fresh=/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) { /* ignore */ }
 requestAnimationFrame(frame);
 window.__game = game; game.voice = voice; game.flat = flat; game.content = content; game.camera = camera; game.scene = scene; game.renderer = renderer; // handy for debugging in the console

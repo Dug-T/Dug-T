@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.6';
+export const VERSION = '6.7';
 
 export const CHANGES = [
+  ['6.7', [
+    "Fixed: after the last update the game could get stuck on BUILDING WALLYPOOL. The phone had kept an old copy of the page, which was missing the new age check buttons",
+    "The game now always fetches the newest page, and if anything ever goes wrong while it's loading, it reloads itself with a fresh copy. If that fails too, it says so and offers TAP TO TRY AGAIN instead of hanging",
+  ]],
   ['6.6', [
     "Age check: the first time the game opens, a content warning explains there's cartoon violence and blood, recommends 16+, and asks if ye're 16 or over",
     "Under 16? Ye can still play, but the blood and flying limbs are switched off and locked off (the BLOOD button says OFF (UNDER 16))",
