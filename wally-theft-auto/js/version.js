@@ -1,7 +1,12 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.5';
+export const VERSION = '6.6';
 
 export const CHANGES = [
+  ['6.6', [
+    "Age check: the first time the game opens, a content warning explains there's cartoon violence and blood, recommends 16+, and asks if ye're 16 or over",
+    "Under 16? Ye can still play, but the blood and flying limbs are switched off and locked off (the BLOOD button says OFF (UNDER 16))",
+    "AGE CHECK button on the title screen to see the warning again or change the answer",
+  ]],
   ['6.5', [
     "Killing shots take a bit aff wi' them: the limb ye hit (or the most battered one) comes off as they go down, even wi' fast guns like the Wee Rattler and Gatling",
     "Shoot a head aff and sometimes the body keeps running about for a few seconds, arms flapping, before it keels over",
