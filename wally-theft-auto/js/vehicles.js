@@ -343,6 +343,30 @@ function contactShadow(T) {
   const m = new THREE.Mesh(blobGeo, blobMat); m.scale.set(T.wid * 1.35, 1, T.len * 1.15); m.position.y = 0.025; m.renderOrder = 1;
   return m;
 }
+// v6.5: on a wet night the road mirrors the lights: long soft streaks of white ahead and red behind
+let glintGeo = null; const GLINT = { front: null, back: null, k: 0 };
+export function setRoadGlint(k) { GLINT.k = k; if (GLINT.front) { GLINT.front.opacity = k * 0.55; GLINT.back.opacity = k * 0.45; } }
+function roadGlints(T) {
+  if (!glintGeo) {
+    const c = document.createElement('canvas'); c.width = 32; c.height = 128; const x = c.getContext('2d');
+    for (let px = 0; px < 32; px++) for (let py = 0; py < 128; py++) {
+      const u = (px - 15.5) / 16, v = py / 127, a = Math.exp(-u * u * 6) * Math.pow(1 - v, 1.6) * (0.75 + 0.25 * Math.sin(v * 40 + px));
+      x.fillStyle = `rgba(255,255,255,${Math.max(0, a).toFixed(3)})`; x.fillRect(px, py, 1, 1);
+    }
+    const t = new THREE.CanvasTexture(c);
+    glintGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); glintGeo.translate(0, 0, 0.5);
+    GLINT.front = new THREE.MeshBasicMaterial({ color: '#fff0cc', map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, opacity: 0 });
+    GLINT.back = new THREE.MeshBasicMaterial({ color: '#ff2a1a', map: t, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, opacity: 0 });
+    SHARED.add(glintGeo); SHARED.add(GLINT.front); SHARED.add(GLINT.back); SHARED.add(t);
+  }
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const f = new THREE.Mesh(glintGeo, GLINT.front); f.scale.set(0.9, 1, 9); f.position.set(s * T.wid * 0.33, 0.03, T.len / 2); g.add(f);
+    const b = new THREE.Mesh(glintGeo, GLINT.back); b.scale.set(0.6, 1, 4.5); b.rotation.y = Math.PI; b.position.set(s * T.wid * 0.35, 0.03, -T.len / 2); g.add(b);
+  }
+  g.visible = false; g.renderOrder = 2;
+  return g;
+}
 function headBeam(T) {
   if (!beamGeo) {
     beamGeo = new THREE.ConeGeometry(1.6, 9, 24, 1, true); beamGeo.translate(0, -4.5, 0); beamGeo.rotateX(-Math.PI / 2 + 0.08);
@@ -687,6 +711,7 @@ export class Car {
     const m = buildCarModel(type, this.paint);
     Object.assign(this, m);
     this.blob = contactShadow(this.T); this.group.add(this.blob);
+    this.glint = roadGlints(this.T); this.group.add(this.glint);
     this.beam = headBeam(this.T); this.beam.position.set(0, 0.7, this.T.len / 2 + 0.1); this.body.add(this.beam);
     this.name = this.T.names[(Math.random() * this.T.names.length) | 0];
     this.x = x; this.z = z; this.y = 0; this.heading = heading;
@@ -854,6 +879,7 @@ export class Car {
     const lit = !!game && (game.night > 0.25 || game.weatherDark) && !this.dead;
     if (this.glows) for (const s of this.glows) s.visible = lit;
     if (this.beam) this.beam.visible = lit && !!game.hiFx && !this.tip;
+    if (this.glint) this.glint.visible = lit && GLINT.k > 0.02 && !this.tip && this.y < 1 && !this.air;
     if (game && game.camera) this.lod(game.camera.position);
     if (lit) for (const s of this.tailGlows) s.scale.setScalar(braking ? 1.4 : 0.8);
     // tyres squeal and leave rubber when the back end steps out or the handbrake's on

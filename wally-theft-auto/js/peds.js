@@ -64,13 +64,19 @@ export class Ped {
     if (zone === 'head') amount *= 2.5; else if (zone && zone !== 'torso') amount *= 0.8;
     // limbs come off when they've taken enough; a head off (or both legs) finishes them
     if (G && zone && G.limbHit(this, zone, amount, fromX, fromZ, true)) amount = Math.max(amount, this.health + 1);
+    // the shot that took the second leg leaves them just enough life to crawl off
+    if (this.justCrawled) { this.justCrawled = false; this.health = Math.max(this.health, 6); amount = Math.min(amount, this.health - 1); }
     if (G && kind === 'car' && amount >= 150 && Math.random() < 0.75) G.blowApart(this, fromX, fromZ);
     this.health -= amount;
     const dx = this.x - fromX, dz = this.z - fromZ, d = Math.hypot(dx, dz) || 1;
     if (this.health <= 0) {
+      if (G && zone) G.killShot(this, zone, fromX, fromZ);
+      if (kind === 'shot') this.shotDead = true;
       this.state = kind === 'car' ? 'tumble' : 'dead';
       if (kind !== 'car') { this.vx = dx / d * 3; this.vz = dz / d * 3; this.vy = 2; this.state = 'tumble'; }
       game.onPedKilled(this, kind);
+      // no heid, but the legs havenae got the message yet
+      if (this.headlessRun) { this.headlessRun = false; this.state = 'headless'; this.headlessT = 1.8 + Math.random() * 1.2; this.vx = this.vz = 0; this.heading = Math.atan2(dx, dz) + (Math.random() - 0.5); }
       return true;
     }
     if (kind === 'punch') { this.vx = dx / d * 4; this.vz = dz / d * 4; this.vy = 3; this.state = 'tumble'; this.knock = true; }
@@ -101,6 +107,36 @@ export class Ped {
       h.root.position.set(this.x, this.y, this.z);
       h.root.rotation.set(this.tilt || 0, this.heading, 0, 'YXZ');
       animateHuman(h, dt, { mode: this.sit ? 'drive' : 'tumble' });
+      return;
+    }
+    if (this.state === 'headless') {
+      // runs about in a panic with no heid, arms going, then keels over
+      this.headlessT -= dt;
+      this.heading += (Math.sin(this.t * 3.1) + Math.sin(this.t * 7.3) * 0.6) * dt * 2.2;
+      this.x += Math.sin(this.heading) * 4.2 * dt; this.z += Math.cos(this.heading) * 4.2 * dt;
+      const c = world.collide(this.x, this.z, 0.3, this.y); if (c.hit) this.heading += Math.PI * 0.7; this.x = c.x; this.z = c.z;
+      this.y = world.groundHeight(this.x, this.z, this.y + 0.4);
+      h.root.position.set(this.x, this.y, this.z); h.root.rotation.set(0, this.heading, Math.sin(this.t * 9) * 0.12);
+      animateHuman(h, dt, { speed: 4.2 });
+      for (const a of h.arms) { a.sh.rotation.z = a.side * (1.5 + Math.sin(this.t * 18 + a.side) * 0.7); a.sh.rotation.x = Math.sin(this.t * 13 + a.side) * 1.1; }
+      if (this.headlessT <= 0) { this.state = 'tumble'; this.vx = Math.sin(this.heading) * 2.5; this.vz = Math.cos(this.heading) * 2.5; this.vy = 1.2; h.root.rotation.z = 0; }
+      return;
+    }
+    if (this.state === 'crawl') {
+      // both legs gone: elbow-crawl away from Wally, then bleed out
+      this.crawlT -= dt;
+      const ax = this.x - pl.x, az = this.z - pl.z;
+      const want = Math.atan2(ax, az); let da = want - this.heading; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+      this.heading += da * Math.min(1, dt * 2);
+      const pull = Math.max(0, Math.sin(this.t * 4.5)) * 1.3;
+      this.x += Math.sin(this.heading) * pull * dt; this.z += Math.cos(this.heading) * pull * dt;
+      const c = world.collide(this.x, this.z, 0.3, this.y); this.x = c.x; this.z = c.z;
+      this.y = world.groundHeight(this.x, this.z, this.y + 0.4);
+      h.root.position.set(this.x, this.y + 0.2, this.z); h.root.rotation.set(Math.PI / 2, this.heading, 0, 'YXZ');
+      animateHuman(h, dt, { speed: 0 });
+      for (const a of h.arms) { a.sh.rotation.x = -2.6 + Math.sin(this.t * 4.5 + (a.side > 0 ? Math.PI : 0)) * 0.7; a.sh.rotation.z = a.side * 0.3; a.el.rotation.x = -0.6; }
+      if (Math.random() < dt * 0.12) game.say(this, pick(["Ah'm no' deid yet!", 'Just a wee bit further...', "Wally, ye absolute rocket!", 'Ma knees! ...Whit knees?']));
+      if (this.crawlT <= 0) { this.health = 0; this.state = 'dead'; this.deadT = 0; game.onPedKilled(this, 'shot'); }
       return;
     }
     if (this.state === 'tumble') {

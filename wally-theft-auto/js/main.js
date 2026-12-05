@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildCity, N, P, HALF, ROAD, LANE, ISLAND, KERB, roadC, blockMin, blockMax } from './city.js';
-import { Car, TrafficAI, PoliceAI, randomType, DIRS, validDir, disposeObject, SHARED, mergeStatic } from './vehicles.js';
+import { Car, TrafficAI, PoliceAI, randomType, DIRS, validDir, disposeObject, SHARED, mergeStatic, setRoadGlint } from './vehicles.js';
 import { PedManager, Ped } from './peds.js';
 import { Player } from './player.js';
 import { Audio } from './audio.js';
@@ -37,6 +37,7 @@ import { initPolish } from './polish.js';
 import { encodeSave, codeDialog } from './savecode.js';
 import { initWorldFx } from './worldfx.js';
 import { initGore } from './gore.js';
+import { initSkyFx } from './skyfx.js';
 import { addLivery } from './vehicles.js';
 import { Voice, QUIPS, DJ, WEAPON_QUIPS, CHATS, CALLS } from './voice.js';
 import { DJ_LINES } from './radio.js';
@@ -410,6 +411,8 @@ game.addSign = (text, bg, fg, x, z, ry = Math.PI) => {
   for (const sx of [-2.2, 2.2]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.2, 10), new THREE.MeshStandardMaterial({ color: '#3b3f44', metalness: 0.6, roughness: 0.4 })); p.position.set(sx, 1.6 + KERB, 0); p.castShadow = true; g.add(p); }
   g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); return g;
 };
+// v6.5 northern lights, shooting stars and neon (wraps game.addSign, so it has to come before any signs are made)
+const skyFx = initSkyFx(game, scene, camera, weather); game.skyFx = skyFx;
 game.removeCar = (c) => removeCar(c);
 // the Wee Trike goes over on its side
 const TIP_LINES = ["Ach! Three wheels was always one short!", "Whit a plonker... I mean, whit a corner!", "This is why the shop had it on special offer!", "I'm fine! The motor's fine! Neither of us is fine!", "Nobody saw that. Nessie, ye didnae see that."];
@@ -790,7 +793,7 @@ game.playerShoot = (W = WEAPONS.blaster) => {
     for (const p of peds.list) {
       if (p.state === 'dead' && !gore.on) continue;
       const sc = (p.h && p.h.root.scale.y) || 1;
-      if (p.state === 'dead' || p.state === 'down' || p.state === 'tumble') {
+      if (p.state === 'dead' || p.state === 'down' || p.state === 'tumble' || p.state === 'crawl') {
         const t = raySphere(origin, dir, tmpV2.set(p.x, p.y + 0.35, p.z), 0.75);
         if (t > minT && t < best) { best = t; hit = { kind: 'ped', p, lying: true }; }
         continue;
@@ -2503,7 +2506,7 @@ const activities = initActivities(game, scene, world); game.activities = activit
 const rides = initRides(game, scene, world); game.rides = rides;
 const mainland = initMainland(game, scene, world); game.mainland = mainland;
 const characters = initCharacters(game, scene); game.characters = characters;
-game.outfits = OUTFITS; game.weatherId = () => weather.id;
+game.outfits = OUTFITS; game.weatherId = () => weather.id; game.weather = weather;
 const seasons = initSeasons(game, scene, world); game.seasons = seasons;
 fx = initFx(game, scene, camera, weather); game.fx = fx;
 game.missionsTotal = MISSIONS.length;
@@ -2562,6 +2565,8 @@ function frame(now) {
   polish.update(dt);
   worldFx.update(dt);
   gore.update(dt, peds.list);
+  skyFx.update(dt);
+  setRoadGlint(Math.min(1, (world._wet || 0) * 1.2) * Math.min(1, Math.max(0, (game.night || 0) - 0.2) * 2) * (game.hiFx ? 1 : 0.6));
   updateFlat(dt, inp);
   if (inp.enter && !game.jack && !game.inside) { if (player.car && player.car.type === 'jetski') game.leaveJetski(); else if (player.car) exitCar(); else enterCar(); }
   if (inp.aimPressed && !player.car && WEAPONS[player.weapon].melee) game.toast(player.hasWeapons ? 'You can only aim with a gun or neeps. Tap WEAPON to switch.' : 'Nothing to aim yet! Find a gun lying about town (gold rings on the radar... well, on the pavement).');
