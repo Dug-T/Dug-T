@@ -1423,7 +1423,7 @@ window.addEventListener('popstate', () => { if (!game.playing) return; guardBack
 // menus: D-pad or left stick to move, A to choose, B to go back
 let menuFocus = null, menuRepeat = 0;
 function activeScreen() {
-  for (const id of ['padscreen', 'slots', 'help', 'shop', 'crash', 'phone', 'pause']) { const e = $(id); if (e && !e.classList.contains('hidden')) return e; }
+  for (const id of ['ageGate', 'padscreen', 'slots', 'help', 'shop', 'crash', 'phone', 'pause']) { const e = $(id); if (e && !e.classList.contains('hidden')) return e; }
   if (!game.playing) return $('title');
   return null;
 }
@@ -2513,6 +2513,14 @@ game.missionsTotal = MISSIONS.length;
 const polish = initPolish(game, world); game.polish = polish;
 const worldFx = initWorldFx(game, scene, world, weather); game.worldFx = worldFx;
 const gore = initGore(game, scene, audio); game.gore = gore;
+// v6.6 age check: a content warning on first launch; under-16s play with the blood locked off
+const ageLabel = () => 'AGE CHECK: ' + (gore.age === 'young' ? 'UNDER 16' : '16+');
+const answerAge = (a) => { gore.setAge(a); $('ageGate').classList.add('hidden'); $('bloodBtn').textContent = gore.label(); $('ageBtn').textContent = ageLabel(); };
+$('ageYes').onclick = () => answerAge('adult');
+$('ageNo').onclick = () => answerAge('young');
+$('ageBtn').onclick = () => $('ageGate').classList.remove('hidden');
+$('ageBtn').textContent = ageLabel();
+if (gore.age !== 'adult' && gore.age !== 'young') $('ageGate').classList.remove('hidden');
 for (const [id, label, act] of [['bloodBtn', gore.label, gore.toggle], ['diffBtn', polish.diffLabel, polish.cycleDiff], ['subsBtn', polish.subsLabel, polish.cycleSubs], ['calmBtn', polish.calmLabel, polish.toggleCalm]]) { $(id).textContent = label(); $(id).onclick = () => { $(id).textContent = act(); }; }
 $('seasonBtn').textContent = seasons.label();
 $('seasonBtn').onclick = () => { $('seasonBtn').textContent = seasons.cycle(); };

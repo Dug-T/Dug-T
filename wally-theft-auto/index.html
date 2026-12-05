@@ -175,6 +175,22 @@
   .btn.dim { background: #aaa; }
   .keys { font: 500 15px 'Oswald'; color: #cfd8ee; line-height: 1.6; columns: 2; column-gap: 26px; max-width: 520px; }
   .keys b { color: var(--gold); display: inline-block; min-width: 92px; }
+  #ageGate { z-index: 15; background: #000c; }
+  #ageGate .card { background: #0d1630f4; border: 3px solid #e8433a; border-radius: 12px; padding: 22px 28px; max-width: 560px; text-align: center; }
+  #ageGate h2 { color: #ff5a4e; }
+  #ageGate p { font: 400 17px/1.45 'Oswald', sans-serif; color: #e6ecfb; margin: 0 0 12px; }
+  #ageGate .age16 { display: inline-block; font: 400 44px/1 'Bangers', Impact; color: #fff; background: #e8433a; border: 3px solid #fff; border-radius: 10px; padding: 6px 14px 2px; margin-bottom: 10px; letter-spacing: 1px; }
+  #ageGate .small { font-size: 14px; color: #9fb0d6; margin-top: 10px; }
+  #ageGate .btn { margin: 6px auto; }
+  #ageGate .ageBtns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  @media (max-height: 520px) {
+    #ageGate .card { padding: 10px 18px; max-width: 640px; }
+    #ageGate .age16 { font-size: 26px; padding: 4px 8px 0; margin: 0 8px 0 0; vertical-align: middle; }
+    #ageGate h2 { font-size: 30px; display: inline-block; vertical-align: middle; margin: 0 0 4px; }
+    #ageGate p { font-size: 14px; margin: 0 0 6px; }
+    #ageGate .btn { font-size: 20px; padding: 8px 14px; min-width: 0; margin: 2px 0; }
+    #ageGate .small { font-size: 12px; margin-top: 4px; }
+  }
   #pause .card, #help .card { background: #0d1630ee; border: 3px solid var(--gold); border-radius: 12px; padding: 24px 30px; max-width: 92vw; max-height: 88vh; overflow: auto; }
   h2 { font: 400 46px 'Bangers', Impact; color: var(--gold); margin: 0 0 10px; letter-spacing: 2px; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #000; z-index: 20; font: 400 40px 'Bangers', Impact; color: var(--gold); letter-spacing: 3px; }
@@ -297,7 +313,21 @@
     <button class="btn dim" id="padOpen2">🎮 CONTROLLER</button>
     <button class="btn dim" id="gfx">GRAPHICS: HIGH</button>
     <button class="btn dim" id="vox">VOICES: ON</button>
+    <button class="btn dim" id="ageBtn">AGE CHECK: 16+</button>
     <button class="btn alt" id="quitGame">✖ QUIT GAME</button>
+  </div>
+</div>
+<div id="ageGate" class="screen hidden">
+  <div class="card">
+    <div class="age16">16+</div>
+    <h2>⚠ CONTENT WARNING</h2>
+    <p>Wally Theft Auto has cartoon violence: shooting, punch-ups, car crashes, blood, and arms, legs and heads flying off. There's crude Scottish patter too. It's recommended for ages 16 and over.</p>
+    <p><b>Are ye 16 or over?</b></p>
+    <div class="ageBtns">
+      <button class="btn" id="ageYes">✔ YES, I'M 16 OR OVER</button>
+      <button class="btn alt" id="ageNo">NO, I'M UNDER 16</button>
+    </div>
+    <p class="small">Under 16? Ye can still play, but the blood and flying limbs are switched off.</p>
   </div>
 </div>
 <div id="help" class="screen hidden">

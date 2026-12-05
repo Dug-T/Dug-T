@@ -19,7 +19,16 @@ const WORDS = ['SPLAT!', 'SPLOOSH!', 'SKELP!', 'KER-SPLAT!', 'BOINK!', 'SPLODGE!
 
 export function initGore(game, scene, audio) {
   const G = { on: true };
-  try { G.on = localStorage.getItem('wta-gore') !== 'off'; } catch (e) { /* storage blocked */ }
+  // v6.6 age check: 'adult', 'young' (under 16: blood locked off) or null (not asked yet)
+  G.age = null;
+  try { G.on = localStorage.getItem('wta-gore') !== 'off'; G.age = localStorage.getItem('wta-age'); } catch (e) { /* storage blocked */ }
+  if (G.age === 'young') G.on = false;
+  G.setAge = (a) => {
+    G.age = a;
+    try { localStorage.setItem('wta-age', a); } catch (e2) { /* ignore */ }
+    if (a === 'young') G.on = false;
+    else { try { G.on = localStorage.getItem('wta-gore') !== 'off'; } catch (e3) { G.on = true; } }
+  };
   const v = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s3 = new THREE.Vector3(), e = new THREE.Euler();
   const ground = (x, z, y) => game.world.groundHeight(x, z, y);
 
@@ -228,8 +237,8 @@ export function initGore(game, scene, audio) {
     if (Math.abs(lat) > 0.24 * sc) return lat < 0 ? 'armL' : 'armR';
     return 'torso';
   };
-  G.toggle = () => { G.on = !G.on; try { localStorage.setItem('wta-gore', G.on ? 'on' : 'off'); } catch (e2) { /* ignore */ } return G.label(); };
-  G.label = () => 'BLOOD: ' + (G.on ? 'ON' : 'OFF');
+  G.toggle = () => { if (G.age === 'young') return G.label(); G.on = !G.on; try { localStorage.setItem('wta-gore', G.on ? 'on' : 'off'); } catch (e2) { /* ignore */ } return G.label(); };
+  G.label = () => 'BLOOD: ' + (G.age === 'young' ? 'OFF (UNDER 16)' : (G.on ? 'ON' : 'OFF'));
 
   G.update = (dt, peds) => {
     // drops
