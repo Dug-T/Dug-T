@@ -1,7 +1,17 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.4';
+export const VERSION = '6.5';
 
 export const CHANGES = [
+  ['6.5', [
+    "Killing shots take a bit aff wi' them: the limb ye hit (or the most battered one) comes off as they go down, even wi' fast guns like the Wee Rattler and Gatling",
+    "Shoot a head aff and sometimes the body keeps running about for a few seconds, arms flapping, before it keels over",
+    "Shoot both legs aff and they don't die: they drag themselves along the pavement on their elbows, moaning, trying to get away",
+    "Comic-book words pop up when bits come off: SPLAT! SPLOOSH! SKELP! and more, and blood splashes onto the camera lens if ye're up close",
+    "Pools of blood spread out under the fallen, and ye can boot loose arms, legs and heads along the street (PUNT! GOAL!), on foot or in a motor",
+    "Northern lights: on clear winter nights, green and purple curtains of light sometimes ripple across the northern sky",
+    "Neon: shop signs glow brighter after dark, and a few dodgy ones flicker and buzz",
+    "Wet roads at night mirror car lights: long white streaks in front of headlights and red ones behind the tail lights",
+  ]],
   ['6.4', [
     "Shoot bits aff! Arms, legs and heads come flying off in a spray of cartoon blood that splats all over the street. Lose a leg and they hop about, flapping and complaining; shoot a polis's gun arm and he cannae shoot back",
     "Headshots count now: aim for the head for 2.5x damage. Shots also hit where ye aim (heads and feet used to be missed)",

@@ -6,13 +6,16 @@ import { SHARED_HUMAN } from './humans.js';
 const LINES = {
   leg: ['MA LEG! MA GOOD LEG!', "Could ye no' have shot the other one?!", "Ah'll just hop it then!", 'Somebody phone ma mammy!', "That's me aff the fitba' team.", "Hop-a-long Hamish, that's me noo!", "Ah only just bought they troosers!", 'BOING! BOING! BOING!'],
   arm: ["Ah only had the two!", "That was ma waving arm!", "It's only a wee flesh wound!", "How am Ah meant tae eat ma chips noo?", "Gie's that back!", "Ach, Ah'll need a hand wi' this."],
-  noLegs: ["Ah'll just lie here then.", 'Ma legs! Has anybody seen ma legs?', "Ach, Ah wasnae going anywhere anyway."],
+  noLegs: ["Ah'll just crawl hame then.", 'Ma legs! Has anybody seen ma legs?', "Ach, Ah wasnae going anywhere anyway.", "Ah'll see ye in court, Wally! ...Eventually!", 'Is this whit they call a leg-over?'],
+  noArms: ['NAE ARMS! How am Ah meant tae scratch ma nose?!', "Somebody gie's a hand! ...Or two!", "Ah'll no' be clapping for ye, Wally!"],
   disarmed: ["Ma gun hand! That's no' fair!", "Right, Ah'm telling the Chief!"],
 };
 const pick = (a) => a[(Math.random() * a.length) | 0];
 // how much a limb can take before it comes off (body shots never sever)
 const LIMB_HP = { head: 45, armL: 40, armR: 40, legL: 45, legR: 45 };
 const OPPOSITE_LEG = { legL: 'legR', legR: 'legL' };
+
+const WORDS = ['SPLAT!', 'SPLOOSH!', 'SKELP!', 'KER-SPLAT!', 'BOINK!', 'SPLODGE!', 'THWACK!', 'GLOOP!'];
 
 export function initGore(game, scene, audio) {
   const G = { on: true };
@@ -63,6 +66,36 @@ export function initGore(game, scene, audio) {
       d.life = 2.5; d.s = 0.6 + Math.random() * 1.1;
     }
   };
+
+  // ---------- comic-book words that pop up where a bit comes off ----------
+  const wordBox = document.createElement('div'); wordBox.id = 'goreWords'; document.body.appendChild(wordBox);
+  G.word = (wx, wy, wz, txt) => {
+    const cam = game.camera; if (!cam || wordBox.childElementCount > 6) return;
+    v.set(wx, wy + 0.4, wz).project(cam); if (v.z > 1) return;
+    const el = document.createElement('div'); el.className = 'goreWord'; el.textContent = txt || pick(WORDS);
+    el.style.left = ((v.x + 1) / 2 * 100) + '%'; el.style.top = ((1 - v.y) / 2 * 100) + '%';
+    el.style.setProperty('--rot', ((Math.random() - 0.5) * 30).toFixed(0) + 'deg');
+    wordBox.appendChild(el); setTimeout(() => el.remove(), 950);
+  };
+  // ---------- blood on the "lens" when it happens right in front of ye ----------
+  const lens = document.createElement('div'); lens.id = 'goreLens'; document.body.appendChild(lens);
+  G.lens = (amount = 1) => {
+    for (let k = 0; k < 3 + amount * 4; k++) {
+      const b = document.createElement('i'); const s = 18 + Math.random() * 60 * amount;
+      // a splash with a few wee droplets flung round it
+      const drops = Array.from({ length: 4 }, () => { const a = Math.random() * 6.28, d = s * (0.6 + Math.random() * 0.7); return `${(Math.cos(a) * d).toFixed(0)}px ${(Math.sin(a) * d).toFixed(0)}px 0 ${(-s * (0.3 + Math.random() * 0.15)).toFixed(0)}px #b0001ccc`; }).join(',');
+      b.style.cssText = `left:${Math.random() * 100}%;top:${Math.random() * 100}%;width:${s}px;height:${s * (0.8 + Math.random() * 0.5)}px;box-shadow:${drops}`;
+      lens.appendChild(b); setTimeout(() => b.remove(), 3200);
+    }
+  };
+  // ---------- pools that spread out under bodies ----------
+  const POOLS = 40;
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#6e0012', alphaMap: splatTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, opacity: 0.95 }), POOLS);
+  pools.frustumCulled = false; scene.add(pools);
+  for (let i = 0; i < POOLS; i++) pools.setMatrixAt(i, hide);
+  const poolList = []; let poolI = 0;
+  const startPool = (p) => { p.pool = true; poolList.push({ i: poolI, x: p.x, z: p.z, y: ground(p.x, p.z, p.y + 1), t: 0, max: 1.4 + Math.random() * 0.8, r: Math.random() * 6 }); poolI = (poolI + 1) % POOLS; if (poolList.length > POOLS) poolList.shift(); };
 
   // ---------- severed limbs (shared shapes, the person's own colours) ----------
   const cap = (r, l) => { const g = new THREE.CapsuleGeometry(r, l, 4, 10); SHARED_HUMAN.add(g); return g; };
@@ -130,6 +163,8 @@ export function initGore(game, scene, audio) {
     G.splat(p.x + dx * 0.6, p.z + dz * 0.6, 1.1);
     p.bleedT = 6; p.bleedBone = st;
     if (audio && audio.splat) audio.splat(zone === 'head');
+    G.word(px, py, pz, zone === 'head' && Math.random() < 0.5 ? pick(['HEIDSHOT!', 'NAE HEID!', 'POP!']) : null);
+    if (game.camera && game.camera.position.distanceTo(v.set(px, py, pz)) < 7.5) G.lens(zone === 'head' ? 1.3 : 0.8);
     if (game.cam) game.cam.shake = Math.max(game.cam.shake || 0, 0.12);
     if (game.onSever) game.onSever(p, zone);
     return true;
@@ -144,18 +179,38 @@ export function initGore(game, scene, audio) {
     if (p.limbHp[zone] > 0 || (p.lost && p.lost[zone])) return false;
     if (!G.sever(p, zone, fromX, fromZ)) return false;
     if (!alive) return false;
-    if (zone === 'head') return true;
+    if (zone === 'head') {
+      // half the time the body keeps running about for a wee while, like a headless chicken
+      if (['walk', 'flee', 'chase', 'argue', 'icecream'].includes(p.state) && Math.random() < 0.5) p.headlessRun = true;
+      return true;
+    }
     if (zone === 'legL' || zone === 'legR') {
-      if (p.lost[OPPOSITE_LEG[zone]]) { game.say(p, pick(LINES.noLegs)); return true; }
+      // no legs left: drag yerself away on yer elbows
+      if (p.lost[OPPOSITE_LEG[zone]]) { p.hop = 0; p.state = 'crawl'; p.crawlT = 25; p.justCrawled = true; game.say(p, pick(LINES.noLegs)); return false; }
       p.hop = zone === 'legL' ? 1 : -1;
       if (!p.cop && !p.thug) { p.state = 'flee'; p.fleeT = 30; p.fleeFrom = [fromX, fromZ]; }
       game.say(p, pick(LINES.leg));
     } else {
-      if (zone === 'armR' && (p.cop || p.thug)) { p.disarmed = true; game.say(p, pick(LINES.disarmed)); }
+      if (p.lost.armL && p.lost.armR) game.say(p, pick(LINES.noArms));
+      else if (zone === 'armR' && (p.cop || p.thug)) { p.disarmed = true; game.say(p, pick(LINES.disarmed)); }
       else game.say(p, pick(LINES.arm));
       if (!p.cop && !p.thug) { p.state = 'flee'; p.fleeT = 20; p.fleeFrom = [fromX, fromZ]; }
     }
     return false;
+  };
+  // the shot that kills ye takes the limb it hit with it, if that limb was already in a bad way
+  // (or, if the killing shot hit the body, whichever limb had taken the most punishment)
+  G.killShot = (p, zone, fromX, fromZ) => {
+    if (!G.on || !zone) return;
+    let z = zone;
+    if (z === 'torso' || (p.lost && p.lost[z])) {
+      if (!p.limbHp) return;
+      z = null; let worst = 1;
+      for (const k of Object.keys(LIMB_HP)) { if (p.lost && p.lost[k]) continue; const r = p.limbHp[k] / LIMB_HP[k]; if (r < worst) { worst = r; z = k; } }
+      if (!z) return;
+    }
+    const hp = p.limbHp ? p.limbHp[z] : LIMB_HP[z];
+    if (hp <= LIMB_HP[z] * 0.55) G.sever(p, z, fromX, fromZ);
   };
   // big bangs blow random bits off
   G.blowApart = (p, fromX, fromZ) => {
@@ -205,6 +260,32 @@ export function initGore(game, scene, audio) {
         else { b.rest = true; o.rotation.x = Math.PI / 2; G.splat(o.position.x, o.position.z, 0.7, gy - 0.1); }
       }
     }
+    // pools spread under the dead
+    for (const p of peds) if (p.state === 'dead' && !p.pool && G.on && (p.lost || p.shotDead)) startPool(p);
+    let poolsDirty = false;
+    for (const pl of poolList) {
+      if (pl.t > 6) continue;
+      pl.t += dt; poolsDirty = true;
+      const s = pl.max * Math.min(1, 0.2 + pl.t / 5);
+      e.set(0, pl.r, 0); q.setFromEuler(e); m4.compose(v.set(pl.x, pl.y + 0.018, pl.z), q, s3.set(s, 1, s * 0.85));
+      pools.setMatrixAt(pl.i, m4);
+    }
+    if (poolsDirty) pools.instanceMatrix.needsUpdate = true;
+    // walk or drive into a limb lying about and it goes flying again
+    const pl0 = game.player;
+    if (pl0 && !pl0.dead) {
+      const car = pl0.car, kx = car ? car.x : pl0.x, kz = car ? car.z : pl0.z, kr = car ? 1.8 : 0.7;
+      for (const b of bits) {
+        if (!b.rest) continue;
+        const o = b.obj, dx = o.position.x - kx, dz = o.position.z - kz, d = Math.hypot(dx, dz);
+        if (d > kr || (car && Math.abs(car.speed) < 3)) continue;
+        const pow = car ? Math.min(14, Math.abs(car.speed) * 0.7) : 5;
+        b.rest = false; b.vx = dx / (d || 1) * pow + (car ? Math.sin(car.heading) * pow * 0.6 : 0); b.vz = dz / (d || 1) * pow + (car ? Math.cos(car.heading) * pow * 0.6 : 0); b.vy = car ? 5 : 3.5;
+        b.sx = (Math.random() - 0.5) * 18; b.sz = (Math.random() - 0.5) * 18; b.t = Math.min(b.t, 20);
+        if (audio && audio.punch) audio.punch();
+        if (Math.random() < 0.3) G.word(o.position.x, o.position.y, o.position.z, pick(['PUNT!', 'GOAL!', 'HOOF!']));
+      }
+    }
     // stumps keep squirting for a few seconds
     for (const p of peds) {
       if (!(p.bleedT > 0) || !p.bleedBone) continue;
@@ -213,6 +294,6 @@ export function initGore(game, scene, audio) {
       p.dripT = (p.dripT || 0) - dt; if (p.dripT <= 0) { p.dripT = 0.5; G.splat(p.x, p.z, 0.3); }
     }
   };
-  G.test = { bits, D };
+  G.test = { bits, D, poolList };
   return G;
 }
