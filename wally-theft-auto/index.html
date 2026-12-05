@@ -489,7 +489,9 @@ window.wtaInApp = /FBAN|FBAV|FB_IAB|FBIOS|Messenger|Instagram/i.test(navigator.u
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
     var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
-    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v; document.body.appendChild(s);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
+    s.onerror = function () { var l = document.getElementById('loading'); if (l) { l.innerHTML = "WALLY'S GOT STUCK!<br><span style=\"font:500 18px Oswald,sans-serif;color:#fff\">TAP TO TRY AGAIN</span>"; l.style.cursor = 'pointer'; l.style.textAlign = 'center'; l.onclick = function () { location.replace(location.pathname + '?fresh=' + Date.now() + location.hash); }; } };
+    document.body.appendChild(s);
   }
   // offline support: lets the game be installed as an app and played with no signal
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});

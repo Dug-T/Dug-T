@@ -32,7 +32,9 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      // v6.7: the page itself always comes fresh from the server (never the browser's own cache),
+      // so it can't be an older copy than the game files the loader picks
+      const res = req.mode === 'navigate' ? await fetch(req.url, { cache: 'no-store', credentials: 'same-origin' }) : await fetch(req);
       if (res && (res.ok || res.type === 'opaque')) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}); }
       // a new version is live: forget the old version's files so the cache doesn't keep growing
       if (res.ok && /\/js\/version\.js$/.test(new URL(req.url).pathname)) res.clone().text().then(prune).catch(() => {});
