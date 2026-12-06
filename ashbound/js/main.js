@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
-import { buildIsland, heightAt, normalAt, POIS, VOLCANO, SEA, SEAOFF, W, distToVolcano } from './island.js';
+import { buildIsland, varyIsland, heightAt, normalAt, POIS, VOLCANO, SEA, SEAOFF, W, distToVolcano } from './island.js';
 import { buildProps, pickupMesh, setRaftStage, buildFirePit, buildLeanTo, buildLighthouse, buildCaveMouth, buildShip } from './props.js';
 import { buildSurvivor, animateSurvivor, buildAxe, LOOKS, groundTilt } from './survivor.js';
 import { Volcano, Puffs } from './volcano.js';
@@ -250,6 +250,7 @@ function resize() {
 addEventListener('resize', resize);
 
 // ---------------- the world ----------------
+varyIsland(gameSeed); // a new coastline, mountain and layout for each game (the same for everyone on the daily island or in co-op)
 const world = buildIsland(scene, quality);
 const props = buildProps(scene, world, quality);
 const U = world.uniforms;
@@ -890,6 +891,9 @@ function updateHuts(dt) {
 }
 
 // ---------------- co-op: other players on the island ----------------
+// Rush mode: a race for the helicopter, which has one seat fewer than there are players
+const rush = { on: false, seats: 0, taken: [] };
+const rushSeatsLeft = () => Math.max(0, rush.seats - rush.taken.length);
 const SHARED = ['raft', 'bunker', 'beacon', 'radioFixed', 'planeFuel', 'planeFixed', 'crates', 'groupers', 'seis', 'talkedAmara'];
 const remotes = new Map();
 const COOP_LOOKS = [{ shirt: '#c0392b', pants: '#2c3e50', hat: 'cap', hatCol: '#f1c40f' }, { shirt: '#8e44ad', pants: '#34495e', hair: '#d4a017', female: true }, { shirt: '#16a085', pants: '#4a3a2a', hat: 'bandana', hatCol: '#e67e22' }, { shirt: '#f39c12', pants: '#2d3436', hair: '#111' }];
@@ -934,7 +938,9 @@ function mergeShared(f) {
 }
 function vehicleByKey(k) { return k === 'boat' ? boat : k === 'quad' ? quad : k === 'jeep' ? jeep : null; }
 function netReceive(from, d) {
-  if (d.t === 'hello' && coop.isHost) { const r = remoteFor(from, d.name, d.look); coop.sendTo(from, { t: 'welcome', seed: gameSeed, diff: difficulty, duration: game.duration, time: game.t, started: game.started, hostName: coop.name, players: [...remotes.values()].map((q) => [q.id, q.name]) }); coop.send({ t: 'joined', id: from, name: r.name }); return; }
+  if (d.t === 'hello' && coop.isHost) { const r = remoteFor(from, d.name, d.look); rush.seats = rush.on ? Math.max(1, coop.count - 1) : 0; if (rush.on) coop.send({ t: 'rush', seats: rush.seats, taken: rush.taken });
+    coop.sendTo(from, { t: 'welcome', rush: rush.on, seats: rush.seats, taken: rush.taken, seed: gameSeed, diff: difficulty, duration: game.duration, time: game.t, started: game.started, hostName: coop.name, players: [...remotes.values()].map((q) => [q.id, q.name]) }); coop.send({ t: 'joined', id: from, name: r.name }); return; }
+  if (d.t === 'rush') { rush.on = true; rush.seats = d.seats; rush.taken = d.taken || []; return; }
   if (d.t === 'joined') { if (d.id !== coop.me) remoteFor(d.id, d.name); return; }
   if (d.t === 'welcome') return onWelcome(d);
   if (d.t === 'full') { setCoopStatus('That game is full (four players).'); return; }
@@ -947,6 +953,7 @@ function netReceive(from, d) {
   if (d.t === 'ping') { showPing(d.x, d.y, d.z, (remotes.get(from) || {}).name || 'Someone'); return; }
   if (d.t === 'chat') { const r = remotes.get(from); const nm = r ? r.name : 'Someone'; $('subs').innerHTML = `<b>💬 ${nm}:</b> ${d.text}`; $('subs').classList.add('on'); subsT = 4; audio.ui(); if (r) showBubble(r, d.text); return; }
   if (d.t === 'revive') { if (d.to === coop.me && player.downed) { player.downed = false; player.stats.health = 35; player.downT = 0; toast(`${(remotes.get(from) || {}).name || 'A teammate'} got you back on your feet!`, 3); audio.success(); } return; }
+  if (d.t === 'seat') { if (!rush.taken.includes(d.name)) rush.taken.push(d.name); if (!player.inHeli) toast(`${d.name} grabbed a helicopter seat! ${rushSeatsLeft()} left`, 3); return; }
   if (d.t === 'take') { const p = pickups[d.i]; if (p && !p.taken) { p.taken = true; scene.remove(p.m); } return; }
   if (d.t === 'fell') { const tr = world.trees[d.i]; if (tr && tr.alive) world.fellTree(tr); return; }
   if (d.t === 'npc') { const n = npcs.byId(d.id); if (!n) return; Object.assign(n, { state: d.state, leader: d.state === 'follow' ? (d.leader === coop.me ? coop.me : d.leader) : n.leader, hurt: d.hurt, wantMet: d.wantMet || n.wantMet, wantKnown: d.wantKnown || n.wantKnown }); if (d.saved && !n.saved) { n.saved = true; n.state = 'saved'; } return; }
@@ -1022,10 +1029,10 @@ function onWelcome(d) {
   store.del('ash-coop-join'); show('coop', false);
   for (const [id, name] of d.players || []) if (id !== coop.me) remoteFor(id, name);
   remoteFor('host', d.hostName);
-  npcs.me = coop.me;
+  npcs.me = coop.me; rush.on = !!d.rush; rush.seats = d.seats || 0; rush.taken = d.taken || [];
   if (!game.started) startGame(null);
   game.duration = d.duration; game.t = d.time; game.intro = Math.min(game.intro, 2);
-  banner('CO-OP', `You're on ${d.hostName}'s island. Survive together.`, 4);
+  banner(rush.on ? 'RUSH' : 'CO-OP', rush.on ? `A race on ${d.hostName}'s island: the helicopter will only have ${rush.seats} seat${rush.seats === 1 ? '' : 's'}.` : `You're on ${d.hostName}'s island. Survive together.`, 5);
 }
 
 // ---------------- boar, monkeys and turtles ----------------
@@ -1389,7 +1396,7 @@ function scatterPickups() {
   // Dr Osei's lost journal pages (nudged onto dry land if a spot is in the water)
   PAGES.forEach((pg, i) => { let x = pg.x, z = pg.z; for (let k = 0; k < 40 && heightAt(x, z) < 0.6; k++) { x *= 0.97; z = z * 0.97 - 3; } spawnPickup('page', x, z); pickups[pickups.length - 1].page = i; });
   // things the survivors won't leave without
-  spawnPickup('logger', 224.8, 38.1); spawnPickup('pendant', POIS.boatyard.x - 10, POIS.boatyard.z + 8); spawnPickup('logbook', -174.2, 150.3);
+  spawnPickup('logger', POIS.tower.x - 1.2, POIS.tower.z + 4.1); spawnPickup('pendant', POIS.boatyard.x - 10, POIS.boatyard.z + 8); spawnPickup('logbook', POIS.bunker.x + 1.8, POIS.bunker.z + 0.3);
   for (let i = 0; i < 8; i++) spawnPickup('wood', POIS.boatyard.x + (r() - 0.5) * 30, POIS.boatyard.z + (r() - 0.5) * 22);
   // aloe grows in the damp lowlands; Dr Osei's spare seismometers sit in a crate at the camp
   scatter('aloe', 14, (x, z, h) => h > 2 && h < 22 && !nearPoi(x, z) && distToVolcano(x, z) > 130);
@@ -1503,7 +1510,8 @@ function nearestInteractable() {
   }
   const t = POIS.tower, rx = t.x + Math.sin(0.2) * 3.8 + Math.cos(0.2) * 2.4, rz = t.z + Math.cos(0.2) * 3.8 - Math.sin(0.2) * 2.4;
   if (Math.hypot(rx - px, rz - pz) < 3.5 && !game.flags.radioFixed) return { kind: 'radio', label: radioReady() ? '<b>Repair the radio</b> and call for help' : `Radio needs: ${needsText(radioNeeds(), (k) => player.inv.count(k))}`, can: radioReady() };
-  if (game.flags.heliState === 'landed' && Math.hypot(props.heli.position.x - px, props.heli.position.z - pz) < 9) return { kind: 'heli', label: '<b>Board the helicopter</b>' + (npcs.followers().length ? ` with ${npcs.followers().length} survivor${npcs.followers().length > 1 ? 's' : ''}` : '') };
+  if (rush.on && game.flags.heliState === 'landed' && rushSeatsLeft() <= 0 && Math.hypot(props.heli.position.x - px, props.heli.position.z - pz) < 9) return { kind: 'none', label: 'The helicopter is full! Find another way off.' };
+  if (game.flags.heliState === 'landed' && Math.hypot(props.heli.position.x - px, props.heli.position.z - pz) < 9) return { kind: 'heli', label: (rush.on ? `[${rushSeatsLeft()} seat${rushSeatsLeft() === 1 ? '' : 's'} left] ` : '') + '<b>Board the helicopter</b>' + (npcs.followers().length ? ` with ${npcs.followers().length} survivor${npcs.followers().length > 1 ? 's' : ''}` : '') };
   const b = POIS.bunker;
   if (Math.hypot(b.x - px, b.z - pz) < 5 && !game.flags.sealed) {
     if (bunkerDone()) return { kind: 'seal', label: '<b>Seal the bunker door</b>' + (npcs.followers().length ? ` with ${npcs.followers().length} survivor${npcs.followers().length > 1 ? 's' : ''}` : '') };
@@ -1616,6 +1624,7 @@ function launchRaft() {
   cam.distSel = 1; cam.dist = DISTS[1];
 }
 function boardHeli() {
+  if (rush.on) { if (rushSeatsLeft() <= 0) { toast('The helicopter is full!', 3); return; } rush.taken.push(coop.name); coop.send({ t: 'seat', name: coop.name }); }
   boardTourists(30); player.inHeli = true; game.flags.heliState = 'leaving'; game.flags.heliT = 0;
   for (const n of npcs.followers()) { if (Math.hypot(n.x - player.x, n.z - player.z) < 25) { n.saved = true; n.state = 'saved'; game.saved++; } }
   player.rig.root.visible = false;
@@ -1736,6 +1745,7 @@ function win(kind) {
   if (game.over) return;
   unlock('end_' + kind);
   if (difficulty === 'ultimate') unlock('ultimate');
+  if (rush.on && kind === 'rescue') unlock('rush');
   { if (kind === 'bunker' || kind === 'tube' || kind === 'boat') boardTourists(40); const tn = tourists.filter((t) => t.aboard && !t.dead).length; if (tn) { game.stats.tourists = (game.stats.tourists || 0) + tn; unlock('tourists'); } }
   { const sv = npcs.list.filter((n) => n.saved); if (sv.length >= 2 && sv.every((n) => n.morale >= 50)) unlock('morale'); }
   if (player.stats.health >= 90) unlock('healthy');
@@ -1827,6 +1837,7 @@ function load(data) {
 // ---------------- the helicopter ----------------
 function updateHeli(dt) {
   const F = game.flags, h = props.heli, pad = POIS.helipad;
+  if (rush.on && F.heliState === 'away' && game.progress >= 0.5) { F.heliState = 'coming'; F.heliT = Math.min(90, game.duration * 0.1); banner('RUSH', `The rescue helicopter is on its way to the helipad with ${rush.seats} seat${rush.seats === 1 ? '' : 's'}. First come, first saved.`, 6); }
   if (F.heliState === 'away') return;
   h.visible = true;
   h.userData.rotor.rotation.y += dt * 28; h.userData.tailRotor.rotation.x += dt * 40;
@@ -1849,6 +1860,7 @@ function updateHeli(dt) {
     audio.vol.heli = clamp(1 - Math.hypot(h.position.x - player.x, h.position.z - player.z) / 300, 0, 1) * 0.8;
     // the surge reaching the pad sends it away without you
     if (volcano.surgeR > 0 && distToVolcano(pad.x, pad.z) < volcano.surgeR + 80) { F.heliState = 'gone'; toast('The helicopter lifts off without you!', 5); }
+    if (rush.on && rushSeatsLeft() <= 0 && !player.inHeli) { F.heliState = 'gone'; toast('The helicopter is full and lifts off without you. Find another way!', 5); }
   } else if (F.heliState === 'leaving' || F.heliState === 'gone') {
     F.heliT += dt;
     const k = F.heliT;
@@ -2437,10 +2449,11 @@ $('coopBack').onclick = () => { show('coop', false); if (coop.on && !game.starte
 const coopName = () => { const n = ($('coopName').value || '').trim().slice(0, 14) || 'Survivor'; store.set('ash-name', n); return n; };
 $('coopHost').onclick = async () => {
   setCoopStatus('Setting up your island...');
-  try { const code = await coop.host(coopName()); npcs.me = 'host'; setCoopStatus(`Your game code:<br><span id="coopCodeBig">${code}</span><br>Tell your friends to choose CO-OP and type it in. They can join before or after you start.`); show('coopStart'); }
+  try { const code = await coop.host(coopName()); npcs.me = 'host'; setCoopStatus(`Your game code:<br><span id="coopCodeBig">${code}</span><br>Tell your friends to choose CO-OP and type it in. They can join before or after you start.`); show('coopStart'); show('coopMode'); }
   catch (e) { setCoopStatus('Could not reach the co-op service: ' + (e.type || e.message || e) + '. Check your connection and try again.'); }
 };
-$('coopStart').onclick = () => { show('coop', false); startGame(null); toast(`Co-op code: ${coop.code}`, 6); };
+$('coopStart').onclick = () => { show('coop', false); rush.seats = rush.on ? Math.max(1, coop.count - 1) : 0; if (rush.on) coop.send({ t: 'rush', seats: rush.seats, taken: rush.taken }); startGame(null); toast(`${rush.on ? 'Rush' : 'Co-op'} code: ${coop.code}`, 6); };
+$('coopMode').onclick = () => { rush.on = !rush.on; $('coopMode').textContent = rush.on ? '🏁 MODE: RUSH (RACE FOR THE HELICOPTER)' : '🤝 MODE: CO-OP (SURVIVE TOGETHER)'; };
 const joinCoop = async (code, name) => {
   setCoopStatus('Looking for that game...');
   try { coop.look = myLook(); await coop.join(code, name); setCoopStatus('Connected! Waiting for the host...'); }
@@ -2591,7 +2604,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');

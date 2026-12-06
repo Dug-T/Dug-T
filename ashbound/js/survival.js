@@ -125,6 +125,7 @@ export class Inventory {
 }
 
 export const ACHIEVEMENTS = [
+  { id: 'rush', name: 'First on board', desc: 'Win a seat on the helicopter in Rush mode' },
   { id: 'boar', name: 'Pig roast', desc: 'Hunt a wild boar with a spear' },
   { id: 'turtles', name: 'Turtle rescue', desc: 'Help all three stranded turtles back to the sea' },
   { id: 'angler', name: 'Patient angler', desc: 'Catch a fish with a rod' },
