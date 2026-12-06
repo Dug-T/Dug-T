@@ -81,12 +81,96 @@ function makeHairTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 1);
   return t;
 }
+// v6.8 detail maps. All greyscale (except the face), so every outfit colour still shows through.
+const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+const ctex = (c, rep) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } SHARED_HUMAN.add(t); return t; };
+let suitTex = null, capeTex = null, tartanTex = null, faceTex = null, jawTex = null;
+function makeSuitTex() {
+  // tailored side panels: a darker panel down each side (u=0.25 and 0.75 on a capsule), with a pale piped seam
+  const [c, x] = cv(256, 64);
+  for (let px = 0; px < 256; px++) {
+    const u = px / 256, d = Math.min(Math.abs(u - 0.25), Math.abs(u - 0.75)); // distance from the side line
+    let k = d < 0.1 ? 0.74 : 1; // the side panel
+    if (Math.abs(d - 0.1) < 0.006) k = 1.18; // piping
+    else if (Math.abs(d - 0.1) < 0.014) k *= 0.86; // a wee shadow beside the seam
+    if (d >= 0.1) k *= 0.93 + 0.07 * Math.cos((Math.min(Math.abs(u), Math.abs(u - 0.5), Math.abs(u - 1)) / 0.15) * Math.PI / 2); // soft highlight down the middle
+    const g = Math.min(255, Math.round(232 * k));
+    x.fillStyle = `rgb(${g},${g},${g})`; x.fillRect(px, 0, 1, 64);
+  }
+  return ctex(c, true);
+}
+function makeCapeTex() {
+  // the outside of the cape: soft vertical folds, a hem, and a big W crest between the shoulders
+  const [c, x] = cv(256, 512);
+  for (let px = 0; px < 256; px++) {
+    const u = px / 256, f = 0.88 + 0.08 * Math.sin(u * Math.PI * 7) + 0.04 * Math.sin(u * Math.PI * 17 + 1);
+    const gr = x.createLinearGradient(0, 0, 0, 512);
+    const g1 = Math.round(240 * f), g2 = Math.round(240 * (0.72 + (f - 0.88) * 2.2));
+    gr.addColorStop(0, `rgb(${g1},${g1},${g1})`); gr.addColorStop(0.15, `rgb(${g1},${g1},${g1})`); gr.addColorStop(1, `rgb(${g2},${g2},${g2})`);
+    x.fillStyle = gr; x.fillRect(px, 0, 1, 512);
+  }
+  // hem
+  x.fillStyle = 'rgba(0,0,0,0.28)'; x.fillRect(0, 480, 256, 7); x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(0, 490, 256, 4);
+  // crest: a shield with a W, about a quarter of the way down
+  x.save(); x.translate(128, 150);
+  const shield = () => { x.beginPath(); x.moveTo(-62, -60); x.lineTo(62, -60); x.quadraticCurveTo(64, 30, 0, 78); x.quadraticCurveTo(-64, 30, -62, -60); x.closePath(); };
+  shield(); x.fillStyle = 'rgba(0,0,0,0.30)'; x.fill();
+  x.lineWidth = 7; x.strokeStyle = 'rgba(255,255,255,0.55)'; x.stroke();
+  x.font = 'bold 92px Impact, "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(255,255,255,0.78)'; x.fillText('W', 0, 4);
+  x.restore();
+  return ctex(c);
+}
+function makeTartanTex() {
+  // a greyscale tartan, so the lining is a tartan in whatever colour the cape is
+  const [c, x] = cv(128, 128);
+  x.fillStyle = '#b8b8b8'; x.fillRect(0, 0, 128, 128);
+  const bands = [[0, 22, 0.35], [40, 8, 0.5], [64, 30, 0.42], [100, 4, -0.5], [112, 6, 0.3]];
+  x.globalAlpha = 1;
+  for (const [p, w, a] of bands) {
+    x.fillStyle = a > 0 ? `rgba(0,0,0,${a * 0.6})` : `rgba(255,255,255,${-a})`;
+    x.fillRect(p, 0, w, 128); x.fillRect(0, p, 128, w);
+  }
+  // twill: wee diagonal hatching
+  x.strokeStyle = 'rgba(0,0,0,0.12)'; x.lineWidth = 1;
+  for (let i = -128; i < 128; i += 3) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 128, 128); x.stroke(); }
+  const t = ctex(c, true); t.repeat.set(3, 4); return t;
+}
+function makeFaceTex(jaw) {
+  // rosy Scottish cheeks (and, on the jaw, a day's ginger stubble). u=0.25 is the front of a sphere.
+  const [c, x] = cv(256, 128);
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 256, 128);
+  const cy = (1 - (jaw ? 0.62 : 0.42)) * 128;
+  for (const s of [-1, 1]) {
+    const gx = (0.25 + s * (jaw ? 0.1 : 0.085)) * 256, gr = x.createRadialGradient(gx, cy, 0, gx, cy, jaw ? 20 : 16);
+    gr.addColorStop(0, 'rgba(240,120,110,0.55)'); gr.addColorStop(1, 'rgba(240,120,110,0)');
+    x.fillStyle = gr; x.fillRect(gx - 24, cy - 24, 48, 48);
+  }
+  if (jaw) {
+    // stubble over the lower half of the front, thinning out at the edges
+    const sg = x.createLinearGradient(0, (1 - 0.5) * 128, 0, 128);
+    sg.addColorStop(0, 'rgba(190,120,70,0)'); sg.addColorStop(1, 'rgba(190,120,70,0.16)');
+    x.fillStyle = sg; x.fillRect(0.06 * 256, 0, 0.38 * 256, 128); // a faint ginger shadow
+    for (let i = 0; i < 900; i++) {
+      const u = 0.25 + (Math.random() - 0.5) * 0.36, v = 0.06 + Math.random() * 0.4;
+      const edge = 1 - Math.abs(u - 0.25) / 0.18; if (Math.random() > edge) continue;
+      x.fillStyle = `rgba(${175 + Math.random() * 30 | 0},${105 + Math.random() * 25 | 0},60,${0.1 + Math.random() * 0.14})`;
+      x.fillRect(u * 256, (1 - v) * 128, 0.8, 1);
+    }
+  }
+  return ctex(c);
+}
 function wallyMats() {
   if (!knitNormal) { knitNormal = makeKnitNormal(); hairTex = makeHairTex(); SHARED_HUMAN.add(knitNormal); SHARED_HUMAN.add(hairTex); }
-  const fabric = (color, sheenColor) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.48, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(sheenColor), normalMap: knitNormal, normalScale: new THREE.Vector2(0.35, 0.35) });
+  if (!suitTex) { suitTex = makeSuitTex(); capeTex = makeCapeTex(); tartanTex = makeTartanTex(); faceTex = makeFaceTex(false); jawTex = makeFaceTex(true); }
+  const fabric = (color, sheenColor, map) => new THREE.MeshPhysicalMaterial({ color, map: map || null, roughness: 0.48, metalness: 0, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(sheenColor), normalMap: knitNormal, normalScale: new THREE.Vector2(0.35, 0.35) });
+  const skinP = { roughness: 0.52, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color('#ff9f86'), clearcoat: 0.08, clearcoatRoughness: 0.6 };
   return {
-    suit: fabric('#1f5fc4', '#9cc4ff'),
-    legs: fabric('#1f5fc4', '#9cc4ff'),
+    suit: fabric('#1f5fc4', '#9cc4ff', suitTex),
+    legs: fabric('#1f5fc4', '#9cc4ff', suitTex),
+    face: new THREE.MeshPhysicalMaterial({ color: '#f0c09a', map: faceTex, ...skinP }),
+    jaw: new THREE.MeshPhysicalMaterial({ color: '#f0c09a', map: jawTex, ...skinP }),
+    gold: new THREE.MeshPhysicalMaterial({ color: '#e8b84a', metalness: 1, roughness: 0.28, clearcoat: 0.6 }),
     red: fabric('#e0471c', '#ffb39a'),
     skin: new THREE.MeshPhysicalMaterial({ color: '#f0c09a', roughness: 0.52, sheen: 0.5, sheenRoughness: 0.8, sheenColor: new THREE.Color('#ff9f86'), clearcoat: 0.08, clearcoatRoughness: 0.6 }),
     hair: new THREE.MeshPhysicalMaterial({ color: '#ffffff', map: hairTex, roughness: 0.62, sheen: 0.6, sheenColor: new THREE.Color('#ffc890'), sheenRoughness: 0.4 }),
@@ -141,13 +225,35 @@ export function buildHuman(o = {}) {
   const root = new THREE.Group();
   const hips = new THREE.Bone(); hips.position.y = 0.95; root.add(hips);
   const pelvis = sphere(0.24, legsM, seg, 12); pelvis.scale.set(1.28, 0.75, 0.95); hips.add(pelvis);
+  if (wally) pelvis.geometry.rotateY(Math.PI / 2);
 
   const spine = new THREE.Bone(); spine.position.y = 0.08; hips.add(spine);
+  // v6.8: a sporran on the front of his pants, hanging from the hips so it swings when he runs
+  let sporran = null;
+  if (wally) {
+    sporran = new THREE.Group(); sporran.position.set(0, 0.02, 0.262); hips.add(sporran);
+    const leather = mat('#4a2a17', 0.55), fur = new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 1, normalMap: knitNormal, normalScale: new THREE.Vector2(1.6, 1.6) });
+    SHARED_HUMAN.add(fur);
+    const flap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.045, 18, 1, false, -Math.PI / 2, Math.PI), leather); flap.rotation.x = Math.PI / 2; flap.rotation.y = Math.PI; flap.position.set(0, -0.035, 0.01); flap.scale.set(1, 1, 1); sporran.add(flap);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.07, 18, 12), fur); body.scale.set(0.9, 1.05, 0.42); body.position.set(0, -0.1, 0.008); sporran.add(body);
+    const cantle = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 6, 18, Math.PI), W.gold); cantle.position.set(0, -0.038, 0.034); cantle.rotation.z = Math.PI; sporran.add(cantle);
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.003, 4, 20, Math.PI), W.gold); chain.position.set(0, 0.0, 0.0); chain.rotation.x = Math.PI / 2; chain.scale.set(1, 0.6, 1); sporran.add(chain);
+    const tass = mat('#141414', 0.7);
+    sporran.userData.tassels = [];
+    for (const tx of [-0.03, 0, 0.03]) {
+      const g = new THREE.Group(); g.position.set(tx, -0.1, 0.038); sporran.add(g);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 6), W.gold); g.add(cap);
+      const cord = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.05, 3, 8), tass); cord.position.y = -0.04; g.add(cord);
+      sporran.userData.tassels.push(g);
+    }
+    sporran.traverse((m) => { if (m.isMesh) m.userData.acc = true; });
+  }
   const torso = capsule(0.29, 0.36, suit, seg); torso.position.y = 0.32; torso.scale.set(1.08, 1, 0.78);
   if (o.female && !wally && !cop) torso.scale.set(0.96, 1, 0.74);
   spine.add(torso);
   if (wally || o.belly) {
     const belly = sphere(0.26, suit, seg, 14); belly.position.set(0, 0.12, 0.03); belly.scale.set(1.0, 0.85, 0.85); spine.add(belly);
+    if (wally) belly.geometry.rotateY(Math.PI / 2);
   }
   if (wally) {
     if (!emblemTex) { emblemTex = emblemTexture(); SHARED_HUMAN.add(emblemTex); }
@@ -163,6 +269,18 @@ export function buildHuman(o = {}) {
     const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.075, 0.025), gold); buckle.position.set(0, -0.04, 0.272); buckle.userData.acc = true; spine.add(buckle);
     // a wee embossed W
     for (const [x, r] of [[-0.03, 0.35], [-0.012, -0.35], [0.012, 0.35], [0.03, -0.35]]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.05, 0.012), gold); s.position.set(x, -0.04, 0.287); s.rotation.z = r; s.userData.acc = true; spine.add(s); }
+    // v6.8: gold piping along the top and bottom of the belt
+    for (const dy of [-0.045, 0.045]) {
+      const ring = new THREE.Group(); ring.scale.set(1, 1, 0.86); ring.position.y = -0.04 + dy; spine.add(ring);
+      const t = new THREE.Mesh(new THREE.TorusGeometry(0.313, 0.007, 6, 48), W.gold); t.rotation.x = Math.PI / 2; t.userData.acc = true; ring.add(t);
+    }
+    // utility pouches on his hips
+    for (const sd of [-1, 1]) {
+      const a = sd * 1.05, px = Math.sin(a) * 0.316, pz = Math.cos(a) * 0.316 * 0.86;
+      const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.1, 0.05, 2, 2, 2), red); pouch.position.set(px, -0.06, pz); pouch.rotation.y = a; pouch.userData.acc = true; spine.add(pouch);
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.056), red); flap.position.set(px, -0.025, pz + 0.002); flap.rotation.y = a; flap.userData.acc = true; spine.add(flap);
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), W.gold); stud.position.set(px + Math.sin(a) * 0.03, -0.035, pz + Math.cos(a) * 0.03); stud.userData.acc = true; spine.add(stud);
+    }
   }
   if (cop) {
     const vest = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.3, 0.42, 24, 1, true), mat('#d8e03a', 0.6));
@@ -183,9 +301,9 @@ export function buildHuman(o = {}) {
   }
   const head = new THREE.Bone(); head.position.y = 0.1; neck.add(head);
   const hr = wally ? 0.138 : 0.125;
-  const skull = sphere(hr, skin, seg + 8, seg); skull.scale.set(0.95, 1.12, 1.02); skull.position.y = 0.1; head.add(skull);
+  const skull = sphere(hr, W ? W.face : skin, seg + 8, seg); skull.scale.set(0.95, 1.12, 1.02); skull.position.y = 0.1; head.add(skull);
   // jaw/chin
-  const jaw = sphere(hr * 0.78, skin, seg, 12); jaw.position.set(0, 0.035, 0.03); jaw.scale.set(1.05, 0.75, 1); head.add(jaw);
+  const jaw = sphere(hr * 0.78, W ? W.jaw : skin, seg, 12); jaw.position.set(0, 0.035, 0.03); jaw.scale.set(1.05, 0.75, 1); head.add(jaw);
   const nose = sphere(wally ? 0.03 : 0.024, skin, 14, 10); nose.position.set(0, 0.078, hr * 1.02); nose.scale.set(0.9, 1.15, 1.25); head.add(nose);
   for (const s of [-1, 1]) {
     const ear = sphere(0.03, skin, 12, 8); ear.position.set(s * hr * 0.95, 0.1, 0); ear.scale.set(0.5, 1, 0.8); head.add(ear);
@@ -274,6 +392,7 @@ export function buildHuman(o = {}) {
   for (const s of [-1, 1]) {
     const sh = new THREE.Bone(); sh.position.set(s * 0.37, 0.56, 0); spine.add(sh);
     const ball = sphere(0.098, suit, seg, 12); ball.scale.set(1.05, 0.95, 0.95); ball.position.set(-s * 0.012, 0.005, 0); sh.add(ball);
+    if (wally) ball.geometry.rotateY(Math.PI / 2);
     const up = capsule(0.082, 0.2, suit, seg); up.position.y = -0.16; sh.add(up);
     const el = new THREE.Bone(); el.position.y = -0.32; sh.add(el);
     const foreM = wally ? red : (cop ? suit : skin);
@@ -282,6 +401,8 @@ export function buildHuman(o = {}) {
     const hand = new THREE.Mesh(handGeometry(s, wally), skin); hand.position.y = -0.27; hand.scale.setScalar(wally ? 1.3 : 1.1); el.add(hand);
     if (wally) { // the red gauntlet flares at the wrist
       const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.07, 0.07, seg), red); cuff.position.y = -0.235; el.add(cuff);
+      const gt = new THREE.Mesh(new THREE.TorusGeometry(0.087, 0.006, 6, 32), W.gold); gt.rotation.x = Math.PI / 2; gt.position.y = -0.2; gt.userData.acc = true; el.add(gt);
+      const gt2 = new THREE.Mesh(new THREE.TorusGeometry(0.087, 0.0045, 6, 32), W.gold); gt2.rotation.x = Math.PI / 2; gt2.position.y = -0.03; gt2.scale.setScalar(0.99); gt2.userData.acc = true; el.add(gt2);
     }
     const grip = new THREE.Group(); grip.position.set(0, -0.37, 0.03); el.add(grip);
     arms.push({ sh, el, grip, side: s });
@@ -296,6 +417,9 @@ export function buildHuman(o = {}) {
     if (wally) {
       const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.098, 0.3, seg), red); boot.position.y = -0.31; knee.add(boot);
       const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.018, 8, seg), red); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.16; knee.add(cuff);
+      const bt = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.0065, 6, 32), W.gold); bt.rotation.x = Math.PI / 2; bt.position.y = -0.185; bt.userData.acc = true; knee.add(bt);
+      // a wee gold W on the front of each boot
+      for (const [x, r] of [[-0.022, 0.35], [-0.008, -0.35], [0.008, 0.35], [0.022, -0.35]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.04, 0.006), W.gold); w.position.set(x, -0.26, 0.103); w.rotation.z = r; w.userData.acc = true; knee.add(w); }
     }
     const foot = capsule(0.062, 0.14, shoeM, 12); foot.rotation.x = Math.PI / 2; foot.position.set(0, -0.44, 0.05); foot.scale.set(1.1, 1, 0.8); knee.add(foot);
     if (wally) { const sole = capsule(0.064, 0.15, mat('#2a1a14', 0.8), 12); sole.rotation.x = Math.PI / 2; sole.position.set(0, -0.475, 0.05); sole.scale.set(1.12, 1, 0.3); knee.add(sole); }
@@ -306,9 +430,10 @@ export function buildHuman(o = {}) {
   let cape = null;
   if (wally) {
     const g = new THREE.PlaneGeometry(0.72, 1.15, 10, 16); g.translate(0, -0.575, 0);
-    cape = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: '#e14a1e', roughness: 0.7, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffb092'), normalMap: knitNormal, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.FrontSide }));
-    // the inside of the cape is a darker lining (same geometry, so it waves with the cape)
-    const lining = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#e14a1e', roughness: 0.9, side: THREE.BackSide }));
+    // the plane faces +z (towards his back), so the outside of the cape is its back side
+    cape = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: '#e14a1e', map: capeTex, roughness: 0.62, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffb092'), normalMap: knitNormal, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.BackSide }));
+    // the inside of the cape is a darker tartan lining (same geometry, so it waves with the cape)
+    const lining = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#e14a1e', map: tartanTex, roughness: 0.85, side: THREE.FrontSide }));
     lining.userData.lining = true; lining.castShadow = true; cape.add(lining);
     cape.position.set(0, 0.6, 0); cape.userData.acc = true; // vertices are posed in spine space so they can be kept clear of the body
     cape.userData.base = Float32Array.from(g.attributes.position.array);
@@ -316,6 +441,11 @@ export function buildHuman(o = {}) {
     // shoulder clasp line
     const clasp = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.4, 4, 12), mat('#e14a1e', 0.7));
     clasp.rotation.z = Math.PI / 2; clasp.position.set(0, 0.6, -0.245); clasp.userData.acc = true; spine.add(clasp);
+    // v6.8: a stand-up collar behind his neck
+    const collarM = new THREE.MeshPhysicalMaterial({ color: '#e14a1e', roughness: 0.65, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffb092'), side: THREE.DoubleSide });
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.13, 24, 1, true, Math.PI * 0.62, Math.PI * 0.76), collarM);
+    collar.position.set(0, 0.69, -0.03); collar.rotation.x = -0.12; collar.userData.acc = true; spine.add(collar);
+
   }
 
   const body = skinBody(root, { hips, spine, neck, head, arms, legs });
@@ -324,7 +454,7 @@ export function buildHuman(o = {}) {
   if (o.scale) root.scale.setScalar(o.scale);
 
   const h = {
-    root, hips, spine, neck, head, arms, legs, cape, tails, wally, body,
+    root, hips, spine, neck, head, arms, legs, cape, tails, wally, body, sporran,
     mats: { skin, hair: hairM, legs: legsM, shoe: shoeM, suit, fore: wally ? red : (cop ? suit : skin) },
     phase: Math.random() * 6, t: 0, punchT: 0, punchSide: 1, weapon: null,
   };
@@ -480,6 +610,13 @@ export function animateHuman(h, dt, st) {
     ra.sh.rotation.x = -1.5 + (st.aimPitch || 0); ra.sh.rotation.z = -0.05; ra.el.rotation.x = 0;
   }
   h.hips.position.y = hipY;
+  if (h.sporran) {
+    // swings out as he runs and bounces on every step; tassels lag behind
+    const sp = Math.min(1, speed / 7), bob = Math.sin(h.phase * 2) * sp;
+    h.sporran.rotation.x = -(0.08 + sp * 0.35 + bob * 0.18) + (mode === 'drive' ? -0.9 : 0);
+    h.sporran.rotation.z = Math.sin(h.phase) * sp * 0.12;
+    for (const [i, g] of h.sporran.userData.tassels.entries()) g.rotation.x = -bob * 0.5 + Math.sin(h.t * 7 + i) * 0.06;
+  }
 
   // cape physics-ish: lifts with speed, waves with time
   if (h.cape) {
