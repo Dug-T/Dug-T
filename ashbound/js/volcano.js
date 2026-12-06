@@ -82,6 +82,8 @@ export class Volcano {
     this.ashFall = new Puffs(scene, this.hi ? 1400 : 700, puff, '#8d8884', '#3a3634');
     this.burst = new Puffs(scene, 400, puff, '#ffb060', '#2a2220');
     this.embers = new Puffs(scene, this.hi ? 600 : 300, spark, '#ffe6a0', '#ff5a00', THREE.AdditiveBlending, false, 0.3);
+    // lava fountains: jets of molten rock hurled up out of the crater during the eruption
+    this.fountain = new Puffs(scene, this.hi ? 900 : 400, spark, '#fff2b0', '#ff3a00', THREE.AdditiveBlending, false, 0.15);
     this.surge = new Puffs(scene, this.hi ? 700 : 350, puff, '#6a6360', '#1c1818', THREE.NormalBlending, false, 0.3);
     // the crater: a lava lake and its glow
     const lavaTex = lavaTexture();
@@ -130,6 +132,16 @@ export class Volcano {
     this.glow = new THREE.PointLight('#ff5a1a', 0, 260, 1.6); this.glow.position.set(VOLCANO.x, craterY + 20, VOLCANO.z); scene.add(this.glow);
     // the lava flows, hidden until the eruption
     this.flows = world.paths.map((pts, k) => this.buildFlow(pts, k));
+    this.skylights = [];
+    {
+      const skyMat = new THREE.ShaderMaterial({ uniforms: { tLava: { value: lavaTex }, uTime: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D tLava; uniform float uTime; varying vec2 vUv; void main(){ vec2 c = vUv - 0.5; float r = length(c) * 2.0; if (r > 1.0) discard; vec3 t = texture2D(tLava, vUv * 0.7 + vec2(0.0, -uTime * 0.05)).rgb; float heat = clamp(t.r * 0.9 + 0.3 - r * 0.4, 0.0, 1.0); vec3 col = mix(vec3(0.5, 0.06, 0.0), vec3(1.0, 0.45, 0.05) * 2.2, heat) + vec3(1.0, 0.8, 0.4) * pow(heat, 4.0); col *= smoothstep(1.0, 0.75, r) * 0.9 + 0.1; gl_FragColor = vec4(col * 1.6, 1.0); }' });
+      const rockM = new THREE.MeshStandardMaterial({ color: '#2a2420', roughness: 0.95, flatShading: true });
+      for (const f of this.flows) {
+        if (this.skylights.length >= 6) break;
+        let d = 0; for (let i = 1; i < f.pts.length; i++) { d += Math.hypot(f.pts[i].x - f.pts[i - 1].x, f.pts[i].z - f.pts[i - 1].z); if (d > 55 && d < 120 && i % 9 === 0) { const p = f.pts[i], g = new THREE.Group(), m = new THREE.Mesh(new THREE.CircleGeometry(1.6 + Math.random(), 20), skyMat); m.rotation.x = -Math.PI / 2; m.scale.set(1, 0.6, 1); m.position.y = 0.06; g.add(m); for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28, b = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5 + Math.random() * 0.4), rockM); b.position.set(Math.cos(a) * 2, 0.15, Math.sin(a) * 1.3); g.add(b); } g.position.set(p.x, heightAt(p.x, p.z), p.z); g.rotation.y = Math.atan2(f.pts[i - 1].x - p.x, f.pts[i - 1].z - p.z); g.visible = false; scene.add(g); this.skylights.push({ g, m, x: p.x, y: p.y, z: p.z }); break; } }
+      }
+    }
     // the pyroclastic surge: a ring-shaped wall of boiling ash rolling outward, glowing at its base
     if (world.noiseTex) {
       const wm = new THREE.ShaderMaterial({
@@ -301,6 +313,14 @@ export class Volcano {
       }
     }
     this.embers.update(dt, 0.1, 12, 0);
+    // the fountain: strongest in the eruption, pulsing in bursts
+    if (stageIdx >= 3 && this.craterY) {
+      const pulse = 0.55 + 0.45 * Math.max(0, Math.sin(this.t * 0.9) * Math.sin(this.t * 0.37 + 1));
+      for (let i = 0, n = (this.hi ? 90 : 40) * pulse * dt * 10; i < n; i++) { const a = Math.random() * 6.28, r = Math.random() * 6, up = 28 + Math.random() * 30 * pulse; this.fountain.emit(VOLCANO.x + Math.cos(a) * r, this.craterY + 2, VOLCANO.z + Math.sin(a) * r, Math.cos(a) * (2 + Math.random() * 6), up, Math.sin(a) * (2 + Math.random() * 6), 2.2 + Math.random() * 2.5, 3.2 + Math.random(), Math.random(), 1, 0.6); }
+    }
+    this.fountain.update(dt, 0.05, 14, 0);
+    // skylights: holes in the roof of the lava tubes on the upper slopes, glowing from the river of lava below
+    for (const sk of this.skylights) { sk.g.visible = stageIdx >= 2; if (sk.g.visible) { sk.m.material.uniforms.uTime.value = this.t; if (Math.random() < dt * 0.6) this.plume.emit(sk.x, sk.y + 1, sk.z, 0, 2, 0, 2.5, 5, 0.7, 0.3, 1.5); } }
     // ---- tremors and rumble ----
     const baseRumble = [0.03, 0.18, 0.35, 0.75, 1][stageIdx];
     this.tremorT -= dt;

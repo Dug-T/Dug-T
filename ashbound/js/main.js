@@ -17,7 +17,7 @@ import { Wildlife } from './wildlife.js';
 import { PAGES } from './journal.js';
 import { buildClouds, Birds } from './spectacle.js';
 import { Coop, mergeUp } from './coop.js';
-import { buildReef, buildCrate, buildSeaplane, Pumice, buildBridge, buildBoulders, buildCrack } from './coast.js';
+import { buildReef, buildCrate, buildSeaplane, Pumice, buildBridge, buildBoulders, buildCrack, Tumblers } from './coast.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NpcManager, resolveObstacles } from './npcs.js';
 import { ITEMS, RECIPES, ESCAPES, STAGES, DIFFICULTY, FOOD, COOKS, ACHIEVEMENTS, stageAt, newStats, tickStats, Inventory } from './survival.js';
@@ -277,6 +277,7 @@ const volcano = new Volcano(scene, world, quality, {
     for (const v of cars) { const dj = Math.hypot(x - v.x, z - v.z); if (dj < r * 1.6) v.damage((cold ? 90 : 70) * (1 - dj / (r * 1.6)), { onDestroyed: () => { toast(`The ${v.name} is wrecked!`, 3); } }); }
     scareSurvivors(x, z, 60, 8);
     if (!cold) for (const h of props.huts) if (Math.hypot(h.x - x, h.z - z) < r * 1.4 + 3) igniteHut(h);
+    if (1 - normalAt(x, z).y > 0.28 && Math.random() < 0.5) tumblers.spawn(x, z, 0.8 + Math.random());
     if (d < r * 1.5 && !player.inBunker) { const dmg = (cold ? 110 : 75) * (1 - d / (r * 1.5)); hurt(dmg, cold ? 'crushed by a falling rock' : 'blown apart by a lava bomb'); injure(cold ? 'cut' : 'burn'); cam.kick = Math.min(1, cam.kick + 0.6); }
     else if (d < 60) { cam.kick = Math.min(1, cam.kick + 0.25); input.rumble(0.45 * (1 - d / 60), 250); }
     if (d < 28 && !player.inBunker && !player.dead && !game.over && game.t - (game.lastSlow || -99) > 10) { game.slow = 1.1; game.lastSlow = game.t; }
@@ -499,6 +500,7 @@ scene.add(player.rig.root);
 player.rig.arms[0].grip.add(torchModel);
 // the player gets their own copies of their materials, so their clothes can be soaked from a swim while everyone else is dry
 const playerWet = { value: 0 };
+player.rig.onCough = () => audio.cough();
 player.rig.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && !o.material.transparent) { o.material = o.material.clone(); o.material.userData = { wetU: playerWet }; } });
 for (const r of [player.rig.root, ...npcs.list.map((n) => n.rig.root)]) r.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!m.transparent) world.ashify(m); });
 const axeModel = buildAxe(); axeModel.visible = false; player.rig.arms[1].grip.add(axeModel);
@@ -507,7 +509,7 @@ player.rig.arms[1].grip.add(spearModel);
 // swap in a new look from the character creator: a fresh rig with the tools moved across
 function applyLook(look) {
   const old = player.rig, rig = buildSurvivor({ ...LOOKS.player, ...look, pack: true });
-  scene.remove(old.root); scene.add(rig.root); player.rig = rig;
+  scene.remove(old.root); scene.add(rig.root); player.rig = rig; rig.onCough = () => audio.cough();
   rig.arms[0].grip.add(torchModel); rig.arms[1].grip.add(axeModel); rig.arms[1].grip.add(spearModel);
   rig.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && !o.material.transparent) { o.material = o.material.clone(); o.material.userData = { wetU: playerWet }; } });
   rig.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !m.transparent) world.ashify(m); });
@@ -864,7 +866,7 @@ function updateQuakes(dt) {
     banner('EARTHQUAKE', ['The ground heaves. Somewhere a hillside lets go.', 'Another big one. Cracks are opening in the ground.', i === 2 && bridge ? 'The rope bridge over the gorge tears loose and falls.' : 'The worst yet. The mountain is tearing itself open.'][i], 5);
     audio.noise(5, 60, 0.9, 'lowpass'); scareSurvivors(player.x, player.z, 400, 12); birds.scare(player.x, player.z);
     if (i === 2 && bridge && bridge.deckAt(player.x, player.z) != null) { player.onGround = false; player.vy = -1; }
-    quakeEffects(i);
+    quakeEffects(i); loosenBoulders(player.x, player.z, 6);
   }
   if (game.quakeT > 0) { game.quakeT -= dt; cam.kick = Math.max(cam.kick, 0.7 * Math.min(1, game.quakeT)); }
   if (bridge) bridge.update(dt);
@@ -1164,6 +1166,28 @@ function updateStorm(dt) {
   if (Math.random() < dt * 0.25 * stormK) { U.uFlash.value = 1; audio.thunder(150 + Math.random() * 300); }
   // waves smashing over the rocks along the shore
   for (let i = 0; i < 3 * stormK; i++) { const a = Math.random() * 6.28, d = 10 + Math.random() * 60, x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d, h = heightAt(x, z); if (h > -0.6 && h < 0.8) fx.spray.emit(x, seaY() + 0.3, z, (Math.random() - 0.5) * 3, 4 + Math.random() * 6, (Math.random() - 0.5) * 3, 1.6, 1.5, 0.9, 0.7, 2.5); }
+}
+
+// ---------------- boulders rolling down the slopes ----------------
+const tumblers = new Tumblers(scene);
+function loosenBoulders(cx, cz, n) {
+  for (let k = 0, t = 0; k < n && t < 200; t++) {
+    const a = Math.random() * 6.28, d = 40 + Math.random() * 110, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = heightAt(x, z);
+    if (h > 6 && 1 - normalAt(x, z).y > 0.2 && h > player.y + 6) { tumblers.spawn(x, z); k++; }
+  }
+}
+let trT = 0, trDecay = 0;
+function updateTrample(dt) {
+  trT -= dt; trDecay -= dt;
+  if (trT <= 0) { trT = 0.15; if (player.inJeep) world.trample(car.x, car.z, car === quad ? 1.6 : 2.2, 0.5); else if (player.onGround && !player.swimming && player.speed > 0.5) world.trample(player.x, player.z, 0.8, 0.12); for (const n of npcs.followers()) if ((n.speed || 0) > 0.5) world.trample(n.x, n.z, 0.6, 0.06); }
+  if (trDecay <= 0) { trDecay = 4; world.untrample(1); } // grass slowly springs back
+  U.uSwim.value.set(player.x, player.z, player.swimming ? Math.min(1, 0.4 + player.speed * 0.4) : 0);
+}
+function updateTumblers(dt) {
+  tumblers.update(dt, { player: player.inBunker || player.inHeli ? null : player,
+    onBounce: (b, k) => { const d = Math.hypot(b.x - player.x, b.z - player.z); if (d < 80) { audio.crash(k * (1 - d / 80)); if (d < 25) cam.kick = Math.min(1, cam.kick + 0.15 * k); } fx.dust.emit(b.x, b.y - b.s * 0.6, b.z, 0, 1.2, 0, 2 + b.s, 2, 0.5, 0.5, 1.5); },
+    onHit: (b, sp) => { if (game.t - (player.lastRock || -9) < 1.5) return; player.lastRock = game.t; hurt(sp * 3.5 * b.s, 'flattened by a tumbling boulder'); injure(sp > 8 ? 'sprain' : 'cut'); cam.kick = 1; const d = Math.hypot(player.x - b.x, player.z - b.z) || 1; player.x += (player.x - b.x) / d * 2; player.z += (player.z - b.z) / d * 2; toast('A boulder smashes into you!', 2); },
+  });
 }
 
 // ---------------- one hazard test for everyone: lava, mud and floodwater ----------------
@@ -1986,7 +2010,7 @@ function updatePlayer(dt) {
   // the rig
   player.rig.root.position.set(player.x, player.y, player.z); player.rig.root.rotation.y = player.yaw;
   const ph0 = player.rig.phase;
-  animateSurvivor(player.rig, dt, { speed: resting ? 0 : player.speed, mode: player.swimming ? 'swim' : resting ? 'sit' : 'move', torch: torchModel.visible, air: !player.onGround, hurt: s.health < 30, tilt: player.onGround && !player.swimming ? groundTilt(slope, player.yaw) : [0, 0] });
+  animateSurvivor(player.rig, dt, { tired: clamp(1 - s.stamina / 45, 0, 1), cough: volcano.ash > 0.3 && !player.inv.count('mask') && !sheltered, speed: resting ? 0 : player.speed, mode: player.swimming ? 'swim' : resting ? 'sit' : 'move', torch: torchModel.visible, air: !player.onGround, hurt: s.health < 30, tilt: player.onGround && !player.swimming ? groundTilt(slope, player.yaw) : [0, 0] });
   if (Math.floor(player.rig.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) {
     if (player.swimming) audio.stroke(player.speed > 0.3 ? 0.8 : 0.35);
     else if (player.onGround && player.speed > 0.4) { audio.step(surfaceAt(player.x, player.z), player.speed > 4 ? 1 : 0.7); if (marksOn(player.x, player.z)) { player.footSide = -(player.footSide || 1); stamp(decals.foot, player.x + Math.cos(player.yaw) * 0.12 * player.footSide, player.z - Math.sin(player.yaw) * 0.12 * player.footSide, player.yaw); } }
@@ -2535,10 +2559,10 @@ function frame(now) {
     for (const v of cars) if (!(player.inJeep && v === car)) v.update({ dt, move: { x: 0, y: 0 }, brake: false, world, heatAt: (x, z) => volcano.heatAt(x, z), dark: false, fx: fx.dust });
     if (!player.inBoat && !boat.stolen) boat.update({ dt, move: { x: 0, y: 0 }, brake: false, world, fx: null });
     const vfx = volcano.update({ dt, progress: game.progress, duration: game.duration, playerPos: player, camera, sunHeight: Math.max(0.1, U.uSun.value.y) });
-    npcs.update(dt, { player, playerFor: (n) => (n.leader && n.leader !== 'host' && remotes.get(n.leader)) || null, remote: coop.on && !coop.isHost, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
+    npcs.update(dt, { ash: volcano.ash, player, playerFor: (n) => (n.leader && n.leader !== 'host' && remotes.get(n.leader)) || null, remote: coop.on && !coop.isHost, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
     updateHeli(dt);
     wild.update(dt, { player, stageIdx: vfx.stageIdx, heatAt: hazardAt });
-    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt); updateBuilds(dt); updateFishing(dt); updateTourists(dt); updateStorm(dt); fauna.update(dt, { player: { x: player.x, z: player.z, hidden: !!(player.inBunker || player.inJeep || player.inBoat || player.onRaft || player.inHeli) }, stageIdx: vfx.stageIdx, heatAt: hazardAt, hasFood: () => FOOD.some((f) => player.inv.count(f) > 0) || RAW.some((f) => player.inv.count(f) > 0), torch: () => torchModel.visible });
+    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt); updateTumblers(dt); updateTrample(dt); updateBuilds(dt); updateFishing(dt); updateTourists(dt); updateStorm(dt); fauna.update(dt, { player: { x: player.x, z: player.z, hidden: !!(player.inBunker || player.inJeep || player.inBoat || player.onRaft || player.inHeli) }, stageIdx: vfx.stageIdx, heatAt: hazardAt, hasFood: () => FOOD.some((f) => player.inv.count(f) > 0) || RAW.some((f) => player.inv.count(f) > 0), torch: () => torchModel.visible });
     updateGas(dt, vfx.stageIdx); updateWaypoint(dt); updateBroadcasts();
     if (player.wasSwimming && !player.swimming && !player.inBoat) lensBurst = 14;
     updateLens(dt, lensBurst); lensBurst = 0;
@@ -2604,7 +2628,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { tumblers, loosenBoulders, rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');
