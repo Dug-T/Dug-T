@@ -48,8 +48,32 @@ export function slopeAt(x, z) { return 1 - normalAt(x, z).y; }
 export function distToVolcano(x, z) { return Math.hypot(x - VOLCANO.x, z - VOLCANO.z); }
 
 // ---------------- the heightfield ----------------
+// ---------------- a different island every game ----------------
+// The seed reshapes the coastline (away from the village and Raft Beach, whose jetty and moorings need their water),
+// the mountain's height, girth, crater and ridges, the other hills, and where the inland places sit.
+let IS = { seed: 0, coneH: 178, coneR: 250, craterR: 30, peakK: [1, 1, 1], peakD: [[0, 0], [0, 0], [0, 0]], coast: 0 };
+const COASTAL = ['village', 'boatyard'];
+export function varyIsland(seed) {
+  if (!seed) return;
+  const r = rng(seed * 11 + 1);
+  IS = { seed, coneH: 178 * (0.88 + r() * 0.24), coneR: 250 * (0.9 + r() * 0.2), craterR: 30 * (0.8 + r() * 0.45), peakK: [0.7 + r() * 0.6, 0.7 + r() * 0.6, 0.7 + r() * 0.6], peakD: [0, 1, 2].map(() => [(r() - 0.5) * 70, (r() - 0.5) * 70]), coast: 1 };
+  // inland places drift to new spots (the helipad goes with the ranger station)
+  const fixed = ['camp', 'cave', 'tube', ...COASTAL];
+  for (const k of ['wreck', 'tower', 'bunker', 'spring', 'pool']) {
+    const p = POIS[k];
+    for (let t = 0; t < 30; t++) {
+      const dx = (r() - 0.5) * 90, dz = (r() - 0.5) * 90, x = p.x + dx, z = p.z + dz;
+      if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < 150) continue;
+      if (Object.entries(POIS).some(([o, q]) => o !== k && !(k === 'tower' && o === 'helipad') && Math.hypot(q.x - x, q.z - z) < q.r + p.r + 25)) continue;
+      p.x = x; p.z = z; if (k === 'tower') { POIS.helipad.x += dx; POIS.helipad.z += dz; }
+      break;
+    }
+  }
+}
 function generateHeights() {
-  const Nz = makeNoise(7), Nc = makeNoise(9);
+  const Nz = makeNoise(7 + (IS.seed % 997)), Nc = makeNoise(9), Nv = makeNoise(13 + (IS.seed % 991));
+  // where the coast must stay put: around the coastal places
+  const keep = COASTAL.map((k) => { const p = POIS[k]; return Math.atan2(p.z * 1.15, p.x * 0.92); });
   H = new Float32Array((N + 1) * (N + 1));
   const peaks = [
     { x: -236, z: -70, h: 92, r: 120, sx: 1.0, sz: 1.6 },   // the western cliffs from the painting
@@ -60,7 +84,11 @@ function generateHeights() {
     const x = -W / 2 + i * CELL, z = -W / 2 + j * CELL;
     // coastline: a wobbly radius around the centre, longer east-west, with bays
     const a = Math.atan2(z * 1.15, x * 0.92);
-    const R = 300 * (0.74 + 0.36 * Nc.fbm(Math.cos(a) * 1.4 + 7, Math.sin(a) * 1.4 + 7, 3));
+    let R = 300 * (0.74 + 0.36 * Nc.fbm(Math.cos(a) * 1.4 + 7, Math.sin(a) * 1.4 + 7, 3));
+    if (IS.coast) {
+      let w = 1; for (const ka of keep) { let da = Math.abs(a - ka); if (da > Math.PI) da = Math.PI * 2 - da; w = Math.min(w, smooth(0.2, 0.55, da)); }
+      R += w * 70 * (Nv.fbm(Math.cos(a) * 2.2 + 3, Math.sin(a) * 2.2 + 3, 3) - 0.5) * 2;
+    }
     const d = Math.hypot(x * 0.92, z * 1.15);
     const mask = smooth(R + 70, R - 55, d);
     const hills = Nz.fbm(x * 0.0042 + 3, z * 0.0042 + 3, 5);
@@ -68,14 +96,15 @@ function generateHeights() {
     let h = mask * (5 + hills * 48 + ridges * 22 * mask) - (1 - mask) * 46;
     // the volcano: a broad cone with ridged flanks and a crater
     const dv = Math.hypot(x - VOLCANO.x, z - VOLCANO.z), av = Math.atan2(z - VOLCANO.z, x - VOLCANO.x);
-    const flank = Math.max(0, 1 - dv / 250);
-    let cone = 178 * Math.pow(flank, 1.55) * (0.88 + 0.12 * Nz.ridge(Math.cos(av) * 2 + 20, Math.sin(av) * 2 + 20, 3));
+    const flank = Math.max(0, 1 - dv / IS.coneR);
+    let cone = IS.coneH * Math.pow(flank, 1.55) * (0.88 + 0.12 * Nz.ridge(Math.cos(av) * 2 + 20, Math.sin(av) * 2 + 20, 3));
     cone += 10 * Math.pow(flank, 0.6) * Nz.fbm(x * 0.02, z * 0.02, 3);
-    if (dv < 30) cone -= 42 * Math.pow(1 - dv / 30, 1.3);
+    if (dv < IS.craterR) cone -= 42 * (IS.craterR / 30) ** 0.5 * Math.pow(1 - dv / IS.craterR, 1.3);
     h += cone * (0.35 + 0.65 * mask);
-    for (const p of peaks) {
-      const dp = Math.hypot((x - p.x) * p.sx, (z - p.z) * p.sz), f = Math.max(0, 1 - dp / p.r);
-      h += p.h * Math.pow(f, 1.4) * (0.75 + 0.5 * Nz.ridge(x * 0.012 + 1, z * 0.012 + 1, 3)) * mask;
+    for (let pi = 0; pi < peaks.length; pi++) {
+      const p = peaks[pi], px = p.x + IS.peakD[pi][0], pz = p.z + IS.peakD[pi][1];
+      const dp = Math.hypot((x - px) * p.sx, (z - pz) * p.sz), f = Math.max(0, 1 - dp / p.r);
+      h += p.h * IS.peakK[pi] * Math.pow(f, 1.4) * (0.75 + 0.5 * Nz.ridge(x * 0.012 + 1, z * 0.012 + 1, 3)) * mask;
     }
     // wider beaches: squash everything near the waterline
     h = h < 6 ? h * 0.55 : h - 2.7;

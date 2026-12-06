@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.9';
+export const VERSION = '4.0';
 
 export const CHANGES = [
+  ['4.0', [
+    'A new island every game: the coastline gets new bays and headlands, the mountain is taller or squatter with a different crater and ridges, the hills shift, and the plane wreck, ranger station and helipad, bunker, spring and rock pool all move. The village and Raft Beach keep their place by the water. The daily island and co-op games share one layout',
+    'Rush mode for co-op: the host can switch the game to RUSH, a race to the helipad. Halfway through, a rescue helicopter comes with one seat fewer than there are players, and leaves when it is full. Everyone else has to find another way off',
+  ]],
   ['3.9', [
     'Wildlife: wild boar roam the jungle (some charge you; spear one for meat to roast), monkeys dart in to steal food from your bag (a lit torch keeps them off), and sea turtles stranded on their backs on the beaches wait for you to help them to the sea',
     'Fishing rod (a log and two vines): cast from the shore, wait for the float to dip, and strike. Cast into deeper water for a chance at a grouper',
