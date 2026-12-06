@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **3.9**: wild boar, thieving monkeys and stranded turtles; fishing rod; stilt hut, rain catcher, drying rack and lava wall; tropical storm event; stranded tourists to rescue.
 - **3.8**: character creator with unlockable outfits; accessibility options (colour-blind modes, subtitle size, left-handed layout, rebindable keys, rumble toggle); co-op pings, quick chat and revives; controller rumble.
 - **3.7**: a ⏱ TIMER option on the title screen to choose how long until the surge (3 to 90 minutes, or Auto).
 - **3.6**: online co-op for up to four players with shared island, clock and escape progress.

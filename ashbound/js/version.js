@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.8';
+export const VERSION = '3.9';
 
 export const CHANGES = [
+  ['3.9', [
+    'Wildlife: wild boar roam the jungle (some charge you; spear one for meat to roast), monkeys dart in to steal food from your bag (a lit torch keeps them off), and sea turtles stranded on their backs on the beaches wait for you to help them to the sea',
+    'Fishing rod (a log and two vines): cast from the shore, wait for the float to dip, and strike. Cast into deeper water for a chance at a grouper',
+    'New buildings: a stilt hut whose deck stands above mudflows and floods, a rain catcher that fills your canteen, a drying rack that turns raw fish and meat into safe food without a fire, and a stone lava wall that stops a lava flow in its channel',
+    'Tropical storm (most games): gale-force winds that push you about and bring palms crashing down, torrential rain, huge swells and waves smashing over the rocks, and sodden slopes that make the mudflows come faster',
+    'Stranded tourists appear on the shore during the game. Find them (🆘 on the compass) and bring them with you when you escape',
+    'Six new achievements',
+  ]],
   ['3.8', [
     'Character creator (👤 CHARACTER on the title screen): body, skin, hairstyle and colour, shirt, trousers or shorts, hat, beard, glasses and your name, with a turning 3D preview. Outfits unlock with achievements: Park ranger, Volcanologist, Coastguard, Diver, Lava runner and the Five-minute legend',
     'Accessibility (♿ ACCESS): colour-blind modes, larger subtitles and messages, a left-handed phone layout, controller rumble on or off, and keyboard controls you can change',

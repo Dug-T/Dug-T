@@ -357,7 +357,7 @@ export class Volcano {
       // lava creeps at a few metres a second, each flow setting off a little after the last
       const erupS = (p - 0.72) * (ctx.duration || 1440);
       for (const f of this.flows) {
-        f.front = f.off ? -1 : Math.min(f.length + 10, (erupS - f.start) * f.speed);
+        f.front = f.off ? -1 : Math.min(f.length + 10, (erupS - f.start) * f.speed, f.stopAt ?? Infinity); // a lava wall holds it back
         f.mesh.visible = f.front > 0;
         if (f.front <= 0) continue;
         f.mat.uniforms.uFront.value = f.front; f.mat.uniforms.uTime.value = this.t;
@@ -528,12 +528,12 @@ export class Volcano {
     const l = this.flashes.reduce((p, q) => (p.intensity < q.intensity ? p : q)); l.position.copy(main[4]); l.intensity = 9000; l.color.set('#c8c0ff'); setTimeout(() => l.color.set('#ffa040'), 200);
   }
   // a burning palm: it goes up in flames and topples over, leaving a charred trunk on the ground
-  topple(o) {
+  topple(o, burning = true) {
     this.world.fellTree(o);
     if (this.toppling.length > 30) return;
     const pivot = new THREE.Group(), h = 7 + Math.random() * 3, trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, h, 7), this.charM);
-    trunk.position.y = h / 2; trunk.castShadow = true; pivot.add(trunk);
-    const flame = makeFlame(); flame.position.y = h * 0.7; pivot.add(flame);
+    trunk.position.y = h / 2; trunk.castShadow = true; pivot.add(trunk); if (!burning) trunk.material = this.world.mats ? this.world.mats.bark : this.charM;
+    const flame = burning ? makeFlame() : null; if (flame) { flame.position.y = h * 0.7; pivot.add(flame); }
     pivot.position.set(o.x, heightAt(o.x, o.z), o.z); pivot.rotation.order = 'YXZ'; pivot.rotation.y = Math.random() * 6.28; this.scene.add(pivot);
     this.toppling.push({ pivot, flame, a: 0, v: 0, life: 18 + Math.random() * 10, x: o.x, z: o.z });
   }

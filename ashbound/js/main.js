@@ -23,6 +23,8 @@ import { NpcManager, resolveObstacles } from './npcs.js';
 import { ITEMS, RECIPES, ESCAPES, STAGES, DIFFICULTY, FOOD, COOKS, ACHIEVEMENTS, stageAt, newStats, tickStats, Inventory } from './survival.js';
 import { Input, setKeys, REBINDABLE, keyFor } from './input.js';
 import { openCreator } from './creator.js';
+import { Fauna } from './fauna.js';
+import { buildStiltHut, buildRainCatcher, buildDryingRack, buildLavaWall, buildBobber, STILT_H } from './build.js';
 import { Audio } from './audio.js';
 import { Voice } from './voice.js';
 import { rng, puffTexture, glowTexture } from './textures.js';
@@ -782,7 +784,7 @@ function planePrompt() {
   return { kind: 'planeGo', label: '<b>Take off in the seaplane</b>' + (f ? ` with ${Math.min(3, f)} survivor${f > 1 ? 's' : ''}` : '') };
 }
 function planeTakeoff() {
-  const F = game.flags; F.plane = 'takeoff'; player.inPlane = true; player.planeT = 0; player.rig.root.visible = false;
+  boardTourists(30); const F = game.flags; F.plane = 'takeoff'; player.inPlane = true; player.planeT = 0; player.rig.root.visible = false;
   for (const n of npcs.followers().filter((q) => Math.hypot(q.x - player.x, q.z - player.z) < 30).slice(0, 3)) { n.saved = true; n.state = 'saved'; game.saved++; n.rig.root.visible = false; }
   if (!dog.dead && dog.follow === 'player' && Math.hypot(dog.x - player.x, dog.z - player.z) < 30) { dog.saved = true; dog.group.visible = false; }
   banner('WHEELS UP', 'Full throttle. The floats slap the swell, once, twice, and then you are flying.', 5); audio.noise(9, 140, 0.5, 'lowpass');
@@ -835,6 +837,7 @@ function walkHeight(x, z, y) {
   let g = heightAt(x, z);
   if (pumice.patches.length && g < seaY() && pumice.at(x, z)) g = Math.max(g, seaY() + 0.12);
   if (bridge) { const d = bridge.deckAt(x, z); if (d != null && y > d - 1.2) g = Math.max(g, d); }
+  if (builds.length) { const d = deckAt(x, z, y); if (d != null) g = Math.max(g, d); }
   return g;
 }
 const QUAKES = (() => { const r = rng(gameSeed + 5); return [0.27 + r() * 0.06, 0.44 + r() * 0.06, 0.61 + r() * 0.05]; })();
@@ -1025,6 +1028,137 @@ function onWelcome(d) {
   banner('CO-OP', `You're on ${d.hostName}'s island. Survive together.`, 4);
 }
 
+// ---------------- boar, monkeys and turtles ----------------
+const fauna = new Fauna(scene, world, quality, gameSeed, {
+  onGore: (b) => { if (player.inBunker || player.inJeep || player.inBoat || player.onRaft) return; hurt(14, 'gored by a wild boar'); injure('cut'); cam.kick = Math.min(1, cam.kick + 0.6); const d = Math.hypot(player.x - b.x, player.z - b.z) || 1; player.x += (player.x - b.x) / d * 1.5; player.z += (player.z - b.z) / d * 1.5; toast('A wild boar charges into you!', 2.5); audio.crash(0.5); },
+  onSteal: () => { const food = [...FOOD, ...Object.keys(COOKS)].filter((f) => player.inv.count(f) > 0); if (!food.length) return null; const id = food[Math.floor(Math.random() * food.length)]; player.inv.add(id, -1); toast(`A monkey snatched your ${ITEMS[id].name.toLowerCase()}! (Carry a lit torch to keep them off)`, 3.5); audio.ui(); return id; },
+  onTurtleHome: () => { const n = fauna.turtles.filter((t) => t.state === 'gone').length; toast(`The turtle paddles away into the surf (${n} of ${fauna.turtles.length})`, 3); for (const q of npcs.followers()) q.morale = clamp(q.morale + 15, 0, 100); if (n >= fauna.turtles.length) unlock('turtles'); },
+});
+
+// ---------------- things you build ----------------
+const builds = [];
+function placeBuild(b, quiet) {
+  const y = heightAt(b.x, b.z); let g;
+  if (b.type === 'stilt') { g = buildStiltHut(); b.deck = y + STILT_H; props.shelters.push({ x: b.x, z: b.z, r: 2.2, built: true, stilt: true }); }
+  else if (b.type === 'catcher') { g = buildRainCatcher(); b.water = b.water || 0; }
+  else if (b.type === 'rack') { g = buildDryingRack(); b.items = b.items || []; }
+  else { g = buildLavaWall(); stopLava(b); }
+  g.position.set(b.x, y, b.z); g.rotation.y = b.yaw; scene.add(g); b.g = g; builds.push(b);
+  if (!quiet) { (game.flags.builds ||= []).push({ type: b.type, x: b.x, z: b.z, yaw: b.yaw }); audio.craft(); }
+}
+function stopLava(b) {
+  let hit = false;
+  for (const f of volcano.flows) { let d = 0; for (let i = 1; i < f.pts.length; i++) { d += Math.hypot(f.pts[i].x - f.pts[i - 1].x, f.pts[i].z - f.pts[i - 1].z); if (Math.hypot(f.pts[i].x - b.x, f.pts[i].z - b.z) < 6) { f.stopAt = Math.min(f.stopAt ?? Infinity, Math.max(0, d - 4)); hit = true; break; } } }
+  return hit;
+}
+function buildHere(type) {
+  if (player.swimming || player.inJeep || player.inBoat || player.onRaft || player.inBunker) { toast('You can\'t build here'); return false; }
+  const d = type === 'stilt' ? 4 : type === 'wall' ? 3 : 2.2, x = player.x + Math.sin(player.yaw) * d, z = player.z + Math.cos(player.yaw) * d;
+  if (heightAt(x, z) < 0.6) { toast('You need dry ground'); return false; }
+  if (1 - normalAt(x, z).y > (type === 'wall' ? 0.45 : 0.3)) { toast('Too steep here'); return false; }
+  placeBuild({ type, x, z, yaw: player.yaw + (type === 'wall' ? 0 : Math.PI) });
+  if (type === 'stilt') unlock('architect');
+  if (type === 'wall') toast(builds[builds.length - 1] && volcano.flows.some((f) => f.stopAt != null && Math.abs(f.stopAt) < Infinity) ? 'The wall is built. Any lava that comes down this channel will stop here.' : 'The wall is built, but there\'s no lava channel here. Build it across the path the lava will take.', 4);
+  return true;
+}
+// up on a stilt hut's deck?
+function deckAt(x, z, y) {
+  for (const b of builds) if (b.type === 'stilt') { const dx = x - b.x, dz = z - b.z, c = Math.cos(-b.yaw), s2 = Math.sin(-b.yaw), lx = dx * c - dz * s2, lz = dx * s2 + dz * c; if (Math.abs(lx) < 1.9 && Math.abs(lz) < 1.9 && y > b.deck - 1.2) return b.deck; }
+  return null;
+}
+const nearBuild = (type, r) => builds.find((b) => b.type === type && Math.hypot(b.x - player.x, b.z - player.z) < r);
+const RAW = ['fish_raw', 'crab', 'grouper', 'meat'];
+function updateBuilds(dt) {
+  for (const b of builds) {
+    if (b.type === 'catcher') { b.water = Math.min(4, b.water + dt * game.rain / 15); b.g.userData.water.position.y = 0.05 + b.water / 4 * 0.6; }
+    if (b.type === 'rack') { const hung = b.g.userData.hung.children; hung.forEach((m, i) => { m.visible = i < b.items.length; if (b.items[i]) m.material.color.set(b.items[i].t > 0 ? '#c89a6a' : '#8a5a30'); }); for (const it of b.items) it.t -= dt * (game.rain > 0.3 ? 0.3 : 1); }
+  }
+}
+
+// ---------------- fishing with a rod ----------------
+let fishing = null; const bobber = buildBobber(); bobber.bob.visible = false; bobber.line.visible = false; scene.add(bobber.bob); scene.add(bobber.line);
+function castLine() {
+  const x = player.x + Math.sin(player.yaw) * 8, z = player.z + Math.cos(player.yaw) * 8;
+  fishing = { x, z, t: 3 + Math.random() * 6, phase: 'wait', deep: seaY() - heightAt(x, z) }; bobber.bob.visible = bobber.line.visible = true; audio.splash(); player.rig.chopT = 0.7; player.strikeTool = 'spear';
+}
+function endFishing() { fishing = null; bobber.bob.visible = bobber.line.visible = false; }
+function updateFishing(dt) {
+  if (!fishing) return;
+  if (player.speed > 0.6 || player.swimming || !player.inv.count('rod')) { endFishing(); return; }
+  fishing.t -= dt;
+  if (fishing.phase === 'wait' && fishing.t <= 0) { fishing.phase = 'bite'; fishing.t = 1.3; audio.splash(); input.rumble(0.5, 200); }
+  else if (fishing.phase === 'bite' && fishing.t <= 0) { fishing.phase = 'wait'; fishing.t = 3 + Math.random() * 6; toast('It got away. Wait for the next bite.', 2); }
+  const dip = fishing.phase === 'bite' ? -0.12 + Math.sin(game.t * 30) * 0.05 : Math.sin(game.t * 2) * 0.03;
+  bobber.bob.position.set(fishing.x, seaY() + dip, fishing.z);
+  const hand = new THREE.Vector3(); player.rig.arms[1].grip.getWorldPosition(hand);
+  const pos = bobber.line.geometry.attributes.position; pos.setXYZ(0, hand.x, hand.y + 0.6, hand.z); pos.setXYZ(1, fishing.x, seaY() + dip + 0.05, fishing.z); pos.needsUpdate = true;
+}
+function strike() {
+  if (fishing.phase !== 'bite') { endFishing(); toast('You reel in your line', 1.5); return; }
+  const big = fishing.deep > 6 && Math.random() < 0.25; player.inv.add(big ? 'grouper' : 'fish_raw'); audio.pickup(); unlock('angler'); if (big) unlock('grouper');
+  toast(big ? 'A grouper! What a catch.' : 'You land a fish!', 2.5); endFishing();
+}
+
+// ---------------- stranded tourists ----------------
+const tourists = [];
+const TOURIST_AT = (() => { const r = rng(gameSeed + 23); return [0.12 + r() * 0.15, 0.32 + r() * 0.2]; })();
+const TOURIST_LOOKS = [{ shirt: '#ff6aa8', pants: '#f2f2ee', hat: 'cap', hatCol: '#f2f2ee', shorts: true }, { shirt: '#ffd23f', pants: '#2f6fd1', hat: 'none', female: true, glasses: true, shorts: true }, { shirt: '#6ad0e0', pants: '#5a4a3a', hat: 'ranger', hatCol: '#e8d8a0', shorts: true }];
+function spawnTourist(i) {
+  const r = rng(gameSeed * 5 + i);
+  for (let k = 0; k < 400; k++) {
+    const a = r() * 6.28, d = 220 + r() * 220, x = Math.sin(a) * d, z = Math.cos(a) * d, h = heightAt(x, z);
+    if (h < 1 || h > 5 || hazardAt(x, z) > 0 || Math.hypot(x - player.x, z - player.z) < 80) continue;
+    const rig = buildSurvivor({ ...LOOKS.player, ...TOURIST_LOOKS[i % TOURIST_LOOKS.length], pack: false }); rig.root.position.set(x, h, z); scene.add(rig.root);
+    rig.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !m.transparent) world.ashify(m); });
+    const t = { rig, x, z, yaw: 0, speed: 0, state: 'wait', i, dead: false }; tourists.push(t);
+    const dir = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((Math.atan2(-x, -z) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+    banner('SOMEONE NEEDS HELP', `A stranded tourist is waving from the ${dir} shore. Look for 🆘 on your compass.`, 5); return;
+  }
+}
+function updateTourists(dt) {
+  const F = game.flags; F.tourists = F.tourists || 0;
+  if (F.tourists < TOURIST_AT.length && game.progress >= TOURIST_AT[F.tourists]) spawnTourist(F.tourists++);
+  for (const t of tourists) {
+    if (t.dead || t.aboard) { t.rig.root.visible = !t.aboard && t.rig.root.visible; if (t.dead) animateSurvivor(t.rig, dt, { mode: 'dead' }); continue; }
+    let want = 0, mx = 0, mz = 0;
+    if (t.state === 'follow') { const dx = player.x - t.x, dz = player.z - t.z, d = Math.hypot(dx, dz); if (d > 3) { mx = dx / d; mz = dz / d; want = d > 9 ? 5.5 : 2.6; } if (d > 90) { t.x = player.x - mx * 6; t.z = player.z - mz * 6; } }
+    else { t.rig.waveT = Math.max(t.rig.waveT || 0, 0.5); }
+    if (want > 0 && hazardAt(t.x + mx * 4, t.z + mz * 4) > 0) { const q = mx; mx = -mz; mz = q; }
+    t.speed += (want - t.speed) * Math.min(1, dt * 6);
+    if (t.speed > 0.05) { const q = resolveObstacles(t.x + mx * t.speed * dt, t.z + mz * t.speed * dt, 0.4, world); if (heightAt(q.x, q.z) > SEA - 0.8) { t.x = q.x; t.z = q.z; } let d = Math.atan2(mx, mz) - t.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; t.yaw += d * Math.min(1, dt * 8); }
+    else if (t.state === 'wait') t.yaw = Math.atan2(player.x - t.x, player.z - t.z);
+    const y = heightAt(t.x, t.z); t.rig.root.position.set(t.x, Math.max(y, SEA - 0.3), t.z); t.rig.root.rotation.y = t.yaw;
+    animateSurvivor(t.rig, dt, { speed: t.speed, tilt: groundTilt(normalAt(t.x, t.z), t.yaw) });
+    if (hazardAt(t.x, t.z) > 0.6 || (volcano.surgeR > 0 && distToVolcano(t.x, t.z) < volcano.surgeR)) { t.dead = true; toast('A tourist didn\'t make it', 3); }
+  }
+}
+// tourists with you climb aboard whatever you escape on
+function boardTourists(r = 30) { for (const t of tourists) if (!t.dead && t.state === 'follow' && Math.hypot(t.x - player.x, t.z - player.z) < r) { t.aboard = true; t.rig.root.visible = false; } }
+
+// ---------------- the tropical storm ----------------
+const STORM = (() => { const r = rng(gameSeed + 61); return r() < 0.75 ? { at: 0.13 + r() * 0.22, len: 0.05 } : null; })();
+let stormK = 0, stormTreeT = 4;
+function updateStorm(dt) {
+  if (!STORM) return;
+  const F = game.flags, k = (game.progress - STORM.at) / STORM.len, want = k > 0 && k < 1 ? Math.min(1, Math.min(k, 1 - k) * 6) : 0;
+  stormK += (want - stormK) * Math.min(1, dt * 0.6);
+  if (k > 0 && !F.stormOn) { F.stormOn = true; banner('TROPICAL STORM', 'Gale-force winds and torrential rain. Get under cover, and keep away from the trees.', 6); audio.thunder(200); }
+  if (k > 1 && F.stormOn && !F.stormDone) { F.stormDone = true; if (!player.dead) unlock('storm'); for (const f of volcano.lahars) f.speed *= 1.35; toast('The storm passes. The slopes are sodden: the mudflows will come faster.', 4); }
+  if (stormK < 0.02) return;
+  U.uWind.value += stormK * 2.8; U.uSwell.value = Math.max(U.uSwell.value, 0.6 + stormK * 1.8); U.uCloud.value = Math.max(U.uCloud.value, 0.95 * stormK);
+  // the wind leans on you out in the open, and now and then brings a palm down
+  const sheltered = player.inBunker || player.inJeep || props.shelters.some((q) => Math.hypot(q.x - player.x, q.z - player.z) < q.r);
+  if (!sheltered && !player.inBoat && !player.onRaft && !player.swimming) { player.x += Math.sin(game.t * 0.05) * stormK * 0.9 * dt; player.z += Math.cos(game.t * 0.05) * stormK * 0.9 * dt; }
+  stormTreeT -= dt;
+  if (stormTreeT <= 0 && stormK > 0.6) {
+    stormTreeT = 3 + Math.random() * 5;
+    for (const o of world.obstaclesNear(player.x + (Math.random() - 0.5) * 60, player.z + (Math.random() - 0.5) * 60)) if (o.alive && o.v != null) { volcano.topple(o, false); audio.crash(0.4); if (Math.hypot(o.x - player.x, o.z - player.z) < 4 && !player.inBunker) { hurt(20, 'crushed by a falling palm'); injure('cut'); } break; }
+  }
+  if (Math.random() < dt * 0.25 * stormK) { U.uFlash.value = 1; audio.thunder(150 + Math.random() * 300); }
+  // waves smashing over the rocks along the shore
+  for (let i = 0; i < 3 * stormK; i++) { const a = Math.random() * 6.28, d = 10 + Math.random() * 60, x = player.x + Math.cos(a) * d, z = player.z + Math.sin(a) * d, h = heightAt(x, z); if (h > -0.6 && h < 0.8) fx.spray.emit(x, seaY() + 0.3, z, (Math.random() - 0.5) * 3, 4 + Math.random() * 6, (Math.random() - 0.5) * 3, 1.6, 1.5, 0.9, 0.7, 2.5); }
+}
+
 // ---------------- one hazard test for everyone: lava, mud and floodwater ----------------
 function hazardAt(x, z) {
   let h = volcano.heatAt(x, z);
@@ -1110,7 +1244,7 @@ function updateTsunami(dt) {
   if (p >= 0.8 && !F.tsuHit) { F.tsuHit = true; banner('TSUNAMI', 'Here it comes.', 4); audio.noise(5, 220, 0.8, 'lowpass', 1, 0, 60); cam.kick = 1; }
   if (p >= 0.84 && F.tsuHit && !F.tsuDone) { F.tsuDone = true; if (!player.dead) unlock('tsunami'); }
   // caught by the water: tumbled inland, battered and half drowned
-  if (SEAOFF.v > 1 && !player.inBunker && !player.inHeli && !player.onRaft && !player.inBoat && heightAt(player.x, player.z) < SEA + SEAOFF.v - 0.3) {
+  if (SEAOFF.v > 1 && !player.inBunker && !player.inHeli && !player.onRaft && !player.inBoat && player.y < SEA + SEAOFF.v - 0.3 && heightAt(player.x, player.z) < SEA + SEAOFF.v - 0.3) {
     const d = Math.hypot(VOLCANO.x - player.x, VOLCANO.z - player.z) || 1; player.x += (VOLCANO.x - player.x) / d * 3.5 * dt; player.z += (VOLCANO.z - player.z) / d * 3.5 * dt;
     hurt(16 * dt, 'swept away by the tsunami'); player.stats.stamina = Math.max(0, player.stats.stamina - 20 * dt); cam.kick = Math.min(1, cam.kick + dt);
   }
@@ -1330,6 +1464,14 @@ function nearestInteractable() {
     for (const f of groupers) if (!f.caught && Math.hypot(f.g.position.x - px, f.g.position.z - pz) < 3.2) return player.inv.count('spear') ? { kind: 'grouper', f, label: 'Spear the <b>grouper</b>' } : { kind: 'none', label: 'A huge grouper. A spear would get it' };
     return null;
   }
+  if (fishing) return { kind: 'fishing', label: fishing.phase === 'bite' ? '<b>Strike!</b>' : 'Waiting for a bite... (USE to reel in)' };
+  { const b = fauna.nearestBoar(px, pz, 2.8); if (b) return player.inv.count('spear') ? { kind: 'boar', b, label: 'Spear the <b>wild boar</b>' } : { kind: 'none', label: 'A wild boar. A spear would bring it down' }; }
+  { const t = fauna.nearestTurtle(px, pz, 2.6); if (t) return { kind: 'turtle', t, label: 'Turn the <b>turtle</b> over' }; }
+  for (const t of tourists) if (!t.dead && !t.aboard && Math.hypot(t.x - px, t.z - pz) < 3) return t.state === 'wait' ? { kind: 'tourist', t, label: 'Help the <b>stranded tourist</b>' } : { kind: 'tourist', t, label: '<b>Tourist</b>: stay here' };
+  { const b = nearBuild('catcher', 2.6); if (b) return b.water >= 1 ? { kind: 'catcher', b, label: `Fill canteen from the <b>rain catcher</b> (${Math.floor(b.water)})` } : { kind: 'none', label: 'The rain catcher fills when it rains' }; }
+  { const b = nearBuild('rack', 2.6); if (b) { const ready = b.items.filter((i) => i.t <= 0).length, raw = RAW.reduce((a, k) => a + player.inv.count(k), 0); if (ready) return { kind: 'rackTake', b, label: `Take <b>${ready} dried</b> from the rack` }; if (raw && b.items.length < 6) return { kind: 'rackHang', b, label: 'Hang raw food on the <b>drying rack</b>' }; return { kind: 'none', label: b.items.length ? 'Drying in the sun...' : 'Hang raw fish or meat here to dry' }; } }
+  for (const b of builds) if (b.type === 'stilt') { const onDeck = player.y > b.deck - 0.6 && Math.hypot(b.x - px, b.z - pz) < 2.8; if (onDeck) return { kind: 'stiltDown', b, label: '<b>Climb down</b> the ladder' }; const lx = b.x + Math.sin(b.yaw) * 2.6, lz = b.z + Math.cos(b.yaw) * 2.6; if (Math.hypot(lx - px, lz - pz) < 1.8) return { kind: 'stiltUp', b, label: '<b>Climb up</b> to the deck' }; }
+  if (player.inv.count('rod') && !player.swimming) { const x = px + Math.sin(player.yaw) * 8, z = pz + Math.cos(player.yaw) * 8; if (heightAt(x, z) < seaY() - 0.3 && heightAt(px, pz) > seaY() - 0.9) return { kind: 'cast', label: '<b>Cast a line</b>' }; }
   for (const r of remotes.values()) if (r.downed && Math.hypot(r.x - px, r.z - pz) < 2.6) return { kind: 'revive', r, label: `<b>Revive ${r.name}</b>` };
   if (Math.hypot(seaplane.position.x - px, seaplane.position.z - pz) < 7) return planePrompt();
   // the dog, and any survivor you're facing, come before everything else around them
@@ -1421,6 +1563,16 @@ function doInteract(it) {
   else if (it.kind === 'boat') enterBoat();
   else if (it.kind === 'rourke') rourkeTalk();
   else if (it.kind === 'seismo') placeSeismo(it.i);
+  else if (it.kind === 'fishing') strike();
+  else if (it.kind === 'cast') castLine();
+  else if (it.kind === 'boar') { fauna.killBoar(it.b); player.inv.add('meat', 2); player.rig.chopT = 0.7; player.strikeTool = 'spear'; audio.chop(); toast('You bring down the boar: 2 raw meat. Cook it on a fire.', 3); unlock('boar'); }
+  else if (it.kind === 'turtle') { fauna.freeTurtle(it.t); audio.success(); toast('You heave the turtle onto its front. Off it goes to the sea.', 3); }
+  else if (it.kind === 'tourist') { if (it.t.state === 'wait') { it.t.state = 'follow'; say('Tourist', 'Oh thank god! I thought nobody was coming. I\'ll stay right behind you.', 5, 'Narrator'); } else { it.t.state = 'wait'; toast('The tourist waits here', 2); } }
+  else if (it.kind === 'catcher') { const n = Math.floor(it.b.water); player.inv.add('water', n); it.b.water -= n; audio.drink(); toast(`+${n} canteen water`, 2); }
+  else if (it.kind === 'rackHang') { for (const k of RAW) while (player.inv.count(k) && it.b.items.length < 6) { player.inv.add(k, -1); it.b.items.push({ k, t: 60 }); } audio.craft(); toast('Hung up to dry. Come back in a minute.', 2.5); }
+  else if (it.kind === 'rackTake') { const ready = it.b.items.filter((i) => i.t <= 0); it.b.items = it.b.items.filter((i) => i.t > 0); for (const i of ready) player.inv.add(i.k === 'meat' ? 'meat_cooked' : 'dried_fish', i.k === 'grouper' ? 2 : 1); audio.pickup(); toast(`+${ready.length} dried food`, 2); }
+  else if (it.kind === 'stiltUp') { player.x = it.b.x; player.z = it.b.z; player.y = it.b.deck; player.vy = 0; audio.step('wood', 0.6); }
+  else if (it.kind === 'stiltDown') { player.x = it.b.x + Math.sin(it.b.yaw) * 3; player.z = it.b.z + Math.cos(it.b.yaw) * 3; player.y = heightAt(player.x, player.z); player.vy = 0; }
   else if (it.kind === 'revive') { coop.send({ t: 'revive', to: it.r.id }); it.r.downed = false; toast(`You help ${it.r.name} up`, 2); audio.success(); }
   else if (it.kind === 'crate') { (game.flags.crates ||= [])[it.c.i] = true; const loot = CRATE_LOOT[it.c.i]; for (const [k, v] of Object.entries(loot)) player.inv.add(k, v); audio.pickup(); toast('The ferry\'s cargo: ' + Object.entries(loot).map(([k, v]) => `${v} × ${ITEMS[k].name}`).join(', '), 4); if (game.flags.crates.filter(Boolean).length >= 4) unlock('diver'); }
   else if (it.kind === 'grouper') { it.f.caught = true; player.inv.add('grouper'); player.rig.chopT = 0.7; player.strikeTool = 'spear'; audio.splash(); toast('Got it! A grouper the size of a dog.', 3); unlock('grouper'); (game.flags.groupers ||= []).push(groupers.indexOf(it.f)); }
@@ -1457,14 +1609,14 @@ function launchRaft() {
   const raft = props.raft; raft.parent.remove(raft); scene.add(raft);
   raft.position.set(POIS.boatyard.x + Math.cos(bestA) * 16, SEA + 0.2, POIS.boatyard.z + Math.sin(bestA) * 16); raft.rotation.set(0, 0, 0);
   raft.userData.dir = bestA; raft.userData.vx = 0; raft.userData.vz = 0;
-  game.flags.launched = true; player.onRaft = true; player.x = raft.position.x; player.z = raft.position.z;
+  boardTourists(25); game.flags.launched = true; player.onRaft = true; player.x = raft.position.x; player.z = raft.position.z;
   for (const n of npcs.followers()) { if (Math.hypot(n.x - player.x, n.z - player.z) < 25) { n.saved = true; n.state = 'saved'; game.saved++; } }
   props.raftRing.visible = false;
   audio.splash(); banner('CAST OFF', 'Paddle out past the reef, away from the mountain.');
   cam.distSel = 1; cam.dist = DISTS[1];
 }
 function boardHeli() {
-  player.inHeli = true; game.flags.heliState = 'leaving'; game.flags.heliT = 0;
+  boardTourists(30); player.inHeli = true; game.flags.heliState = 'leaving'; game.flags.heliT = 0;
   for (const n of npcs.followers()) { if (Math.hypot(n.x - player.x, n.z - player.z) < 25) { n.saved = true; n.state = 'saved'; game.saved++; } }
   player.rig.root.visible = false;
   banner('LIFT OFF', 'Hold on.');
@@ -1513,6 +1665,7 @@ function buildShelterHere() {
 function craft(rec) {
   if (!player.inv.has(rec.needs)) return;
   if (rec.build === 'campfire') { if (!buildFireHere()) return; player.inv.take(rec.needs); audio.craft(); closeMenu(); toast('You build a campfire. Hold USE beside it to rest.', 3); voice.say('That\'ll keep the dark off.', 'You', false); return; }
+  if (['stilt', 'catcher', 'rack', 'wall'].includes(rec.build)) { if (!buildHere(rec.build)) return; player.inv.take(rec.needs); closeMenu(); if (rec.build !== 'wall') toast(`${rec.name} built`, 2); return; }
   if (rec.build === 'shelter') { if (!buildShelterHere()) return; player.inv.take(rec.needs); audio.craft(); closeMenu(); toast('You lash together a lean-to. It keeps the ash off, and you can sleep under it at night.', 4); return; }
   player.inv.take(rec.needs); for (const [k, n] of Object.entries(rec.gives)) player.inv.add(k, n);
   audio.craft(); toast(`Crafted ${rec.name}`); renderCraft();
@@ -1583,6 +1736,7 @@ function win(kind) {
   if (game.over) return;
   unlock('end_' + kind);
   if (difficulty === 'ultimate') unlock('ultimate');
+  { if (kind === 'bunker' || kind === 'tube' || kind === 'boat') boardTourists(40); const tn = tourists.filter((t) => t.aboard && !t.dead).length; if (tn) { game.stats.tourists = (game.stats.tourists || 0) + tn; unlock('tourists'); } }
   { const sv = npcs.list.filter((n) => n.saved); if (sv.length >= 2 && sv.every((n) => n.morale >= 50)) unlock('morale'); }
   if (player.stats.health >= 90) unlock('healthy');
   if (game.t < game.duration * 0.75) unlock('early');
@@ -1663,6 +1817,8 @@ function load(data) {
   if (game.flags.morale) for (const n of npcs.list) if (game.flags.morale[n.def.id] != null) n.morale = game.flags.morale[n.def.id];
   (game.flags.seis || []).forEach((on, i) => { if (on && seisSites[i]) placeSeismo(i, true); });
   for (let i = 0; i < (game.flags.quakes || 0); i++) quakeEffects(i, true);
+  for (const b of game.flags.builds || []) placeBuild({ ...b }, true);
+  if (game.flags.tourists) { const n = game.flags.tourists; game.flags.tourists = 0; for (let i = 0; i < n; i++) spawnTourist(game.flags.tourists++); }
   if (bridge && (game.flags.quakes || 0) >= 3) { bridge.broken = true; bridge.group.visible = false; }
   for (const gi of game.flags.groupers || []) if (groupers[gi]) groupers[gi].caught = true;
   if (game.flags.pumice) { game.flags.pumice = false; } // the rafts come back as the game reaches them again
@@ -1757,7 +1913,7 @@ function updatePlayer(dt) {
   const tired = s.stamina <= 0.5;
   let maxSpeed = player.swimming ? 1.9 : sprint ? 6.0 : 2.7;
   if (tired) maxSpeed *= 0.55; if (s.health < 25) maxSpeed *= 0.8; if (player.inj.sprain && !player.swimming) maxSpeed *= 0.6;
-  const mud = game.progress >= 0.55 ? volcano.mudAt(player.x, player.z) : null;
+  const mud = game.progress >= 0.55 && player.y < heightAt(player.x, player.z) + 1.5 ? volcano.mudAt(player.x, player.z) : null;
   if (mud && mud.k > 0) maxSpeed *= 1 - 0.65 * mud.k;
   const slope = normalAt(player.x, player.z, tmpN);
   // steep ground slows you going up and stops you on cliffs
@@ -1979,6 +2135,7 @@ const rainLines = (() => {
 function updateWeather(dt) {
   const p = game.progress; let rain = 0;
   for (const q of SQUALLS) { const k = (p - q.at) / q.len; if (k > 0 && k < 1) rain = Math.max(rain, Math.min(1, Math.min(k, 1 - k) * 5)); }
+  rain = Math.max(rain, stormK);
   game.rain += (rain - game.rain) * Math.min(1, dt * 0.8);
   game.wet = clamp(game.wet + (game.rain > 0.15 ? dt * 0.25 * game.rain : -dt * 0.02), 0, 1);
   U.uWet.value = game.wet; U.uRain.value = game.rain;
@@ -2045,6 +2202,7 @@ function updateHUD(dt) {
   if (ship) items.push({ x: ship.position.x, z: ship.position.z, icon: '🚢', name: 'Ship' });
   for (const r of remotes.values()) if (!r.hidden) items.push({ x: r.x, z: r.z, icon: r.downed ? '🆘' : '🙂', name: r.name });
   for (const p of pings) items.push({ x: p.x, z: p.z, icon: '📍', name: p.name });
+  for (const t of tourists) if (!t.dead && !t.aboard && t.state === 'wait') items.push({ x: t.x, z: t.z, icon: '🆘', name: 'Tourist' });
   if (!planeGrounded()) items.push({ x: seaplane.position.x, z: seaplane.position.z, icon: '🛩️', name: 'Seaplane' });
   if (player.inv.count('seismo')) seisSites.forEach((q, i) => { if (!(game.flags.seis || [])[i]) items.push({ x: q.x, z: q.z, icon: '📡', name: 'Seismometer site' }); });
   if (!rourke.dead && !rourke.gone) items.push({ x: rourke.x, z: rourke.z, icon: '🧔', name: 'Rourke' });
@@ -2367,7 +2525,7 @@ function frame(now) {
     npcs.update(dt, { player, playerFor: (n) => (n.leader && n.leader !== 'host' && remotes.get(n.leader)) || null, remote: coop.on && !coop.isHost, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
     updateHeli(dt);
     wild.update(dt, { player, stageIdx: vfx.stageIdx, heatAt: hazardAt });
-    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt);
+    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt); updateBuilds(dt); updateFishing(dt); updateTourists(dt); updateStorm(dt); fauna.update(dt, { player: { x: player.x, z: player.z, hidden: !!(player.inBunker || player.inJeep || player.inBoat || player.onRaft || player.inHeli) }, stageIdx: vfx.stageIdx, heatAt: hazardAt, hasFood: () => FOOD.some((f) => player.inv.count(f) > 0) || RAW.some((f) => player.inv.count(f) > 0), torch: () => torchModel.visible });
     updateGas(dt, vfx.stageIdx); updateWaypoint(dt); updateBroadcasts();
     if (player.wasSwimming && !player.swimming && !player.inBoat) lensBurst = 14;
     updateLens(dt, lensBurst); lensBurst = 0;
@@ -2433,7 +2591,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');

@@ -260,6 +260,7 @@
     <p class="tag">👥 <b>Co-op</b>: one player hosts and gets a five-character code, and up to three friends join with it (before or after the game starts). Everyone shares the island, the clock and progress on the escapes: logs on the raft, supplies in the bunker, fuel in the seaplane and so on. Survivors follow whoever recruited them. The host's game is the one that saves.</p>
     <p class="tag">⏱ <b>Timer</b>: on the title screen, choose how long until the final surge, from 3 to 90 minutes. Auto uses the pace's length (Relaxed 40, Standard 24, Hardcore 14, Ultimate 5). The pace still sets how hard everything else is.</p>
     <p class="tag">👤 Make your own survivor with CHARACTER on the title screen; outfits unlock with achievements. ♿ ACCESS has colour-blind modes, bigger subtitles, a left-handed phone layout and key rebinding. In co-op, press G (📍) to mark a spot for everyone and T (💬) for quick chat; if you go down, a teammate has 45 seconds to revive you.</p>
+    <p class="tag">🐗 Wild boar can charge you; a spear brings one down for meat to cook. 🐒 Monkeys snatch food from your bag unless you carry a lit torch. 🐢 Turn stranded turtles over and they'll head for the sea. 🎣 A fishing rod (a log, two vines) catches fish from the shore. New builds: a stilt hut above floods and mud, a rain catcher, a drying rack, and a lava wall to block a lava channel. Most games bring a tropical storm, and stranded tourists (🆘) to rescue.</p>
     <p class="tag">☠️ <b>Ultimate</b> pace: five minutes, one life, no saves, faster hunger and thirst, and everything hurts more.</p>
     <p class="tag">📅 <b>Daily island</b>: the same day length, start and supplies for everyone, changing at midnight (UTC). ⚙ <b>Modifiers</b>: permadeath, no map, no HUD, starving and fragile, for when you know the island too well.</p>
     <p class="tag">Food: grab crabs on the beaches, and craft a fishing spear (a log, a stone and a vine) to spear fish from the shallows. Raw food makes you ill, so cook it: tap USE at a lit fire. Goats live on the high ridges. Build a lean-to (3 logs, 2 vines, 3 palm fronds) for shelter from the ash and a place to sleep. The ranger's quad bike at the station is quicker and climbs steeper than the jeep, and seats two. Rain squalls fill your canteen if you stand out in them. Twelve pages of Dr Osei's journal are scattered over the island. Photo mode is in the pause menu.</p>
@@ -402,7 +403,7 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'coop', 'creator', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
+  var files = ['main', 'audio', 'build', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'coop', 'creator', 'fauna', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

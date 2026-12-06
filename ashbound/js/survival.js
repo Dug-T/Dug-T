@@ -40,10 +40,14 @@ export const ITEMS = {
   jerrycan: { name: 'Jerrycan of fuel', icon: '⛽', desc: 'Aviation fuel. The seaplane needs two.' },
   grouper: { name: 'Grouper', icon: '🐠', desc: 'A huge reef fish. Cook it on a fire.', use: { hunger: 14, health: -8 } },
   grouper_cooked: { name: 'Grilled grouper', icon: '🍖', desc: 'A feast. Fills you right up.', use: { hunger: 70, stamina: 40 } },
+  meat: { name: 'Raw boar meat', icon: '🥩', desc: 'Cook it on a fire first.', use: { hunger: 12, health: -8 } },
+  meat_cooked: { name: 'Roast boar', icon: '🍖', desc: 'Rich and filling.', use: { hunger: 60, stamina: 30 } },
+  dried_fish: { name: 'Dried fish', icon: '🐡', desc: 'Sun-dried on a rack. Chewy but safe.', use: { hunger: 35, stamina: 10 } },
+  rod: { name: 'Fishing rod', icon: '🎣', desc: 'Stand at the water\'s edge and press USE to cast. Strike when the float dips.', tool: true },
   seismo: { name: 'Seismometer', icon: '📡', desc: 'One of Dr Osei\'s field seismometers. Place it at a marked site on the mountain.' },
 };
-export const FOOD = ['coconut', 'banana', 'mango', 'fish_cooked', 'crab_cooked', 'grouper_cooked'];
-export const COOKS = { fish_raw: 'fish_cooked', crab: 'crab_cooked', grouper: 'grouper_cooked' };
+export const FOOD = ['coconut', 'banana', 'mango', 'fish_cooked', 'crab_cooked', 'grouper_cooked', 'meat_cooked', 'dried_fish'];
+export const COOKS = { fish_raw: 'fish_cooked', crab: 'crab_cooked', grouper: 'grouper_cooked', meat: 'meat_cooked' };
 
 export const RECIPES = [
   { id: 'rope', name: 'Rope', needs: { vine: 3 }, gives: { rope: 1 } },
@@ -51,6 +55,11 @@ export const RECIPES = [
   { id: 'mask', name: 'Ash mask', needs: { cloth: 2, vine: 1 }, gives: { mask: 1 }, once: true },
   { id: 'bandage', name: 'Bandage', needs: { cloth: 1 }, gives: { bandage: 1 } },
   { id: 'divemask', name: 'Dive mask', needs: { cloth: 1, vine: 2 }, gives: { divemask: 1 }, once: true },
+  { id: 'rod', name: 'Fishing rod', needs: { wood: 1, vine: 2 }, gives: { rod: 1 }, once: true },
+  { id: 'stilt', name: 'Stilt hut', needs: { wood: 8, rope: 2, frond: 4 }, build: 'stilt', icon: '🛖', desc: 'A hut on stilts, built in front of you. Its deck stands above mudflows and floods, and you can sleep up there.' },
+  { id: 'catcher', name: 'Rain catcher', needs: { wood: 2, cloth: 2 }, build: 'catcher', icon: '🌧️', desc: 'Collects rainwater. Fill your canteen from it after a downpour.' },
+  { id: 'rack', name: 'Drying rack', needs: { wood: 3, vine: 2 }, build: 'rack', icon: '🪵', desc: 'Hang raw fish or meat on it and the sun dries it into safe food, no fire needed.' },
+  { id: 'wall', name: 'Lava wall', needs: { stone: 6, wood: 2 }, build: 'wall', icon: '🧱', desc: 'A low stone wall across a lava channel. A flow that reaches it stops there.' },
   { id: 'splint', name: 'Splint', needs: { wood: 1, vine: 1 }, gives: { splint: 1 } },
   { id: 'torch', name: 'Torch', needs: { wood: 1, cloth: 1 }, gives: { torch: 1 }, once: true },
   { id: 'spear', name: 'Fishing spear', needs: { wood: 1, stone: 1, vine: 1 }, gives: { spear: 1 }, once: true },
@@ -116,6 +125,12 @@ export class Inventory {
 }
 
 export const ACHIEVEMENTS = [
+  { id: 'boar', name: 'Pig roast', desc: 'Hunt a wild boar with a spear' },
+  { id: 'turtles', name: 'Turtle rescue', desc: 'Help all three stranded turtles back to the sea' },
+  { id: 'angler', name: 'Patient angler', desc: 'Catch a fish with a rod' },
+  { id: 'tourists', name: 'Tour guide', desc: 'Get a stranded tourist off the island' },
+  { id: 'storm', name: 'Weathered', desc: 'Ride out the tropical storm' },
+  { id: 'architect', name: 'Up on stilts', desc: 'Build a stilt hut' },
   { id: 'end_plane', name: 'Wheels up', desc: 'Escape in the seaplane' },
   { id: 'diver', name: 'Treasure hunter', desc: 'Open all four of the ferry\'s sunken crates' },
   { id: 'grouper', name: 'The big one', desc: 'Spear a grouper on the reef' },
