@@ -371,6 +371,16 @@ export function animateSurvivor(h, dt, st) {
     l.hip.rotation.x -= th * 0.5; l.knee.rotation.x += th;
   });
   h.hips.position.y = hipY;
+  // photo-mode poses
+  if (st.pose) {
+    const [l, r] = h.arms;
+    if (st.pose === 'wave') { r.sh.rotation.x = -2.9; r.sh.rotation.z = -0.4 + Math.sin(t * 9) * 0.35; r.el.rotation.x = -0.4; }
+    else if (st.pose === 'point') { r.sh.rotation.x = -1.5; r.sh.rotation.z = -0.1; r.el.rotation.x = -0.1; h.head.rotation.y = -0.15; }
+    else if (st.pose === 'cheer') { for (const a of h.arms) { a.sh.rotation.x = -2.8; a.sh.rotation.z = a.side * 0.5; a.el.rotation.x = -0.3; } h.head.rotation.x = -0.25; }
+    else if (st.pose === 'think') { r.sh.rotation.x = -1.2; r.sh.rotation.z = -0.5; r.el.rotation.x = -2.2; l.sh.rotation.x = -0.6; l.sh.rotation.z = 0.6; l.el.rotation.x = -1.6; h.head.rotation.x = 0.12; h.head.rotation.z = 0.12; }
+    else if (st.pose === 'salute') { r.sh.rotation.x = -1.4; r.sh.rotation.z = -1.1; r.el.rotation.x = -2.2; }
+    else if (st.pose === 'flex') { for (const a of h.arms) { a.sh.rotation.x = -0.2; a.sh.rotation.z = a.side * 1.5; a.el.rotation.x = -2.0; } h.spine.rotation.x -= 0.08; }
+  }
   // breathing: a slow rise and fall at rest, hard and fast when tired (st.tired 0..1); a coughing fit in the ash (st.cough)
   if (st.mode !== 'dead' && st.mode !== 'swim') {
     const tired = st.tired || 0, rate = 1.6 + tired * 5.5, br = Math.sin(t * rate) * (0.012 + tired * 0.035);

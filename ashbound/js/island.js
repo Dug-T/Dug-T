@@ -18,7 +18,7 @@ export const POIS = {
   wreck: { x: 158, z: -62, r: 26, y: 26, name: 'Plane Wreck', icon: '✈' },
   tower: { x: 226, z: 34, r: 26, y: 46, name: 'Ranger Station', icon: '📡' },
   helipad: { x: 252, z: 64, r: 16, y: 44, name: 'Helipad', icon: 'H' },
-  bunker: { x: -176, z: 150, r: 22, y: 9, name: 'Old Bunker', icon: '🚪' },
+  bunker: { x: -176, z: 150, r: 28, y: 9, name: 'Old Bunker', icon: '🚪' },
   boatyard: { x: 214, z: 150, r: 20, y: 2.2, name: 'Raft Beach', icon: '⛵' },
   spring: { x: -58, z: 58, r: 12, y: 24, name: 'Jungle Spring', icon: '💧' },
   pool: { x: 96, z: 8, r: 12, y: 30, name: 'Rock Pool', icon: '💧' },
@@ -237,7 +237,7 @@ export function buildIsland(scene, quality) {
   world.heightTex = hTex;
 
   // ---- the sea ----
-  U.uSeaY = { value: SEA }; U.uSwell = { value: 0.6 }; U.uSwim = { value: new THREE.Vector3(0, 0, 0) };
+  U.uSeaY = { value: SEA }; U.uSwell = { value: 0.6 }; U.uFoamSpots = { value: Array.from({ length: 16 }, () => new THREE.Vector3(0, 0, 0)) }; U.uSwim = { value: new THREE.Vector3(0, 0, 0) };
   U.uSun = { value: new THREE.Vector3(0.3, 0.8, 0.5) }; U.uSunCol = { value: new THREE.Color('#fff2d0') }; U.uSky = { value: new THREE.Color('#8fc4ec') };
   const seaMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -266,7 +266,7 @@ export function buildIsland(scene, quality) {
         vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY, uSwell, uNightS; uniform vec3 uSwim; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
+    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY, uSwell, uNightS; uniform vec3 uSwim; uniform vec3 uFoamSpots[16]; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
       varying vec3 vW; varying vec3 vN; varying vec4 vRefl; varying float vCrest;
       #include <fog_pars_fragment>
       void main(){
@@ -284,6 +284,8 @@ export function buildIsland(scene, quality) {
         foam += smoothstep(0.72, 0.9, n) * 0.35 * (1.0 - smoothstep(0.0, 14.0, depth));
         // whitecaps on the tops of the swells out in open water, more when the wind is up
         foam += smoothstep(0.62, 0.95, vCrest) * smoothstep(0.35, 0.75, n) * smoothstep(3.0, 12.0, depth) * (0.35 + 0.4 * uSwell + 0.3 * uRain);
+        // foam rings round anything standing in the water: jetty posts, moored boats, rocks
+        for (int fi = 0; fi < 16; fi++) { vec3 F = uFoamSpots[fi]; if (F.z <= 0.0) continue; float fd = distance(vW.xz, F.xy); foam += smoothstep(F.z * 2.2, F.z * 1.05, fd) * (0.45 + 0.55 * n) * (0.55 + 0.45 * sin(time * 2.3 + fd * 4.0 - n * 3.0)) * 0.9; }
         foam *= 1.0 - flood * 0.75; col = mix(col, vec3(0.36, 0.3, 0.21) + n * 0.08, flood * 0.8);
         foam = clamp(foam, 0.0, 1.0);
         vec3 V = normalize(cameraPosition - vW); vec3 Nn = normalize(vN);
@@ -309,7 +311,7 @@ export function buildIsland(scene, quality) {
         col += vec3(0.05, 0.45, 0.95) * glowW * (0.6 + 0.4 * sin(time * 2.0 + vW.x * 0.3 + n * 6.0)) * 0.9;
         // raindrops pocking the surface
         if (uRain > 0.01) { float rr = texture2D(tNoise, vW.xz * 1.3 + vec2(time * 1.7, -time * 1.3)).r; col += vec3(0.6) * smoothstep(0.8, 0.84, rr) * uRain * 0.5; col = mix(col, col * 0.8 + vec3(0.06, 0.07, 0.08), uRain * 0.5); }
-        float alpha = mix(0.6, 0.94, smoothstep(0.0, 7.0, depth)); alpha = max(alpha, foam);
+        float alpha = mix(0.3, 0.95, smoothstep(0.0, 6.0, depth)); alpha = max(alpha, foam); // clear in the shallows, so you see the sand and coral
         gl_FragColor = vec4(col, alpha);
         #include <fog_fragment>
         #include <tonemapping_fragment>
@@ -317,7 +319,7 @@ export function buildIsland(scene, quality) {
       }`,
   });
   // UniformsUtils.merge copies uniforms, so point the shared ones back at the live values
-  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY, uSwell: U.uSwell, uNightS: U.uNight, uSwim: U.uSwim });
+  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY, uSwell: U.uSwell, uNightS: U.uNight, uSwim: U.uSwim, uFoamSpots: U.uFoamSpots });
   const seaGeo = new THREE.PlaneGeometry(2, 2, hi ? 200 : 120, hi ? 200 : 120);
   { const sp = seaGeo.attributes.position, warp = (u) => Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 1500; for (let i = 0; i < sp.count; i++) sp.setXY(i, warp(sp.getX(i)), warp(sp.getY(i))); }
   const sea = new THREE.Mesh(seaGeo, seaMat);
@@ -561,6 +563,7 @@ export function buildIsland(scene, quality) {
   while (tufts.length < counts.tuft && tries++ < 90000) {
     const x = (r() - 0.5) * W * 0.85, z = (r() - 0.5) * W * 0.85, h = heightAt(x, z);
     if (h < 2.6 || h > 70 || slopeAt(x, z) > 0.45 || distToVolcano(x, z) < 100) continue;
+    if (Math.hypot(x - POIS.bunker.x, z - POIS.bunker.z) < 14) continue; // not up through the bunker's floor
     tufts.push({ x, z, y: h - 0.03, yaw: r() * Math.PI * 2, s: 0.5 + r() * 0.7 });
   }
   const CELL_M = 100;

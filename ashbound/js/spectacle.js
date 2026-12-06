@@ -3,18 +3,22 @@ import * as THREE from 'three';
 
 // ---------------- two layers of cloud, high over the island ----------------
 // They drift with the wind, open up around the eruption column, and glow orange from below at night when the lava lights them.
-export function buildClouds(scene, U, noise, VOLCANO) {
+export function buildClouds(scene, U, noise, VOLCANO, volumetric = false) {
   const layers = [];
-  for (const [y, scale, speed, dens] of [[230, 0.0011, 1.0, 1.0], [330, 0.0007, 0.6, 0.8]]) {
+  // on Ultra the lower deck is a stack of thin slices through one body of cloud, so it has real depth: thick in the
+  // middle, wispy at the top and bottom, darker underneath, and you see it from the side as you fly or climb
+  const defs = volumetric ? [...Array.from({ length: 7 }, (_, i) => [205 + i * 12, 0.0011, 1.0, 1.0, i / 6]), [330, 0.0007, 0.6, 0.8, -1]] : [[230, 0.0011, 1.0, 1.0, -1], [330, 0.0007, 0.6, 0.8, -1]];
+  for (const [y, scale, speed, dens, slice] of defs) {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { tNoise: { value: noise }, uTime: U.uTime, uNight: U.uNight, uCover: { value: 0.4 }, uHole: { value: 0 }, uGlow: { value: 0 }, uV: { value: new THREE.Vector2(VOLCANO.x, VOLCANO.z) }, uSun: U.uSun, uSunCol: U.uSunCol, uAsh: U.uAsh, uScale: { value: scale }, uSpeed: { value: speed }, uDens: { value: dens }, uCam: { value: new THREE.Vector3() } },
+      uniforms: { tNoise: { value: noise }, uTime: U.uTime, uNight: U.uNight, uCover: { value: 0.4 }, uHole: { value: 0 }, uGlow: { value: 0 }, uV: { value: new THREE.Vector2(VOLCANO.x, VOLCANO.z) }, uSun: U.uSun, uSunCol: U.uSunCol, uAsh: U.uAsh, uScale: { value: scale }, uSpeed: { value: speed }, uDens: { value: dens }, uCam: { value: new THREE.Vector3() }, uSlice: { value: slice }, uFlash: U.uFlash },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
       vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `uniform sampler2D tNoise; uniform float uTime, uNight, uCover, uHole, uGlow, uAsh, uScale, uSpeed, uDens; uniform vec2 uV; uniform vec3 uSun, uSunCol, uCam; varying vec3 vW;
+      fragmentShader: `uniform sampler2D tNoise; uniform float uTime, uNight, uCover, uHole, uGlow, uAsh, uScale, uSpeed, uDens, uSlice, uFlash; uniform vec2 uV; uniform vec3 uSun, uSunCol, uCam; varying vec3 vW;
         void main(){
           vec2 p = vW.xz * uScale + vec2(uTime * 0.004, uTime * 0.0015) * uSpeed;
           float n = texture2D(tNoise, p).r * 0.55 + texture2D(tNoise, p * 2.7 + 0.3).r * 0.3 + texture2D(tNoise, p * 6.1 - 0.7).r * 0.15;
-          float a = smoothstep(1.0 - uCover, 1.0 - uCover + 0.28, n) * uDens;
+          float edge = uSlice < 0.0 ? 0.0 : abs(uSlice - 0.45) * 0.55; // a slice near the top or bottom of the deck only shows the thickest cloud
+          float a = smoothstep(1.0 - uCover + edge, 1.0 - uCover + edge + 0.28, n) * uDens * (uSlice < 0.0 ? 1.0 : 0.42);
           float dv = distance(vW.xz, uV);
           a *= smoothstep(uHole, uHole + 90.0, dv);                 // the column has punched a hole through
           a *= 1.0 - smoothstep(1000.0, 1500.0, distance(vW.xz, uCam.xz));
@@ -22,9 +26,11 @@ export function buildClouds(scene, U, noise, VOLCANO) {
           float thick = smoothstep(0.4, 1.0, n);
           vec3 lit = mix(vec3(0.95, 0.96, 1.0), uSunCol, 0.45) * (0.55 + 0.45 * max(uSun.y, 0.0));
           vec3 col = mix(lit, lit * 0.62, thick);                    // denser cloud is darker underneath
+          if (uSlice >= 0.0) col *= 0.62 + 0.45 * uSlice;           // and the deck is darker at its base than its top
           col = mix(col, vec3(0.42, 0.4, 0.4), uAsh * 0.7);
           col *= 1.0 - uNight * 0.88;
           col += vec3(1.0, 0.38, 0.1) * uGlow * exp(-dv / 420.0) * (0.6 + 0.4 * thick);   // the lava lights them from below
+          col += vec3(0.85, 0.82, 1.0) * uFlash * exp(-dv / 600.0) * (0.5 + thick) * 1.6;  // lightning flaring inside them
           gl_FragColor = vec4(col, a * 0.85);
         }`,
     });

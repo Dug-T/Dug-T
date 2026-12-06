@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **4.2**: clearer shallows, foam round objects in the water and cliff spray; volumetric cloud deck with lightning on Ultra; a bunker interior with a swinging lamp; a climbable lighthouse with a turning lens; photo mode filters, poses and hide-me.
 - **4.1**: breathing, panting and coughing; bouncing backpacks; trodden grass and wind gusts; lava fountains and tube skylights; tumbling boulders; glowing night surf and a moonlight path on the sea.
 - **4.0**: a new island layout every game (coastline, mountain, hills and inland places); Rush mode, a co-op race for the helicopter's seats.
 - **3.9**: wild boar, thieving monkeys and stranded turtles; fishing rod; stilt hut, rain catcher, drying rack and lava wall; tropical storm event; stranded tourists to rescue.
