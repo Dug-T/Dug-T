@@ -1,7 +1,13 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.7';
+export const VERSION = '3.8';
 
 export const CHANGES = [
+  ['3.8', [
+    'Character creator (👤 CHARACTER on the title screen): body, skin, hairstyle and colour, shirt, trousers or shorts, hat, beard, glasses and your name, with a turning 3D preview. Outfits unlock with achievements: Park ranger, Volcanologist, Coastguard, Diver, Lava runner and the Five-minute legend',
+    'Accessibility (♿ ACCESS): colour-blind modes, larger subtitles and messages, a left-handed phone layout, controller rumble on or off, and keyboard controls you can change',
+    'Co-op: ping a spot for everyone (G, or 📍 on phones), quick chat phrases (T, or 💬), and when you go down a teammate has 45 seconds to reach you and revive you. Other players appear in their own chosen look',
+    'Controllers rumble when you are hurt, when bombs land close by and during earthquakes (where the browser supports it)',
+  ]],
   ['3.7', [
     'Choose how long you have before the surge: the new ⏱ TIMER button on the title screen cycles through Auto (follows the pace), 3, 5, 10, 15, 20, 30, 45, 60 and 90 minutes. The eruption\'s stages stretch or squeeze to fit',
   ]],

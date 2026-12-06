@@ -47,7 +47,7 @@ export class Coop {
       c.on('close', () => { this.conns.delete('host'); this.on = false; this.hooks.onLeave && this.hooks.onLeave('host'); });
       this.peer.on('error', (e) => { clearTimeout(to); rej(e); });
     });
-    this.send({ t: 'hello', name });
+    this.send({ t: 'hello', name, look: this.look });
   }
   receive(from, d) {
     // the host passes on what each player says to everyone else

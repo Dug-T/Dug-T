@@ -60,6 +60,29 @@
   #toast.on { opacity: 1; }
   .coopRow { display: flex; gap: 8px; align-items: center; margin: 8px 0; } .coopRow span { min-width: 90px; text-align: left; } .coopRow input { flex: 1; min-width: 0; font: 700 18px 'Barlow'; padding: 8px 10px; border-radius: 8px; border: 2px solid #fff4; background: #0006; color: #fff; letter-spacing: 2px; } .coopRow .btn { margin: 0; width: auto; padding: 8px 16px; }
   #coopCodeBig { font: 700 42px 'Bebas Neue', 'Barlow'; letter-spacing: 8px; color: #ffd23f; }
+  .cc { min-width: min(820px, 96vw); max-height: 94vh; overflow: auto; } .ccGrid { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: start; }
+  #ccPreview { width: 220px; height: 300px; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #3a2a22, #120c0a); }
+  .ccRow { display: grid; grid-template-columns: 96px 40px 1fr 40px; gap: 6px; align-items: center; margin: 4px 0; } .ccRow .btn { margin: 0; padding: 6px 0; width: auto; } .ccRow b { text-align: center; }
+  .sw { display: inline-block; width: 46px; height: 18px; border-radius: 5px; border: 2px solid #fff6; vertical-align: middle; }
+  #ccOutfits { display: flex; flex-wrap: wrap; gap: 6px; } #ccOutfits .btn { width: auto; margin: 0; padding: 6px 10px; font-size: 13px; } #ccOutfits .locked { opacity: .45; }
+  @media (max-width: 760px), (max-height: 520px) { .ccGrid { grid-template-columns: 150px 1fr; } #ccPreview { width: 150px; height: 220px; } .ccRow { grid-template-columns: 80px 34px 1fr 34px; } }
+  #accRows .ccRow, #keyRows .ccRow { grid-template-columns: 1fr auto; } #accRows .btn, #keyRows .btn { margin: 0; width: auto; min-width: 150px; padding: 6px 12px; }
+  #keyRows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; } #keyRows .btn.wait { background: #ff6a1a; color: #fff; }
+  /* bigger subtitles and messages */
+  body.subs-l #subs { font-size: 21px; } body.subs-l #toast { font-size: 25px; } body.subs-l #prompt { font-size: 19px; }
+  body.subs-xl #subs { font-size: 26px; max-width: 900px; } body.subs-xl #toast { font-size: 30px; } body.subs-xl #prompt { font-size: 22px; } body.subs-xl #banner p { font-size: clamp(18px, 3vw, 28px); }
+  /* colour-blind modes (the whole picture and the HUD) */
+  body.cb-deut #gl, body.cb-deut #hud { filter: url(#cb-assist); } body.cb-prot #gl, body.cb-prot #hud { filter: url(#cb-assist) saturate(1.2); } body.cb-trit #gl, body.cb-trit #hud { filter: url(#cb-trit); }
+  /* left-handed phone layout: look and buttons on the left, movement on the right */
+  body.lefty #stick { left: auto; right: calc(max(18px, env(safe-area-inset-right)) + 14px); }
+  body.lefty #tbtns { right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 10px); }
+  body.lefty #lstick { right: auto; left: calc(max(18px, env(safe-area-inset-left)) + 150px); }
+  .coopOnly { display: none; } body.coop #touch .coopOnly { display: grid; }
+  #tping, #tchat { position: absolute; top: calc(max(10px, env(safe-area-inset-top)) + 130px); right: max(16px, env(safe-area-inset-right)); width: 54px; height: 54px; border-radius: 50%; border: 3px solid #fff8; background: #0007; color: #fff; font-size: 22px; pointer-events: auto; place-items: center; }
+  #tchat { top: calc(max(10px, env(safe-area-inset-top)) + 190px); }
+  #chatPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #120c0aee; border: 2px solid #ff6a1a; border-radius: 14px; padding: 12px; z-index: 30; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: min(460px, 90vw); }
+  #chatPanel .btn { margin: 0; font-size: 15px; } #chatPanel.hidden { display: none; }
+  .bubble { pointer-events: none; }
   #lbTop, #lbBot { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 4; pointer-events: none; transition: height .9s ease; } #lbTop { top: 0; } #lbBot { bottom: 0; }
   body.cine #lbTop, body.cine #lbBot { height: 11vh; } body.cine #hud > *:not(#banner):not(#subs) { opacity: 0; transition: opacity .6s; }
   #banner { position: absolute; inset: 38% 0 auto 0; text-align: center; opacity: 0; transition: opacity .6s; pointer-events: none; }
@@ -193,6 +216,7 @@
   <div id="stick"><div id="knob"></div></div>
   <div id="lstick"><div id="lknob">👁</div></div>
   <button id="tpause" data-k="pause">II</button>
+  <button id="tping" class="coopOnly" data-k="ping">📍</button><button id="tchat" class="coopOnly" data-k="chat">💬</button>
   <div id="tbtns">
     <button data-k="craft">CRAFT</button><button data-k="map">MAP</button><button data-k="jump">JUMP</button>
     <button data-k="camera">CAM</button><button data-k="sprint">SPRINT</button><button data-k="interact" class="big">USE</button>
@@ -214,7 +238,7 @@
     <div class="row"><button class="btn dim" id="diff">PACE: STANDARD</button><button class="btn dim" id="timerBtn">⏱ TIMER: AUTO</button><button class="btn dim" id="gfx">GRAPHICS: HIGH</button></div>
     <div class="row"><button class="btn dim" id="howto">? HOW TO PLAY</button><button class="btn dim" id="snd">SOUND: ON</button><button class="btn dim" id="vox">VOICES: ON</button></div>
     <div class="row"><button class="btn dim" id="achBtn">🏆 AWARDS</button><button class="btn dim" id="dailyBtn">📅 DAILY</button><button class="btn dim" id="modsBtn">⚙ MODIFIERS</button></div>
-    <button class="btn alt" id="coopBtn" style="max-width:380px">👥 CO-OP (ONLINE)</button>
+    <div class="row"><button class="btn dim" id="charBtn">👤 CHARACTER</button><button class="btn alt" id="coopBtn">👥 CO-OP</button><button class="btn dim" id="accBtn">♿ ACCESS</button></div>
     <div id="dailyInfo" class="hidden" style="font-size:12px;opacity:.85;margin-top:4px"></div>
     </div>
     <p id="copyright">© Douglas Thomson</p>
@@ -235,6 +259,7 @@
     <p class="tag">🤿 Press JUMP while swimming to dive (JUMP again to come up). A dive mask (1 cloth, 2 vines) lets you stay down longer and go deeper: the ferry's cargo lies in four crates on the reef off the village, and big groupers cruise around it. 🛩️ A seaplane sits off Raft Beach: two jerrycans of fuel (one at the ranger station, one in the sunken cargo), a log and a rope to patch a float, and you can fly out, but only before the ash gets thick. Three big earthquakes shake the island: landslides block the way between places, cracks open, and the last one brings down the rope bridge over the gorge. Late in the eruption, rafts of pumice float off the coast: you can stand on them, but they choke a boat's engine.</p>
     <p class="tag">👥 <b>Co-op</b>: one player hosts and gets a five-character code, and up to three friends join with it (before or after the game starts). Everyone shares the island, the clock and progress on the escapes: logs on the raft, supplies in the bunker, fuel in the seaplane and so on. Survivors follow whoever recruited them. The host's game is the one that saves.</p>
     <p class="tag">⏱ <b>Timer</b>: on the title screen, choose how long until the final surge, from 3 to 90 minutes. Auto uses the pace's length (Relaxed 40, Standard 24, Hardcore 14, Ultimate 5). The pace still sets how hard everything else is.</p>
+    <p class="tag">👤 Make your own survivor with CHARACTER on the title screen; outfits unlock with achievements. ♿ ACCESS has colour-blind modes, bigger subtitles, a left-handed phone layout and key rebinding. In co-op, press G (📍) to mark a spot for everyone and T (💬) for quick chat; if you go down, a teammate has 45 seconds to revive you.</p>
     <p class="tag">☠️ <b>Ultimate</b> pace: five minutes, one life, no saves, faster hunger and thirst, and everything hurts more.</p>
     <p class="tag">📅 <b>Daily island</b>: the same day length, start and supplies for everyone, changing at midnight (UTC). ⚙ <b>Modifiers</b>: permadeath, no map, no HUD, starving and fragile, for when you know the island too well.</p>
     <p class="tag">Food: grab crabs on the beaches, and craft a fishing spear (a log, a stone and a vine) to spear fish from the shallows. Raw food makes you ill, so cook it: tap USE at a lit fire. Goats live on the high ridges. Build a lean-to (3 logs, 2 vines, 3 palm fronds) for shelter from the ash and a place to sleep. The ranger's quad bike at the station is quicker and climbs steeper than the jeep, and seats two. Rain squalls fill your canteen if you stand out in them. Twelve pages of Dr Osei's journal are scattered over the island. Photo mode is in the pause menu.</p>
@@ -313,6 +338,37 @@
   <div class="ph-btns"><button id="phFovM">−</button><button id="phFovP">+</button><button id="phDof">BLUR: OFF</button><button id="phSnap">📸 SNAP</button><button id="phExit">✕ EXIT</button></div>
 </div>
 <div id="uw"></div><div id="lbTop"></div><div id="lbBot"></div>
+<div id="creator" class="screen hidden">
+  <div class="card cc">
+    <h2>Your survivor</h2>
+    <div class="ccGrid">
+      <canvas id="ccPreview"></canvas>
+      <div>
+        <div class="coopRow"><span>Name</span><input id="ccName" maxlength="14" placeholder="Name"></div>
+        <div id="ccRows"></div>
+        <div class="tag" style="margin:8px 0 4px">Outfits (some are earned with achievements)</div>
+        <div id="ccOutfits"></div>
+      </div>
+    </div>
+    <div class="row" style="max-width:none"><button class="btn dim" id="ccRandom">🎲 RANDOM</button><button class="btn" id="ccDone">✔ DONE</button><button class="btn dim" id="ccCancel">✖ CANCEL</button></div>
+  </div>
+</div>
+<div id="access" class="screen hidden">
+  <div class="card" style="min-width:min(560px,92vw)">
+    <h2>Accessibility</h2>
+    <div id="accRows"></div>
+    <div class="tag" style="margin:10px 0 4px">Keyboard controls: click an action, then press the key you want</div>
+    <div id="keyRows"></div>
+    <div class="row" style="max-width:none"><button class="btn dim" id="keysReset">RESET KEYS</button><button class="btn" id="accBack">◀ BACK</button></div>
+  </div>
+</div>
+<div id="chatPanel" class="hidden"></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <filter id="cb-deut"><feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0"/></filter>
+  <filter id="cb-prot"><feColorMatrix type="matrix" values="0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0"/></filter>
+  <filter id="cb-trit"><feColorMatrix type="matrix" values="1.15 0 -0.15 0 0  0 1.1 -0.1 0 0  0.25 -0.45 1.2 0 0  0 0 0 1 0"/></filter>
+  <filter id="cb-assist"><feColorMatrix type="matrix" values="1.25 -0.25 0 0 0  -0.15 1.05 0.1 0 0  -0.3 -0.1 1.4 0 0  0 0 0 1 0"/></filter>
+</defs></svg>
 <div id="coop" class="screen hidden">
   <div class="card" style="min-width:min(520px,92vw)">
     <h2>Co-op</h2>
@@ -346,7 +402,7 @@
 // every game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'coop', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
+  var files = ['main', 'audio', 'dog', 'flame', 'input', 'island', 'journal', 'wildlife', 'coast', 'coop', 'creator', 'npcs', 'props', 'spectacle', 'survival', 'survivor', 'textures', 'vehicle', 'version', 'voice', 'volcano'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

@@ -1,10 +1,23 @@
 // Keyboard and mouse, touch sticks and buttons, and game controllers, all boiled down to one set of actions.
-const KEYS = {
+export const DEFAULT_KEYS = {
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyE: 'interact', KeyF: 'interact', Enter: 'interact',
   KeyC: 'craft', KeyM: 'map', Tab: 'map', KeyI: 'inventory', Escape: 'pause', KeyP: 'pause', KeyV: 'camera', KeyQ: 'drop',
+  KeyG: 'ping', KeyT: 'chat',
   Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5', Digit6: 'slot6', Digit7: 'slot7', Digit8: 'slot8',
 };
+let KEYS = { ...DEFAULT_KEYS };
+// actions players can move to other keys (the arrows always work for moving as well)
+export const REBINDABLE = ['up', 'down', 'left', 'right', 'sprint', 'jump', 'interact', 'craft', 'map', 'camera', 'ping', 'chat'];
+export function setKeys(custom = {}) {
+  KEYS = { ...DEFAULT_KEYS };
+  for (const [action, code] of Object.entries(custom)) {
+    if (!REBINDABLE.includes(action) || !code) continue;
+    for (const [c, a] of Object.entries(KEYS)) if (a === action && !c.startsWith('Arrow')) delete KEYS[c];
+    KEYS[code] = action;
+  }
+}
+export const keyFor = (action) => { const c = Object.keys(KEYS).find((k) => KEYS[k] === action && !k.startsWith('Arrow')) || ''; return c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('Space', 'Space'); };
 const PAD = { jump: 0, sprint: 1, craft: 2, interact: 3, map: 4, inventory: 5, pause: 9, camera: 11, up: 12, down: 13, left: 14, right: 15 };
 
 export class Input {
@@ -37,6 +50,8 @@ export class Input {
     document.addEventListener('touchstart', () => this.usingPad(false), { passive: true, capture: true });
     if (this.isTouch) document.body.classList.add('touch');
   }
+  // shake the controller (where the browser and pad support it)
+  rumble(strength = 0.5, ms = 200) { if (this.rumbleOn === false) return; try { const p = navigator.getGamepads && [...navigator.getGamepads()].find((q) => q && q.connected); const a = p && p.vibrationActuator; if (a && this.padUsed) a.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strength), weakMagnitude: Math.min(1, strength * 0.7) }); } catch (e) { /* not supported */ } }
   usingPad(on) { if (on === this.padUsed) return; this.padUsed = on; document.body.classList.toggle('pad', on); }
   bindTouch($) {
     const bindStick = (stickId, knobId, setFn, endFn) => {
