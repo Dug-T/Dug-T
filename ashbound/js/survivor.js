@@ -98,7 +98,9 @@ export function buildSurvivor(o = {}) {
   if (o.beard) { const b = sphere(hr * 0.82, hairM, 24, 14); b.position.set(0, 0.015, 0.03); b.scale.set(1.05, 0.9, 1); head.add(b); }
   if (o.glasses) { for (const s of [-1, 1]) { const rim = acc(new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.004, 8, 20), mat('#222', 0.3))); rim.position.set(s * 0.045, 0.113, hr * 1.08); head.add(rim); const arm = acc(new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.005, hr * 1.0), mat('#222', 0.3))); arm.position.set(s * hr * 0.97, 0.115, hr * 0.56); head.add(arm); } const br = acc(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.005, 0.005), mat('#222', 0.3))); br.position.set(0, 0.115, hr * 1.08); head.add(br); }
   // hair and hats
-  const theta = (female ? 0.6 : 0.46) * Math.PI;
+  const style = o.hairStyle || (female ? 'ponytail' : 'short'), longH = style === 'long' || style === 'ponytail';
+  const theta = (longH ? 0.6 : 0.46) * Math.PI;
+  if (style !== 'bald') {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.06, 32, 16, 0, Math.PI * 2, 0, Math.min(theta, 0.46 * Math.PI)), hairM); hair.scale.set(0.97, 1.12, 1.04); hair.position.y = 0.1; hair.rotation.x = -0.25; head.add(hair);
   // longer hair comes down the sides and back, leaving the face open
   if (theta > 0.46 * Math.PI) { const back = new THREE.Mesh(new THREE.SphereGeometry(hr * 1.06, 32, 8, Math.PI / 2 + 0.9, Math.PI * 2 - 1.8, 0.46 * Math.PI, theta - 0.46 * Math.PI), hairM); back.scale.copy(hair.scale); back.position.copy(hair.position); back.rotation.x = -0.25; head.add(back); }
@@ -106,16 +108,17 @@ export function buildSurvivor(o = {}) {
     const hr2 = mat(o.hair || '#2c1a0f', 0.62), rr = (k) => { const v = Math.sin(k * 127.1 + (o.hair || '').length * 3.7) * 43758.5; return v - Math.floor(v); }, locks = [];
     const n = o.hat ? 22 : 44;
     for (let i = 0; i < n; i++) {
-      const az = rr(i) * Math.PI * 2, el = (o.hat ? 0.62 : 0.15) + rr(i + 50) * (o.hat ? 0.3 : 0.75) * (female ? 1.15 : 1);
+      const az = rr(i) * Math.PI * 2, el = (o.hat ? 0.62 : 0.15) + rr(i + 50) * (o.hat ? 0.3 : 0.75) * (longH ? 1.15 : 1);
       if (Math.cos(az) > (o.hat ? 0.1 : 0.45) && el > (o.hat ? 0.3 : 0.62)) continue; // keep the face and forehead clear
-      const len = (female ? 0.07 : 0.045) + rr(i + 9) * 0.035, g = new THREE.ConeGeometry(0.014 + rr(i + 3) * 0.008, len, 5); g.translate(0, -len / 2, 0);
+      const len = (style === 'long' ? 0.12 : longH ? 0.07 : 0.045) + rr(i + 9) * 0.035, g = new THREE.ConeGeometry(0.014 + rr(i + 3) * 0.008, len, 5); g.translate(0, -len / 2, 0);
       const dir = new THREE.Vector3(Math.sin(az) * Math.sin(el), Math.cos(el), Math.cos(az) * Math.sin(el));
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(dir.x * 0.6, -0.8, dir.z * 0.6 - 0.25).normalize());
       g.applyQuaternion(q); g.translate(dir.x * hr * 1.03, 0.1 + dir.y * hr * 1.12, dir.z * hr * 1.03); locks.push(g);
     }
     if (locks.length) { const lm = acc(new THREE.Mesh(mergeGeometries(locks), hr2)); lm.rotation.x = -0.12; head.add(lm); }
   }
-  if (female) { const tail = capsule(0.045, 0.2, hairM, 14); tail.position.set(0, -0.01, -0.12); tail.rotation.x = 0.3; head.add(tail); const band = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.01, 8, 16), mat('#c9473a', 0.6)); band.position.set(0, 0.09, -0.11); band.rotation.x = 0.3; head.add(band); }
+  }
+  if (style === 'ponytail') { const tail = capsule(0.045, 0.2, hairM, 14); tail.position.set(0, -0.01, -0.12); tail.rotation.x = 0.3; head.add(tail); const band = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.01, 8, 16), mat('#c9473a', 0.6)); band.position.set(0, 0.09, -0.11); band.rotation.x = 0.3; head.add(band); }
   if (o.hat === 'cap') {
     const hc = mat(o.hatCol || '#c9473a', 0.7);
     const cap = acc(new THREE.Mesh(new THREE.SphereGeometry(hr * 1.1, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.45), hc)); cap.scale.set(0.98, 0.9, 1.02); cap.position.y = 0.115; head.add(cap);

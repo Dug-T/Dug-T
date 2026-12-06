@@ -21,7 +21,8 @@ import { buildReef, buildCrate, buildSeaplane, Pumice, buildBridge, buildBoulder
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NpcManager, resolveObstacles } from './npcs.js';
 import { ITEMS, RECIPES, ESCAPES, STAGES, DIFFICULTY, FOOD, COOKS, ACHIEVEMENTS, stageAt, newStats, tickStats, Inventory } from './survival.js';
-import { Input } from './input.js';
+import { Input, setKeys, REBINDABLE, keyFor } from './input.js';
+import { openCreator } from './creator.js';
 import { Audio } from './audio.js';
 import { Voice } from './voice.js';
 import { rng, puffTexture, glowTexture } from './textures.js';
@@ -274,7 +275,7 @@ const volcano = new Volcano(scene, world, quality, {
     scareSurvivors(x, z, 60, 8);
     if (!cold) for (const h of props.huts) if (Math.hypot(h.x - x, h.z - z) < r * 1.4 + 3) igniteHut(h);
     if (d < r * 1.5 && !player.inBunker) { const dmg = (cold ? 110 : 75) * (1 - d / (r * 1.5)); hurt(dmg, cold ? 'crushed by a falling rock' : 'blown apart by a lava bomb'); injure(cold ? 'cut' : 'burn'); cam.kick = Math.min(1, cam.kick + 0.6); }
-    else if (d < 60) cam.kick = Math.min(1, cam.kick + 0.25);
+    else if (d < 60) { cam.kick = Math.min(1, cam.kick + 0.25); input.rumble(0.45 * (1 - d / 60), 250); }
     if (d < 28 && !player.inBunker && !player.dead && !game.over && game.t - (game.lastSlow || -99) > 10) { game.slow = 1.1; game.lastSlow = game.t; }
   },
   onLightning: (d) => audio.thunder(d),
@@ -488,7 +489,7 @@ function trySleep(sheltered) {
 
 // ---------------- the player ----------------
 const player = {
-  rig: buildSurvivor(LOOKS.player), x: POIS.camp.x - 2, y: POIS.camp.y, z: POIS.camp.z + 3, vy: 0, yaw: Math.PI, speed: 0, vx: 0, vz: 0,
+  rig: buildSurvivor({ ...LOOKS.player, ...store.get('ash-look', {}), pack: true }), x: POIS.camp.x - 2, y: POIS.camp.y, z: POIS.camp.z + 3, vy: 0, yaw: Math.PI, speed: 0, vx: 0, vz: 0,
   stats: newStats(), inv: new Inventory(), inj: { sprain: 0, burn: 0, cut: 0 }, onGround: true, swimming: false, dead: false, chop: 0, chopTree: null, chopHits: 0, inBunker: false, onRaft: false, inHeli: false, mode: 'move', hurtFlash: 0, lastDmg: '',
 };
 scene.add(player.rig.root);
@@ -500,6 +501,14 @@ for (const r of [player.rig.root, ...npcs.list.map((n) => n.rig.root)]) r.traver
 const axeModel = buildAxe(); axeModel.visible = false; player.rig.arms[1].grip.add(axeModel);
 const spearModel = (() => { const g = new THREE.Group(); const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.6, 8), new THREE.MeshStandardMaterial({ color: '#8a6a40', roughness: 0.9 })); shaft.position.y = 0.4; g.add(shaft); const tip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.18, 6), new THREE.MeshStandardMaterial({ color: '#3a3836', roughness: 0.6 })); tip.position.y = 1.28; g.add(tip); g.rotation.x = Math.PI / 2; g.visible = false; return g; })();
 player.rig.arms[1].grip.add(spearModel);
+// swap in a new look from the character creator: a fresh rig with the tools moved across
+function applyLook(look) {
+  const old = player.rig, rig = buildSurvivor({ ...LOOKS.player, ...look, pack: true });
+  scene.remove(old.root); scene.add(rig.root); player.rig = rig;
+  rig.arms[0].grip.add(torchModel); rig.arms[1].grip.add(axeModel); rig.arms[1].grip.add(spearModel);
+  rig.root.traverse((o) => { if (o.isMesh && !Array.isArray(o.material) && !o.material.transparent) { o.material = o.material.clone(); o.material.userData = { wetU: playerWet }; } });
+  rig.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !m.transparent) world.ashify(m); });
+}
 const cam = { yaw: Math.PI + 0.4, pitch: 0.28, dist: 4.6, distSel: 0, kick: 0, shake: 0 };
 const SWEEP = 5.5;
 const DISTS = [4.6, 7.5, 2.8];
@@ -847,7 +856,7 @@ function quakeEffects(i, quiet) {
 function updateQuakes(dt) {
   const F = game.flags; F.quakes = F.quakes || 0;
   if (F.quakes < QUAKES.length && game.progress >= QUAKES[F.quakes]) {
-    const i = F.quakes++; game.quakeT = 4.5;
+    const i = F.quakes++; game.quakeT = 4.5; input.rumble(0.8, 1500);
     banner('EARTHQUAKE', ['The ground heaves. Somewhere a hillside lets go.', 'Another big one. Cracks are opening in the ground.', i === 2 && bridge ? 'The rope bridge over the gorge tears loose and falls.' : 'The worst yet. The mountain is tearing itself open.'][i], 5);
     audio.noise(5, 60, 0.9, 'lowpass'); scareSurvivors(player.x, player.z, 400, 12); birds.scare(player.x, player.z);
     if (i === 2 && bridge && bridge.deckAt(player.x, player.z) != null) { player.onGround = false; player.vy = -1; }
@@ -888,18 +897,19 @@ function nameTag(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); sp.scale.set(2.2, 0.55, 1); sp.renderOrder = 9; return sp;
 }
-function remoteFor(id, name) {
+function remoteFor(id, name, look) {
   let r = remotes.get(id);
+  if (r && look && !r.hasLook) { dropRemote(id, true); r = null; }
   if (!r) {
-    const rig = buildSurvivor({ ...COOP_LOOKS[coopSlot++ % COOP_LOOKS.length], pack: true }); scene.add(rig.root);
+    const rig = buildSurvivor({ ...(look ? { ...LOOKS.player, ...look } : COOP_LOOKS[coopSlot++ % COOP_LOOKS.length]), pack: true }); scene.add(rig.root);
     rig.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !m.transparent) world.ashify(m); });
     const tag = nameTag(name || 'Player'); scene.add(tag);
-    r = { id, rig, tag, name: name || 'Player', x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, yaw: 0, speed: 0, m: 'move', last: 0 }; remotes.set(id, r);
-    if (game.started) toast(`${r.name} has joined the island`, 3);
+    r = { id, rig, tag, name: name || 'Player', hasLook: !!look, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, yaw: 0, speed: 0, m: 'move', last: 0 }; remotes.set(id, r);
+    if (game.started && !look) toast(`${r.name} has joined the island`, 3);
   }
   return r;
 }
-function dropRemote(id) { const r = remotes.get(id); if (!r) return; scene.remove(r.rig.root); scene.remove(r.tag); remotes.delete(id); toast(`${r.name} has left`, 3); for (const n of npcs.list) if (n.leader === id) { n.leader = 'host'; n.state = 'home'; } }
+function dropRemote(id, quiet) { const r = remotes.get(id); if (!r) return; scene.remove(r.rig.root); scene.remove(r.tag); remotes.delete(id); if (quiet) return; toast(`${r.name} has left`, 3); for (const n of npcs.list) if (n.leader === id) { n.leader = 'host'; n.state = 'home'; } }
 const coop = new Coop({
   onJoin: () => {},
   onLeave: (id) => { if (id === 'host') { toast('The host has left. You are on your own now.', 5); for (const [k] of remotes) dropRemote(k); npcs.me = null; } else dropRemote(id); },
@@ -921,16 +931,19 @@ function mergeShared(f) {
 }
 function vehicleByKey(k) { return k === 'boat' ? boat : k === 'quad' ? quad : k === 'jeep' ? jeep : null; }
 function netReceive(from, d) {
-  if (d.t === 'hello' && coop.isHost) { const r = remoteFor(from, d.name); coop.sendTo(from, { t: 'welcome', seed: gameSeed, diff: difficulty, duration: game.duration, time: game.t, started: game.started, hostName: coop.name, players: [...remotes.values()].map((q) => [q.id, q.name]) }); coop.send({ t: 'joined', id: from, name: r.name }); return; }
+  if (d.t === 'hello' && coop.isHost) { const r = remoteFor(from, d.name, d.look); coop.sendTo(from, { t: 'welcome', seed: gameSeed, diff: difficulty, duration: game.duration, time: game.t, started: game.started, hostName: coop.name, players: [...remotes.values()].map((q) => [q.id, q.name]) }); coop.send({ t: 'joined', id: from, name: r.name }); return; }
   if (d.t === 'joined') { if (d.id !== coop.me) remoteFor(d.id, d.name); return; }
   if (d.t === 'welcome') return onWelcome(d);
   if (d.t === 'full') { setCoopStatus('That game is full (four players).'); return; }
   if (d.t === 'p') {
-    const r = remoteFor(from, d.n); r.tx = d.x; r.ty = d.y; r.tz = d.z; r.tyaw = d.yaw; r.speed = d.s; r.m = d.m; r.v = d.v; r.dead = d.d; r.hidden = d.h; r.last = performance.now();
+    const r = remoteFor(from, d.n, d.lk); r.downed = !!d.dn; r.tx = d.x; r.ty = d.y; r.tz = d.z; r.tyaw = d.yaw; r.speed = d.s; r.m = d.m; r.v = d.v; r.dead = d.d; r.hidden = d.h; r.last = performance.now();
     if (!r.seen) { r.seen = true; r.x = d.x; r.y = d.y; r.z = d.z; r.yaw = d.yaw; }
     if (d.v) { const veh = vehicleByKey(d.v.k); if (veh && !(veh === boat ? player.inBoat : player.inJeep && car === veh)) { veh.x = d.v.x; veh.z = d.v.z; veh.yaw = d.v.yaw; if (veh !== boat) { veh.y = heightAt(veh.x, veh.z); veh.group.position.set(veh.x, veh.y, veh.z); veh.group.rotation.y = veh.yaw; } } }
     return;
   }
+  if (d.t === 'ping') { showPing(d.x, d.y, d.z, (remotes.get(from) || {}).name || 'Someone'); return; }
+  if (d.t === 'chat') { const r = remotes.get(from); const nm = r ? r.name : 'Someone'; $('subs').innerHTML = `<b>💬 ${nm}:</b> ${d.text}`; $('subs').classList.add('on'); subsT = 4; audio.ui(); if (r) showBubble(r, d.text); return; }
+  if (d.t === 'revive') { if (d.to === coop.me && player.downed) { player.downed = false; player.stats.health = 35; player.downT = 0; toast(`${(remotes.get(from) || {}).name || 'A teammate'} got you back on your feet!`, 3); audio.success(); } return; }
   if (d.t === 'take') { const p = pickups[d.i]; if (p && !p.taken) { p.taken = true; scene.remove(p.m); } return; }
   if (d.t === 'fell') { const tr = world.trees[d.i]; if (tr && tr.alive) world.fellTree(tr); return; }
   if (d.t === 'npc') { const n = npcs.byId(d.id); if (!n) return; Object.assign(n, { state: d.state, leader: d.state === 'follow' ? (d.leader === coop.me ? coop.me : d.leader) : n.leader, hurt: d.hurt, wantMet: d.wantMet || n.wantMet, wantKnown: d.wantKnown || n.wantKnown }); if (d.saved && !n.saved) { n.saved = true; n.state = 'saved'; } return; }
@@ -944,6 +957,7 @@ function netReceive(from, d) {
 let netT = 0, syncT = 0;
 const npcKey = (n) => `${n.state}|${n.saved ? 1 : 0}|${n.hurt ? 1 : 0}|${n.leader || ''}`;
 function updateCoop(dt) {
+  if (document.body.classList.contains('coop') !== coop.on) document.body.classList.toggle('coop', coop.on);
   if (!coop.on) return;
   netT -= dt; syncT -= dt;
   // a guest tells the host whenever it changes a survivor itself (recruiting, healing, taking them to safety)
@@ -951,7 +965,7 @@ function updateCoop(dt) {
   if (netT <= 0) {
     netT = 0.1;
     const veh = player.inBoat ? { k: 'boat', x: boat.x, z: boat.z, yaw: boat.yaw } : player.inJeep ? { k: car === quad ? 'quad' : 'jeep', x: car.x, z: car.z, yaw: car.yaw } : null;
-    coop.send({ t: 'p', n: coop.name, x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), s: +(player.inJeep ? Math.abs(car.speed) : player.speed).toFixed(2), m: player.swimming ? 'swim' : player.inJeep || player.inBoat ? 'drive' : player.onRaft ? 'sit' : 'move', v: veh, d: player.dead, h: !!(player.inBunker || player.inHeli || player.inPlane) });
+    coop.send({ t: 'p', n: coop.name, x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), s: +(player.inJeep ? Math.abs(car.speed) : player.speed).toFixed(2), m: player.swimming ? 'swim' : player.inJeep || player.inBoat ? 'drive' : player.onRaft ? 'sit' : 'move', v: veh, d: player.dead, dn: !!player.downed, h: !!(player.inBunker || player.inHeli || player.inPlane), lk: myLookOnce() });
     if (coop.isHost) coop.send({ t: 'npcs', a: npcs.list.map((n) => [n.def.id, +n.x.toFixed(2), +n.z.toFixed(2), +n.yaw.toFixed(2), n.state, n.leader || 'host', n.hurt ? 1 : 0, n.dead ? 1 : 0, n.saved ? 1 : 0, +(n.speed || 0).toFixed(2)]) });
   }
   if (syncT <= 0) { syncT = 1; coop.send(coop.isHost ? { t: 'sync', time: game.t, flags: sharedFlags() } : { t: 'flags', flags: sharedFlags() }); }
@@ -962,9 +976,39 @@ function updateCoop(dt) {
     let dy = (r.tyaw || 0) - r.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2; r.yaw += dy * k;
     const vis = !r.hidden && now - r.last < 8000; r.rig.root.visible = vis; r.tag.visible = vis;
     r.rig.root.position.set(r.x, r.y, r.z); r.rig.root.rotation.y = r.yaw; r.tag.position.set(r.x, r.y + 2.35, r.z);
-    animateSurvivor(r.rig, dt, { mode: r.dead ? 'dead' : r.m, speed: r.speed, tilt: r.m === 'move' ? groundTilt(normalAt(r.x, r.z), r.yaw) : null, pack: true });
+    if (r.bubble) { r.bubble.t -= dt; r.bubble.s.position.set(r.x, r.y + 2.9, r.z); if (r.bubble.t <= 0) { scene.remove(r.bubble.s); r.bubble = null; } }
+    animateSurvivor(r.rig, dt, { mode: r.dead || r.downed ? 'dead' : r.m, speed: r.speed, tilt: r.m === 'move' ? groundTilt(normalAt(r.x, r.z), r.yaw) : null, pack: true });
   }
 }
+// your look goes out with your position every few seconds, so late joiners see you as you are
+let lookT = 0; const myLook = () => ({ ...LOOKS.player, ...store.get('ash-look', {}) });
+function myLookOnce() { lookT -= 0.1; if (lookT > 0) return undefined; lookT = 3; return myLook(); }
+// pings: a beam of light where you're looking, for everyone
+const pings = [];
+function sendPing() {
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir); const p = camera.position.clone(); let hit = null;
+  for (let d = 2; d < 260 && !hit; d += 2) { p.addScaledVector(dir, 2); if (p.y <= Math.max(heightAt(p.x, p.z), seaY())) hit = p.clone(); }
+  if (!hit) hit = new THREE.Vector3(player.x, player.y, player.z);
+  coop.send({ t: 'ping', x: +hit.x.toFixed(1), y: +hit.y.toFixed(1), z: +hit.z.toFixed(1) }); showPing(hit.x, hit.y, hit.z, coop.name);
+}
+const pingMat = new THREE.MeshBasicMaterial({ color: '#ffb020', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+function showPing(x, y, z, name) {
+  const g = new THREE.Group(), beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 60, 10, 1, true), pingMat); beam.position.y = 30; g.add(beam);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 32), pingMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.2; g.add(ring);
+  const tag = nameTag('📍 ' + name); tag.position.y = 4; g.add(tag);
+  g.position.set(x, y, z); scene.add(g); pings.push({ g, x, z, name, t: 12 }); audio.ui(); toast(`📍 ${name} marked a spot`, 2);
+}
+function updatePings(dt) { for (let i = pings.length - 1; i >= 0; i--) { const p = pings[i]; p.t -= dt; p.g.children[1].scale.setScalar(1 + (12 - p.t) % 1.5); if (p.t <= 0) { scene.remove(p.g); pings.splice(i, 1); } } }
+// quick chat
+const CHAT = ['Over here!', 'Follow me', 'I need help!', 'Found something useful!', 'Get to high ground!', 'Let\'s go!'];
+let chatOpen = false;
+function toggleChat() {
+  chatOpen = !chatOpen; show('chatPanel', chatOpen);
+  if (chatOpen) { $('chatPanel').innerHTML = CHAT.map((c, i) => `<button class="btn dim" data-c="${i}">${i + 1}. ${c}</button>`).join(''); $('chatPanel').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => sendChat(+b.dataset.c)); }
+}
+function sendChat(i) { const text = CHAT[i]; coop.send({ t: 'chat', text }); $('subs').innerHTML = `<b>💬 ${coop.name}:</b> ${text}`; $('subs').classList.add('on'); subsT = 3; chatOpen = false; show('chatPanel', false); }
+function showBubble(r, text) { if (r.bubble) scene.remove(r.bubble.s); const s = nameTag('💬 ' + text); s.scale.set(3.4, 0.85, 1); s.material.map.needsUpdate = true; scene.add(s); r.bubble = { s, t: 4 }; }
+
 function setCoopStatus(html) { $('coopStatus').innerHTML = html; }
 function onWelcome(d) {
   if (!game.started && (d.seed !== gameSeed || d.diff !== difficulty || daily)) {
@@ -1286,6 +1330,7 @@ function nearestInteractable() {
     for (const f of groupers) if (!f.caught && Math.hypot(f.g.position.x - px, f.g.position.z - pz) < 3.2) return player.inv.count('spear') ? { kind: 'grouper', f, label: 'Spear the <b>grouper</b>' } : { kind: 'none', label: 'A huge grouper. A spear would get it' };
     return null;
   }
+  for (const r of remotes.values()) if (r.downed && Math.hypot(r.x - px, r.z - pz) < 2.6) return { kind: 'revive', r, label: `<b>Revive ${r.name}</b>` };
   if (Math.hypot(seaplane.position.x - px, seaplane.position.z - pz) < 7) return planePrompt();
   // the dog, and any survivor you're facing, come before everything else around them
   if (!dog.follow && !dog.dead && Math.hypot(dog.x - px, dog.z - pz) < 4) return { kind: 'dog', label: 'Call <b>Biscuit</b>' };
@@ -1376,6 +1421,7 @@ function doInteract(it) {
   else if (it.kind === 'boat') enterBoat();
   else if (it.kind === 'rourke') rourkeTalk();
   else if (it.kind === 'seismo') placeSeismo(it.i);
+  else if (it.kind === 'revive') { coop.send({ t: 'revive', to: it.r.id }); it.r.downed = false; toast(`You help ${it.r.name} up`, 2); audio.success(); }
   else if (it.kind === 'crate') { (game.flags.crates ||= [])[it.c.i] = true; const loot = CRATE_LOOT[it.c.i]; for (const [k, v] of Object.entries(loot)) player.inv.add(k, v); audio.pickup(); toast('The ferry\'s cargo: ' + Object.entries(loot).map(([k, v]) => `${v} × ${ITEMS[k].name}`).join(', '), 4); if (game.flags.crates.filter(Boolean).length >= 4) unlock('diver'); }
   else if (it.kind === 'grouper') { it.f.caught = true; player.inv.add('grouper'); player.rig.chopT = 0.7; player.strikeTool = 'spear'; audio.splash(); toast('Got it! A grouper the size of a dog.', 3); unlock('grouper'); (game.flags.groupers ||= []).push(groupers.indexOf(it.f)); }
   else if (it.kind === 'planeFuel') { player.inv.add('jerrycan', -1); game.flags.planeFuel = (game.flags.planeFuel || 0) + 1; audio.craft(); toast(`Fuel in: ${game.flags.planeFuel} of 2`, 2); }
@@ -1522,9 +1568,14 @@ function renderInv() {
 }
 
 // ---------------- damage, death and endings ----------------
-function hurt(amount, cause) { if (player.dead || game.over) return; amount *= (mods.fragile ? 1.6 : 1) * (difficulty === 'ultimate' ? 1.3 : 1); player.stats.health -= amount; player.hurtFlash = 1; player.lastDmg = cause; audio.hurt(); if (player.stats.health <= 0) die(cause); }
+function hurt(amount, cause) { if (player.dead || game.over || player.downed) return; input.rumble(Math.min(1, amount / 35), 180); amount *= (mods.fragile ? 1.6 : 1) * (difficulty === 'ultimate' ? 1.3 : 1); player.stats.health -= amount; player.hurtFlash = 1; player.lastDmg = cause; audio.hurt(); if (player.stats.health <= 0) die(cause); }
+const LETHAL = /surge|lava|tsunami|lahar|bled out|gas/;
 function die(cause) {
-  if (game.over) return; player.dead = true; game.over = true; game.ending = 'dead'; unlock('end_dead');
+  if (game.over) return;
+  if (coop.on && !player.downed && !LETHAL.test(cause) && [...remotes.values()].some((r) => !r.dead && !r.downed && !r.hidden)) {
+    player.downed = true; player.downT = 45; player.downCause = cause; player.stats.health = 1; player.speed = 0;
+    banner('YOU\'RE DOWN', 'Hang on: a teammate can revive you if they reach you in the next 45 seconds.', 5); audio.hurt(); input.rumble(1, 600); return;
+  } player.dead = true; game.over = true; game.ending = 'dead'; unlock('end_dead');
   audio.fail(); store.del(SAVE_KEY);
   setTimeout(() => endScreen('YOU DIDN\'T MAKE IT', `You were ${cause}. The mountain keeps its island.`), 2200);
 }
@@ -1681,6 +1732,12 @@ const tmpN = new THREE.Vector3();
 function updatePlayer(dt) {
   const s = player.stats, mv = input.move();
   if (player.inHeli || player.inPlane) return;
+  if (player.downed) {
+    player.downT -= dt; player.rig.root.position.set(player.x, player.y, player.z); animateSurvivor(player.rig, dt, { mode: 'dead' });
+    if (Math.floor(player.downT) !== Math.floor(player.downT + dt)) setText('prompt', `Down: ${Math.ceil(player.downT)}s for a teammate to reach you`);
+    if (player.downT <= 0) { player.downed = false; die('bled out waiting for help'); }
+    return;
+  }
   if (player.inJeep) { driveTick(dt); return; }
   if (player.inBoat) { boatTick(dt); return; }
   if (player.onRaft) { updateRaft(dt, mv); return; }
@@ -1986,7 +2043,8 @@ function updateHUD(dt) {
   for (const n of npcs.list) if (!n.dead && !n.saved && n.state !== 'follow') items.push({ x: n.x, z: n.z, icon: '🧍', name: n.def.name.split(' ').pop() });
   for (const w of wantedMarkers()) items.push(w);
   if (ship) items.push({ x: ship.position.x, z: ship.position.z, icon: '🚢', name: 'Ship' });
-  for (const r of remotes.values()) if (!r.hidden) items.push({ x: r.x, z: r.z, icon: '🙂', name: r.name });
+  for (const r of remotes.values()) if (!r.hidden) items.push({ x: r.x, z: r.z, icon: r.downed ? '🆘' : '🙂', name: r.name });
+  for (const p of pings) items.push({ x: p.x, z: p.z, icon: '📍', name: p.name });
   if (!planeGrounded()) items.push({ x: seaplane.position.x, z: seaplane.position.z, icon: '🛩️', name: 'Seaplane' });
   if (player.inv.count('seismo')) seisSites.forEach((q, i) => { if (!(game.flags.seis || [])[i]) items.push({ x: q.x, z: q.z, icon: '📡', name: 'Seismometer site' }); });
   if (!rourke.dead && !rourke.gone) items.push({ x: rourke.x, z: rourke.z, icon: '🧔', name: 'Rourke' });
@@ -2179,6 +2237,41 @@ const relaunch = (mode) => { store.set('ash-mode', mode); store.del(SAVE_KEY); s
 $('play').onclick = () => { if (daily || (saved && saved.v === 1)) relaunch('normal'); else { store.del(SAVE_KEY); startGame(null); } }; // a new game is a new mountain: reload with a fresh seed
 $('continue').onclick = () => startGame(saved);
 $('dailyBtn').onclick = () => relaunch('daily');
+// ---- your survivor ----
+let closeCreator = null;
+$('charBtn').onclick = () => { show('creator'); closeCreator = openCreator({ $, store, achieved, onDone: (look) => { applyLook(look); $('coopName').value = store.get('ash-name', ''); } }); };
+$('ccDone').onclick = () => { if (closeCreator) closeCreator(true); closeCreator = null; show('creator', false); toast('Looking good', 1.5); };
+$('ccCancel').onclick = () => { if (closeCreator) closeCreator(false); closeCreator = null; show('creator', false); };
+// ---- accessibility ----
+const acc = Object.assign({ cb: 'off', subs: 'm', lefty: false, rumble: true }, store.get('ash-acc', {}));
+function applyAcc() {
+  for (const k of ['deut', 'prot', 'trit']) document.body.classList.toggle('cb-' + k, acc.cb === k);
+  document.body.classList.toggle('subs-l', acc.subs === 'l'); document.body.classList.toggle('subs-xl', acc.subs === 'xl');
+  document.body.classList.toggle('lefty', acc.lefty); input.rumbleOn = acc.rumble;
+}
+const ACC_ROWS = [
+  ['Colour-blind mode', 'cb', ['off', 'deut', 'prot', 'trit'], { off: 'Off', deut: 'Deuteranopia (green)', prot: 'Protanopia (red)', trit: 'Tritanopia (blue)' }],
+  ['Subtitles and messages', 'subs', ['m', 'l', 'xl'], { m: 'Normal', l: 'Large', xl: 'Extra large' }],
+  ['Phone layout', 'lefty', [false, true], { false: 'Right-handed', true: 'Left-handed' }],
+  ['Controller rumble', 'rumble', [true, false], { true: 'On', false: 'Off' }],
+];
+let keyWait = null;
+function renderAcc() {
+  $('accRows').innerHTML = ACC_ROWS.map(([label, k, list, names], i) => `<div class="ccRow"><span>${label}</span><button class="btn dim" data-a="${i}">${names[acc[k]]}</button></div>`).join('');
+  $('accRows').querySelectorAll('[data-a]').forEach((b) => b.onclick = () => { const [, k, list] = ACC_ROWS[+b.dataset.a]; acc[k] = list[(list.indexOf(acc[k]) + 1) % list.length]; store.set('ash-acc', acc); applyAcc(); renderAcc(); });
+  const NAMES = { up: 'Forward', down: 'Back', left: 'Left', right: 'Right', sprint: 'Sprint', jump: 'Jump / dive', interact: 'Use', craft: 'Crafting', map: 'Map', camera: 'Camera', ping: 'Co-op ping', chat: 'Co-op chat' };
+  $('keyRows').innerHTML = REBINDABLE.map((a) => `<div class="ccRow"><span>${NAMES[a]}</span><button class="btn dim${keyWait === a ? ' wait' : ''}" data-k2="${a}">${keyWait === a ? 'Press a key...' : keyFor(a) || '—'}</button></div>`).join('');
+  $('keyRows').querySelectorAll('[data-k2]').forEach((b) => b.onclick = () => { keyWait = b.dataset.k2; renderAcc(); });
+}
+addEventListener('keydown', (e) => {
+  if (!keyWait) return; e.preventDefault(); e.stopPropagation();
+  if (e.code !== 'Escape') { const keys = store.get('ash-keys', {}); keys[keyWait] = e.code; store.set('ash-keys', keys); setKeys(keys); }
+  keyWait = null; renderAcc();
+}, true);
+$('accBtn').onclick = () => { renderAcc(); show('access'); };
+$('accBack').onclick = () => { keyWait = null; show('access', false); };
+$('keysReset').onclick = () => { store.del('ash-keys'); setKeys({}); renderAcc(); };
+setKeys(store.get('ash-keys', {})); applyAcc();
 // ---- co-op lobby ----
 $('coopName').value = store.get('ash-name', '') || '';
 $('coopBtn').onclick = () => show('coop');
@@ -2192,7 +2285,7 @@ $('coopHost').onclick = async () => {
 $('coopStart').onclick = () => { show('coop', false); startGame(null); toast(`Co-op code: ${coop.code}`, 6); };
 const joinCoop = async (code, name) => {
   setCoopStatus('Looking for that game...');
-  try { await coop.join(code, name); setCoopStatus('Connected! Waiting for the host...'); }
+  try { coop.look = myLook(); await coop.join(code, name); setCoopStatus('Connected! Waiting for the host...'); }
   catch (e) { store.del('ash-coop-join'); setCoopStatus((e.type === 'peer-unavailable' ? 'No game found with that code.' : 'Could not join: ' + (e.message || e.type || e)) + ' Check the code and try again.'); }
 };
 $('coopJoin').onclick = () => { const code = ($('coopCode').value || '').trim().toUpperCase(); if (code.length !== 5) { setCoopStatus('Game codes are five letters and numbers.'); return; } joinCoop(code, coopName()); };
@@ -2248,7 +2341,10 @@ function frame(now) {
       else if (input.pressed('inventory')) openMenu('craft');
     } else if (menu === 'craft' && (input.pressed('craft') || input.pressed('inventory'))) closeMenu();
     else if (menu === 'map' && input.pressed('map')) closeMenu();
-    for (let i = 1; i <= 8; i++) if (!menu && input.pressed('slot' + i)) useSlot(i - 1);
+    if (coop.on && !menu && input.pressed('ping')) sendPing();
+    if (coop.on && !menu && input.pressed('chat')) toggleChat();
+    if (chatOpen) { for (let i = 1; i <= CHAT.length; i++) if (input.pressed('slot' + i)) sendChat(i - 1); }
+    else for (let i = 1; i <= 8; i++) if (!menu && input.pressed('slot' + i)) useSlot(i - 1);
   }
   if (game.photo && input.pressed('craft')) game.snap = true;
   if (game.started && !game.paused && !game.photo) {
@@ -2271,7 +2367,7 @@ function frame(now) {
     npcs.update(dt, { player, playerFor: (n) => (n.leader && n.leader !== 'host' && remotes.get(n.leader)) || null, remote: coop.on && !coop.isHost, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
     updateHeli(dt);
     wild.update(dt, { player, stageIdx: vfx.stageIdx, heatAt: hazardAt });
-    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt);
+    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt);
     updateGas(dt, vfx.stageIdx); updateWaypoint(dt); updateBroadcasts();
     if (player.wasSwimming && !player.swimming && !player.inBoat) lensBurst = 14;
     updateLens(dt, lensBurst); lensBurst = 0;
