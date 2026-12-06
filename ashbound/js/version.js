@@ -1,7 +1,10 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '3.6';
+export const VERSION = '3.7';
 
 export const CHANGES = [
+  ['3.7', [
+    'Choose how long you have before the surge: the new ⏱ TIMER button on the title screen cycles through Auto (follows the pace), 3, 5, 10, 15, 20, 30, 45, 60 and 90 minutes. The eruption\'s stages stretch or squeeze to fit',
+  ]],
   ['3.6', [
     'Online co-op for up to four players: choose CO-OP on the title screen, host a game and share its five-character code, or type a friend\'s code to join, even after they have started',
     'Everyone shares the same island and clock, sees each other with name tags (and on the compass and map), and pools progress on the escapes: raft logs, bunker supplies, the radio, the beacon, seaplane fuel, sunken crates and seismometers',

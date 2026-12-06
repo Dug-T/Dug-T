@@ -42,6 +42,10 @@ const store = {
 let quality = store.get('ash-gfx', 'high');
 let soundOn = store.get('ash-snd', true);
 let difficulty = store.get('ash-diff', 'standard');
+// how long until the surge: 0 means whatever the pace says, otherwise a number of minutes chosen on the title screen
+const TIMERS = [0, 3, 5, 10, 15, 20, 30, 45, 60, 90];
+let timerMin = store.get('ash-timer', 0); if (!TIMERS.includes(timerMin)) timerMin = 0;
+const chosenDuration = () => (timerMin || DIFFICULTY[difficulty].minutes) * 60;
 let showFps = store.get('ash-fps', true);
 let voicesOn = store.get('ash-voice', true);
 // the daily island: a seed from today's date shuffles the supplies, the weather, where you start and how long the mountain gives you
@@ -247,7 +251,7 @@ const world = buildIsland(scene, quality);
 const props = buildProps(scene, world, quality);
 const U = world.uniforms;
 const game = {
-  running: false, paused: false, started: false, over: false, t: 0, duration: DIFFICULTY[difficulty].minutes * 60, progress: 0, stage: STAGES[0],
+  running: false, paused: false, started: false, over: false, t: 0, duration: chosenDuration(), progress: 0, stage: STAGES[0],
   flags: { talkedAmara: false, raft: { wood: 0, rope: 0, tarp: 0 }, bunker: { water: 0, food: 0, mask: 0 }, radioFixed: false, heliT: -1, heliState: 'away', sealed: false, launched: false, pastReef: false },
   ending: null, intro: 0, saved: 0, journal: new Set(), stats: { crabs: 0, fish: 0, cooked: 0, quadDist: 0, slept: 0, photos: 0 }, rain: 0, wet: 0, seaFlash: 0, rainCatch: 0, photo: null, deaths: 0, bombsNear: 0, startedAt: 0, lastSave: 0, fpsAcc: 0, fpsN: 0,
 };
@@ -1552,7 +1556,7 @@ function endScreen(title, text) {
   const alive = npcs.list.filter((n) => !n.dead).length;
   $('endStats').innerHTML = `<span>Outcome</span><b>${game.ending === 'dead' ? 'Lost' : game.ending === 'raft' ? 'Escaped by raft' : game.ending === 'tube' ? 'Survived in a lava tube' : game.ending === 'boat' ? 'Escaped in the skiff' : game.ending === 'rescue' ? 'Rescued by helicopter' : 'Survived in the bunker'}</b>
     <span>Survivors brought with you</span><b>${game.saved} of ${npcs.list.length}</b><span>Survivors still alive</span><b>${alive}</b><span>Biscuit the dog</span><b>${dog.saved ? 'safe' : dog.dead ? 'lost' : 'left behind'}</b><span>Journal pages</span><b>${game.journal.size} of ${PAGES.length}</b>
-    <span>Time to spare</span><b>${game.ending === 'dead' || game.ending === 'bunker' ? '—' : `${m}:${String(s).padStart(2, '0')}`}</b><span>Pace</span><b>${daily ? 'Daily island ' + todayKey : DIFFICULTY[difficulty].name}</b>${Object.keys(MODS).filter((k) => mods[k]).length ? `<span>Modifiers</span><b>${Object.keys(MODS).filter((k) => mods[k]).map((k) => MODS[k].split(':')[0]).join(', ')}</b>` : ''}`;
+    <span>Time to spare</span><b>${game.ending === 'dead' || game.ending === 'bunker' ? '—' : `${m}:${String(s).padStart(2, '0')}`}</b><span>Pace</span><b>${daily ? 'Daily island ' + todayKey : DIFFICULTY[difficulty].name + ' · ' + Math.round(game.duration / 60) + ' min'}</b>${Object.keys(MODS).filter((k) => mods[k]).length ? `<span>Modifiers</span><b>${Object.keys(MODS).filter((k) => mods[k]).map((k) => MODS[k].split(':')[0]).join(', ')}</b>` : ''}`;
   if (game.ending !== 'dead' && npcs.list.every((n) => n.saved) && dog.saved) unlock('everyone');
   game.running = false; if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -2153,8 +2157,15 @@ for (const id of ['vox', 'vox2']) $(id).textContent = 'VOICES: ' + (voicesOn ? '
 if (!voice.ok) for (const id of ['vox', 'vox2']) { $(id).textContent = 'VOICES: N/A'; $(id).disabled = true; }
 for (const id of ['snd', 'snd2']) $(id).textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
 const diffs = Object.keys(DIFFICULTY);
-$('diff').onclick = () => { difficulty = diffs[(diffs.indexOf(difficulty) + 1) % diffs.length]; store.set('ash-diff', difficulty); $('diff').textContent = 'PACE: ' + DIFFICULTY[difficulty].name.toUpperCase(); toast(DIFFICULTY[difficulty].desc, 3); };
+$('diff').onclick = () => { difficulty = diffs[(diffs.indexOf(difficulty) + 1) % diffs.length]; store.set('ash-diff', difficulty); timerLabel(); $('diff').textContent = 'PACE: ' + DIFFICULTY[difficulty].name.toUpperCase(); toast(DIFFICULTY[difficulty].desc, 3); };
 $('diff').textContent = 'PACE: ' + DIFFICULTY[difficulty].name.toUpperCase();
+// the timer: tap to cycle through lengths (Auto follows the pace)
+const timerLabel = () => { $('timerBtn').textContent = timerMin ? `⏱ TIMER: ${timerMin} MIN` : `⏱ TIMER: AUTO (${DIFFICULTY[difficulty].minutes})`; };
+$('timerBtn').onclick = () => {
+  timerMin = TIMERS[(TIMERS.indexOf(timerMin) + 1) % TIMERS.length]; store.set('ash-timer', timerMin); timerLabel();
+  toast(timerMin ? `${timerMin} minutes until the final surge.${daily ? ' (The daily island keeps its own length.)' : ''} The eruption's stages stretch or squeeze to fit.` : `Timer follows the pace: ${DIFFICULTY[difficulty].minutes} minutes.`, 3);
+};
+timerLabel();
 $('fpsBtn').onclick = () => { showFps = !showFps; store.set('ash-fps', showFps); $('fps').style.display = showFps ? 'block' : 'none'; $('fpsBtn').textContent = 'FPS COUNTER: ' + (showFps ? 'ON' : 'OFF'); };
 $('fpsBtn').textContent = 'FPS COUNTER: ' + (showFps ? 'ON' : 'OFF'); $('fps').style.display = showFps ? 'block' : 'none';
 $('quit').onclick = () => { voice.stop(); save(); location.reload(); };
@@ -2197,7 +2208,7 @@ if (store.get('ash-autostart', false)) { store.del('ash-autostart'); setTimeout(
 function startGame(data) {
   audio.init(); audio.setOn(soundOn);
   show('title', false); menu = null; input.enabled = true;
-  game.duration = DIFFICULTY[difficulty].minutes * 60;
+  game.duration = chosenDuration();
   if (data) { try { load(data); } catch (e) { console.error(e); } }
   else if (daily) {
     // today's island: everyone who plays today gets the same length of day, the same start and the same weather
