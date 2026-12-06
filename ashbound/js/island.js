@@ -237,7 +237,7 @@ export function buildIsland(scene, quality) {
   world.heightTex = hTex;
 
   // ---- the sea ----
-  U.uSeaY = { value: SEA }; U.uSwell = { value: 0.6 };
+  U.uSeaY = { value: SEA }; U.uSwell = { value: 0.6 }; U.uSwim = { value: new THREE.Vector3(0, 0, 0) };
   U.uSun = { value: new THREE.Vector3(0.3, 0.8, 0.5) }; U.uSunCol = { value: new THREE.Color('#fff2d0') }; U.uSky = { value: new THREE.Color('#8fc4ec') };
   const seaMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
@@ -266,7 +266,7 @@ export function buildIsland(scene, quality) {
         vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY, uSwell; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
+    fragmentShader: `uniform float time, uW, uAsh, uRain, uSeaY, uSwell, uNightS; uniform vec3 uSwim; uniform sampler2D tHeight, tNoise; uniform vec3 uSun, uSunCol, uSky, deepCol, shallowCol; uniform vec4 uGlow[8]; uniform sampler2D tReflect; uniform float uReflect;
       varying vec3 vW; varying vec3 vN; varying vec4 vRefl; varying float vCrest;
       #include <fog_pars_fragment>
       void main(){
@@ -276,6 +276,7 @@ export function buildIsland(scene, quality) {
         float n3 = texture2D(tNoise, vW.xz * 0.012 - time * 0.004).r;
         vec3 col = mix(shallowCol, deepCol, smoothstep(0.0, 16.0, depth + (n3 - 0.5) * 6.0));
         col = mix(col, vec3(0.35, 0.37, 0.4), uAsh * 0.6);
+        col *= mix(1.0, 0.16, uNightS); // the water goes dark at night (it was lit as if by day)
         float flood = smoothstep(-0.6, 0.6, th) * step(0.6, uSeaY); // the tsunami over normally dry land: churning brown water
         // breakers along the shore and foam patches
         float band = depth + n * 1.6 - 0.9 + 0.45 * sin(time * 1.4 - depth * 1.6 + n * 5.0);
@@ -296,9 +297,16 @@ export function buildIsland(scene, quality) {
         col = mix(col, skyR, uReflect > 0.5 ? 0.25 + fres * 0.65 : fres * 0.75);
         vec3 Hh = normalize(V + normalize(uSun)); float sp = max(dot(Nr, Hh), 0.0), sp2 = max(dot(Nn, Hh), 0.0);
         col += uSunCol * (pow(sp, 420.0) * 4.0 + pow(sp2, 20.0) * 0.12) * (1.0 - uAsh * 0.8);
+        // a path of moonlight across the water at night
+        { vec3 Hm = normalize(V - normalize(uSun)); col += vec3(0.62, 0.72, 0.95) * (pow(max(dot(Nr, Hm), 0.0), 300.0) * 2.2 + pow(max(dot(Nn, Hm), 0.0), 40.0) * 0.05) * uNightS * (1.0 - uAsh); }
         // the lava's glow on the water
         for (int gi = 0; gi < 8; gi++) { float gd = distance(vW.xz, uGlow[gi].xy); col += vec3(1.0, 0.4, 0.1) * uGlow[gi].w * smoothstep(uGlow[gi].z * 2.2, 0.0, gd) * (0.5 + 0.3 * sin(time * 2.5 + gd * 0.4)); }
-        col = mix(col, vec3(0.96, 0.98, 1.0), foam);
+        col = mix(col, vec3(0.96, 0.98, 1.0), foam * (1.0 - uNightS * 0.85));
+        // bioluminescence: at night the breaking surf, and the water around a swimmer, glow blue
+        // only where the waves actually break (a thin, flickering line along the surf), plus a swirl around a swimmer
+        float breakers = smoothstep(0.55, 0.95, foam) * smoothstep(0.45, 0.8, texture2D(tNoise, vW.xz * 0.21 + vec2(time * 0.05, 0.0)).r);
+        float glowW = (breakers + smoothstep(3.5, 0.0, distance(vW.xz, uSwim.xy)) * uSwim.z * (0.5 + 0.5 * sin(time * 6.0 + n * 9.0))) * smoothstep(0.6, 1.0, uNightS) * (1.0 - uAsh * 0.9);
+        col += vec3(0.05, 0.45, 0.95) * glowW * (0.6 + 0.4 * sin(time * 2.0 + vW.x * 0.3 + n * 6.0)) * 0.9;
         // raindrops pocking the surface
         if (uRain > 0.01) { float rr = texture2D(tNoise, vW.xz * 1.3 + vec2(time * 1.7, -time * 1.3)).r; col += vec3(0.6) * smoothstep(0.8, 0.84, rr) * uRain * 0.5; col = mix(col, col * 0.8 + vec3(0.06, 0.07, 0.08), uRain * 0.5); }
         float alpha = mix(0.6, 0.94, smoothstep(0.0, 7.0, depth)); alpha = max(alpha, foam);
@@ -309,7 +317,7 @@ export function buildIsland(scene, quality) {
       }`,
   });
   // UniformsUtils.merge copies uniforms, so point the shared ones back at the live values
-  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY, uSwell: U.uSwell });
+  Object.assign(seaMat.uniforms, { time: U.uTime, uSun: U.uSun, uSunCol: U.uSunCol, uSky: U.uSky, uAsh: U.uAsh, uGlow: U.uGlow, uRain: U.uRain, uSeaY: U.uSeaY, uSwell: U.uSwell, uNightS: U.uNight, uSwim: U.uSwim });
   const seaGeo = new THREE.PlaneGeometry(2, 2, hi ? 200 : 120, hi ? 200 : 120);
   { const sp = seaGeo.attributes.position, warp = (u) => Math.sign(u) * Math.pow(Math.abs(u), 1.7) * 1500; for (let i = 0; i < sp.count; i++) sp.setXY(i, warp(sp.getX(i)), warp(sp.getY(i))); }
   const sea = new THREE.Mesh(seaGeo, seaMat);
@@ -422,10 +430,15 @@ export function buildIsland(scene, quality) {
   // chain shader hooks so a material can both sway and grey over with ash
   const hook = (mat, fn) => { const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh) => { if (prev) prev(sh); fn(sh); }; };
   // wind: the whole plant bends more the higher up it is (exp shapes the curve), leaves flutter on top of that
+  // where people and vehicles have gone through, the grass stays flattened for a while (a 256 x 256 map over the island)
+  const TR = 256, trData = new Uint8Array(TR * TR), trTex = new THREE.DataTexture(trData, TR, TR, THREE.RedFormat, THREE.UnsignedByteType);
+  trTex.minFilter = trTex.magFilter = THREE.LinearFilter; trTex.needsUpdate = true; U.tTrample = { value: trTex };
+  world.trample = (x, z, r, k) => { const cx = (x / W + 0.5) * TR, cz = (z / W + 0.5) * TR, rr = r / W * TR + 0.5; for (let j = Math.floor(cz - rr); j <= cz + rr; j++) for (let i = Math.floor(cx - rr); i <= cx + rr; i++) { if (i < 0 || j < 0 || i >= TR || j >= TR) continue; const d = Math.hypot(i - cx, j - cz) / rr; if (d > 1) continue; const id = j * TR + i; trData[id] = Math.min(255, trData[id] + k * (1 - d) * 255); } trTex.needsUpdate = true; };
+  world.untrample = (amt) => { for (let i = 0; i < trData.length; i++) if (trData[i]) trData[i] = Math.max(0, trData[i] - amt); trTex.needsUpdate = true; };
   const sway = (mat, height, exp = 1, flutter = 1, push = false) => hook(mat, (sh) => {
-    sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uPush = U.uPush; sh.uniforms.uPush2 = U.uPush2;
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uWind = U.uWind; sh.uniforms.uPush = U.uPush; sh.uniforms.uPush2 = U.uPush2; sh.uniforms.tTrample = U.tTrample;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind; uniform vec4 uPush, uPush2;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime, uWind; uniform vec4 uPush, uPush2; uniform sampler2D tTrample;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
         float seed = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;
@@ -434,6 +447,10 @@ export function buildIsland(scene, quality) {
         #endif
         float k = pow(smoothstep(0.0, 1.0, position.y / ${height.toFixed(1)}), ${exp.toFixed(1)}) * uWind;
         float gust = sin(uTime * 1.6 + seed) + 0.5 * sin(uTime * 0.37 + seed * 0.3);
+        #ifdef USE_INSTANCING
+        // gusts roll across open ground as waves you can watch coming
+        gust += 1.6 * pow(max(0.0, sin(dot(instanceMatrix[3].xz, vec2(0.045, 0.03)) - uTime * 1.9)), 3.0);
+        #endif
         transformed.x += gust * 0.35 * k + sin(uTime * 4.1 + seed * 2.0) * 0.08 * k * ${flutter.toFixed(1)};
         transformed.z += cos(uTime * 1.3 + seed * 1.7) * 0.3 * k;
         ${push ? `#ifdef USE_INSTANCING
@@ -442,7 +459,10 @@ export function buildIsland(scene, quality) {
           for (int pi = 0; pi < 2; pi++) { vec4 P = pi == 0 ? uPush : uPush2; if (P.w <= 0.0) continue;
             vec2 d = o.xz - P.xy; float dl = length(d); float pk = smoothstep(P.z, P.z * 0.25, dl) * P.w * smoothstep(0.0, 1.0, position.y / ${height.toFixed(1)});
             vec3 pw = vec3(d / max(dl, 0.05) * 0.75, -0.35) * pk;
-            transformed += vec3(dot(im[0], pw), dot(im[1], pw), dot(im[2], pw)) / s2; } }
+            transformed += vec3(dot(im[0], pw), dot(im[1], pw), dot(im[2], pw)) / s2; }
+          // trodden flat along the paths you have made
+          float tr = texture2D(tTrample, o.xz / ${W.toFixed(1)} + 0.5).r;
+          transformed.y *= 1.0 - tr * 0.75; transformed.xz += vec2(0.25, 0.15) * tr * position.y; }
         #endif` : ''}`);
   });
   // ash settles on everything: colours drain toward grey as it thickens

@@ -93,6 +93,7 @@ export class Audio {
   ui() { this.tone(880, 0.05, 'square', 0.04); }
   splash() { this.noise(0.5, 1200, 0.35, 'lowpass', 1, 0, 300); }
   jump() { this.noise(0.1, 600, 0.1, 'lowpass'); }
+  cough() { for (let i = 0; i < 3; i++) this.noise(0.12, 700 + i * 80, 0.18, 'bandpass', 2, i * 0.22); }
   hurt() { this.noise(0.15, 500, 0.3, 'lowpass'); this.tone(180, 0.2, 'sawtooth', 0.12, -80); }
   tremor(v = 1) { this.noise(1.6, 120, 0.6 * v, 'lowpass', 1, 0, 50); this.tone(42, 1.4, 'sine', 0.35 * v, -14); }
   explosion(dist) {

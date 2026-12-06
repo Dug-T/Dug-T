@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.0';
+export const VERSION = '4.1';
 
 export const CHANGES = [
+  ['4.1', [
+    'Characters breathe: a gentle rise and fall at rest, hard panting with hands on knees when you are out of breath, and coughing fits in the ash without a mask. Backpacks bounce as you run',
+    'Grass and plants part where you walk and stay flattened along the paths you and your vehicles make, then slowly spring back. Gusts of wind roll across the grass in waves',
+    'Lava fountains: during the eruption, jets of molten rock surge up out of the crater in pulsing bursts',
+    'Glowing skylights open on the upper slopes from the ashfall on, where you can look down through the roofs of the lava tubes at the lava flowing below',
+    'Boulders shaken loose by earthquakes and lava bombs tumble, bounce and spin down the slopes, and can knock you flat',
+    'At night the breaking surf glows blue with plankton, and so does the water around you when you swim. The moon lays a silvery path across the sea',
+  ]],
   ['4.0', [
     'A new island every game: the coastline gets new bays and headlands, the mountain is taller or squatter with a different crater and ridges, the hills shift, and the plane wreck, ranger station and helipad, bunker, spring and rock pool all move. The village and Raft Beach keep their place by the water. The daily island and co-op games share one layout',
     'Rush mode for co-op: the host can switch the game to RUSH, a race to the helipad. Halfway through, a rescue helicopter comes with one seat fewer than there are players, and leaves when it is full. Everyone else has to find another way off',

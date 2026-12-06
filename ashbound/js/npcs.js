@@ -171,7 +171,7 @@ export class NpcManager {
       n.y = heightAt(n.x, n.z);
       n.rig.root.position.set(n.x, Math.max(n.y, SEA - 0.3), n.z); n.rig.root.rotation.y = n.yaw;
       const ph0 = n.rig.phase;
-      animateSurvivor(n.rig, dt, { mode, speed: want > 0 ? n.speed : 0, talk: n.talkT > 0, hurt: n.def.id === 'tomas', tilt: mode === 'move' ? groundTilt(normalAt(n.x, n.z, tmpN), n.yaw) : [0, 0] });
+      animateSurvivor(n.rig, dt, { cough: (ctx.ash || 0) > 0.35, tired: n.speed > 4.5 ? 0.35 : 0, mode, speed: want > 0 ? n.speed : 0, talk: n.talkT > 0, hurt: n.def.id === 'tomas', tilt: mode === 'move' ? groundTilt(normalAt(n.x, n.z, tmpN), n.yaw) : [0, 0] });
       if (this.hooks.onStep && want > 0 && mode === 'move' && Math.floor(n.rig.phase / Math.PI) !== Math.floor(ph0 / Math.PI)) this.hooks.onStep(n);
       // hazards
       if (heatAt(n.x, n.z) > 0.6 || (surgeR > 0 && Math.hypot(n.x - volcano.x, n.z - volcano.z) < surgeR && !(hiddenInBunker && n.state === 'follow'))) { n.dead = true; n.state = 'dead'; if (this.hooks.onDeath) this.hooks.onDeath(n); }

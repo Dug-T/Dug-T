@@ -147,3 +147,33 @@ export function buildCrack(x, z, yaw, seed, glowMat) {
   }
   return g;
 }
+
+// ---------------- boulders that tumble down the slopes ----------------
+// Shaken loose by earthquakes and lava bombs: they roll, bounce and spin downhill, and can knock you flat.
+export class Tumblers {
+  constructor(scene) { this.scene = scene; this.list = []; this.m = M('#5a524a', 0.95, { flatShading: true }); this._n = new THREE.Vector3(); }
+  spawn(x, z, s = 1 + Math.random() * 1.2) {
+    if (this.list.length > 24) { const o = this.list.shift(); this.scene.remove(o.mesh); }
+    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), this.m); mesh.castShadow = true; mesh.position.set(x, heightAt(x, z) + s, z); this.scene.add(mesh);
+    this.list.push({ mesh, x, z, y: heightAt(x, z) + s, s, vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2, vy: 0, rest: 0, age: 0 });
+  }
+  update(dt, ctx) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const b = this.list[i]; b.age += dt;
+      if (b.rest > 3) { if (b.age > 60) { b.mesh.material = b.mesh.material; b.mesh.scale.multiplyScalar(1 - dt * 0.5); if (b.mesh.scale.x < 0.05) { this.scene.remove(b.mesh); this.list.splice(i, 1); } } continue; }
+      // gravity down the slope, a little friction, and hops off bumps
+      const e = 1.5, gx = heightAt(b.x + e, b.z) - heightAt(b.x - e, b.z), gz = heightAt(b.x, b.z + e) - heightAt(b.x, b.z - e);
+      b.vx -= gx / (2 * e) * 9.8 * dt * 1.4; b.vz -= gz / (2 * e) * 9.8 * dt * 1.4; b.vx *= 1 - dt * 0.35; b.vz *= 1 - dt * 0.35;
+      const sp = Math.hypot(b.vx, b.vz); if (sp > 18) { b.vx *= 18 / sp; b.vz *= 18 / sp; }
+      b.x += b.vx * dt; b.z += b.vz * dt;
+      const ground = heightAt(b.x, b.z) + b.s * 0.8; b.vy -= 9.8 * dt; b.y += b.vy * dt;
+      if (b.y < ground) { if (b.vy < -3 && sp > 2) { b.vy = -b.vy * 0.35; if (ctx.onBounce) ctx.onBounce(b, Math.min(1, -b.vy / 6)); } else b.vy = 0; b.y = ground; }
+      if (heightAt(b.x, b.z) < -1) { b.vx *= 1 - dt * 3; b.vz *= 1 - dt * 3; }
+      // spin about the axis across its path
+      if (sp > 0.05) { const ax = new THREE.Vector3(b.vz, 0, -b.vx).normalize(); b.mesh.rotateOnWorldAxis(ax, sp / b.s * dt); }
+      b.mesh.position.set(b.x, b.y, b.z);
+      b.rest = sp < 0.4 && Math.abs(gx) + Math.abs(gz) < 1.2 ? b.rest + dt : 0;
+      if (ctx.player && sp > 2.5 && Math.hypot(ctx.player.x - b.x, ctx.player.z - b.z) < b.s + 0.6 && Math.abs(ctx.player.y - b.y) < b.s + 1.6 && ctx.onHit) ctx.onHit(b, sp);
+    }
+  }
+}

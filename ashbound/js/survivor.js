@@ -65,8 +65,9 @@ export function buildSurvivor(o = {}) {
   if (female) { for (const s of [-1, 1]) { const b = sphere(0.085, shirt, 20, 14); b.position.set(s * 0.1, 0.4, 0.14); b.scale.set(1, 0.9, 0.8); spine.add(b); } }
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.022, 10, 28), shirt); collar.rotation.x = Math.PI / 2; collar.position.y = 0.6; collar.scale.set(1.15, 1, 1); spine.add(collar);
   for (const s of [-1, 1]) { const yoke = capsule(0.095, 0.16, shirt); yoke.rotation.z = s * (Math.PI / 2 - 0.3); yoke.position.set(s * 0.17, 0.53, 0); yoke.scale.set(1, 1, 0.8); spine.add(yoke); }
+  let packRef = null;
   if (o.pack) {
-    const pk = acc(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.2), mat('#6b4a2a', 0.9))); pk.position.set(0, 0.3, -0.26); spine.add(pk);
+    const pk = acc(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.2), mat('#6b4a2a', 0.9))); pk.position.set(0, 0.3, -0.26); spine.add(pk); packRef = pk;
     const roll = acc(capsule(0.07, 0.3, mat('#9a7a4a', 0.9), 14)); roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.54, -0.3); spine.add(roll);
     for (const s of [-1, 1]) { const strap = acc(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.03), mat('#4a3420', 0.9))); strap.position.set(s * 0.12, 0.42, 0.17); strap.rotation.x = -0.2; spine.add(strap); }
   }
@@ -169,7 +170,7 @@ export function buildSurvivor(o = {}) {
   const body = skinBody(root, { hips, spine, neck, head, arms, legs });
   root.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = false; } });
   if (o.scale) root.scale.setScalar(o.scale);
-  return { root, hips, spine, neck, head, arms, legs, body, eyes, lids, mouth: { low: lowLip, inner: mouthIn, y0: lowLip.position.y }, speakT: 0, blinkT: 2 + Math.random() * 3, gaze: [0, 0], gazeT: 1, t: Math.random() * 10, phase: Math.random() * 6, chopT: 0, waveT: 0, lookT: 0, lookY: 0, shift: 0 };
+  return { root, hips, spine, neck, head, arms, legs, body, pack: packRef, packY: packRef ? packRef.position.y : 0, eyes, lids, mouth: { low: lowLip, inner: mouthIn, y0: lowLip.position.y }, speakT: 0, blinkT: 2 + Math.random() * 3, gaze: [0, 0], gazeT: 1, t: Math.random() * 10, phase: Math.random() * 6, chopT: 0, waveT: 0, lookT: 0, lookY: 0, shift: 0 };
 }
 
 // Merge every body part into one SkinnedMesh. Each vertex is weighted to its own bone, blending with the
@@ -370,6 +371,15 @@ export function animateSurvivor(h, dt, st) {
     l.hip.rotation.x -= th * 0.5; l.knee.rotation.x += th;
   });
   h.hips.position.y = hipY;
+  // breathing: a slow rise and fall at rest, hard and fast when tired (st.tired 0..1); a coughing fit in the ash (st.cough)
+  if (st.mode !== 'dead' && st.mode !== 'swim') {
+    const tired = st.tired || 0, rate = 1.6 + tired * 5.5, br = Math.sin(t * rate) * (0.012 + tired * 0.035);
+    h.spine.scale.set(1 + br * 0.5, 1 + br * 0.3, 1 + br);
+    if (tired > 0.3 && speed < 0.3) { h.spine.rotation.x += 0.18 * tired; for (const a of h.arms) { a.sh.rotation.x -= 0.25 * tired; a.el.rotation.x -= 0.5 * tired; } h.speakT = Math.max(h.speakT, 0.05); }
+    if (st.cough && !(h.coughT > 0) && Math.random() < 0.004) h.coughT = 1.4;
+    if (h.coughT > 0) { h.coughT -= dt; const c = Math.max(0, Math.sin(h.coughT * 14)); h.spine.rotation.x += 0.35 * c; h.neck.rotation.x += 0.25 * c; const [ra2] = [h.arms[1]]; ra2.sh.rotation.x = -1.6; ra2.el.rotation.x = -1.7; ra2.sh.rotation.z = -0.35; h.mouthOpen = 0.6 * c; if (h.onCough && h.coughT > 1.3) h.onCough(); }
+  } else h.spine.scale.set(1, 1, 1);
+  if (h.pack) { const bob = speed > 0.3 ? Math.abs(Math.sin(h.phase)) : 0; h.packV = (h.packV || 0) + ((bob * 0.03 * Math.min(1, speed / 3)) - (h.packO || 0)) * Math.min(1, dt * 20); h.packO = (h.packO || 0) + h.packV * Math.min(1, dt * 12); h.pack.position.y = h.packY + h.packO; h.pack.rotation.x = -h.packO * 3 + (speed > 2 ? 0.08 : 0); }
   // the face: blinking, glancing about, and the mouth moving with speech
   if (h.mouth) {
     h.blinkT -= dt; const shut = h.blinkT < 0.12 || st.mode === 'dead' || st.mode === 'lie' && st.sleep; if (h.blinkT < 0) h.blinkT = 2 + Math.random() * 4;
