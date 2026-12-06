@@ -84,6 +84,7 @@ On phones and tablets there's a movement stick on the left, a camera stick next 
 
 The version number is shown on the title screen (with a "What's new" list) and on the pause screen. It lives in `js/version.js`: bump it by 0.1 for every update (1.1, 1.2, 1.3...) and add a line to `CHANGES`.
 
+- **6.8**: Wally Man makeover: cape the right way round with a W crest, tartan lining and collar, a bouncing sporran, tailored suit panels, gold trims and boot badges, belt pouches, rosy cheeks and stubble
 - **6.7**: fixed getting stuck on BUILDING WALLYPOOL after an update (an old cached copy of the page); the game now fetches the page fresh and reloads itself if loading ever fails
 - **6.6**: content warning and age check on first launch (recommended 16+); under-16s play with the blood locked off; AGE CHECK button on the title screen
 - **6.5**: killing shots take limbs off, headless bodies run about, legless folk crawl away, comic SPLAT! words, blood on the lens, blood pools, kickable limbs, northern lights, flickering neon signs at night, headlight and tail-light reflections on wet roads

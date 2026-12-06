@@ -1,7 +1,15 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '6.7';
+export const VERSION = '6.8';
 
 export const CHANGES = [
+  ['6.8', [
+    "Wally Man gets a makeover! His cape was on inside out: the bright side now faces out, with a big W crest on the back, soft folds and a hem, and a tartan lining on the inside. Plus a stand-up collar",
+    "A proper Scottish sporran on the front of his suit (white fur, gold trim, black tassels) that swings and bounces when he runs",
+    "Tailored suit: darker side panels with piped seams down his body, arms and legs",
+    "Gold trim round his belt, gauntlets and boots, a wee gold W on each boot, and utility pouches on his belt",
+    "Rosy cheeks and a hint of ginger stubble",
+    "All the details work with every outfit in the wardrobe",
+  ]],
   ['6.7', [
     "Fixed: after the last update the game could get stuck on BUILDING WALLYPOOL. The phone had kept an old copy of the page, which was missing the new age check buttons",
     "The game now always fetches the newest page, and if anything ever goes wrong while it's loading, it reloads itself with a fresh copy. If that fails too, it says so and offers TAP TO TRY AGAIN instead of hanging",
