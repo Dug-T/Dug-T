@@ -1,7 +1,14 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.1';
+export const VERSION = '4.2';
 
 export const CHANGES = [
+  ['4.2', [
+    'Clearer water: you can see the sand and coral through the shallows, foam swirls round the jetty posts, moored boats and rocks, and the swell throws spray high up the sea cliffs',
+    'Ultra: the low cloud deck has real depth, thick in the middle and wispy at the edges, and lightning flares inside the clouds',
+    'The bunker has an inside: bare concrete, bunks and shelves of old stores, lit by a bulb on a cable that swings and flickers when the ground shakes while dust sifts down',
+    'Climb the lighthouse: walk round the gallery high above the island, with the brass-framed lens turning behind the glass (fast once the lamp is lit)',
+    'Photo mode: seven filters (film, black and white, warm, cool, noir, vintage), seven poses (wave, point, cheer, think, salute, flex, sit), and a button to hide yourself from the shot',
+  ]],
   ['4.1', [
     'Characters breathe: a gentle rise and fall at rest, hard panting with hands on knees when you are out of breath, and coughing fits in the ash without a mask. Backpacks bounce as you run',
     'Grass and plants part where you walk and stay flattened along the paths you and your vehicles make, then slowly spring back. Gusts of wind roll across the grass in waves',

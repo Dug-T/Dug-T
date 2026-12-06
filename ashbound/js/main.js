@@ -614,8 +614,8 @@ function updateBroadcasts() {
   game.stats.broadcasts = (game.stats.broadcasts || 0) + 1; if (game.stats.broadcasts >= 3) unlock('radio_ear');
 }
 // ---------------- clouds overhead and seabirds over the coast ----------------
-const clouds = buildClouds(scene, U, world.noiseTex, VOLCANO);
-if (phoneGPU) { scene.remove(clouds.layers[1]); clouds.layers.pop(); } // one layer is plenty on a phone
+const clouds = buildClouds(scene, U, world.noiseTex, VOLCANO, quality === 'ultra');
+if (phoneGPU) scene.remove(clouds.layers.pop()); // the high layer is dropped on a phone
 const birds = new Birds(scene, [POIS.village, POIS.boatyard, { x: POIS.village.x - 160, z: POIS.village.z - 40 }], heightAt);
 function updateSky(dt, vfx) {
   clouds.update(camera, { visible: quality !== 'low' && !player.inBunker, cover: clamp(U.uCloud.value * 0.9 + volcano.ash * 0.3, 0.2, 0.95), hole: vfx.stageIdx >= 2 ? 40 + vfx.plume * 150 : 0, glow: (vfx.stageIdx >= 3 ? 1 : vfx.stageIdx >= 2 ? 0.6 : 0) * clamp(U.uNight.value * 1.2 + volcano.ash * 0.5, 0, 1) });
@@ -841,6 +841,7 @@ function walkHeight(x, z, y) {
   if (pumice.patches.length && g < seaY() && pumice.at(x, z)) g = Math.max(g, seaY() + 0.12);
   if (bridge) { const d = bridge.deckAt(x, z); if (d != null && y > d - 1.2) g = Math.max(g, d); }
   if (builds.length) { const d = deckAt(x, z, y); if (d != null) g = Math.max(g, d); }
+  { const L = lighthouse.group.position, gy = L.y + lighthouse.gallery, dr = Math.hypot(x - L.x, z - L.z); if (dr < 2.0 && y > gy - 1.5) g = Math.max(g, gy); }
   return g;
 }
 const QUAKES = (() => { const r = rng(gameSeed + 5); return [0.27 + r() * 0.06, 0.44 + r() * 0.06, 0.61 + r() * 0.05]; })();
@@ -1190,6 +1191,55 @@ function updateTumblers(dt) {
   });
 }
 
+// ---------------- inside the bunker, and up the lighthouse ----------------
+function updateInteriors(dt) {
+  // the bunker's bulb swings on its cable whenever the ground shakes, and dust sifts down
+  const L = props.bunkerLamp;
+  if (L) {
+    const shake = volcano.shake + cam.kick * 0.5 + (game.quakeT > 0 ? 0.6 : 0);
+    L.sw = (L.sw || 0) + dt; L.amp = Math.max((L.amp || 0) * (1 - dt * 0.25), shake * 0.5);
+    L.pivot.rotation.x = Math.sin(L.sw * 2.1) * L.amp; L.pivot.rotation.z = Math.cos(L.sw * 1.7) * L.amp * 0.6;
+    const on = props.bunkerLight.intensity > 0; L.bulb.material.emissiveIntensity = on ? 3 + Math.sin(game.t * 23) * (shake > 0.3 ? 1.5 : 0.1) : 0;
+    if (player.inBunker && !player.inTube && shake > 0.15 && Math.random() < dt * 6 * shake) fx.dust.emit(player.x + (Math.random() - 0.5) * 6, player.y + 3, player.z + (Math.random() - 0.5) * 5, 0, -0.6, 0, 0.6, 3, 0.7, 0.45, 1.4);
+  }
+  // the lighthouse lens turns on its clockwork, fast once the lamp is lit
+  lighthouse.lens.rotation.y += dt * (game.flags.beacon ? 1.6 : 0.15);
+}
+function climbLighthouse(up) {
+  game.sleeping = true; $('fade').style.opacity = '1'; audio.step('wood', 0.5);
+  setTimeout(() => {
+    const L = lighthouse.group.position;
+    if (up) { player.x = L.x + 1.6; player.z = L.z; player.y = L.y + lighthouse.gallery; cam.distSel = 1; cam.dist = DISTS[1]; toast('The whole island from up here. The wind tugs at you.', 3); unlock('photo'); }
+    else { player.x = lighthouse.door.x; player.z = lighthouse.door.z + 1.5; player.y = heightAt(player.x, player.z); }
+    player.vy = 0; setTimeout(() => { $('fade').style.opacity = '0'; game.sleeping = false; }, 300);
+  }, 600);
+}
+const onGallery = () => player.y > lighthouse.group.position.y + lighthouse.gallery - 1.5 && Math.hypot(player.x - lighthouse.group.position.x, player.z - lighthouse.group.position.z) < 2.3;
+
+// ---------------- the water's edge: foam round things in the sea, and waves bursting up the cliffs ----------------
+const foamSources = (() => {
+  const v = POIS.village, out = [];
+  for (let i = 0; i <= 6; i += 2) for (const sd of [-1, 1]) out.push({ x: v.x + 22 - sd * 1.0, z: v.z + 26 + i * 1.7, r: 0.35 });
+  for (const rk of world.rocks) { const h = heightAt(rk.x, rk.z); if (h > -1.2 && h < 0.6) out.push({ x: rk.x, z: rk.z, r: (rk.r || 1) * 1.1 }); }
+  return out;
+})();
+const cliffs = (() => { const out = []; for (let a = 0; a < Math.PI * 2; a += 0.02) { let prev = null; for (let d = 60; d < 640; d += 2) { const x = Math.sin(a) * d, z = Math.cos(a) * d, h = heightAt(x, z); if (h < 0.2 && prev) { if (1 - normalAt(prev.x, prev.z).y > 0.35) out.push(prev); break; } prev = { x, z }; } } return out; })();
+let foamT = 0, sprayT = 0;
+function updateShore(dt) {
+  foamT -= dt; sprayT -= dt;
+  if (foamT <= 0) {
+    foamT = 0.5; const cx = camera.position.x, cz = camera.position.z;
+    const list = [...foamSources, { x: boat.x, z: boat.z, r: 1.6 }, { x: seaplane.position.x, z: seaplane.position.z, r: 2.4 }].filter((q) => Math.hypot(q.x - cx, q.z - cz) < 160).sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz)).slice(0, 16);
+    U.uFoamSpots.value.forEach((v, i) => { const q = list[i]; if (q) v.set(q.x, q.z, q.r); else v.set(0, 0, 0); });
+  }
+  // the swell slams into the rocks and throws spray up the cliffs
+  if (sprayT <= 0) {
+    sprayT = 0.35 / Math.max(0.4, U.uSwell.value);
+    const near = cliffs.filter((c) => Math.hypot(c.x - player.x, c.z - player.z) < 130);
+    if (near.length) { const c = near[Math.floor(Math.random() * near.length)], k = Math.min(2, U.uSwell.value); for (let i = 0; i < 10 * k; i++) fx.spray.emit(c.x + (Math.random() - 0.5) * 4, seaY() + 0.5, c.z + (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 3, 5 + Math.random() * 7 * k, (Math.random() - 0.5) * 3, 2 + Math.random() * 2, 1.6, 0.95, 0.75, 2.5); if (Math.hypot(c.x - player.x, c.z - player.z) < 40) audio.noise(0.6, 500, 0.12 * k, 'lowpass'); }
+  }
+}
+
 // ---------------- one hazard test for everyone: lava, mud and floodwater ----------------
 function hazardAt(x, z) {
   let h = volcano.heatAt(x, z);
@@ -1524,6 +1574,8 @@ function nearestInteractable() {
     return { kind: 'relight', fire: f, can: player.inv.count('wood') > 0, label: player.inv.count('wood') ? '<b>Relight the fire</b> (1 log)' : 'The fire is out. A log would relight it' };
   }
   if (dayNight.night > 0.5) for (const sh of props.shelters) if (!sh.bunker && Math.hypot(sh.x - px, sh.z - pz) < sh.r) return { kind: 'sleep', label: '<b>Sleep until dawn</b> under cover' };
+  if (onGallery()) return { kind: 'lhDown', label: '<b>Climb down</b> the lighthouse stairs' };
+  if (Math.hypot(lighthouse.door.x - px, lighthouse.door.z - pz) < 4.5 && (game.flags.beacon || !player.inv.has({ wood: 2, cloth: 1 }))) return { kind: 'lhUp', label: '<b>Climb the lighthouse</b> to the gallery' + (game.flags.beacon ? '' : ' (its lamp needs 2 logs and some cloth)') };
   if (Math.hypot(lighthouse.door.x - px, lighthouse.door.z - pz) < 4.5 && !game.flags.beacon) return { kind: 'beacon', label: player.inv.has({ wood: 2, cloth: 1 }) ? '<b>Light the lighthouse beacon</b>' : 'The lamp needs 2 logs and some cloth' };
   for (const w of props.water) if (Math.hypot(w.x - px, w.z - pz) < w.r) return { kind: 'water', w, label: `Drink and fill canteen at <b>${w.name}</b>` };
   const by = POIS.boatyard;
@@ -1595,6 +1647,7 @@ function doInteract(it) {
   else if (it.kind === 'boat') enterBoat();
   else if (it.kind === 'rourke') rourkeTalk();
   else if (it.kind === 'seismo') placeSeismo(it.i);
+  else if (it.kind === 'lhUp' || it.kind === 'lhDown') climbLighthouse(it.kind === 'lhUp');
   else if (it.kind === 'fishing') strike();
   else if (it.kind === 'cast') castLine();
   else if (it.kind === 'boar') { fauna.killBoar(it.b); player.inv.add('meat', 2); player.rig.chopT = 0.7; player.strikeTool = 'spear'; audio.chop(); toast('You bring down the boar: 2 raw meat. Cook it on a fire.', 3); unlock('boar'); }
@@ -1967,6 +2020,7 @@ function updatePlayer(dt) {
     if (game.t - (player.mudToastT || -99) > 8) { player.mudToastT = game.t; toast('The mudflow is dragging you under! Get out of the valley!', 3); }
   }
   const res = resolveObstacles(nx, nz, 0.4, world); nx = res.x; nz = res.z;
+  if (onGallery()) { const L = lighthouse.group.position, dx = nx - L.x, dz = nz - L.z, dr = Math.hypot(dx, dz) || 1, cr = clamp(dr, 1.4, 1.8); nx = L.x + dx / dr * cr; nz = L.z + dz / dr * cr; }
   // nothing past the edge of the world, and the current is too strong far out
   const dc = Math.hypot(nx, nz);
   if (dc > 440) { nx *= 440 / dc; nz *= 440 / dc; if (Math.random() < dt) toast('The current is too strong to swim further. You need a raft.', 3); }
@@ -2029,6 +2083,7 @@ function updatePlayer(dt) {
 const _camGoal = new THREE.Vector3(), camPos = new THREE.Vector3(), camTarget = new THREE.Vector3();
 function updateCamera(dt) {
   if (player.inHeli) { camera.lookAt(props.heli.position); return; }
+  if (player.inBunker && !player.inTube && props.bunkerCam) { const c = props.bunkerCam, sh = volcano.shake * 0.05; camPos.set(c.x + Math.sin(game.t * 37) * sh, c.y + Math.sin(game.t * 41) * sh, c.z); camera.position.copy(camPos); camera.lookAt(player.x, player.y + 1.0, player.z); return; }
   if (player.inPlane) { const p = seaplane.position, f = planeSpot.yaw; _camGoal.set(p.x - Math.sin(f) * 16 + Math.cos(f) * 5, p.y + 5, p.z - Math.cos(f) * 16 - Math.sin(f) * 5); camPos.lerp(_camGoal, Math.min(1, dt * 3)); camera.position.copy(camPos); camera.lookAt(p.x, p.y + 1.5, p.z); return; }
   const look = input.lookDelta(dt);
   cam.yaw -= look.x; cam.pitch = clamp(cam.pitch + look.y, -0.45, 1.1);
@@ -2334,9 +2389,10 @@ function enterPhoto() {
   closeMenu(); game.photo = { yaw: cam.yaw, pitch: 0.15 };
   show('hud', false); show('photo'); camera.fov = 60; camera.updateProjectionMatrix(); voice.stop();
 }
-function exitPhoto() { if (bokehPass) bokehPass.enabled = false; dofOn = false; if ($('phDof')) $('phDof').textContent = 'BLUR: OFF'; game.photo = null; show('photo', false); show('hud'); camera.fov = 60; camera.updateProjectionMatrix(); }
+function exitPhoto() { canvas.style.filter = ''; photoFilter = 'none'; photoPose = 'none'; $('phFilter').textContent = 'FILTER: NONE'; $('phPose').textContent = 'POSE: NONE'; if (!player.inHeli && !player.inPlane) player.rig.root.visible = true; $('phHide').textContent = 'HIDE ME'; if (bokehPass) bokehPass.enabled = false; dofOn = false; if ($('phDof')) $('phDof').textContent = 'BLUR: OFF'; game.photo = null; show('photo', false); show('hud'); camera.fov = 60; camera.updateProjectionMatrix(); }
 const _pd = new THREE.Vector3();
 function updatePhotoCam(dt) {
+  if (photoPose !== 'none') animateSurvivor(player.rig, Math.min(dt, 0.05), { mode: photoPose === 'sit' ? 'sit' : 'move', speed: 0, pose: photoPose === 'sit' ? null : photoPose });
   const ph = game.photo, look = input.lookDelta(dt);
   ph.yaw -= look.x; ph.pitch = clamp(ph.pitch + look.y, -1.45, 1.45);
   const mv = input.move(), sp = 9 * dt, fx = Math.sin(ph.yaw), fz = Math.cos(ph.yaw), rx = -Math.cos(ph.yaw), rz = Math.sin(ph.yaw);
@@ -2352,7 +2408,9 @@ function updatePhotoCam(dt) {
 }
 function snapPhoto() {
   // read the frame now, straight after it was drawn, while the canvas still holds it
-  const url = canvas.toDataURL('image/png');
+  let url = canvas.toDataURL('image/png');
+  // the photo filter goes into the saved picture too
+  if (photoFilter !== 'none') { try { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.filter = PHOTO_FILTERS[photoFilter]; x.drawImage(canvas, 0, 0); url = c.toDataURL('image/png'); } catch (e) { /* the browser can't filter a canvas; save it plain */ } }
   const a = document.createElement('a'); a.href = url; a.download = `ashbound-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
   document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 2000);
   audio.shutter(); const fl = $('flash'); fl.style.transition = 'none'; fl.style.opacity = '0.8'; requestAnimationFrame(() => { fl.style.transition = 'opacity .5s'; fl.style.opacity = '0'; });
@@ -2360,6 +2418,13 @@ function snapPhoto() {
 }
 $('phSnap').onclick = () => { game.snap = true; };
 let dofOn = false;
+// photo filters, poses, and leaving yourself out of the shot
+const PHOTO_FILTERS = { none: 'none', film: 'contrast(1.1) saturate(0.85) sepia(0.18) brightness(1.03)', 'black & white': 'grayscale(1) contrast(1.15)', warm: 'sepia(0.3) saturate(1.25) brightness(1.04)', cool: 'hue-rotate(-12deg) saturate(0.9) brightness(1.05) contrast(1.05)', noir: 'grayscale(1) contrast(1.6) brightness(0.85)', vintage: 'sepia(0.55) contrast(0.9) brightness(1.08) saturate(0.8)' };
+const POSES = ['none', 'wave', 'point', 'cheer', 'think', 'salute', 'flex', 'sit'];
+let photoFilter = 'none', photoPose = 'none';
+$('phFilter').onclick = () => { const k = Object.keys(PHOTO_FILTERS); photoFilter = k[(k.indexOf(photoFilter) + 1) % k.length]; canvas.style.filter = photoFilter === 'none' ? '' : PHOTO_FILTERS[photoFilter]; $('phFilter').textContent = 'FILTER: ' + photoFilter.toUpperCase(); };
+$('phPose').onclick = () => { photoPose = POSES[(POSES.indexOf(photoPose) + 1) % POSES.length]; $('phPose').textContent = 'POSE: ' + photoPose.toUpperCase(); };
+$('phHide').onclick = () => { player.rig.root.visible = !player.rig.root.visible; $('phHide').textContent = player.rig.root.visible ? 'HIDE ME' : 'SHOW ME'; };
 $('phDof').onclick = () => {
   if (!composer) return; dofOn = !dofOn; $('phDof').textContent = 'BLUR: ' + (dofOn ? 'ON' : 'OFF');
   if (dofOn && !bokehPass) { bokehPass = new BokehPass(scene, camera, { focus: 10, aperture: 0.0035, maxblur: 0.012 }); composer.insertPass(bokehPass, composer.passes.indexOf(bloom)); }
@@ -2562,7 +2627,7 @@ function frame(now) {
     npcs.update(dt, { ash: volcano.ash, player, playerFor: (n) => (n.leader && n.leader !== 'host' && remotes.get(n.leader)) || null, remote: coop.on && !coop.isHost, heatAt: hazardAt, surgeR: volcano.surgeR, volcano: VOLCANO, hiddenInBunker: player.inBunker, followIndex: (n) => npcs.followers().indexOf(n) });
     updateHeli(dt);
     wild.update(dt, { player, stageIdx: vfx.stageIdx, heatAt: hazardAt });
-    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt); updateTumblers(dt); updateTrample(dt); updateBuilds(dt); updateFishing(dt); updateTourists(dt); updateStorm(dt); fauna.update(dt, { player: { x: player.x, z: player.z, hidden: !!(player.inBunker || player.inJeep || player.inBoat || player.onRaft || player.inHeli) }, stageIdx: vfx.stageIdx, heatAt: hazardAt, hasFood: () => FOOD.some((f) => player.inv.count(f) > 0) || RAW.some((f) => player.inv.count(f) > 0), torch: () => torchModel.visible });
+    updateTsunami(dt); updateShip(dt); updateRival(dt); updateWarnings(dt); updateInjuries(dt); updateMorale(dt); updateFog(dt); updateSeismo(); updateUnderwater(dt); updateSeaplane(dt); updatePumice(dt); updateQuakes(dt); updateHuts(dt); updateCoop(dt); updatePings(dt); updateInteriors(dt); updateShore(dt); updateTumblers(dt); updateTrample(dt); updateBuilds(dt); updateFishing(dt); updateTourists(dt); updateStorm(dt); fauna.update(dt, { player: { x: player.x, z: player.z, hidden: !!(player.inBunker || player.inJeep || player.inBoat || player.onRaft || player.inHeli) }, stageIdx: vfx.stageIdx, heatAt: hazardAt, hasFood: () => FOOD.some((f) => player.inv.count(f) > 0) || RAW.some((f) => player.inv.count(f) > 0), torch: () => torchModel.visible });
     updateGas(dt, vfx.stageIdx); updateWaypoint(dt); updateBroadcasts();
     if (player.wasSwimming && !player.swimming && !player.inBoat) lensBurst = 14;
     updateLens(dt, lensBurst); lensBurst = 0;

@@ -140,12 +140,27 @@ export function buildProps(scene, world, quality) {
     const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.05, 8, 20), mat('#8a1a1a', 0.5, { metalness: 0.5 })); wheel.position.set(1.3, 1.5, 0.15); door.add(wheel);
     door.rotation.y = -1.9; // open
     g.add(door); P.bunkerDoor = door;
-    const inside = new THREE.PointLight('#ffb070', 0, 10, 1.6); inside.position.set(0, 2, -4); g.add(inside); P.bunkerLight = inside;
+    // the room behind the door: bare concrete, bunks, shelves of old stores, and a bulb on a cable that swings when the ground shakes
+    const room = new THREE.Group(); room.position.set(0, 0, -7.5); g.add(room);
+    const wallM = new THREE.MeshStandardMaterial({ map: concreteTexture(), roughness: 1, side: THREE.BackSide, color: '#bdb8ae' });
+    const shell = box(8, 3.2, 7, wallM); shell.position.y = 1.6; shell.receiveShadow = true; room.add(shell);
+    const floorM = box(8, 0.1, 7, mat('#4a4640', 1)); floorM.position.y = 0.05; room.add(floorM);
+    for (const sx of [-1, 1]) { const bunk = new THREE.Group(); for (const y of [0.45, 1.45]) { const fr = box(0.9, 0.08, 2.0, steel); fr.position.y = y; bunk.add(fr); const mt = box(0.8, 0.12, 1.9, mat('#6a5a3a', 1)); mt.position.y = y + 0.1; bunk.add(mt); } for (const [px, pz] of [[-0.42, -0.95], [0.42, -0.95], [-0.42, 0.95], [0.42, 0.95]]) { const leg = cyl(0.03, 0.03, 1.8, steel, 6); leg.position.set(px, 0.9, pz); bunk.add(leg); } bunk.position.set(sx * 3.2, 0, -1.6); room.add(bunk); }
+    const shelf = new THREE.Group(); for (const y of [0.6, 1.3, 2.0]) { const sb = box(2.6, 0.06, 0.5, darkWood); sb.position.y = y; shelf.add(sb); for (let i = 0; i < 4; i++) { const tin = cyl(0.12, 0.12, 0.26, mat(['#8a6a3a', '#5a7a5a', '#7a3a2a', '#c8c0a8'][(i + Math.round(y * 3)) % 4], 0.5, { metalness: 0.4 }), 10); tin.position.set(-1 + i * 0.6, y + 0.16, 0); shelf.add(tin); } } shelf.position.set(0, 0, -3.2); room.add(shelf);
+    const crate = box(0.9, 0.7, 0.7, woodM); crate.position.set(2.4, 0.35, 1.8); room.add(crate);
+    const lampPivot = new THREE.Group(); lampPivot.position.set(0, 3.15, 0); room.add(lampPivot);
+    const cable = cyl(0.01, 0.01, 0.9, mat('#111', 0.5), 4); cable.position.y = -0.45; lampPivot.add(cable);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshStandardMaterial({ color: '#fff0c0', emissive: '#ffd080', emissiveIntensity: 0 })); bulb.position.y = -0.95; lampPivot.add(bulb);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.16, 12, 1, true), mat('#3a4a3a', 0.6, { side: THREE.DoubleSide })); shade.position.y = -0.86; lampPivot.add(shade);
+    const inside = new THREE.PointLight('#ffb070', 0, 12, 1.4); inside.position.y = -1.0; lampPivot.add(inside); P.bunkerLight = inside;
+    P.bunkerLamp = { pivot: lampPivot, bulb }; P.bunkerRoom = room;
     const steps = box(4, 0.3, 3, concrete); steps.position.set(0, 0.15, 0.5); g.add(steps);
     scene.add(shadow(place(g, b.x, b.z, b.y, 0.4)));
     P.signs.push(sign(scene, 'SHELTER 1943', b.x - Math.sin(0.4) * 2 + 3.5, b.z - Math.cos(0.4) * 2, b.y + 4.5, 0.4, '#5a5a5a'));
     P.shelters.push({ x: b.x, z: b.z, r: 5, bunker: true });
-    P.bunkerInside = { x: b.x - Math.sin(0.4) * 3, z: b.z - Math.cos(0.4) * 3 };
+    P.bunkerInside = { x: b.x - Math.sin(0.4) * 6.2, z: b.z - Math.cos(0.4) * 6.2 };
+    // where the camera sits inside: a back corner of the room, looking at you
+    P.bunkerCam = { x: b.x + Math.cos(0.4) * 2.8 - Math.sin(0.4) * 10.2, y: b.y + 2.3, z: b.z - Math.sin(0.4) * 2.8 - Math.cos(0.4) * 10.2 };
   }
   // ---- the raft beach: a ring in the sand, and the raft that grows there ----
   {
@@ -250,6 +265,10 @@ export function buildLighthouse() {
   const vent = cyl(0.18, 0.18, 0.5, dark, 8); vent.position.y = H + 4.0; g.add(vent);
   const door = box(1.0, 2.0, 0.2, dark); door.position.set(0, 1.0, 1.95); g.add(door);
   for (const y of [5, 9.5]) { const win = box(0.5, 0.8, 0.2, mat('#1a2a3a', 0.3)); win.position.set(0, y, 1.75 - (y - 5) * 0.03); g.add(win); }
+  // a Fresnel lens: rings of glass prisms round the lamp, turning slowly on its clockwork
+  const lens = new THREE.Group(); lens.position.y = H + 1.6; g.add(lens);
+  for (let i = 0; i < 5; i++) { const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.62 - Math.abs(i - 2) * 0.08, 0.62 - Math.abs(i - 2) * 0.08, 0.2, 12, 1, true), new THREE.MeshStandardMaterial({ color: '#d8f0ff', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.55, side: THREE.DoubleSide, emissive: '#fff4c0', emissiveIntensity: 0.05 })); ring.position.y = (i - 2) * 0.21; lens.add(ring); }
+  for (let i = 0; i < 8; i++) { const fr = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.05, 0.03), mat('#9a7a3a', 0.4, { metalness: 0.7 })); const a = i / 8 * Math.PI * 2; fr.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6); lens.add(fr); }
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshStandardMaterial({ color: '#fff4d0', emissive: '#ffe8a0', emissiveIntensity: 0 })); lamp.position.y = H + 1.6; g.add(lamp);
   g.traverse((m) => { if (m.isMesh && m !== room) { m.castShadow = true; m.receiveShadow = true; } });
   // two opposed beams that sweep round when it's lit
@@ -262,7 +281,7 @@ export function buildLighthouse() {
   for (const sd of [0, Math.PI]) { const cg = new THREE.CylinderGeometry(0.3, 7, 90, 20, 1, true); cg.translate(0, -45, 0); cg.rotateX(Math.PI / 2); const b = new THREE.Mesh(cg, beamM); b.rotation.y = sd; b.rotation.x = 0.04; b.renderOrder = 6; rot.add(b); }
   rot.visible = false;
   const light = new THREE.PointLight('#ffe8b0', 0, 60, 1.6); light.position.y = H + 1.6; g.add(light);
-  return { group: g, lamp, rot, beamM, light, top: H + 1.6 };
+  return { group: g, lamp, rot, beamM, light, lens, top: H + 1.6, gallery: H + 0.73 };
 }
 
 // the mouth of a lava tube: an arch of dark rock round a black opening, with vines hanging over it
