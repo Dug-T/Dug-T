@@ -16,7 +16,7 @@ import { makeFlame, FLAME_U } from './flame.js';
 import { Wildlife } from './wildlife.js';
 import { PAGES } from './journal.js';
 import { buildClouds, Birds } from './spectacle.js';
-import { Coop, mergeUp } from './coop.js';
+import { Coop, mergeUp, Lobby } from './coop.js';
 import { buildReef, buildCrate, buildSeaplane, Pumice, buildBridge, buildBoulders, buildCrack, Tumblers } from './coast.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NpcManager, resolveObstacles } from './npcs.js';
@@ -919,7 +919,7 @@ function remoteFor(id, name, look) {
   }
   return r;
 }
-function dropRemote(id, quiet) { const r = remotes.get(id); if (!r) return; scene.remove(r.rig.root); scene.remove(r.tag); remotes.delete(id); if (quiet) return; toast(`${r.name} has left`, 3); for (const n of npcs.list) if (n.leader === id) { n.leader = 'host'; n.state = 'home'; } }
+function dropRemote(id, quiet) { const r = remotes.get(id); if (!r) return; scene.remove(r.rig.root); scene.remove(r.tag); remotes.delete(id); if (coop.isHost) setTimeout(() => lobby.update(lobbyInfo()), 100); if (quiet) return; toast(`${r.name} has left`, 3); for (const n of npcs.list) if (n.leader === id) { n.leader = 'host'; n.state = 'home'; } }
 const coop = new Coop({
   onJoin: () => {},
   onLeave: (id) => { if (id === 'host') { toast('The host has left. You are on your own now.', 5); for (const [k] of remotes) dropRemote(k); npcs.me = null; } else dropRemote(id); },
@@ -942,7 +942,7 @@ function mergeShared(f) {
 function vehicleByKey(k) { return k === 'boat' ? boat : k === 'quad' ? quad : k === 'jeep' ? jeep : null; }
 function netReceive(from, d) {
   if (d.t === 'hello' && coop.isHost) { const r = remoteFor(from, d.name, d.look); rush.seats = rush.on ? Math.max(1, coop.count - 1) : 0; if (rush.on) coop.send({ t: 'rush', seats: rush.seats, taken: rush.taken });
-    coop.sendTo(from, { t: 'welcome', rush: rush.on, seats: rush.seats, taken: rush.taken, seed: gameSeed, diff: difficulty, duration: game.duration, time: game.t, started: game.started, hostName: coop.name, players: [...remotes.values()].map((q) => [q.id, q.name]) }); coop.send({ t: 'joined', id: from, name: r.name }); return; }
+    coop.sendTo(from, { t: 'welcome', rush: rush.on, seats: rush.seats, taken: rush.taken, seed: gameSeed, diff: difficulty, duration: game.duration, time: game.t, started: game.started, hostName: coop.name, gameName: coop.gameName, players: [...remotes.values()].map((q) => [q.id, q.name]) }); coop.send({ t: 'joined', id: from, name: r.name }); lobby.update(lobbyInfo()); return; }
   if (d.t === 'rush') { rush.on = true; rush.seats = d.seats; rush.taken = d.taken || []; return; }
   if (d.t === 'joined') { if (d.id !== coop.me) remoteFor(d.id, d.name); return; }
   if (d.t === 'welcome') return onWelcome(d);
@@ -981,7 +981,8 @@ function updateCoop(dt) {
     coop.send({ t: 'p', n: coop.name, x: +player.x.toFixed(2), y: +player.y.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(3), s: +(player.inJeep ? Math.abs(car.speed) : player.speed).toFixed(2), m: player.swimming ? 'swim' : player.inJeep || player.inBoat ? 'drive' : player.onRaft ? 'sit' : 'move', v: veh, d: player.dead, dn: !!player.downed, h: !!(player.inBunker || player.inHeli || player.inPlane), lk: myLookOnce() });
     if (coop.isHost) coop.send({ t: 'npcs', a: npcs.list.map((n) => [n.def.id, +n.x.toFixed(2), +n.z.toFixed(2), +n.yaw.toFixed(2), n.state, n.leader || 'host', n.hurt ? 1 : 0, n.dead ? 1 : 0, n.saved ? 1 : 0, +(n.speed || 0).toFixed(2)]) });
   }
-  if (syncT <= 0) { syncT = 1; coop.send(coop.isHost ? { t: 'sync', time: game.t, flags: sharedFlags() } : { t: 'flags', flags: sharedFlags() }); }
+  if (syncT <= 0) { if (coop.isHost && Math.floor(game.t / 5) !== Math.floor((game.t - 1) / 5)) lobby.update(lobbyInfo());
+    syncT = 1; coop.send(coop.isHost ? { t: 'sync', time: game.t, flags: sharedFlags() } : { t: 'flags', flags: sharedFlags() }); }
   // draw everyone else where they are, eased between updates
   const now = performance.now();
   for (const r of remotes.values()) {
@@ -1035,7 +1036,7 @@ function onWelcome(d) {
   npcs.me = coop.me; rush.on = !!d.rush; rush.seats = d.seats || 0; rush.taken = d.taken || [];
   if (!game.started) startGame(null);
   game.duration = d.duration; game.t = d.time; game.intro = Math.min(game.intro, 2);
-  banner(rush.on ? 'RUSH' : 'CO-OP', rush.on ? `A race on ${d.hostName}'s island: the helicopter will only have ${rush.seats} seat${rush.seats === 1 ? '' : 's'}.` : `You're on ${d.hostName}'s island. Survive together.`, 5);
+  banner(rush.on ? 'RUSH' : 'CO-OP', rush.on ? `${d.gameName || d.hostName + '\'s island'}: a race for the helicopter, which will only have ${rush.seats} seat${rush.seats === 1 ? '' : 's'}.` : `${d.gameName || d.hostName + '\'s island'}, hosted by ${d.hostName}. Survive together.`, 5);
 }
 
 // ---------------- boar, monkeys and turtles ----------------
@@ -2533,16 +2534,49 @@ $('keysReset').onclick = () => { store.del('ash-keys'); setKeys({}); renderAcc()
 setKeys(store.get('ash-keys', {})); applyAcc();
 // ---- co-op lobby ----
 $('coopName').value = store.get('ash-name', '') || '';
-$('coopBtn').onclick = () => show('coop');
-$('coopBack').onclick = () => { show('coop', false); if (coop.on && !game.started) { coop.leave(); show('coopStart', false); setCoopStatus(''); } };
+const lobby = new Lobby();
+let listed = true, browseTimer = null;
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function lobbyInfo() { return { code: coop.code, name: coop.gameName, host: coop.name, players: coop.count, max: 4, mode: rush.on ? 'rush' : 'coop', started: game.started, left: game.started ? Math.max(0, Math.round(game.duration - game.t)) : null, ver: VERSION }; }
+let browsing = false, browseFails = 0;
+async function browseGames() {
+  if (coop.on || browsing) return; browsing = true;
+  const list = await Lobby.list().finally(() => { browsing = false; });
+  if (list === null) { browseFails++; if (browseFails < 4) { $('gameList').innerHTML = '<div class="tag">Still looking for games...</div>'; setTimeout(browseGames, 2500); } else $('gameList').innerHTML = '<div class="tag">Couldn\'t reach the game browser. Check your connection and press REFRESH.</div>'; return; }
+  browseFails = 0;
+  if (!list.length) { $('gameList').innerHTML = '<div class="tag">No games are being hosted right now. Why not host one?</div>'; return; }
+  list.sort((a, b) => (a.started - b.started) || (b.players - a.players));
+  $('gameList').innerHTML = list.map((g) => {
+    const full = g.players >= (g.max || 4), old = g.ver !== VERSION;
+    const when = g.started ? `in progress${g.left != null ? `, ${Math.floor(g.left / 60)}:${String(g.left % 60).padStart(2, '0')} left` : ''}` : 'waiting to start';
+    return `<div class="gameRow${full ? ' full' : ''}"><div><b>${esc(g.name)}</b><small>hosted by ${esc(g.host)} · ${g.players}/${g.max || 4} players · ${g.mode === 'rush' ? '<span class="tagRush">🏁 Rush</span>' : '🤝 Co-op'} · ${when}${old ? ` · version ${esc(g.ver)}` : ''}</small></div><button class="btn${full || old ? ' dim' : ''}" data-code="${esc(g.code)}" ${full || old ? 'disabled' : ''}>${full ? 'FULL' : old ? 'OTHER VERSION' : 'JOIN'}</button></div>`;
+  }).join('');
+  $('gameList').querySelectorAll('[data-code]').forEach((b) => b.onclick = () => { clearInterval(browseTimer); Lobby.stopBrowsing(); joinCoop(b.dataset.code, coopName()); });
+}
+const coopTab = (find) => {
+  show('paneFind', find); show('paneHost', !find); $('tabFind').className = find ? 'btn' : 'btn dim'; $('tabHost').className = find ? 'btn dim' : 'btn';
+  clearInterval(browseTimer); if (find && !coop.on) { browseGames(); browseTimer = setInterval(browseGames, 8000); }
+};
+$('tabFind').onclick = () => coopTab(true); $('tabHost').onclick = () => coopTab(false);
+$('coopRefresh').onclick = () => { browseFails = 0; $('gameList').innerHTML = '<div class="tag">Looking for games...</div>'; browseGames(); };
+$('coopGameName').value = store.get('ash-game-name', '') || '';
+$('coopListed').onclick = () => { listed = !listed; $('coopListed').textContent = listed ? '🌍 PUBLIC: LISTED IN THE GAME BROWSER' : '🔒 PRIVATE: JOIN WITH THE CODE ONLY'; };
+$('coopBtn').onclick = () => { show('coop'); coopTab(true); };
+$('coopBack').onclick = () => { clearInterval(browseTimer); Lobby.stopBrowsing(); show('coop', false); if (coop.on && !game.started) { lobby.stop(); coop.leave(); show('coopStart', false); setCoopStatus(''); show('coopHost'); } };
 const coopName = () => { const n = ($('coopName').value || '').trim().slice(0, 14) || 'Survivor'; store.set('ash-name', n); return n; };
 $('coopHost').onclick = async () => {
-  setCoopStatus('Setting up your island...');
-  try { const code = await coop.host(coopName()); npcs.me = 'host'; setCoopStatus(`Your game code:<br><span id="coopCodeBig">${code}</span><br>Tell your friends to choose CO-OP and type it in. They can join before or after you start.`); show('coopStart'); show('coopMode'); }
-  catch (e) { setCoopStatus('Could not reach the co-op service: ' + (e.type || e.message || e) + '. Check your connection and try again.'); }
+  const gname = ($('coopGameName').value || '').trim().slice(0, 24) || `${coopName()}'s island`; store.set('ash-game-name', gname);
+  setCoopStatus('Setting up your island...'); clearInterval(browseTimer);
+  try {
+    const code = await coop.host(coopName(), gname); npcs.me = 'host';
+    if (listed) { setCoopStatus('Putting your game in the game browser...'); await lobby.advertise(coop.peer, lobbyInfo()); }
+    setCoopStatus(`<b>${esc(gname)}</b> is ${listed ? 'listed in the game browser' : 'private'}. ${listed ? 'Friends can find it under FIND A GAME, or' : 'Friends can'} join with the code <span id="coopCodeBig">${code}</span><br>They can join before or after you start.`);
+    show('coopStart'); show('coopHost', false);
+  } catch (e) { setCoopStatus('Could not reach the co-op service: ' + (e.type || e.message || e) + '. Check your connection and try again.'); }
 };
-$('coopStart').onclick = () => { show('coop', false); rush.seats = rush.on ? Math.max(1, coop.count - 1) : 0; if (rush.on) coop.send({ t: 'rush', seats: rush.seats, taken: rush.taken }); startGame(null); toast(`${rush.on ? 'Rush' : 'Co-op'} code: ${coop.code}`, 6); };
-$('coopMode').onclick = () => { rush.on = !rush.on; $('coopMode').textContent = rush.on ? '🏁 MODE: RUSH (RACE FOR THE HELICOPTER)' : '🤝 MODE: CO-OP (SURVIVE TOGETHER)'; };
+addEventListener('beforeunload', () => lobby.stop());
+$('coopStart').onclick = () => { show('coop', false); rush.seats = rush.on ? Math.max(1, coop.count - 1) : 0; if (rush.on) coop.send({ t: 'rush', seats: rush.seats, taken: rush.taken }); startGame(null); lobby.update(lobbyInfo()); toast(`${rush.on ? 'Rush' : 'Co-op'}: ${coop.gameName} · code ${coop.code}`, 6); };
+$('coopMode').onclick = () => { rush.on = !rush.on; $('coopMode').textContent = rush.on ? '🏁 MODE: RUSH (RACE FOR THE HELICOPTER)' : '🤝 MODE: CO-OP (SURVIVE TOGETHER)'; lobby.update(lobbyInfo()); };
 const joinCoop = async (code, name) => {
   setCoopStatus('Looking for that game...');
   try { coop.look = myLook(); await coop.join(code, name); setCoopStatus('Connected! Waiting for the host...'); }
@@ -2693,7 +2727,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { tumblers, loosenBoulders, rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { lobby, Lobby, tumblers, loosenBoulders, rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');
