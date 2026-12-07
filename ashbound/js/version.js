@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.2';
+export const VERSION = '4.3';
 
 export const CHANGES = [
+  ['4.3', [
+    'Online game browser: choose 👥 CO-OP to see every game being hosted, with its name, host, players, mode and how far along it is, and join with one tap. No code needed',
+    'Hosting: give your game a name, pick Co-op or Rush, and choose whether it is listed publicly or private (friends join with the code)',
+  ]],
   ['4.2', [
     'Clearer water: you can see the sand and coral through the shallows, foam swirls round the jetty posts, moored boats and rocks, and the swell throws spray high up the sea cliffs',
     'Ultra: the low cloud deck has real depth, thick in the middle and wispy at the edges, and lightning flares inside the clouds',

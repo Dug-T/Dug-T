@@ -59,6 +59,13 @@
   #toast { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); font-size: 20px; font-weight: 600; text-shadow: var(--shadow); opacity: 0; transition: opacity .3s; text-align: center; }
   #toast.on { opacity: 1; }
   .coopRow { display: flex; gap: 8px; align-items: center; margin: 8px 0; } .coopRow span { min-width: 90px; text-align: left; } .coopRow input { flex: 1; min-width: 0; font: 700 18px 'Barlow'; padding: 8px 10px; border-radius: 8px; border: 2px solid #fff4; background: #0006; color: #fff; letter-spacing: 2px; } .coopRow .btn { margin: 0; width: auto; padding: 8px 16px; }
+  .coopCard { min-width: min(620px, 94vw); max-height: 94vh; overflow: auto; }
+  .coopTabs { display: flex; gap: 8px; margin: 6px 0 10px; } .coopTabs .btn { margin: 0; flex: 1; }
+  #gameList { display: flex; flex-direction: column; gap: 6px; max-height: 42vh; overflow: auto; margin-bottom: 8px; }
+  .gameRow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; background: #0006; border: 1px solid #fff2; border-radius: 10px; padding: 8px 10px; text-align: left; }
+  .gameRow b { font-size: 17px; } .gameRow small { display: block; opacity: .8; font-size: 12px; margin-top: 2px; } .gameRow .btn { margin: 0; width: auto; padding: 8px 18px; }
+  .gameRow .tagRush { color: #ffb020; } .gameRow.full { opacity: .5; }
+  #codeBox { margin-top: 8px; text-align: left; font-size: 13px; opacity: .9; } #codeBox summary { cursor: pointer; }
   #coopCodeBig { font: 700 42px 'Bebas Neue', 'Barlow'; letter-spacing: 8px; color: #ffd23f; }
   .cc { min-width: min(820px, 96vw); max-height: 94vh; overflow: auto; } .ccGrid { display: grid; grid-template-columns: 220px 1fr; gap: 14px; align-items: start; }
   #ccPreview { width: 220px; height: 300px; border-radius: 12px; background: radial-gradient(circle at 50% 40%, #3a2a22, #120c0a); }
@@ -257,7 +264,7 @@
     <p class="tag">Survivors have skills once they're with you: Kai fixes the skiff with just the battery, Tomas wires the radio with just the battery and the handset, Lena marks supplies and gas on your map, Old Pete only needs half the bunker stores, and Dr Osei calls out where lava bombs will land. Rourke, a castaway at the plane wreck, is after the battery and the skiff for himself; if he gets the battery first, he'll sell it for 3 meals and 2 waters. After the ashfall, rivers of mud (lahars) pour down the valleys; they drag you and your car away. Late in the eruption the flank slumps into the sea: when the sea drains away, a tsunami is coming, so get high. The quad bike tows a trailer that carries two more survivors and scoops up anything you drive over.</p>
     <p class="tag">Every new game the mountain behaves differently: different lava channels, mudflows and timing. Falls can sprain your ankle (craft a splint), lava and bombs burn you (find aloe in the lowlands) and crashes and rocks cut you (bandage it); injuries heal faster with a survivor beside you. Survivors get frightened as the eruption builds (😊 😐 😨 😱): a terrified survivor won't follow you, and may bolt, until you share some food or they sit by a fire, while a calm one helps you chop. The map only shows where you've been. Dr Osei's three seismometers are in a crate at the camp: set them up at the marked sites for a countdown to each stage, lava bomb warnings and early warning of the mudflows and tsunami.</p>
     <p class="tag">🤿 Press JUMP while swimming to dive (JUMP again to come up). A dive mask (1 cloth, 2 vines) lets you stay down longer and go deeper: the ferry's cargo lies in four crates on the reef off the village, and big groupers cruise around it. 🛩️ A seaplane sits off Raft Beach: two jerrycans of fuel (one at the ranger station, one in the sunken cargo), a log and a rope to patch a float, and you can fly out, but only before the ash gets thick. Three big earthquakes shake the island: landslides block the way between places, cracks open, and the last one brings down the rope bridge over the gorge. Late in the eruption, rafts of pumice float off the coast: you can stand on them, but they choke a boat's engine.</p>
-    <p class="tag">👥 <b>Co-op</b>: one player hosts and gets a five-character code, and up to three friends join with it (before or after the game starts). Everyone shares the island, the clock and progress on the escapes: logs on the raft, supplies in the bunker, fuel in the seaplane and so on. Survivors follow whoever recruited them. The host's game is the one that saves.</p>
+    <p class="tag">👥 <b>Co-op</b>: one player hosts a named game and up to three friends join it from the game browser (or with its five-character code if it's private), before or after it starts. Everyone shares the island, the clock and progress on the escapes: logs on the raft, supplies in the bunker, fuel in the seaplane and so on. Survivors follow whoever recruited them. The host's game is the one that saves.</p>
     <p class="tag">⏱ <b>Timer</b>: on the title screen, choose how long until the final surge, from 3 to 90 minutes. Auto uses the pace's length (Relaxed 40, Standard 24, Hardcore 14, Ultimate 5). The pace still sets how hard everything else is.</p>
     <p class="tag">👤 Make your own survivor with CHARACTER on the title screen; outfits unlock with achievements. ♿ ACCESS has colour-blind modes, bigger subtitles, a left-handed phone layout and key rebinding. In co-op, press G (📍) to mark a spot for everyone and T (💬) for quick chat; if you go down, a teammate has 45 seconds to revive you.</p>
     <p class="tag">🐗 Wild boar can charge you; a spear brings one down for meat to cook. 🐒 Monkeys snatch food from your bag unless you carry a lit torch. 🐢 Turn stranded turtles over and they'll head for the sea. 🎣 A fishing rod (a log, two vines) catches fish from the shore. New builds: a stilt hut above floods and mud, a rain catcher, a drying rack, and a lava wall to block a lava channel. Most games bring a tropical storm, and stranded tourists (🆘) to rescue.</p>
@@ -372,14 +379,22 @@
   <filter id="cb-assist"><feColorMatrix type="matrix" values="1.25 -0.25 0 0 0  -0.15 1.05 0.1 0 0  -0.3 -0.1 1.4 0 0  0 0 0 1 0"/></filter>
 </defs></svg>
 <div id="coop" class="screen hidden">
-  <div class="card" style="min-width:min(520px,92vw)">
-    <h2>Co-op</h2>
-    <p class="tag" style="margin:0 0 10px">Up to four players on the same island, sharing the clock and the escapes. One player hosts and shares the code; friends type it in to join.</p>
+  <div class="card coopCard">
+    <h2>Online games</h2>
     <div class="coopRow"><span>Your name</span><input id="coopName" maxlength="14" placeholder="Name"></div>
-    <button class="btn" id="coopHost">🏝️ HOST A GAME</button>
-    <div class="coopRow"><span>Game code</span><input id="coopCode" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase"><button class="btn dim" id="coopJoin">JOIN</button></div>
-    <div id="coopStatus" class="tag" style="min-height:2.6em"></div>
-    <button class="btn dim hidden" id="coopMode">🤝 MODE: CO-OP (SURVIVE TOGETHER)</button>
+    <div class="coopTabs"><button class="btn" id="tabFind">🔎 FIND A GAME</button><button class="btn dim" id="tabHost">🏝️ HOST A GAME</button></div>
+    <div id="paneFind">
+      <div id="gameList"><div class="tag">Looking for games...</div></div>
+      <button class="btn dim" id="coopRefresh">🔄 REFRESH</button>
+      <details id="codeBox"><summary>Have a code for a private game?</summary><div class="coopRow"><input id="coopCode" maxlength="5" placeholder="ABCDE" style="text-transform:uppercase"><button class="btn dim" id="coopJoin">JOIN</button></div></details>
+    </div>
+    <div id="paneHost" class="hidden">
+      <div class="coopRow"><span>Game name</span><input id="coopGameName" maxlength="24" placeholder="My island"></div>
+      <button class="btn dim" id="coopMode">🤝 MODE: CO-OP (SURVIVE TOGETHER)</button>
+      <button class="btn dim" id="coopListed">🌍 PUBLIC: LISTED IN THE GAME BROWSER</button>
+      <button class="btn" id="coopHost">🏝️ HOST THIS GAME</button>
+    </div>
+    <div id="coopStatus" class="tag" style="min-height:1.6em"></div>
     <button class="btn alt hidden" id="coopStart">▶ START THE GAME</button>
     <button class="btn dim" id="coopBack">◀ BACK</button>
   </div>
