@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.4';
+export const VERSION = '4.5';
 
 export const CHANGES = [
+  ['4.5', [
+    'Multiplayer map: every other player shows as a coloured arrow pointing the way they face, with their name and how far away they are. The map updates live while it is open, and a Players list in the corner shows everyone, nearest first, with 🆘 when someone is down',
+    'Each player gets their own colour, matching the name tag above their head',
+  ]],
   ['4.4', [
     'Multiplayer: every player now starts somewhere different on the island, on safe ground well away from the others, facing the volcano',
     'Getting ready for the App Store and Google Play: the game is packaged as a phone app, with a privacy policy (linked on the title screen)',

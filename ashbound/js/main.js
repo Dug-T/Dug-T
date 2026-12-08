@@ -901,9 +901,11 @@ const SHARED = ['raft', 'bunker', 'beacon', 'radioFixed', 'planeFuel', 'planeFix
 const remotes = new Map();
 const COOP_LOOKS = [{ shirt: '#c0392b', pants: '#2c3e50', hat: 'cap', hatCol: '#f1c40f' }, { shirt: '#8e44ad', pants: '#34495e', hair: '#d4a017', female: true }, { shirt: '#16a085', pants: '#4a3a2a', hat: 'bandana', hatCol: '#e67e22' }, { shirt: '#f39c12', pants: '#2d3436', hair: '#111' }];
 let coopSlot = 0;
-function nameTag(text) {
+const PLAYER_COLS = ['#ff9f1a', '#4fb3ff', '#d77bff', '#5fe07a', '#ff6fae', '#ffe14d'];
+const playerCol = (id) => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PLAYER_COLS[h % PLAYER_COLS.length]; };
+function nameTag(text, col = '#ffd23f') {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
-  x.font = 'bold 34px Barlow, sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#000a'; x.strokeText(text, 128, 44); x.fillStyle = '#ffd23f'; x.fillText(text, 128, 44);
+  x.font = 'bold 34px Barlow, sans-serif'; x.textAlign = 'center'; x.lineWidth = 6; x.strokeStyle = '#000a'; x.strokeText(text, 128, 44); x.fillStyle = col; x.fillText(text, 128, 44);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); sp.scale.set(2.2, 0.55, 1); sp.renderOrder = 9; return sp;
 }
@@ -913,9 +915,10 @@ function remoteFor(id, name, look) {
   if (!r) {
     const rig = buildSurvivor({ ...(look ? { ...LOOKS.player, ...look } : COOP_LOOKS[coopSlot++ % COOP_LOOKS.length]), pack: true }); scene.add(rig.root);
     rig.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !m.transparent) world.ashify(m); });
-    const tag = nameTag(cleanName(name, 'Player')); scene.add(tag);
+    const col = playerCol(id);
     name = cleanName(name, 'Player');
-    r = { id, rig, tag, name, hasLook: !!look, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, yaw: 0, speed: 0, m: 'move', last: 0 }; remotes.set(id, r);
+    const tag = nameTag(name, col); scene.add(tag);
+    r = { id, rig, tag, name, col, hasLook: !!look, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, yaw: 0, speed: 0, m: 'move', last: 0 }; remotes.set(id, r);
     if (game.started && !look) toast(`${r.name} has joined the island`, 3);
   }
   return r;
@@ -2394,15 +2397,46 @@ function drawMap() {
   x.font = '16px sans-serif'; x.textAlign = 'center'; for (const w of wantedMarkers()) x.fillText(w.icon, px(w.x), px(w.z));
   if (game.flags.waypoint) { const wx = px(game.flags.waypoint.x), wz = px(game.flags.waypoint.z); x.fillStyle = '#4fe3ff'; x.strokeStyle = '#003a4a'; x.lineWidth = 2; x.beginPath(); x.moveTo(wx, wz); x.lineTo(wx - 8, wz - 14); x.arc(wx, wz - 18, 9, Math.PI * 0.8, Math.PI * 0.2); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#003a4a'; x.beginPath(); x.arc(wx, wz - 18, 3.5, 0, 7); x.fill(); }
   x.font = 'bold 13px Barlow, sans-serif'; x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText('Tap the map to set a waypoint', S - 12, 18);
-  for (const r of remotes.values()) { if (r.hidden) continue; x.fillStyle = '#ff9f1a'; x.beginPath(); x.arc(px(r.x), px(r.z), 6, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = 'bold 12px Barlow, sans-serif'; x.textAlign = 'center'; x.fillText(r.name, px(r.x), px(r.z) - 10); }
   for (const n of npcs.list) { if (n.dead || n.saved) continue; x.fillStyle = n.state === 'follow' ? '#38c9c0' : '#ffd23f'; x.beginPath(); x.arc(px(n.x), px(n.z), 5, 0, 7); x.fill(); }
   if (game.flags.heliState === 'landed' || game.flags.heliState === 'coming') x.fillText('🚁', px(props.heli.position.x), px(props.heli.position.z));
   // you
   x.save(); x.translate(px(player.x), px(player.z)); x.rotate(-cam.yaw); x.fillStyle = '#ff3b3b'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -12); x.lineTo(8, 9); x.lineTo(0, 5); x.lineTo(-8, 9); x.closePath(); x.fill(); x.stroke(); x.restore();
   x.fillStyle = '#fff'; x.font = 'bold 14px Barlow, sans-serif'; x.textAlign = 'left'; x.shadowColor = '#000'; x.shadowBlur = 4;
   x.fillText(`${game.stage.name} · ${Math.floor(Math.max(0, game.duration - game.t) / 60)} min to the surge`, 12, 18);
-  x.fillText('Yellow: survivors · Cyan: with you · Red arrow: you', 12, S - 14);
+  x.fillText('Yellow: survivors · Cyan: with you · Red arrow: you' + (remotes.size ? ' · Coloured arrows: other players' : ''), 12, S - 14);
+  x.shadowBlur = 0; drawMapPlayers(x, px, S);
 }
+// other online players: a coloured arrow facing where they face, with a name label, drawn on top of everything
+function drawMapPlayers(x, px, S) {
+  if (!coop.on || !remotes.size) return;
+  const now = performance.now(), list = [];
+  x.textBaseline = 'middle';
+  for (const r of remotes.values()) {
+    const wx = r.tx ?? r.x, wz = r.tz ?? r.z, dist = Math.round(Math.hypot(wx - player.x, wz - player.z));
+    const state = r.dead ? '💀' : r.downed ? '🆘' : r.hidden ? '🏠' : r.v ? (r.v.k === 'boat' ? '🚤' : '🚙') : '';
+    list.push({ r, dist, state });
+    if (r.dead && !r.last) continue;
+    const mx = Math.max(14, Math.min(S - 14, px(wx))), mz = Math.max(30, Math.min(S - 30, px(wz)));
+    x.globalAlpha = now - r.last > 8000 ? 0.45 : 1;
+    x.save(); x.translate(mx, mz); x.rotate(-(r.tyaw ?? r.yaw));
+    x.fillStyle = r.col; x.strokeStyle = '#000'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.stroke(); x.fill(); x.restore();
+    if (r.downed && Math.floor(now / 400) % 2) { x.strokeStyle = '#ff3b3b'; x.lineWidth = 3; x.beginPath(); x.arc(mx, mz, 15, 0, 7); x.stroke(); }
+    const label = `${state ? state + ' ' : ''}${r.name} · ${dist} m`;
+    x.font = 'bold 13px Barlow, sans-serif'; x.textAlign = 'center';
+    const w = x.measureText(label).width + 12, ly = mz < 46 ? mz + 24 : mz - 22, lx = Math.max(w / 2 + 4, Math.min(S - w / 2 - 4, mx));
+    x.fillStyle = 'rgba(0,0,0,0.65)'; x.beginPath(); x.roundRect ? x.roundRect(lx - w / 2, ly - 10, w, 20, 6) : x.rect(lx - w / 2, ly - 10, w, 20); x.fill();
+    x.fillStyle = r.col; x.fillText(label, lx, ly + 1);
+    x.globalAlpha = 1;
+  }
+  // a list of everyone in the corner, nearest first
+  list.sort((a, b) => a.dist - b.dist);
+  x.font = 'bold 13px Barlow, sans-serif'; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  const top = 40, h = 20 * (list.length + 1) + 6;
+  x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(8, top - 16, 190, h);
+  x.fillStyle = '#fff'; x.fillText('🎮 Players', 14, top);
+  list.forEach((e, i) => { x.fillStyle = e.r.col; x.fillText(`● ${e.r.name}`, 14, top + 20 * (i + 1)); x.fillStyle = '#ddd'; x.textAlign = 'right'; x.fillText(`${e.state} ${e.dist} m`, 190, top + 20 * (i + 1)); x.textAlign = 'left'; });
+}
+let mapLiveT = 0;
 
 // ---------------- photo mode ----------------
 function enterPhoto() {
@@ -2645,6 +2679,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const realDt = (now - last) / 1000; last = now;
   // cinematic moments: a lava bomb landing close by slows time for a heartbeat; the eruption gets a sweep of the camera
+  if (menu === 'map' && coop.on && (mapLiveT -= realDt) <= 0) { mapLiveT = 0.4; drawMap(); } // keep other players moving on the open map
   game.slow = Math.max(0, (game.slow || 0) - Math.min(realDt, 0.1)); game.sweep = Math.max(0, (game.sweep || 0) - (game.paused ? 0 : Math.min(realDt, 0.1)));
   if (game.sweep <= 0 && document.body.classList.contains('cine')) document.body.classList.remove('cine');
   const dt = Math.min(0.05, realDt) * (game.slow > 0 ? lerp(1, 0.25, smooth(0, 0.45, game.slow)) : 1);
@@ -2750,7 +2785,7 @@ function benchFrames(n = 10) {
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
 scene.traverse((o) => { if (!o.isMesh || o === world.terrain || o === world.sea) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.isMeshStandardMaterial && !m.transparent && !Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) world.ashify(m); });
-window.ASH = { randomSpawn, lobby, Lobby, tumblers, loosenBoulders, rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
+window.ASH = { openMenu, randomSpawn, lobby, Lobby, tumblers, loosenBoulders, rush, POIS, fauna, builds, buildHere, placeBuild, tourists, spawnTourist, STORM, castLine, strike: () => strike(), fishing: () => fishing, boardTourists, coop, remotes, igniteHut, crates, groupers, reefAt, seaplane, planeSpot, planeTakeoff, pumice, bridge, walkHeight, QUAKES, updateDive, injure, INJ, seisSites, placeSeismo, seisCount, updateFog, landCells, gameSeed, useSlot, heightAt, composerRef: () => composer, bloomRef: () => bloom, res, resize, benchFrames, renderer, scene, camera: () => camera, lighthouse, gasPockets, setWaypoint, lightBeacon, lensDrops, decals, quad, cars, car: () => car, wild: () => wild, unlock, enterPhoto, exitPhoto, addShelter, dog: () => dog, trySleep, surfaceAt, game, player, volcano, npcs, props, world, cam, save, load, die, win, jeep, enterJeep, exitJeep, voice, boat, enterBoat, exitBoat, dayNight, addFire, rourke, tubes, ship: () => ship, spawnShip, hazardAt, warnRings, warnBomb, mods, pickups, SEAOFF, goThroughTube, shelterInTube, nearestInteractable: () => nearestInteractable(), doInteract: (it) => doInteract(it) };
 applyQuality();
 collectLights(); world.cullVegetation(camera.position.x, camera.position.z);
 $('loading').classList.add('hidden');
