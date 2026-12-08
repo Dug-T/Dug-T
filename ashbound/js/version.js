@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.3';
+export const VERSION = '4.4';
 
 export const CHANGES = [
+  ['4.4', [
+    'Multiplayer: every player now starts somewhere different on the island, on safe ground well away from the others, facing the volcano',
+    'Getting ready for the App Store and Google Play: the game is packaged as a phone app, with a privacy policy (linked on the title screen)',
+  ]],
   ['4.3', [
     'Online game browser: choose 👥 CO-OP to see every game being hosted, with its name, host, players, mode and how far along it is, and join with one tap. No code needed',
     'Hosting: give your game a name, pick Co-op or Rush, and choose whether it is listed publicly or private (friends join with the code)',

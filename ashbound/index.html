@@ -64,6 +64,7 @@
   #gameList { display: flex; flex-direction: column; gap: 6px; max-height: 42vh; overflow: auto; margin-bottom: 8px; }
   .gameRow { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; background: #0006; border: 1px solid #fff2; border-radius: 10px; padding: 8px 10px; text-align: left; }
   .gameRow b { font-size: 17px; } .gameRow small { display: block; opacity: .8; font-size: 12px; margin-top: 2px; } .gameRow .btn { margin: 0; width: auto; padding: 8px 18px; }
+  .gameRow { grid-template-columns: 1fr auto auto; } .gameRow .hideG { background: none; border: 0; color: #fff8; font-size: 16px; cursor: pointer; padding: 4px; }
   .gameRow .tagRush { color: #ffb020; } .gameRow.full { opacity: .5; }
   #codeBox { margin-top: 8px; text-align: left; font-size: 13px; opacity: .9; } #codeBox summary { cursor: pointer; }
   #coopCodeBig { font: 700 42px 'Bebas Neue', 'Barlow'; letter-spacing: 8px; color: #ffd23f; }
@@ -90,6 +91,7 @@
   #chatPanel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #120c0aee; border: 2px solid #ff6a1a; border-radius: 14px; padding: 12px; z-index: 30; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: min(460px, 90vw); }
   #chatPanel .btn { margin: 0; font-size: 15px; } #chatPanel.hidden { display: none; }
   .bubble { pointer-events: none; }
+  #privacyLink { font-size: 11px; font-weight: 400; color: #ffffffaa; margin-left: 8px; text-decoration: underline; }
   #lbTop, #lbBot { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 4; pointer-events: none; transition: height .9s ease; } #lbTop { top: 0; } #lbBot { bottom: 0; }
   body.cine #lbTop, body.cine #lbBot { height: 11vh; } body.cine #hud > *:not(#banner):not(#subs) { opacity: 0; transition: opacity .6s; }
   #banner { position: absolute; inset: 38% 0 auto 0; text-align: center; opacity: 0; transition: opacity .6s; pointer-events: none; }
@@ -248,7 +250,7 @@
     <div class="row"><button class="btn dim" id="charBtn">👤 CHARACTER</button><button class="btn alt" id="coopBtn">👥 CO-OP</button><button class="btn dim" id="accBtn">♿ ACCESS</button></div>
     <div id="dailyInfo" class="hidden" style="font-size:12px;opacity:.85;margin-top:4px"></div>
     </div>
-    <p id="copyright">© Douglas Thomson</p>
+    <p id="copyright">© Douglas Thomson <a id="privacyLink" href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
   </div>
 </div>
 <div id="help" class="screen hidden">
