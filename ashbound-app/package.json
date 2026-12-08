@@ -1,0 +1,21 @@
+{
+  "name": "ashbound-app",
+  "version": "4.4.0",
+  "private": true,
+  "description": "ASHBOUND: Survive the Eruption, packaged for the App Store and Google Play with Capacitor",
+  "scripts": {
+    "build": "node scripts/build-www.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "sync": "npm run build && npx cap sync",
+    "android": "npm run sync && npx cap open android",
+    "ios": "npm run sync && npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

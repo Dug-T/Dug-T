@@ -11,6 +11,8 @@ function loadPeer() {
 }
 // the public PeerJS broker introduces the players to each other; ?peerhost=host:port points at another one (for testing)
 function peerOptions() {
+  // the store app can be built to use its own connection server (window.ASHBOUND_PEER = { host, port, path, secure })
+  if (window.ASHBOUND_PEER && !new URLSearchParams(location.search).get('peerhost')) return { debug: 0, ...window.ASHBOUND_PEER };
   const q = new URLSearchParams(location.search).get('peerhost');
   if (!q) return { debug: 0 };
   const [host, port] = q.split(':'); return { host, port: +port || 9000, path: '/', secure: false, debug: 0 };
@@ -156,4 +158,14 @@ export class Lobby {
     });
   }
   static stopBrowsing() { const B = Lobby.browse; if (!B) return; try { B.peer && B.peer.destroy(); } catch (e) { /* */ } Lobby.browse = null; }
+}
+
+// names other players see (player names and game names) go through a simple filter, as the app stores expect for
+// anything one player types that others can read
+const BAD = ['fuck', 'fck', 'fuk', 'fuq', 'shit', 'cunt', 'bitch', 'bastard', 'dick', 'cock', 'pussy', 'whore', 'slut', 'nigg', 'fag', 'retard', 'rape', 'nazi', 'wank', 'twat', 'piss', 'arse', 'asshole', 'porn', 'sex', 'kill yourself', 'kys'];
+export function cleanName(s, fallback = 'Survivor') {
+  let t = String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 24);
+  const flat = t.toLowerCase().replace(/[0@]/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5|\$/g, 's').replace(/7/g, 't').replace(/[^a-z ]/g, '');
+  if (BAD.some((w) => flat.replace(/ /g, '').includes(w.replace(/ /g, '')))) t = fallback;
+  return t || fallback;
 }

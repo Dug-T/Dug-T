@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **4.4**: random, spread-out start points for every player in multiplayer; App Store and Google Play packaging (`ashbound-app/`) and a privacy policy.
 - **4.3**: an online game browser listing every hosted game, and named games (public or private) when hosting.
 - **4.2**: clearer shallows, foam round objects in the water and cliff spray; volumetric cloud deck with lightning on Ultra; a bunker interior with a swinging lamp; a climbable lighthouse with a turning lens; photo mode filters, poses and hide-me.
 - **4.1**: breathing, panting and coughing; bouncing backpacks; trodden grass and wind gusts; lava fountains and tube skylights; tumbling boulders; glowing night surf and a moonlight path on the sea.

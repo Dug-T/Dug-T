@@ -1,0 +1,8 @@
+{
+  "appId": "com.dougthomson.ashbound",
+  "appName": "Ashbound",
+  "webDir": "www",
+  "backgroundColor": "#120c0a",
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false },
+  "android": { "allowMixedContent": false, "captureInput": true, "webContentsDebuggingEnabled": false }
+}
