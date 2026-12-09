@@ -9,6 +9,7 @@ import { FX } from './fx.js';
 import { Enemy } from './enemies.js';
 import { Weapons, WDEFS } from './weapons.js';
 import { rayBox } from './physics.js';
+import { Voice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 export const CHAPTERS = [
@@ -59,6 +60,7 @@ const level = buildLevel(scene, T, physics, chapter);
 const { W, H } = level;
 const fx = new FX(scene, T);
 const sound = new Sound();
+const voice = new Voice();
 
 // ---------- game state ----------
 const player = {
@@ -313,20 +315,34 @@ function setText(el, key, v) { if (lastHud[key] !== v) { lastHud[key] = v; el.te
 
 let msgQueue = [], msgT = 0;
 function say(text, speaker = '', dur = 0, interrupt = false) {
-  if (interrupt) { msgQueue.length = 0; msgT = 0.001; }
+  if (interrupt) { msgQueue.length = 0; msgT = 0; speechPending = false; lineId++; voice.stop(); }
   msgQueue.push({ text, speaker, dur: dur || Math.max(2.8, text.length * 0.058) });
 }
+let speechPending = false, msgHold = 0, lineId = 0;
 function setObjective(text) {
   hud.obj.innerHTML = `<b>OBJECTIVE</b>${text}`;
   hud.obj.classList.remove('pulse'); void hud.obj.offsetWidth; hud.obj.classList.add('pulse');
 }
+// Subtitles stay up for their reading time, or until the voice finishes the line.
 function updateMessages(dt) {
-  if (msgT > 0) { msgT -= dt; if (msgT <= 0 && !msgQueue.length) hud.subs.classList.remove('show'); if (msgT > 0) return; }
-  if (!msgQueue.length) return;
+  msgT -= dt; msgHold -= dt;
+  if (msgT > 0 || (speechPending && msgHold > 0)) return;
+  if (!msgQueue.length) { hud.subs.classList.remove('show'); return; }
   const m = msgQueue.shift();
   hud.subs.innerHTML = (m.speaker ? `<span class="who">${m.speaker}</span>` : '') + m.text;
   hud.subs.classList.add('show');
-  msgT = m.dur;
+  msgT = m.dur; speechPending = false;
+  if (voice.canSpeak(m.speaker)) {
+    const radio = voice.isRadio(m.speaker), id = ++lineId;
+    if (radio) sound.play('radio');
+    speechPending = true; msgHold = m.dur * 2.5 + 4; msgT = 0.8;
+    const started = voice.speak(m.text, m.speaker, () => {
+      if (id !== lineId) return;
+      speechPending = false; msgT = 0.4;
+      if (radio) sound.play('radioEnd');
+    });
+    if (!started) { speechPending = false; msgT = m.dur; }
+  }
 }
 let dmgT = 0;
 function showDamageDir(x, z) {
@@ -616,8 +632,8 @@ function respawn() {
 
 // ---------- menus ----------
 function pause(on) {
-  if (on && game.state === 'play') { game.state = 'paused'; $('pause').classList.add('show'); input.fire = false; }
-  else if (!on && game.state === 'paused') { game.state = 'play'; $('pause').classList.remove('show'); lock(); }
+  if (on && game.state === 'play') { game.state = 'paused'; $('pause').classList.add('show'); input.fire = false; voice.pause(); }
+  else if (!on && game.state === 'paused') { game.state = 'play'; $('pause').classList.remove('show'); voice.resume(); lock(); }
 }
 // weapons, health and ammo carried over from the previous chapter (or a fair default)
 function loadout() {
@@ -635,7 +651,7 @@ function loadout() {
 $('chapterLabel').textContent = `CHAPTER ${chNum} · ${chapter.title}`;
 $('chapters').innerHTML = CHAPTERS.map(c => `<a href="?ch=${c.num}" class="${c.num === chNum ? 'cur' : ''}">${c.num}. ${c.title}</a>`).join('');
 $('startBtn').addEventListener('click', () => {
-  sound.init(); sound.loop('hum', true);
+  sound.init(); sound.loop('hum', true); voice.prime();
   $('title').classList.remove('show');
   game.state = 'play';
   game.stats.start = performance.now();
@@ -657,7 +673,12 @@ if (isTouch) $('pauseBtn').addEventListener('touchstart', (e) => { e.preventDefa
 const sensEl = $('sens'), volEl = $('vol');
 sensEl.value = sens; volEl.value = vol;
 sensEl.addEventListener('input', () => { sens = parseFloat(sensEl.value); localStorage.setItem('ml_sens', sens); });
-volEl.addEventListener('input', () => { vol = parseFloat(volEl.value); sound.setVolume(vol); localStorage.setItem('ml_vol', vol); });
+volEl.addEventListener('input', () => { vol = parseFloat(volEl.value); sound.setVolume(vol); voice.volume = Math.min(1, vol * 1.2); localStorage.setItem('ml_vol', vol); });
+voice.volume = Math.min(1, vol * 1.2);
+const voiceEl = $('voiceOn');
+voiceEl.checked = voice.enabled;
+if (!voice.ok) { voiceEl.disabled = true; voiceEl.parentElement.title = 'This browser has no text-to-speech'; }
+voiceEl.addEventListener('change', () => voice.setEnabled(voiceEl.checked));
 
 function showWin() {
   const s = game.stats;
@@ -675,6 +696,7 @@ function showWin() {
   if (next) $('nextBtn').textContent = `CONTINUE TO CHAPTER ${next.num}`;
   localStorage.setItem('ml_done_' + chNum, '1');
   $('win').classList.add('show');
+  voice.stop();
   sound.loop('alarm', false);
   if (document.pointerLockElement) document.exitPointerLock();
 }

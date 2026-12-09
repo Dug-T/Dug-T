@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 
 const OKAFOR = 'DR. OKAFOR (radio)';
+const ROURKE = 'ROURKE';
 const DIRS = { n: [0, -1, 0], s: [0, 1, Math.PI], w: [-1, 0, Math.PI / 2], e: [1, 0, -Math.PI / 2] };
 
 export default {
@@ -201,6 +202,7 @@ export default {
     G.sound.play('explosion', { x: G.player.pos.x + 1, z: G.player.pos.z });
     G.setObjective('Find a way out of the lift shaft');
     G.later(1.5, () => G.say('Rourke! Rourke, answer me! The lift cable snapped. I saw your car drop right off the monitors!', OKAFOR));
+    G.later(5, () => G.say('Ugh… I\'m here. I\'m okay, I think. Nothing feels broken.', ROURKE));
     G.later(7.5, () => G.say('You\'re alive? Thank God. You\'ve landed on Level -3, water reclamation. The breach tripped every breaker down there; the whole sector\'s dark.', OKAFOR));
     G.later(15, () => {
       G.say('The service elevator can still get you up, but it needs power. There are two breaker stations: one in the generator room, one behind the control offices.', OKAFOR);
@@ -243,7 +245,8 @@ export default {
     this.s.count++;
     if (this.s.count < 2) {
       G.setObjective('Restore power: 1 / 2 breakers flipped');
-      G.say(b.id === 'A' ? 'That\'s one. The other breaker station is behind the control offices, west of the generators.' : 'That\'s one. The other breaker is in the generator room, east side.', OKAFOR, 0, true);
+      G.say('One down.', ROURKE, 0, true);
+      G.say(b.id === 'A' ? 'That\'s one. The other breaker station is behind the control offices, west of the generators.' : 'That\'s one. The other breaker is in the generator room, east side.', OKAFOR);
     }
     if (b.id === 'B') { G.later(1.0, () => G.spawnGroup('breakerB', true)); G.later(2.2, () => G.saveCheckpoint()); }
     if (this.s.count >= 2) G.later(1.2, () => this.powerOn(G));
@@ -259,9 +262,10 @@ export default {
     const d = G.level.doorOfKind('power');
     d.locked = false; d.lampMat.color.set(0x33ff66);
     G.updateFlow(true);
-    G.say('That\'s it, the power\'s back! The service elevator is through the south door of the generator room. Go!', OKAFOR, 0, true);
+    G.say('Lights! Finally.', ROURKE, 0, true);
+    G.say('That\'s it, the power\'s back! The service elevator is through the south door of the generator room. Go!', OKAFOR);
     G.setObjective('Take the service elevator (south of the generator room)');
-    G.later(2.5, () => { G.spawnGroup('power', true); G.say('…Something came through with the power surge. Careful!', OKAFOR); });
+    G.later(2.5, () => { G.spawnGroup('power', true); G.say('…Something came through with the power surge. Careful!', OKAFOR); G.say('Yeah. I noticed.', ROURKE); });
     G.later(4, () => G.saveCheckpoint());
   },
 
@@ -279,13 +283,15 @@ export default {
       case 'breakerRoom': if (!G.level.refs.breakers.B.on) G.say('Breaker station B. Throw the lever on the far wall.', ''); break;
       case 'generator':
         G.saveCheckpoint();
-        G.say('Turrets! Security put the whole sector on lockdown. They\'ll shoot at anything that moves. Break line of sight or take them apart.', OKAFOR, 0, true);
+        G.say('Whoa! Turrets!', ROURKE, 0, true);
+        G.say('Security put the whole sector on lockdown. They\'ll shoot at anything that moves. Break line of sight or take them apart.', OKAFOR);
         break;
       case 'passage': break;
       case 'elevator':
         if (!this.s.power || this.s.ending) return false;
         this.s.ending = true;
-        G.say('I see the elevator moving on my screen. Come on up, Rourke. I\'m waiting at the top.', OKAFOR, 0, true);
+        G.say('I\'m in. Going up. Please don\'t snap, please don\'t snap…', ROURKE, 0, true);
+        G.say('I see the elevator moving on my screen. Come on up, Rourke. I\'m waiting at the top.', OKAFOR);
         G.endChapter();
         break;
     }

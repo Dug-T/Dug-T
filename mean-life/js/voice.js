@@ -1,0 +1,78 @@
+// Spoken dialogue using the browser's built-in text-to-speech (Web Speech API).
+// Each character gets a voice profile; the best matching installed voice is picked.
+
+const FEMALE = /female|woman|samantha|victoria|karen|moira|tessa|fiona|zira|susan|hazel|libby|sonia|aria|jenny|emma|serena|kate|allison|ava|joanna|salli|kimberly|google uk english female|google us english/i;
+const MALE = /\bmale\b|\bman\b|daniel|alex|fred|david|mark|guy|ryan|george|thomas|oliver|arthur|aaron|tom|james|matthew|google uk english male/i;
+
+const PROFILES = [
+  { match: /OKAFOR/, gender: 'f', pitch: 1.08, rate: 1.04, radio: true },
+  { match: /INTERCOM/, gender: 'm', pitch: 0.65, rate: 0.9, radio: true, alt: true },
+  { match: /ROURKE/, gender: 'm', pitch: 0.92, rate: 1.02 },
+];
+
+export class Voice {
+  constructor() {
+    this.ok = typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+    this.enabled = localStorage.getItem('ml_voice') !== '0';
+    this.volume = 1;
+    this.voices = [];
+    this.speaking = false;
+    this.cache = {};
+    if (this.ok) {
+      const load = () => { this.voices = speechSynthesis.getVoices(); this.cache = {}; };
+      load();
+      if (speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', load);
+      else speechSynthesis.onvoiceschanged = load;
+    }
+  }
+
+  setEnabled(on) { this.enabled = on; localStorage.setItem('ml_voice', on ? '1' : '0'); if (!on) this.stop(); }
+
+  // iOS and some browsers only allow speech after a tap: call this from the Start button
+  prime() {
+    if (!this.ok) return;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
+  }
+
+  profile(speaker) { return PROFILES.find(p => p.match.test(speaker || '')); }
+  canSpeak(speaker) { return this.ok && this.enabled && !!this.profile(speaker); }
+
+  pickVoice(p) {
+    const key = p.gender + (p.alt ? 'alt' : '');
+    if (key in this.cache) return this.cache[key];
+    const en = this.voices.filter(v => /^en/i.test(v.lang));
+    const pool = en.length ? en : this.voices;
+    const want = p.gender === 'f' ? FEMALE : MALE;
+    const avoid = p.gender === 'f' ? MALE : FEMALE;
+    let list = pool.filter(v => want.test(v.name) && !(p.gender === 'm' && FEMALE.test(v.name)));
+    if (!list.length) list = pool.filter(v => !avoid.test(v.name));
+    if (!list.length) list = pool;
+    // prefer local (offline) voices: they start faster
+    list.sort((a, b) => (b.localService ? 1 : 0) - (a.localService ? 1 : 0));
+    const v = list.length ? list[p.alt && list.length > 1 ? 1 : 0] : null;
+    this.cache[key] = v;
+    return v;
+  }
+
+  // Speak a line. Returns true if speech started; onDone fires when it ends.
+  speak(text, speaker, onDone) {
+    if (!this.canSpeak(speaker)) return false;
+    const p = this.profile(speaker);
+    const clean = text.replace(/\s*[…—]\s*/g, ', ').replace(/^, /, '').replace(/[[\]]/g, '');
+    const u = new SpeechSynthesisUtterance(clean);
+    const v = this.pickVoice(p);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+    u.pitch = p.pitch; u.rate = p.rate; u.volume = this.volume;
+    let done = false;
+    const finish = () => { if (done) return; done = true; this.speaking = false; if (onDone) onDone(); };
+    u.onend = finish; u.onerror = finish;
+    this.speaking = true;
+    try { speechSynthesis.speak(u); } catch (e) { this.speaking = false; return false; }
+    return true;
+  }
+
+  isRadio(speaker) { const p = this.profile(speaker); return !!(p && p.radio); }
+  stop() { if (this.ok) speechSynthesis.cancel(); this.speaking = false; }
+  pause() { if (this.ok && this.speaking) speechSynthesis.pause(); }
+  resume() { if (this.ok) speechSynthesis.resume(); }
+}

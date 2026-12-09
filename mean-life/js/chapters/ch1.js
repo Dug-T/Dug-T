@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const OKAFOR = 'DR. OKAFOR (radio)';
+const ROURKE = 'ROURKE';
 
 export default {
   num: 1, title: 'RESONANCE', W: 46, H: 30,
@@ -172,7 +173,10 @@ export default {
     this.s = { breachT: -1 };
     G.setObjective('Collect your gear from the staff lockers');
     G.later(1.2, () => G.say('Attention, Level -4 staff: resonance test seven begins in Test Chamber C in ten minutes.', 'STATION INTERCOM'));
-    G.later(7.5, () => G.say('Rourke, there you are. Grab your tools from the lockers and get over to Chamber C. The array\'s coupling is acting up again.', OKAFOR));
+    G.later(7.5, () => {
+      G.say('Rourke, there you are. Grab your tools from the lockers and get over to Chamber C. The array\'s coupling is acting up again.', OKAFOR);
+      G.say('Morning, Doc. Sorry I\'m late, the lift was crawling again. On my way.', ROURKE);
+    });
   },
 
   nearConsole(G) {
@@ -188,7 +192,8 @@ export default {
     if (this.nearConsole(G)) {
       this.s.breachT = 0;
       G.setObjective('Stand by…');
-      G.say('Coupling looks good from here. Bringing the array up… now.', OKAFOR, 0, true);
+      G.say('Okay, I\'m at the console. Starting it up.', ROURKE, 0, true);
+      G.say('Coupling looks good from here. Bringing the array up… now.', OKAFOR);
       G.sound.loop('whine', true);
       G.level.refs.console.btnMat.color.set(0x33ff66);
       return true;
@@ -230,13 +235,14 @@ export default {
       case 'chamber': if (b) return false; G.say('Good, you\'re here. Step up to the control console and start the array when you\'re ready.', OKAFOR); G.setObjective('Start the resonance array at the control console'); break;
       case 'south': G.say('The security office is just west of here. There should be a sidearm in the weapons locker.', OKAFOR); break;
       case 'security': case 'lab': G.saveCheckpoint(); break;
-      case 'storage': G.saveCheckpoint(); G.say('That\'s the storage hall. The lift is past it. Watch out for the tall ones: they throw fire.', OKAFOR); break;
+      case 'storage': G.saveCheckpoint(); G.say('That\'s the storage hall. The lift is past it. Watch out for the tall ones: they throw fire.', OKAFOR); G.say('Tall ones. Great. Love that.', ROURKE); break;
       case 'liftdoor': this.cardHint(G); break;
       case 'lift':
         if (G.level.doorOfKind('locked').locked || this.s.ending) return false;
         this.s.ending = true;
         G.level.doorOfKind('locked').locked = true;
         G.say('Going up. Hold on, Rourke!', OKAFOR, 0, true);
+        G.say('Come on, come on… move!', ROURKE);
         G.endChapter();
         break;
     }
@@ -247,7 +253,8 @@ export default {
     if (it.type === 'wrench' && !G.flags.breached) G.later(0.6, () => G.setObjective('Go to Test Chamber C'));
     if (it.type === 'keycard') {
       G.setObjective('Use the keycard on the freight lift door (east)');
-      G.say('That\'s the one! Now get back to the lift, and hurry.', OKAFOR, 0, true);
+      G.say('Got the card. Heading back to the lift.', ROURKE, 0, true);
+      G.say('That\'s the one! Now get back to the lift, and hurry.', OKAFOR);
       G.later(1.2, () => G.spawnGroup('ambush', true));
     }
   },
@@ -294,7 +301,10 @@ export default {
     for (const e of G.enemies) if (e.group === 'chamber') G.later(0.9 + Math.random() * 1.4, () => e.spawn(true));
     G.later(1.5, () => G.spawnGroup('breach', false));
     G.updateFlow(true);
-    G.later(3, () => G.say('Rourke! Are you there? The array tore something open. Things are coming through!', OKAFOR, 0, true));
+    G.later(3, () => {
+      G.say('Rourke! Are you there? The array tore something open. Things are coming through!', OKAFOR, 0, true);
+      G.say('I\'m here! I\'m okay! What the hell just happened?', ROURKE);
+    });
     G.later(8.5, () => { G.say('Get out through the blast door. The freight lift on the east side goes to the surface. I\'ll meet you there!', OKAFOR); G.setObjective('Escape: reach the freight lift (east)'); });
     G.later(15, () => { if (!P.torch) G.say(G.isTouch ? 'Tip: tap the torch button to switch on your flashlight.' : 'Tip: press [F] for your flashlight.'); });
     G.later(2.6, () => G.saveCheckpoint());

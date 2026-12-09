@@ -38,6 +38,10 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - **Bloaters** (Chapter 2): floating sacs that drift towards you, swell up and burst in a toxic blast. If you shoot one first, the blast can hurt the creatures around it.
   - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
+- **Spoken dialogue:**
+  - Dr. Okafor (over the radio, with a crackle of static), the station intercom and Rourke are voiced with your browser's built-in text-to-speech. Each character has their own voice, pitch and pace.
+  - Subtitles stay up until each line finishes, and urgent lines cut in.
+  - You can turn voices off in the pause menu. Which voices you hear depends on the voices installed on your device, and browsers without text-to-speech just show subtitles.
 - **Hazards:** toxic sludge burns you while you stand in it. You can walk up onto catwalks and low ledges.
 - **Explosive barrels** that set each other off.
 - **Scripted events:** the array failing, the lights turning red, alarms, enemies arriving through the rift, an ambush when you pick up the keycard, and a lift ride out.
@@ -55,6 +59,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - `js/physics.js`: box collision and ray casting
 - `js/fx.js`: particles, bullet holes, splats and flash lights
 - `js/audio.js`: synthesised sound effects and ambient loops
+- `js/voice.js`: spoken dialogue (character voice profiles on top of the Web Speech API)
 - `js/textures.js`: canvas-painted textures and signs
 
 To make Chapter 3, copy `js/chapters/ch2.js` to `ch3.js`, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
