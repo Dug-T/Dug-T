@@ -1,0 +1,161 @@
+// Particles, decals and flash lights.
+import * as THREE from 'three';
+
+const VS = `uniform float uScale; attribute float size; attribute vec4 pcolor; varying vec4 vC;
+void main(){ vC = pcolor; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = size * uScale / max(0.05, -mv.z); gl_Position = projectionMatrix * mv; }`;
+const FS = `varying vec4 vC;
+void main(){ vec2 c = gl_PointCoord - 0.5; float d = 1.0 - dot(c, c) * 4.0; if (d <= 0.0) discard;
+  gl_FragColor = vec4(vC.rgb, vC.a * d * d); }`;
+
+class PSys {
+  constructor(scene, n, additive) {
+    this.n = n; this.cursor = 0;
+    this.pos = new Float32Array(n * 3); this.col = new Float32Array(n * 4); this.size = new Float32Array(n);
+    this.p = Array.from({ length: n }, () => ({ life: 0 }));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('pcolor', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    this.geo = g;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 400 } }, vertexShader: VS, fragmentShader: FS,
+      transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    this.points = new THREE.Points(g, this.mat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+  }
+  spawn(x, y, z, vx, vy, vz, r, g, b, a, s0, s1, life, grav = 0, drag = 0) {
+    const p = this.p[this.cursor]; this.cursor = (this.cursor + 1) % this.n;
+    Object.assign(p, { x, y, z, vx, vy, vz, r, g, b, a, s0, s1, life, max: life, grav, drag });
+  }
+  update(dt) {
+    for (let i = 0; i < this.n; i++) {
+      const p = this.p[i];
+      if (p.life <= 0) { this.size[i] = 0; this.col[i * 4 + 3] = 0; continue; }
+      p.life -= dt;
+      const k = Math.max(0, 1 - p.drag * dt);
+      p.vx *= k; p.vy = p.vy * k - p.grav * dt; p.vz *= k;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.y < 0.02 && p.grav > 0) { p.y = 0.02; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; }
+      const t = 1 - Math.max(0, p.life) / p.max;
+      this.pos[i * 3] = p.x; this.pos[i * 3 + 1] = p.y; this.pos[i * 3 + 2] = p.z;
+      this.col[i * 4] = p.r; this.col[i * 4 + 1] = p.g; this.col[i * 4 + 2] = p.b; this.col[i * 4 + 3] = p.a * (1 - t);
+      this.size[i] = p.s0 + (p.s1 - p.s0) * t;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.pcolor.needsUpdate = true;
+    this.geo.attributes.size.needsUpdate = true;
+  }
+}
+
+const R = (a = 1) => (Math.random() - 0.5) * 2 * a;
+
+export class FX {
+  constructor(scene, T) {
+    this.scene = scene;
+    this.add = new PSys(scene, 700, true);
+    this.norm = new PSys(scene, 500, false);
+    // bullet holes
+    this.holes = [];
+    const hm = new THREE.MeshBasicMaterial({ map: T.hole, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    const hg = new THREE.PlaneGeometry(0.13, 0.13);
+    for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(hg, hm); m.visible = false; scene.add(m); this.holes.push(m); }
+    this.holeI = 0;
+    // floor splats (goo, scorch marks)
+    this.splats = [];
+    const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 40; i++) {
+      const m = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ alphaMap: T.splat, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.visible = false; scene.add(m); this.splats.push(m);
+    }
+    this.splatI = 0;
+    // flash lights: a fixed pool so the shaders never recompile mid-game
+    this.lights = [];
+    for (let i = 0; i < 3; i++) {
+      const l = new THREE.PointLight(0xffaa55, 0, 14, 1.5);
+      scene.add(l); this.lights.push({ l, t: 0, dur: 1, peak: 0 });
+    }
+  }
+  setScale(h, fov) { this.add.mat.uniforms.uScale.value = this.norm.mat.uniforms.uScale.value = h * 0.5 / Math.tan(fov * Math.PI / 360); }
+
+  flash(x, y, z, color, intensity, dur) {
+    let best = this.lights[0];
+    for (const L of this.lights) if (L.t >= L.dur) { best = L; break; } else if (L.t / L.dur > best.t / best.dur) best = L;
+    best.l.position.set(x, y, z); best.l.color.set(color); best.peak = intensity; best.t = 0; best.dur = dur;
+    best.l.intensity = intensity;
+  }
+  sparks(x, y, z, n, nx = 0, ny = 1, nz = 0) {
+    for (let i = 0; i < n; i++) {
+      const s = 2 + Math.random() * 5;
+      this.add.spawn(x, y, z, (nx + R(0.8)) * s, (ny + R(0.8)) * s + 1, (nz + R(0.8)) * s, 1, 0.75, 0.35, 1, 0.05, 0.02, 0.25 + Math.random() * 0.25, 12, 1);
+    }
+  }
+  dust(x, y, z, nx, ny, nz) {
+    for (let i = 0; i < 3; i++) this.norm.spawn(x, y, z, nx * 0.8 + R(0.3), ny * 0.8 + R(0.3) + 0.2, nz * 0.8 + R(0.3), 0.55, 0.53, 0.5, 0.5, 0.12, 0.5, 0.8, 0, 2);
+  }
+  goo(x, y, z, color, n = 10, dx = 0, dz = 0) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < n; i++) {
+      const s = 1 + Math.random() * 3;
+      this.norm.spawn(x, y, z, (dx + R(0.7)) * s, Math.random() * 3, (dz + R(0.7)) * s, c.r, c.g, c.b, 1, 0.09, 0.06, 0.5 + Math.random() * 0.5, 10, 0.5);
+    }
+  }
+  muzzleSmoke(x, y, z) {
+    for (let i = 0; i < 2; i++) this.norm.spawn(x, y, z, R(0.2), 0.4, R(0.2), 0.6, 0.6, 0.6, 0.25, 0.1, 0.5, 0.6, 0, 1);
+  }
+  explosion(x, y, z) {
+    for (let i = 0; i < 40; i++) {
+      const s = 3 + Math.random() * 7;
+      this.add.spawn(x, y + 0.3, z, R(1) * s, Math.random() * s * 0.8, R(1) * s, 1, 0.55 + Math.random() * 0.3, 0.15, 1, 0.4, 1.2, 0.35 + Math.random() * 0.4, 2, 3);
+    }
+    for (let i = 0; i < 25; i++) this.add.spawn(x, y + 0.5, z, R(9), Math.random() * 9, R(9), 1, 0.8, 0.4, 1, 0.06, 0.03, 0.6 + Math.random() * 0.6, 14, 0.5);
+    for (let i = 0; i < 18; i++) this.norm.spawn(x + R(0.6), y + 0.5, z + R(0.6), R(1.5), 1 + Math.random() * 2, R(1.5), 0.12, 0.11, 0.1, 0.7, 0.6, 2.4, 2 + Math.random() * 1.5, -0.3, 1);
+    this.flash(x, y + 1, z, 0xff9a40, 80, 0.6);
+    this.splat(x, z, 0x000000, 2.6, 0.75);
+  }
+  rift(x, y, z, color = 0x9b6bff) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < 50; i++) {
+      const a = Math.random() * 6.28, r = 0.4 + Math.random() * 1.2;
+      this.add.spawn(x + Math.cos(a) * r, y + Math.random() * 1.8, z + Math.sin(a) * r, -Math.cos(a) * 2, R(1), -Math.sin(a) * 2, c.r, c.g, c.b, 1, 0.12, 0.02, 0.5 + Math.random() * 0.6, 0, 1);
+    }
+    this.add.spawn(x, y + 0.9, z, 0, 0, 0, 0.8, 0.9, 1, 1, 3.5, 0.2, 0.5);
+    this.add.spawn(x, y + 0.9, z, 0, 0, 0, c.r, c.g, c.b, 1, 0.5, 4.5, 0.7);
+    this.flash(x, y + 1, z, color, 50, 0.8);
+  }
+  wisp(x, y, z) {
+    const a = Math.random() * 6.28, s = 1 + Math.random() * 2.5;
+    this.add.spawn(x, y + R(0.3), z, Math.cos(a) * s, R(1.2), Math.sin(a) * s, 0.7, 0.42, 1, 1, 0.14, 0.02, 0.6 + Math.random() * 0.5, 0, 0.5);
+  }
+  orbTrail(x, y, z) {
+    this.add.spawn(x, y, z, R(0.3), R(0.3), R(0.3), 1, 0.5, 0.1, 0.8, 0.35, 0.05, 0.25);
+  }
+  orbBurst(x, y, z) {
+    for (let i = 0; i < 18; i++) { const s = 2 + Math.random() * 3; this.add.spawn(x, y, z, R(1) * s, R(1) * s, R(1) * s, 1, 0.5 + Math.random() * 0.3, 0.1, 1, 0.12, 0.03, 0.4, 3, 2); }
+    this.flash(x, y, z, 0xff7a20, 20, 0.3);
+  }
+  bulletHole(x, y, z, nx, ny, nz) {
+    const m = this.holes[this.holeI]; this.holeI = (this.holeI + 1) % this.holes.length;
+    m.position.set(x + nx * 0.01, y + ny * 0.01, z + nz * 0.01);
+    m.lookAt(x + nx, y + ny, z + nz);
+    m.rotateZ(Math.random() * 6);
+    m.visible = true;
+  }
+  splat(x, z, color, size = 1.2, alpha = 0.85) {
+    const m = this.splats[this.splatI]; this.splatI = (this.splatI + 1) % this.splats.length;
+    m.position.set(x, 0.015 + this.splatI * 0.0004, z);
+    m.scale.set(size, 1, size); m.rotation.y = Math.random() * 6;
+    m.material.color.set(color); m.material.opacity = alpha;
+    m.visible = true;
+  }
+  update(dt) {
+    this.add.update(dt); this.norm.update(dt);
+    for (const L of this.lights) {
+      if (L.t >= L.dur) { L.l.intensity = 0; continue; }
+      L.t += dt;
+      L.l.intensity = L.peak * Math.max(0, 1 - L.t / L.dur);
+    }
+  }
+}
