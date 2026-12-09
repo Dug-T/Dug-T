@@ -1,8 +1,13 @@
 # Mean Life
 
-An original first-person sci-fi shooter that runs in the browser. Chapter 1, **"Resonance"**, is playable now.
+An original first-person sci-fi shooter that runs in the browser. Two chapters are playable now.
 
-You are Sam Rourke, a maintenance tech on Level -4 of Halvorsen Deep Station. You arrive for the morning's resonance test, Dr. Okafor talks you through starting the array, and the array tears a rift open. Creatures pour through, the lights go red, and you have to fight your way to the freight lift.
+You are Sam Rourke, a maintenance tech at Halvorsen Deep Station.
+
+1. **Resonance** (Level -4): you start the morning's resonance test, and the array tears a rift open. Creatures pour through, the lights go red, and you have to fight your way to the freight lift.
+2. **Undertow** (Level -3): the freight lift's cable snaps and drops you into water reclamation, where the power is out. You cross toxic coolant channels on catwalks, get past security turrets and Bloaters, and throw two breakers. That brings the lights back and runs the service elevator.
+
+Pick a chapter on the title screen (or open `?ch=2`). When you finish Chapter 1, **Continue to Chapter 2** carries your weapons, ammo and health over. Starting Chapter 2 directly gives you a standard loadout.
 
 Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing needs installing: Three.js is bundled in `lib/`, and every texture, model and sound is generated in code.
 
@@ -17,19 +22,27 @@ Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing ne
 | E | use (console, keycard door) |
 | R | reload |
 | F | flashlight |
-| 1 2 3, mouse wheel, Q | switch weapon / last weapon |
+| 1 2 3 4, mouse wheel, Q | switch weapon / last weapon |
 | Esc | pause (sensitivity and volume settings) |
 
 On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch.
 
-## What's in Chapter 1
+## What's in the game
 
-- **Map:** locker room → corridor → Test Chamber C (the resonance array) → security office → storage hall → Research Lab B → freight lift.
-- **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time).
+- **Chapter 1 map:** locker room → corridor → Test Chamber C (the resonance array) → security office → storage hall → Research Lab B → freight lift.
+- **Chapter 2 map:** wrecked lift shaft → maintenance corridor and office → pump hall (sludge channel and catwalks) → control offices and breaker station B → generator room (breaker station A, turrets) → service elevator.
+- **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
 - **Enemies:**
   - **Gnashers:** fast, low creatures that leap at you and bite.
   - **Wardens:** tall bipeds that charge up and throw plasma bolts, and claw you up close. Headshots do double damage.
-- **Pickups:** health, armor, pistol rounds, shells, and the security keycard.
+  - **Bloaters** (Chapter 2): floating sacs that drift towards you, swell up and burst in a toxic blast. If you shoot one first, the blast can hurt the creatures around it.
+  - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
+- **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
+- **Spoken dialogue:**
+  - Dr. Okafor (over the radio, with a crackle of static), the station intercom and Rourke are voiced with your browser's built-in text-to-speech. Each character has their own voice, pitch and pace.
+  - Subtitles stay up until each line finishes, and urgent lines cut in.
+  - You can turn voices off in the pause menu. Which voices you hear depends on the voices installed on your device, and browsers without text-to-speech just show subtitles.
+- **Hazards:** toxic sludge burns you while you stand in it. You can walk up onto catwalks and low ledges.
 - **Explosive barrels** that set each other off.
 - **Scripted events:** the array failing, the lights turning red, alarms, enemies arriving through the rift, an ambush when you pick up the keycard, and a lift ride out.
 - **Checkpoints:** when you die you go back to the last checkpoint, and the world is restored to how it was then.
@@ -37,16 +50,18 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 
 ## Code layout
 
-- `js/main.js`: game loop, player movement, story events, pickups, doors, HUD and menus
-- `js/level.js`: the map (rooms carved from a grid), props, lights, signs, items and spawn points
+- `js/main.js`: game shell shared by every chapter: game loop, player movement, pickups, doors, hazards, checkpoints, HUD and menus. It loads the chapter named by `?ch=N`.
+- `js/chapters/ch1.js`, `js/chapters/ch2.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
+- `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`. It turns the grid into walls, floors and ceilings
 - `js/enemies.js`: creature AI and animation, plus the plasma bolts
 - `js/weapons.js`: weapon stats, firing, reloading and the on-screen weapon models
 - `js/models.js`: weapon and creature models built from primitives
 - `js/physics.js`: box collision and ray casting
 - `js/fx.js`: particles, bullet holes, splats and flash lights
 - `js/audio.js`: synthesised sound effects and ambient loops
+- `js/voice.js`: spoken dialogue (character voice profiles on top of the Web Speech API)
 - `js/textures.js`: canvas-painted textures and signs
 
-To add a room, `carve()` it and place `door()`s in `level.js`. Then add props, `item()`s and `spawns` entries.
+To make Chapter 3, copy `js/chapters/ch2.js` to `ch3.js`, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
 
 Open the browser console and type `MEANLIFE` to inspect the live game state while testing.

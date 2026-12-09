@@ -127,3 +127,64 @@ export function makeWarden() {
   }
   return { root, body, torso, head, legs, arms, skin, eye };
 }
+
+export function makeSMG() {
+  const g = new THREE.Group();
+  const dark = L(0x1f2326), mid = L(0x3d454c), accent = L(0x2f5d73);
+  g.add(box(0.055, 0.075, 0.3, mid, 0, 0.01, -0.06));
+  g.add(box(0.05, 0.03, 0.26, dark, 0, 0.06, -0.06));
+  const b = cyl(0.015, 0.015, 0.16, dark, 0, 0.015, -0.28); b.rotation.x = Math.PI / 2; g.add(b);
+  const mag = box(0.035, 0.16, 0.05, dark, 0, -0.1, -0.1); mag.rotation.x = -0.15; g.add(mag);
+  const grip = box(0.04, 0.12, 0.05, dark, 0, -0.08, 0.06); grip.rotation.x = 0.25; g.add(grip);
+  g.add(box(0.03, 0.06, 0.04, accent, 0, -0.05, -0.2));
+  g.add(box(0.04, 0.05, 0.18, dark, 0, 0.0, 0.18));
+  g.add(box(0.012, 0.03, 0.012, new THREE.MeshBasicMaterial({ color: 0x55ccff }), 0, 0.085, -0.02));
+  g.userData.muzzle = new THREE.Vector3(0, 0.015, -0.37);
+  return g;
+}
+
+// Station security turret (faces +Z when yaw = 0)
+export function makeTurret() {
+  const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
+  const metal = L(0x5d646a), dark = L(0x24282b), yellow = L(0xc9a020);
+  const skin = L(0x4a5156);
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3;
+    const leg = box(0.06, 0.75, 0.06, dark, Math.sin(a) * 0.25, 0.33, Math.cos(a) * 0.25);
+    leg.rotation.x = Math.cos(a) * 0.35; leg.rotation.z = -Math.sin(a) * 0.35; body.add(leg);
+  }
+  body.add(cyl(0.12, 0.16, 0.25, metal, 0, 0.75, 0));
+  const head = pivot(body, 0, 0.95, 0);
+  head.add(box(0.42, 0.32, 0.5, skin, 0, 0.05, 0));
+  head.add(box(0.44, 0.06, 0.52, yellow, 0, 0.18, 0));
+  for (const s of [-1, 1]) { const b = cyl(0.035, 0.035, 0.4, dark, s * 0.09, 0.0, 0.42); b.rotation.x = Math.PI / 2; head.add(b); }
+  const eye = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+  head.add(sph(0.05, eye, 0, 0.1, 0.26, 8, 6));
+  const laser = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 4), new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  laser.rotation.x = Math.PI / 2; laser.position.set(0, 0.1, 0.8); laser.visible = false;
+  head.add(laser);
+  return { root, body, head, skin, eye, laser };
+}
+
+// Floating, swollen creature that bursts when close
+export function makeBloater() {
+  const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
+  const skin = L(0xa8b25a, { transparent: true, opacity: 0.88, emissive: 0x1a2200 });
+  const vein = L(0x5b3a4a);
+  const sac = sph(0.48, skin, 0, 0, 0, 16, 12); sac.scale.set(1, 0.9, 1); body.add(sac);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, y = (i / 9 - 0.5) * 0.6;
+    body.add(sph(0.08 + (i % 3) * 0.03, vein, Math.cos(a) * 0.42, y, Math.sin(a) * 0.42, 6, 5));
+  }
+  const core = new THREE.MeshBasicMaterial({ color: 0xd8ff40 });
+  body.add(sph(0.16, core, 0, 0, 0, 10, 8));
+  const eye = new THREE.MeshBasicMaterial({ color: 0xff5a30 });
+  body.add(sph(0.07, eye, -0.13, 0.12, 0.42, 8, 6)); body.add(sph(0.07, eye, 0.13, 0.12, 0.42, 8, 6));
+  const tendrils = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3, t = pivot(body, Math.cos(a) * 0.25, -0.35, Math.sin(a) * 0.25);
+    t.add(cyl(0.025, 0.01, 0.7, vein, 0, -0.35, 0, 5));
+    tendrils.push(t);
+  }
+  return { root, body, skin, eye, core, tendrils };
+}

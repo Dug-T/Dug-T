@@ -278,6 +278,23 @@ export function makeTextures() {
     for (let y = 0; y < h; y += 3) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(0, y, w, 1); }
   });
 
+  T.sludge = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#4f7a1c'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, 30, 'rgba(190,240,60,0.35)', 40);
+    stains(g, w, h, 20, 'rgba(30,50,10,0.45)', 30);
+    for (let i = 0; i < 40; i++) { g.strokeStyle = 'rgba(220,255,120,0.45)'; g.lineWidth = 2; g.beginPath(); g.arc(rnd() * w, rnd() * h, 3 + rnd() * 9, 0, 7); g.stroke(); }
+    grain(g, w, h, 16);
+  });
+  T.breaker = make(128, 192, (g, w, h) => {
+    g.fillStyle = '#5a6066'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3b4045'; g.fillRect(8, 8, w - 16, h - 16);
+    hazard(g, 8, h - 34, w - 16, 18, 10);
+    g.fillStyle = '#f2c14e'; g.font = 'bold 18px Arial'; g.textAlign = 'center';
+    g.fillText('BREAKER', w / 2, 34); g.font = '12px Arial'; g.fillStyle = '#ddd'; g.fillText('SECTOR B MAIN', w / 2, 52);
+    g.fillStyle = '#111'; g.fillRect(w / 2 - 10, 66, 20, 80);
+    grain(g, w, h, 14);
+  }, { repeat: false });
+
   // ---- effects ----
   T.hole = make(64, 64, (g, w, h) => {
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 30);

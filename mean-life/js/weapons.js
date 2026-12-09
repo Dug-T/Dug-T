@@ -1,6 +1,6 @@
 // The player's arsenal: view models, firing, reloading and switching.
 import * as THREE from 'three';
-import { makeWrench, makePistol, makeShotgun } from './models.js';
+import { makeWrench, makePistol, makeShotgun, makeSMG } from './models.js';
 
 export const WDEFS = {
   wrench: { name: 'PIPE WRENCH', slot: 1, melee: true, rate: 0.48, dmg: 28, range: 2.1,
@@ -9,15 +9,17 @@ export const WDEFS = {
     pos: [0.17, -0.17, -0.46], rot: [0, 0.04, 0], scale: 0.9 },
   shotgun: { name: 'BREACHER 12G', slot: 3, rate: 0.9, dmg: 10, mag: 6, ammo: 'shells', spread: 0.07, pellets: 9, reload: 0.5, sound: 'shotgun',
     pos: [0.16, -0.17, -0.5], rot: [0, 0.03, 0], scale: 0.75 },
+  smg: { name: 'K-7 SMG', slot: 4, rate: 0.085, dmg: 10, mag: 30, ammo: 'smg', spread: 0.028, pellets: 1, reload: 1.6, sound: 'smg', auto: true,
+    pos: [0.17, -0.18, -0.48], rot: [0, 0.03, 0], scale: 0.85 },
 };
-export const ORDER = ['wrench', 'pistol', 'shotgun'];
+export const ORDER = ['wrench', 'pistol', 'shotgun', 'smg'];
 
 export class Weapons {
   constructor(game) {
     this.g = game;
     this.holder = new THREE.Group();
     game.vmScene.add(this.holder);
-    this.models = { wrench: makeWrench(), pistol: makePistol(), shotgun: makeShotgun() };
+    this.models = { wrench: makeWrench(), pistol: makePistol(), shotgun: makeShotgun(), smg: makeSMG() };
     for (const m of Object.values(this.models)) { m.visible = false; this.holder.add(m); }
     const fm = new THREE.MeshBasicMaterial({ map: game.T.flash, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), fm);
@@ -39,6 +41,7 @@ export class Weapons {
     P.has[name] = true;
     if (name === 'pistol') { if (isNew) P.mag.pistol = 12; P.ammo.pistol = Math.min(150, P.ammo.pistol + (isNew ? 24 : 12)); }
     if (name === 'shotgun') { if (isNew) P.mag.shotgun = 6; P.ammo.shells = Math.min(48, P.ammo.shells + (isNew ? 12 : 6)); }
+    if (name === 'smg') { if (isNew) P.mag.smg = 30; P.ammo.smg = Math.min(240, P.ammo.smg + (isNew ? 60 : 30)); }
     if (isNew) this.select(name, true);
     return isNew;
   }
@@ -70,7 +73,7 @@ export class Weapons {
     if (!d || d.melee || this.reloading || this.switching) return;
     if (P.mag[this.cur] >= d.mag || P.ammo[d.ammo] <= 0) return;
     this.reloading = true; this.reloadT = 0;
-    this.g.sound.play(this.cur === 'pistol' ? 'reload' : 'shell');
+    this.g.sound.play(this.cur === 'shotgun' ? 'shell' : 'reload');
   }
 
   update(dt, input) {
@@ -90,9 +93,9 @@ export class Weapons {
     // reloading
     if (this.reloading) {
       this.reloadT += dt;
-      if (this.cur === 'pistol' && this.reloadT >= d.reload) {
-        const need = d.mag - P.mag.pistol, take = Math.min(need, P.ammo.pistol);
-        P.mag.pistol += take; P.ammo.pistol -= take; this.reloading = false;
+      if ((this.cur === 'pistol' || this.cur === 'smg') && this.reloadT >= d.reload) {
+        const need = d.mag - P.mag[this.cur], take = Math.min(need, P.ammo[d.ammo]);
+        P.mag[this.cur] += take; P.ammo[d.ammo] -= take; this.reloading = false;
       } else if (this.cur === 'shotgun' && this.reloadT >= d.reload) {
         P.mag.shotgun++; P.ammo.shells--; this.reloadT = 0;
         if (P.mag.shotgun >= d.mag || P.ammo.shells <= 0) { this.reloading = false; g.sound.play('pump'); }
@@ -130,11 +133,11 @@ export class Weapons {
   shoot(d) {
     const g = this.g, P = g.player;
     P.mag[this.cur]--;
-    this.cd = d.rate; this.kick = 1; this.flashT = 0.05; this.firedPress = true;
+    this.cd = d.rate; this.kick = this.cur === 'smg' ? 0.5 : 1; this.flashT = 0.05; this.firedPress = true;
     g.sound.play(d.sound);
     if (this.cur === 'shotgun') g.sound.play('pump');
     g.stats.shots++;
-    g.shake = Math.max(g.shake, this.cur === 'shotgun' ? 0.5 : 0.18);
+    g.shake = Math.max(g.shake, this.cur === 'shotgun' ? 0.5 : this.cur === 'smg' ? 0.12 : 0.18);
     g.alertNear(P.pos, 24);
     const cam = g.camera;
     cam.getWorldDirection(this._v);
@@ -152,7 +155,8 @@ export class Weapons {
     g.fx.flash(cam.position.x, cam.position.y, cam.position.z, 0xffc070, this.cur === 'shotgun' ? 30 : 16, 0.07);
     g.vmFlash = 0.07;
     // pitch kick
-    P.pitch += this.cur === 'shotgun' ? 0.035 : 0.012;
+    P.pitch += this.cur === 'shotgun' ? 0.035 : this.cur === 'smg' ? 0.006 : 0.012;
+    if (this.cur === 'smg') P.yaw += (Math.random() - 0.5) * 0.006;
   }
 
   meleeHit() {
@@ -180,7 +184,7 @@ export class Weapons {
       rx -= s * 1.5; px -= s * 0.18; pz -= s * 0.12; rz += s * 0.6;
     }
     if (this.reloading) {
-      const k = this.cur === 'pistol' ? Math.sin(Math.min(1, this.reloadT / d.reload) * Math.PI) : 0.6;
+      const k = this.cur !== 'shotgun' ? Math.sin(Math.min(1, this.reloadT / d.reload) * Math.PI) : 0.6;
       py -= k * 0.1; rx += k * 0.5; rz += k * 0.3;
     }
     if (this.switching > 0) py -= (1 - this.switching / 0.15) * 0.3;

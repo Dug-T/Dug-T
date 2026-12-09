@@ -76,6 +76,10 @@
   .controls { margin-top: 30px; display: grid; grid-template-columns: auto auto; gap: 4px 22px; font-size: 14px; color: #bbb; }
   .controls b { color: var(--hud2); font-weight: normal; text-align: right; }
   body.touch .controls { display: none; }
+  #chapters { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #chapters a { color: #bbb; text-decoration: none; border: 1px solid #555; padding: 6px 14px; font-size: 14px; letter-spacing: 1px; }
+  #chapters a:hover { border-color: var(--hud); color: #fff; }
+  #chapters a.cur { border-color: var(--hud); color: var(--hud); }
   .note { margin-top: 26px; max-width: 560px; text-align: center; color: #888; font-size: 13px; line-height: 1.5; padding: 0 20px; }
   #pause, #dead, #win { background: rgba(0,0,0,.75); }
   h2 { font-family: 'Russo One', sans-serif; font-size: 48px; margin: 0 0 10px; letter-spacing: 4px; color: var(--hud); }
@@ -144,8 +148,9 @@
 
 <div class="screen show" id="title">
   <div class="logo">MEAN<br><span>LIFE</span></div>
-  <div class="tag">CHAPTER 1 · RESONANCE</div>
+  <div class="tag" id="chapterLabel">CHAPTER 1 · RESONANCE</div>
   <button class="btn" id="startBtn">START</button>
+  <div id="chapters"></div>
   <div class="controls">
     <b>WASD</b><span>move</span>
     <b>Mouse</b><span>look · left click to fire</span>
@@ -154,10 +159,10 @@
     <b>E</b><span>use</span>
     <b>R</b><span>reload</span>
     <b>F</b><span>flashlight</span>
-    <b>1 2 3 / wheel / Q</b><span>weapons</span>
+    <b>1–4 / wheel / Q</b><span>weapons</span>
     <b>Esc</b><span>pause</span>
   </div>
-  <div class="note">Halvorsen Deep Station, Level -4. You're Sam Rourke, a maintenance tech running late for the morning's resonance test. It's going to be a bad day.</div>
+  <div class="note">Halvorsen Deep Station. You're Sam Rourke, a maintenance tech who picked the wrong morning to come to work. Choose a chapter below, or press START.</div>
 </div>
 
 <div class="screen" id="pause">
@@ -165,6 +170,7 @@
   <div class="opts">
     <label for="sens">Mouse / look sensitivity</label><input type="range" id="sens" min="0.3" max="3" step="0.05">
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
+    <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
   <button class="btn" id="resumeBtn">RESUME</button>
   <button class="btn alt" id="restartBtn">RESTART CHAPTER</button>
@@ -177,11 +183,12 @@
 </div>
 
 <div class="screen" id="win">
-  <h2>CHAPTER 1 COMPLETE</h2>
-  <div class="tag">YOU REACHED THE FREIGHT LIFT</div>
+  <h2 id="winTitle">CHAPTER COMPLETE</h2>
+  <div class="tag" id="winTag"></div>
   <div id="winStats"></div>
-  <div class="note">The lift groans upward through the dark. Chapter 2 is still to be built.</div>
-  <button class="btn" id="againBtn">PLAY AGAIN</button>
+  <div class="note" id="winNote"></div>
+  <button class="btn" id="nextBtn">CONTINUE</button>
+  <button class="btn alt" id="againBtn">PLAY AGAIN</button>
 </div>
 
 <script type="importmap">
