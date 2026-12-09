@@ -1,15 +1,23 @@
-// MEAN LIFE: Chapter 1, "Resonance".
+// MEAN LIFE: game shell shared by every chapter. The chapter itself
+// (map + story) is loaded from js/chapters/chN.js, chosen by ?ch=N in the URL.
 import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { Sound } from './audio.js';
 import { Physics } from './physics.js';
-import { buildLevel, CELL, WALL_H, W, H } from './level.js';
+import { buildLevel, CELL, WALL_H } from './levelkit.js';
 import { FX } from './fx.js';
 import { Enemy } from './enemies.js';
 import { Weapons, WDEFS } from './weapons.js';
 import { rayBox } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
+export const CHAPTERS = [
+  { num: 1, title: 'Resonance' },
+  { num: 2, title: 'Undertow' },
+];
+const params = new URLSearchParams(location.search);
+const chNum = Math.max(1, Math.min(CHAPTERS.length, parseInt(params.get('ch')) || 1));
+const chapter = (await import(`./chapters/ch${chNum}.js`)).default;
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
 
@@ -47,7 +55,8 @@ camera.add(torch, torch.target);
 
 const T = makeTextures();
 const physics = new Physics(0, WALL_H);
-const level = buildLevel(scene, T, physics);
+const level = buildLevel(scene, T, physics, chapter);
+const { W, H } = level;
 const fx = new FX(scene, T);
 const sound = new Sound();
 
@@ -56,28 +65,29 @@ const player = {
   pos: new THREE.Vector3(level.start.x, 0, level.start.z), vel: new THREE.Vector3(),
   yaw: level.start.yaw, pitch: 0, r: 0.33, h: 1.75, eye: 1.62, crouch: false, grounded: true, sprinting: false,
   health: 100, armor: 0, alive: true, hasCard: false, torch: false,
-  has: { wrench: false, pistol: false, shotgun: false },
-  ammo: { pistol: 0, shells: 0 }, mag: { pistol: 0, shotgun: 0 },
-  bobT: 0, stepT: 0, roll: 0,
+  has: { wrench: false, pistol: false, shotgun: false, smg: false },
+  ammo: { pistol: 0, shells: 0, smg: 0 }, mag: { pistol: 0, shotgun: 0, smg: 0 },
+  bobT: 0, stepT: 0, roll: 0, step: 0.4, toxT: 0,
 };
 
 const game = {
   scene, camera, vmScene, T, physics, level, fx, sound, player,
-  enemies: [], orbs: [], time: 0, state: 'title', breached: false, shake: 0, vmFlash: 0,
+  chapter, isTouch, hemi, flags: { dark: false },
+  enemies: [], orbs: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
 };
 const weapons = new Weapons(game);
 game.weapons = weapons;
 
-for (const s of level.spawns) game.enemies.push(new Enemy(game, s.kind, s.x, s.z, s.group));
+for (const s of level.spawns) game.enemies.push(new Enemy(game, s.kind, s.x, s.z, s.group, s.yaw));
 
 // ---------- helpers used by enemies & weapons ----------
 const _o = [0, 0, 0], _d = [0, 0, 0];
 game.los = (ax, ay, az, bx, by, bz) => {
   const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz);
   _o[0] = ax; _o[1] = ay; _o[2] = az; _d[0] = dx / d; _d[1] = dy / d; _d[2] = dz / d;
-  return !physics.raycast(_o, _d, d, c => c.type === 'barrel' || c.type === 'crate' && c.mx[1] < Math.min(ay, by));
+  return !physics.raycast(_o, _d, d, c => c.type === 'barrel' || c.type === 'enemybody' || c.type === 'crate' && c.mx[1] < Math.min(ay, by));
 };
 
 game.alertNear = (pos, radius) => {
@@ -118,13 +128,13 @@ function explodeBarrel(b) {
   sound.play('explosion', { x: b.x, z: b.z });
   game.shake = Math.max(game.shake, 1.2 / (1 + Math.hypot(player.pos.x - b.x, player.pos.z - b.z) * 0.2));
   game.alertNear({ x: b.x, z: b.z }, 30);
-  blast(b.x, 0.5, b.z, 5.5, 90);
+  game.blast(b.x, 0.5, b.z, 5.5, 90);
   for (const o of level.barrels) if (!o.exploded && Math.hypot(o.x - b.x, o.z - b.z) < 3.5) game.damageBarrel(o, 100);
 }
 
-function blast(x, y, z, radius, dmg) {
+game.blast = function (x, y, z, radius, dmg, exclude = null) {
   for (const e of game.enemies) {
-    if (!e.alive || !e.spawned) continue;
+    if (!e.alive || !e.spawned || e === exclude) continue;
     const d = Math.hypot(e.pos.x - x, e.pos.y + 0.5 - y, e.pos.z - z);
     if (d < radius) {
       const k = 1 - d / radius;
@@ -139,12 +149,15 @@ function blast(x, y, z, radius, dmg) {
     player.vel.x += (player.pos.x - x) / pd * 10 * k; player.vel.z += (player.pos.z - z) / pd * 10 * k; player.vel.y += 4 * k;
     game.damagePlayer(dmg * k * 0.8, x, z);
   }
-}
+  for (const b of level.barrels) {
+    if (!b.exploded && Math.hypot(b.x - x, b.z - z) < radius * 0.6 && exclude !== b) game.damageBarrel(b, 30);
+  }
+};
 
 // Returns true if an enemy was hit.
 game.fireBullet = (origin, dir, dmg, range, melee) => {
   const o = [origin.x, origin.y, origin.z], d = [dir.x, dir.y, dir.z];
-  const wall = physics.raycast(o, d, range);
+  const wall = physics.raycast(o, d, range, c => c.type === 'enemybody');
   let best = wall ? wall.t : range, hitE = null, part = null;
   for (const e of game.enemies) {
     if (!e.alive || !e.spawned) continue;
@@ -279,6 +292,7 @@ function readInput() {
   if (pressed.has('Digit1')) weapons.select('wrench');
   if (pressed.has('Digit2')) weapons.select('pistol');
   if (pressed.has('Digit3')) weapons.select('shotgun');
+  if (pressed.has('Digit4')) weapons.select('smg');
   if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
   if (pressed.has('T_swap')) weapons.cycle(1);
 }
@@ -337,7 +351,7 @@ function updateHud(dt) {
     if (d.melee) { setText(hud.ammo, 'am', '∞'); setText(hud.reserve, 'ar2', ''); }
     else { setText(hud.ammo, 'am', P.mag[weapons.cur]); setText(hud.reserve, 'ar2', '/ ' + P.ammo[d.ammo]); }
   }
-  const slots = ['wrench', 'pistol', 'shotgun'].map((n, i) => `<span class="${P.has[n] ? 'own' : ''} ${weapons.cur === n ? 'cur' : ''}">${i + 1}</span>`).join('');
+  const slots = ['wrench', 'pistol', 'shotgun', 'smg'].map((n, i) => `<span class="${P.has[n] ? 'own' : ''} ${weapons.cur === n ? 'cur' : ''}">${i + 1}</span>`).join('');
   if (lastHud.slots !== slots) { lastHud.slots = slots; hud.slots.innerHTML = slots; }
   hud.card.style.display = P.hasCard ? 'block' : 'none';
   hurtFlash = Math.max(0, hurtFlash - dt * 1.2);
@@ -347,119 +361,84 @@ function updateHud(dt) {
   pickupFlash = Math.max(0, pickupFlash - dt * 3); hud.pick.style.opacity = pickupFlash * 0.35;
 }
 
-// ---------- story ----------
-const story = { breachT: -1, introDone: false, endT: -1, lastCheckpoint: null };
-function startIntro() {
-  setObjective('Collect your gear from the staff lockers');
-  setTimeout(() => say('Attention, Level -4 staff: resonance test seven begins in Test Chamber C in ten minutes.', 'STATION INTERCOM'), 1200);
-  setTimeout(() => say('Rourke, there you are. Grab your tools from the lockers and get over to Chamber C. The array\'s coupling is acting up again.', 'DR. OKAFOR (radio)'), 7500);
+// ---------- chapter glue: helpers the chapter scripts call ----------
+const story = { endT: -1, lastCheckpoint: null, won: false };
+const timers = [];
+game.say = say;
+game.setObjective = setObjective;
+game.later = (sec, fn) => timers.push({ t: game.time + sec, fn });
+game.act = (what) => (isTouch ? 'Tap USE to ' : 'Press [E] to ') + what;
+game.updateFlow = (force) => updateFlow(force);
+game.saveCheckpoint = () => saveCheckpoint();
+game.whiteout = (dur) => {
+  hud.flash.style.transition = 'none'; hud.flash.style.opacity = 1;
+  requestAnimationFrame(() => { hud.flash.style.transition = `opacity ${dur}s`; hud.flash.style.opacity = 0; });
+};
+game.fadeIn = (dur) => {
+  hud.fade.style.transition = 'none'; hud.fade.style.opacity = 1;
+  requestAnimationFrame(() => requestAnimationFrame(() => { hud.fade.style.transition = `opacity ${dur}s`; hud.fade.style.opacity = 0; }));
+};
+game.spawnGroup = (group, withFx) => { for (const e of game.enemies) if (e.group === group) e.spawn(withFx); updateFlow(true); };
+game.setRoomLights = (color, lampColor, hemiColor, hemiInt) => {
+  for (const l of level.lights) l.light.color.set(color);
+  level.lampMat.color.set(lampColor);
+  hemi.color.set(hemiColor); hemi.intensity = hemiInt;
+};
+game.flickerLights = (scale) => {
+  const t = game.time;
+  for (const l of level.lights) {
+    const f = 0.55 + 0.3 * Math.sin(t * 2.2 + l.phase) + (Math.sin(t * 17 + l.phase * 3) > 0.96 ? -0.5 : 0);
+    l.light.intensity = l.base * Math.max(0.05, f) * scale;
+  }
+};
+game.steadyLights = (scale) => { for (const l of level.lights) l.light.intensity = l.base * scale; };
+game.endChapter = () => {
+  story.endT = 0;
+  game.state = 'ending';
+  sound.play('rumble');
+  input.fire = false;
+};
+
+function runTimers() {
+  for (let i = timers.length - 1; i >= 0; i--) {
+    if (game.time >= timers[i].t) { const t = timers[i]; timers.splice(i, 1); t.fn(); }
+  }
 }
 
 function useAction() {
-  const P = player;
-  // the console
-  const c = level.console;
-  if (!game.breached && story.breachT < 0 && Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < 1.6) {
-    story.breachT = 0;
-    setObjective('Stand by…');
-    say('Coupling looks good from here. Bringing the array up… now.', 'DR. OKAFOR (radio)', 0, true);
-    sound.loop('whine', true);
-    level.console.btnMat.color.set(0x33ff66);
-    return;
-  }
-  const d = level.liftDoor;
-  if (d.locked && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 2.6) {
-    if (P.hasCard) {
-      d.locked = false; d.lampMat.color.set(0x33ff66);
-      sound.play('keycard'); updateFlow(true);
-      say('Lift door unlocked.', '');
-      setObjective('Get in the freight lift');
-    } else {
-      sound.play('denied');
-      say('The freight lift is in lockdown. You need a security keycard.', '');
-      if (!story.cardHint) { story.cardHint = true; setTimeout(() => say('Lift\'s locked down? Research Lab B keeps a spare security card. West of the storage hall.', 'DR. OKAFOR (radio)'), 2500); setObjective('Find a security keycard in Research Lab B (west)'); }
-    }
-  }
+  if (chapter.use && chapter.use(game)) return;
 }
 
 function getPrompt() {
-  const P = player;
-  const c = level.console;
-  if (!game.breached && story.breachT < 0 && Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < 1.6) return isTouch ? 'Tap USE to start the resonance array' : 'Press [E] to start the resonance array';
-  const d = level.liftDoor;
-  if (d.locked && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 2.6) return P.hasCard ? (isTouch ? 'Tap USE to swipe keycard' : 'Press [E] to swipe keycard') : 'Security keycard required';
-  return '';
-}
-
-function updateBreach(dt) {
-  if (story.breachT < 0 || game.breached) return;
-  story.breachT += dt;
-  const t = story.breachT, r = level.resonator;
-  const k = Math.min(1, t / 3.2);
-  game.shake = Math.max(game.shake, k * 0.6);
-  r.core.scale.setScalar(1 + k * 0.6 + Math.sin(t * 40) * 0.08 * k);
-  r.glow.scale.setScalar(3.4 + k * 6);
-  r.coreMat.color.setRGB(0.37 + k * 0.6, 0.9 - k * 0.3, 1);
-  level.coreLight.intensity = 20 + k * 120;
-  for (const l of level.lights) l.light.intensity = l.base * (Math.random() < k * 0.3 ? 0.2 : 1);
-  if (t > 1.2 && !story.flick) { story.flick = true; say('Wait… the field\'s climbing. That\'s not right. Rourke, step back from the—', 'DR. OKAFOR (radio)', 3, true); }
-  if (t >= 3.3) doBreach();
-}
-
-function doBreach() {
-  game.breached = true;
-  sound.loop('whine', false);
-  sound.play('breach');
-  sound.loop('alarm', true);
-  hud.flash.style.transition = 'none'; hud.flash.style.opacity = 1;
-  requestAnimationFrame(() => { hud.flash.style.transition = 'opacity 2.5s'; hud.flash.style.opacity = 0; });
-  game.shake = 2;
-  player.vel.x += Math.sin(player.yaw) * 6; player.vel.z += Math.cos(player.yaw) * 6; player.vel.y = 4;
-  game.damagePlayer(5);
-  hurtFlash = 0;
-  const r = level.resonator;
-  r.coreMat.color.set(0xb06bff); r.glow.material.color.set(0xb06bff); level.coreLight.color.set(0xa070ff);
-  level.console.screenMat.map = T.screenRed; level.console.screenMat.needsUpdate = true;
-  level.lampMat.color.set(0xff7a60);
-  hemi.color.set(0x8a6060); hemi.intensity = 0.5;
-  for (const l of level.lights) l.light.color.set(0xff6a50);
-  // open the sealed blast door
-  level.blastDoor.locked = false; level.blastDoor.lampMat.color.set(0x33ff66);
-  for (const e of game.enemies) if (e.group === 'chamber') setTimeout(() => e.spawn(true), 900 + Math.random() * 1400);
-  setTimeout(() => { for (const e of game.enemies) if (e.group === 'breach') e.spawn(false); }, 1500);
-  updateFlow(true);
-  setTimeout(() => say('Rourke! Are you there? The array tore something open. Things are coming through!', 'DR. OKAFOR (radio)', 0, true), 3000);
-  setTimeout(() => { say('Get out through the blast door. The freight lift on the east side goes to the surface. I\'ll meet you there!', 'DR. OKAFOR (radio)'); setObjective('Escape: reach the freight lift (east)'); }, 8500);
-  setTimeout(() => { if (!player.torch) say(isTouch ? 'Tip: tap the torch button to switch on your flashlight.' : 'Tip: press [F] for your flashlight.', ''); }, 15000);
-  saveCheckpoint();
+  return chapter.prompt ? chapter.prompt(game) : '';
 }
 
 function zoneEvents() {
   const cx = Math.floor(player.pos.x / CELL), cy = Math.floor(player.pos.z / CELL);
   for (const z of level.zones) {
-    if (cx < z.x0 || cx > z.x1 || cy < z.y0 || cy > z.y1) continue;
-    if (z.name === 'lift' && !level.liftDoor.locked && story.endT < 0) startEnding();
-    if (z.fired) continue;
-    z.fired = true;
-    switch (z.name) {
-      case 'corridor': if (!game.breached) say('Chamber C is through the doors at the end of this hall.', 'DR. OKAFOR (radio)'); else z.fired = false; break;
-      case 'chamber': if (!game.breached) { say('Good, you\'re here. Step up to the control console and start the array when you\'re ready.', 'DR. OKAFOR (radio)'); setObjective('Start the resonance array at the control console'); } else z.fired = false; break;
-      case 'south': say('The security office is just west of here. There should be a sidearm in the weapons locker.', 'DR. OKAFOR (radio)'); break;
-      case 'security': saveCheckpoint(); break;
-      case 'storage': saveCheckpoint(); say('That\'s the storage hall. The lift is past it. Watch out for the tall ones: they throw fire.', 'DR. OKAFOR (radio)'); break;
-      case 'lab': saveCheckpoint(); break;
-      case 'liftdoor': if (!player.hasCard) { story.cardHint = true; say('Lift\'s locked down? Research Lab B keeps a spare security card. West of the storage hall.', 'DR. OKAFOR (radio)'); setObjective('Find a security keycard in Research Lab B (west)'); } break;
-    }
+    if (z.fired || cx < z.x0 || cx > z.x1 || cy < z.y0 || cy > z.y1) continue;
+    if (chapter.zone(game, z) !== false) { z.fired = true; z.firedAt = game.time; }
+    if (game.state !== 'play') return;
   }
 }
 
-function startEnding() {
-  story.endT = 0;
-  game.state = 'ending';
-  level.liftDoor.locked = true; level.liftDoor.lampMat.color.set(0xff3322);
-  say('Going up. Hold on, Rourke!', 'DR. OKAFOR (radio)', 0, true);
-  sound.play('rumble');
-  input.fire = false;
+// standing in toxic sludge burns
+function hazards(dt) {
+  const P = player;
+  if (!P.alive) return;
+  const cx = Math.floor(P.pos.x / CELL), cy = Math.floor(P.pos.z / CELL);
+  const i = level.idx(cx, cy);
+  if (level.hazard[i] && P.pos.y < 0.1) {
+    P.toxT -= dt;
+    if (P.toxT <= 0) {
+      P.toxT = 0.35;
+      game.damagePlayer(4);
+      sound.play('sizzle');
+      fx.goo(P.pos.x, 0.1, P.pos.z, 0xc8ff50, 4);
+      if (!story.toxHint) { story.toxHint = true; say('Ow! That sludge is burning through your boots. Get out of it!'); }
+    }
+  }
+  if (level.sludgeMat) { level.sludgeMat.map.offset.x = game.time * 0.02; level.sludgeMat.map.offset.y = Math.sin(game.time * 0.3) * 0.05; }
 }
 
 // ---------- pickups ----------
@@ -474,20 +453,18 @@ function updateItems(dt) {
     if (d > 1.2 || Math.abs(P.pos.y + 0.8 - it.y) > 1.6) continue;
     let ok = true, msg = '';
     switch (it.type) {
-      case 'wrench': weapons.give('wrench'); msg = 'Picked up: PIPE WRENCH'; sound.play('weapon');
-        if (!game.breached) setTimeout(() => setObjective('Go to Test Chamber C'), 600); break;
+      case 'wrench': weapons.give('wrench'); msg = 'Picked up: PIPE WRENCH'; sound.play('weapon'); break;
       case 'pistol': weapons.give('pistol'); msg = 'Picked up: P-9 SIDEARM'; sound.play('weapon'); break;
       case 'shotgun': weapons.give('shotgun'); msg = 'Picked up: BREACHER 12G SHOTGUN'; sound.play('weapon'); break;
+      case 'smg': weapons.give('smg'); msg = 'Picked up: K-7 SUBMACHINE GUN'; sound.play('weapon'); break;
       case 'health': if (P.health >= 100) ok = false; else { P.health = Math.min(100, P.health + 25); msg = '+25 HEALTH'; sound.play('health'); } break;
       case 'armor': if (P.armor >= 100) ok = false; else { P.armor = Math.min(100, P.armor + 25); msg = '+25 ARMOR'; sound.play('armor'); } break;
       case 'ammo': if (P.ammo.pistol >= 150) ok = false; else { P.ammo.pistol = Math.min(150, P.ammo.pistol + 18); msg = '+18 PISTOL ROUNDS'; sound.play('pickup'); } break;
+      case 'smgammo': if (P.ammo.smg >= 240) ok = false; else { P.ammo.smg = Math.min(240, P.ammo.smg + 45); msg = '+45 SMG ROUNDS'; sound.play('pickup'); } break;
       case 'shells': if (P.ammo.shells >= 48) ok = false; else { P.ammo.shells = Math.min(48, P.ammo.shells + 8); msg = '+8 SHELLS'; sound.play('pickup'); } break;
-      case 'keycard': P.hasCard = true; msg = 'Picked up: SECURITY KEYCARD'; sound.play('keycard');
-        setObjective('Use the keycard on the freight lift door (east)');
-        say('That\'s the one! Now get back to the lift, and hurry.', 'DR. OKAFOR (radio)', 0, true);
-        setTimeout(() => { for (const e of game.enemies) if (e.group === 'ambush') e.spawn(true); }, 1200);
-        break;
+      case 'keycard': P.hasCard = true; msg = 'Picked up: SECURITY KEYCARD'; sound.play('keycard'); break;
     }
+    if (ok && chapter.pickup) chapter.pickup(game, it);
     if (!ok) continue;
     it.taken = true; it.takenAt = game.time; it.mesh.visible = false;
     pickupFlash = 1;
@@ -523,27 +500,12 @@ function updateDoors(dt) {
   }
 }
 
-// ---------- lights after the breach ----------
+// ---------- per-frame lighting shared by all chapters ----------
 function updateLights(dt) {
-  const t = game.time;
-  if (!game.breached) {
-    level.coreLight.intensity = story.breachT >= 0 ? level.coreLight.intensity : 18 + Math.sin(t * 3) * 3;
-  } else {
-    for (const l of level.lights) {
-      const f = 0.55 + 0.3 * Math.sin(t * 2.2 + l.phase) + (Math.sin(t * 17 + l.phase * 3) > 0.96 ? -0.5 : 0);
-      l.light.intensity = l.base * Math.max(0.05, f) * 0.95;
-    }
-    level.coreLight.intensity = 40 + Math.sin(t * 9) * 15 + Math.random() * 10;
-    const r = level.resonator;
-    r.core.scale.setScalar(1.3 + Math.sin(t * 13) * 0.12);
-    if (Math.random() < dt * 20) fx.wisp(r.x, 1.6, r.z);
-  }
-  const r = level.resonator;
-  r.rings.forEach((ring, i) => { ring.rotation.z += dt * (0.6 + i * 0.4) * (story.breachT >= 0 ? 6 : 1); ring.rotation.x += dt * 0.2 * (i - 1); });
-  r.floorRing.rotation.z += dt * 0.3;
   torch.intensity = player.torch ? 45 : 0;
-  vmHemi.intensity = game.breached ? 0.9 + (player.torch ? 0.5 : 0) : 1.4;
-  vmHemi.color.set(game.breached ? 0xffb0a0 : 0xdfe6ee);
+  const dark = game.flags.dark;
+  vmHemi.intensity = dark ? 0.9 + (player.torch ? 0.5 : 0) : 1.4;
+  vmHemi.color.set(dark ? (chapter.vmTint || 0xffb0a0) : 0xdfe6ee);
   game.vmFlash -= dt; vmFlashLight.intensity = game.vmFlash > 0 ? 6 : 0;
 }
 
@@ -595,6 +557,7 @@ function updatePlayer(dt) {
     P.bobT += dt * hs * 1.7;
   }
   if (input.use) useAction();
+  hazards(dt);
 }
 
 function updateCamera(dt) {
@@ -613,7 +576,7 @@ function saveCheckpoint() {
   story.lastCheckpoint = {
     time: game.time, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw,
     health: Math.max(P.health, 50), armor: P.armor, hasCard: P.hasCard,
-    has: { ...P.has }, ammo: { ...P.ammo }, mag: { ...P.mag }, cur: weapons.cur,
+    has: { ...P.has }, ammo: { ...P.ammo }, mag: { ...P.mag }, cur: weapons.cur, flags: { ...game.flags },
   };
 }
 
@@ -637,9 +600,11 @@ function respawn() {
   if (cp.cur) weapons.select(cp.cur, true);
   for (const it of level.items) if (it.taken && it.takenAt > cp.time) { it.taken = false; it.mesh.visible = true; }
   for (const e of game.enemies) {
-    if (e.group === 'ambush' && !cp.hasCard) { e.spawned = false; e.reset(); continue; }
+    if (e.spawned && e.spawnedAt > cp.time) { e.spawned = false; e.reset(); continue; }
     if (e.alive || e.diedAt > cp.time) e.reset();
   }
+  for (const z of level.zones) if (z.fired && z.firedAt > cp.time) z.fired = false;
+  if (chapter.restore) chapter.restore(game, cp);
   for (const o of game.orbs) { scene.remove(o.mesh); }
   game.orbs.length = 0;
   hurtFlash = 0;
@@ -654,18 +619,40 @@ function pause(on) {
   if (on && game.state === 'play') { game.state = 'paused'; $('pause').classList.add('show'); input.fire = false; }
   else if (!on && game.state === 'paused') { game.state = 'play'; $('pause').classList.remove('show'); lock(); }
 }
+// weapons, health and ammo carried over from the previous chapter (or a fair default)
+function loadout() {
+  let carry = null;
+  try { carry = JSON.parse(sessionStorage.getItem('ml_carry') || 'null'); } catch (e) { carry = null; }
+  sessionStorage.removeItem('ml_carry');
+  const P = player;
+  if (carry && carry.ch === chNum) {
+    Object.assign(P.has, carry.has); Object.assign(P.ammo, carry.ammo); Object.assign(P.mag, carry.mag);
+    P.health = Math.max(carry.health, 60); P.armor = carry.armor;
+    weapons.select(carry.cur || 'wrench', true);
+  } else if (chapter.loadout) chapter.loadout(game);
+}
+
+$('chapterLabel').textContent = `CHAPTER ${chNum} · ${chapter.title}`;
+$('chapters').innerHTML = CHAPTERS.map(c => `<a href="?ch=${c.num}" class="${c.num === chNum ? 'cur' : ''}">${c.num}. ${c.title}</a>`).join('');
 $('startBtn').addEventListener('click', () => {
   sound.init(); sound.loop('hum', true);
   $('title').classList.remove('show');
   game.state = 'play';
   game.stats.start = performance.now();
   lock();
-  startIntro();
+  loadout();
+  chapter.start(game);
+  if (!story.lastCheckpoint) saveCheckpoint();
 });
 $('resumeBtn').addEventListener('click', () => pause(false));
 $('restartBtn').addEventListener('click', () => location.reload());
 $('retryBtn').addEventListener('click', respawn);
 $('againBtn').addEventListener('click', () => location.reload());
+$('nextBtn').addEventListener('click', () => {
+  const P = player;
+  sessionStorage.setItem('ml_carry', JSON.stringify({ ch: chNum + 1, has: P.has, ammo: P.ammo, mag: P.mag, health: P.health, armor: P.armor, cur: weapons.cur }));
+  location.href = `?ch=${chNum + 1}`;
+});
 if (isTouch) $('pauseBtn').addEventListener('touchstart', (e) => { e.preventDefault(); pause(true); });
 const sensEl = $('sens'), volEl = $('vol');
 sensEl.value = sens; volEl.value = vol;
@@ -680,6 +667,13 @@ function showWin() {
     <div><span>Creatures killed</span><b>${s.kills} / ${game.enemies.length}</b></div>
     <div><span>Accuracy</span><b>${s.shots ? Math.round(s.hits / s.shots * 100) : 0}%</b></div>
     <div><span>Deaths</span><b>${s.deaths}</b></div>`;
+  $('winTitle').textContent = `CHAPTER ${chNum} COMPLETE`;
+  $('winTag').textContent = chapter.winText || '';
+  const next = CHAPTERS.find(c => c.num === chNum + 1);
+  $('winNote').textContent = next ? (chapter.winNote || '') : (chapter.winNote || '') + ' Chapter ' + (chNum + 1) + ' is still to be built.';
+  $('nextBtn').style.display = next ? '' : 'none';
+  if (next) $('nextBtn').textContent = `CONTINUE TO CHAPTER ${next.num}`;
+  localStorage.setItem('ml_done_' + chNum, '1');
   $('win').classList.add('show');
   sound.loop('alarm', false);
   if (document.pointerLockElement) document.exitPointerLock();
@@ -711,7 +705,8 @@ function frame(now) {
     game.orbs = game.orbs.filter(o => !o.dead);
     updateDoors(dt);
     updateItems(dt);
-    updateBreach(dt);
+    runTimers();
+    chapter.update(game, dt);
     updateLights(dt);
     if (game.state === 'play') zoneEvents();
     if (game.state === 'ending') {
@@ -729,6 +724,7 @@ function frame(now) {
     // slow attract-mode camera drift in the locker room
     game.time += dt;
     player.yaw = level.start.yaw + Math.sin(game.time * 0.2) * 0.5;
+    if (chapter.titleUpdate) chapter.titleUpdate(game, dt);
     updateLights(dt);
     fx.update(dt);
   }

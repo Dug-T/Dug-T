@@ -1,47 +1,60 @@
 // Creatures from the other side of the rift, and their projectiles.
 import * as THREE from 'three';
-import { makeGnasher, makeWarden } from './models.js';
-import { CELL, W } from './level.js';
+import { makeGnasher, makeWarden, makeTurret, makeBloater } from './models.js';
+import { CELL } from './levelkit.js';
 
 const KINDS = {
   gnasher: { hp: 35, speed: 4.4, r: 0.38, h: 0.8, sight: 26, blood: 0xc8d23a, eyeY: 0.6 },
   warden: { hp: 95, speed: 2.5, r: 0.4, h: 2.0, sight: 32, blood: 0xe07a1a, eyeY: 1.85 },
+  turret: { hp: 70, speed: 0, r: 0.35, h: 1.3, sight: 24, blood: 0x222222, eyeY: 1.05, mech: true },
+  bloater: { hp: 22, speed: 2.1, r: 0.45, h: 0.9, sight: 20, blood: 0xb8d040, eyeY: 0.45 },
 };
+const MAKERS = { gnasher: makeGnasher, warden: makeWarden, turret: makeTurret, bloater: makeBloater };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export class Enemy {
-  constructor(game, kind, x, z, group) {
+  constructor(game, kind, x, z, group, yaw) {
     this.game = game; this.kind = kind; this.def = KINDS[kind]; this.group = group;
-    this.spawnX = x; this.spawnZ = z;
-    this.model = kind === 'gnasher' ? makeGnasher() : makeWarden();
+    this.spawnX = x; this.spawnZ = z; this.spawnYaw = yaw;
+    this.model = MAKERS[kind]();
     this.mesh = this.model.root;
     this.mesh.visible = false;
     game.scene.add(this.mesh);
     this.pos = new THREE.Vector3(x, 0, z);
     this.vel = new THREE.Vector3();
-    this.r = this.def.r; this.h = this.def.h;
+    this.r = this.def.r; this.h = this.def.h; this.step = 0.4;
     this.boxes = [{ mn: [0, 0, 0], mx: [0, 0, 0], part: 'body' }];
     if (kind === 'warden') this.boxes.push({ mn: [0, 0, 0], mx: [0, 0, 0], part: 'head' });
-    this.spawned = false;
+    if (kind === 'turret') {
+      // the tripod is solid; bullets ignore this collider and use the hitbox instead
+      this.col = game.physics.add([x - 0.35, 0, z - 0.35], [x + 0.35, 1.25, z + 0.35], 'enemybody');
+      this.col.active = false;
+    }
+    this.spawned = false; this.spawnedAt = -1;
     this.reset();
   }
 
   reset() {
     this.pos.set(this.spawnX, 0, this.spawnZ); this.vel.set(0, 0, 0);
     this.hp = this.def.hp; this.alive = true; this.state = this.spawned ? 'idle' : 'dormant';
-    this.yaw = Math.random() * 6.28; this.walk = Math.random() * 10;
+    this.yaw = this.spawnYaw ?? Math.random() * 6.28; this.walk = Math.random() * 10;
+    this.spin = 0; this.burst = 0; this.fireCd = 0; this.swell = -1; this.scanT = Math.random() * 6;
     this.think = Math.random() * 0.2; this.canSee = false; this.alerted = false;
     this.cd = 0.5; this.atkCd = 0; this.rangedCd = 1 + Math.random(); this.pain = 0; this.hurtFlash = 0;
     this.leaping = false; this.leapHit = false; this.anim = 0; this.deathT = 0; this.diedAt = -1;
     this.mesh.visible = this.spawned;
-    this.model.body.rotation.set(0, 0, 0); this.model.body.position.set(0, 0, 0);
+    this.model.body.rotation.set(0, 0, 0); this.model.body.position.set(0, 0, 0); this.model.body.scale.set(1, 1, 1);
     this.model.skin.emissive?.setHex(0);
+    if (this.kind === 'bloater') this.pos.y = 1.2;
+    if (this.kind === 'turret') { this.model.head.rotation.set(0, 0, 0); this.model.laser.visible = false; this.model.eye.color.setHex(0xff2a1a); if (this.col) this.col.active = this.spawned; }
     this.mesh.position.copy(this.pos);
+    this.mesh.rotation.y = this.kind === 'turret' ? 0 : this.yaw;
   }
 
   spawn(withFx) {
     if (this.spawned) return;
-    this.spawned = true; this.state = 'idle'; this.mesh.visible = true;
+    this.spawned = true; this.spawnedAt = this.game.time; this.state = 'idle'; this.mesh.visible = true;
+    if (this.col) this.col.active = true;
     if (withFx) {
       this.game.fx.rift(this.pos.x, 0, this.pos.z);
       this.game.sound.play('rift', this.pos);
@@ -51,7 +64,12 @@ export class Enemy {
 
   hitboxes() {
     const p = this.pos;
-    if (this.kind === 'gnasher') {
+    if (this.kind === 'turret' || this.kind === 'bloater') {
+      const b = this.boxes[0], r = this.kind === 'turret' ? 0.38 : 0.5;
+      const y0 = this.kind === 'turret' ? 0.6 : p.y - 0.45, y1 = this.kind === 'turret' ? 1.3 : p.y + 0.45;
+      b.mn[0] = p.x - r; b.mn[1] = y0; b.mn[2] = p.z - r;
+      b.mx[0] = p.x + r; b.mx[1] = y1; b.mx[2] = p.z + r;
+    } else if (this.kind === 'gnasher') {
       const b = this.boxes[0];
       b.mn[0] = p.x - 0.45; b.mn[1] = p.y; b.mn[2] = p.z - 0.45;
       b.mx[0] = p.x + 0.45; b.mx[1] = p.y + 0.85; b.mx[2] = p.z + 0.45;
@@ -70,7 +88,7 @@ export class Enemy {
     if (this.alerted || !this.alive) return;
     this.alerted = true;
     if (this.state === 'idle') this.state = 'chase';
-    this.game.sound.play(this.kind === 'gnasher' ? 'gnasherAlert' : 'wardenAlert', this.pos);
+    this.game.sound.play({ gnasher: 'gnasherAlert', warden: 'wardenAlert', turret: 'turretAlert', bloater: 'bloaterAlert' }[this.kind], this.pos);
   }
 
   hurt(dmg, dx, dz, part, hitPoint) {
@@ -80,10 +98,12 @@ export class Enemy {
     this.hurtFlash = 0.12;
     const g = this.game;
     const hp = hitPoint || { x: this.pos.x, y: this.pos.y + this.h * 0.6, z: this.pos.z };
-    g.fx.goo(hp.x, hp.y, hp.z, this.def.blood, part === 'head' ? 16 : 9, dx * 0.6, dz * 0.6);
+    if (this.def.mech) { g.fx.sparks(hp.x, hp.y, hp.z, 8, -dx, 0.3, -dz); g.sound.play('clank', this.pos); }
+    else g.fx.goo(hp.x, hp.y, hp.z, this.def.blood, part === 'head' ? 16 : 9, dx * 0.6, dz * 0.6);
     if (!this.alerted) this.alert();
     if (this.state === 'idle') this.state = 'chase';
     if (this.hp <= 0) { this.die(dx, dz); return; }
+    if (this.kind === 'turret' || this.kind === 'bloater') return;
     if (dmg >= 12 && this.state !== 'charge') this.pain = 0.18;
     if (Math.random() < 0.5) g.sound.play(this.kind === 'gnasher' ? 'gnasherPain' : 'wardenPain', this.pos);
     // knockback
@@ -96,6 +116,13 @@ export class Enemy {
     this.leaping = false;
     this.deathDir = Math.random() < 0.5 ? 1 : -1;
     g.stats.kills++;
+    if (this.kind === 'turret') {
+      this.model.laser.visible = false; this.model.eye.color.setHex(0x220000);
+      g.fx.sparks(this.pos.x, 1.0, this.pos.z, 20); g.fx.flash(this.pos.x, 1.2, this.pos.z, 0xffaa55, 25, 0.3);
+      g.sound.play('explosion', this.pos); g.fx.splat(this.pos.x, this.pos.z, 0x000000, 1.2, 0.6);
+      return;
+    }
+    if (this.kind === 'bloater') { this.pop(); return; }
     g.sound.play(this.kind === 'gnasher' ? 'gnasherDie' : 'wardenDie', this.pos);
     g.fx.goo(this.pos.x, this.pos.y + 0.6, this.pos.z, this.def.blood, 22, dx, dz);
     g.fx.splat(this.pos.x, this.pos.z, this.def.blood, this.kind === 'gnasher' ? 1.4 : 2.0, 0.8);
@@ -108,7 +135,7 @@ export class Enemy {
     const dist = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
     if (this.canSee && dist < 7) return [p.x, p.z];
     const cx = Math.floor(this.pos.x / CELL), cy = Math.floor(this.pos.z / CELL);
-    const flow = g.flow, walk = g.level.walkable;
+    const flow = g.flow, walk = g.level.walkable, W = g.level.W;
     let best = flow[cy * W + cx], bx = cx, by = cy;
     for (const [dx, dy] of DIRS) {
       const nx = cx + dx, ny = cy + dy;
@@ -174,6 +201,8 @@ export class Enemy {
       if (this.canSee && !this.alerted) this.alert();
     }
     if (!P.alive && this.state !== 'idle') { this.state = 'idle'; }
+    if (this.kind === 'turret') { this.turretAI(dt, dx, dz, dist); return; }
+    if (this.kind === 'bloater') { this.bloaterAI(dt, dx, dz, dist); return; }
 
     let speed = 0;
     if (this.state === 'idle') {
@@ -277,6 +306,89 @@ export class Enemy {
     return this.def.speed;
   }
 
+  turretAI(dt, dx, dz, dist) {
+    const g = this.game, P = g.player, m = this.model;
+    this.fireCd -= dt;
+    const want = Math.atan2(dx, dz);
+    if (this.canSee && dist < this.def.sight) {
+      this.lastSeen = g.time;
+      let d = want - m.head.rotation.y;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      m.head.rotation.y += Math.sign(d) * Math.min(Math.abs(d), dt * 2.6);
+      this.spin = Math.min(1, this.spin + dt / 0.7);
+      m.laser.visible = true;
+      m.laser.scale.y = dist; m.laser.position.z = dist / 2 + 0.3;
+      if (this.spin >= 1 && Math.abs(d) < 0.2 && this.fireCd <= 0) { this.burst = 4; this.fireCd = 1.3; }
+    } else {
+      this.spin = Math.max(0, this.spin - dt);
+      m.laser.visible = false;
+      if (g.time - (this.lastSeen || -99) > 3) {
+        this.scanT += dt;
+        m.head.rotation.y = (this.spawnYaw || 0) + Math.sin(this.scanT * 0.7) * 0.9;
+      }
+    }
+    if (this.burst > 0) {
+      this.shotT = (this.shotT || 0) - dt;
+      if (this.shotT <= 0) {
+        this.shotT = 0.11; this.burst--;
+        const a = m.head.rotation.y;
+        const mx = this.pos.x + Math.sin(a) * 0.65, mz = this.pos.z + Math.cos(a) * 0.65;
+        g.sound.play('turret', this.pos);
+        g.fx.flash(mx, 1.0, mz, 0xffc070, 10, 0.06);
+        g.fx.sparks(mx, 1.0, mz, 2, Math.sin(a), 0, Math.cos(a));
+        if (this.canSee && P.alive) {
+          const moving = Math.hypot(P.vel.x, P.vel.z) > 3 ? 0.65 : 1;
+          const chance = Math.max(0.25, Math.min(0.85, 1 - dist / 28)) * moving * (P.crouch ? 0.8 : 1);
+          if (Math.random() < chance) g.damagePlayer(5, this.pos.x, this.pos.z);
+          else g.fx.sparks(P.pos.x + (Math.random() - 0.5) * 2, 0.05, P.pos.z + (Math.random() - 0.5) * 2, 3);
+        }
+      }
+    }
+  }
+
+  bloaterAI(dt, dx, dz, dist) {
+    const g = this.game, P = g.player, m = this.model;
+    const hover = 1.25 + Math.sin(g.time * 1.7 + this.spawnX) * 0.15;
+    this.pos.y += (hover - this.pos.y) * Math.min(1, dt * 2);
+    m.tendrils.forEach((t, i) => { t.rotation.x = Math.sin(g.time * 3 + i) * 0.35; t.rotation.z = Math.cos(g.time * 2.3 + i * 2) * 0.35; });
+    if (this.swell >= 0) {
+      this.swell += dt;
+      const k = this.swell / 0.75;
+      m.body.scale.setScalar(1 + k * 0.6 + Math.sin(this.swell * 50) * 0.05);
+      m.skin.emissive.setRGB(0.3 * k, 0.35 * k, 0);
+      this.vel.x *= 0.9; this.vel.z *= 0.9;
+      if (this.swell >= 0.75) { this.hp = 0; this.die(0, 0); return; }
+    } else if (this.state === 'chase') {
+      const dy = (P.pos.y + 1) - this.pos.y;
+      if (Math.hypot(dx, dz, dy) < 2.3 && P.alive) {
+        this.swell = 0; g.sound.play('bloaterSwell', this.pos);
+      } else {
+        const [tx, tz] = this.canSee ? [P.pos.x, P.pos.z] : this.steer();
+        this.moveToward(tx, tz, this.def.speed, dt);
+      }
+    } else { this.vel.x *= 0.95; this.vel.z *= 0.95; }
+    const ent = this;
+    const res = g.physics.move(ent, this.vel.x * dt, 0, this.vel.z * dt);
+    if (res.x) this.vel.x = 0;
+    if (res.z) this.vel.z = 0;
+    this.mesh.position.copy(this.pos);
+    this.mesh.rotation.y = this.yaw;
+    m.body.rotation.z = Math.sin(g.time * 1.3) * 0.1;
+  }
+
+  pop() {
+    const g = this.game, p = this.pos;
+    this.mesh.visible = false;
+    g.sound.play('bloaterPop', p);
+    g.fx.goo(p.x, p.y, p.z, 0xc8e040, 40);
+    for (let i = 0; i < 20; i++) g.fx.norm.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 4, 0.55, 0.7, 0.15, 0.6, 0.4, 1.8, 1.4, -0.2, 2);
+    g.fx.flash(p.x, p.y, p.z, 0xb0ff40, 30, 0.5);
+    g.fx.splat(p.x, p.z, 0x9ab020, 2.4, 0.8);
+    g.blast(p.x, p.y, p.z, 3.6, 38, this);
+    g.alertNear(p, 15);
+  }
+
   animate(dt, speed) {
     const m = this.model;
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -308,6 +420,13 @@ export class Enemy {
   animateDeath(dt) {
     const m = this.model;
     this.deathT += dt;
+    if (this.kind === 'turret') {
+      const k = Math.min(1, this.deathT / 0.5);
+      m.head.rotation.x = k * 0.7; m.head.rotation.z = k * 0.3;
+      if (this.deathT < 4 && Math.random() < dt * 6) this.game.fx.sparks(this.pos.x, 1.1, this.pos.z, 3);
+      return;
+    }
+    if (this.kind === 'bloater') return;
     const k = Math.min(1, this.deathT / (this.kind === 'gnasher' ? 0.35 : 0.8));
     const e = 1 - (1 - k) * (1 - k);
     if (this.kind === 'gnasher') {
