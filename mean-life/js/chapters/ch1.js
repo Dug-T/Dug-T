@@ -139,17 +139,18 @@ export default {
     k.item('shotgun', 38, 19, 0.6); k.item('shells', 38, 26, 0.35, -0.5); k.item('shells', 23, 23);
     k.item('ammo', 31, 22); k.item('health', 23, 27); k.item('health', 37, 22); k.item('ammo', 28, 27);
     k.item('keycard', 4, 20, 0.6);
+    k.item('health', 34, 6); k.item('health', 29, 16); k.item('ammo', 23, 15); k.item('health', 20, 22);
     k.item('ammo', 12, 19); k.item('shells', 11, 26); k.item('health', 4, 26); k.item('armor', 11, 20);
 
     // ---- creatures (they arrive when the array fails) ----
     for (const [kind, cx, cy, group] of [
       ['gnasher', 24, 3, 'chamber'], ['gnasher', 33, 9, 'chamber'],
       ['gnasher', 28, 15, 'breach'], ['gnasher', 18, 16, 'breach'],
-      ['gnasher', 30, 23, 'breach'], ['gnasher', 36, 22, 'breach'], ['gnasher', 25, 26, 'breach'],
+      ['gnasher', 30, 23, 'breach'], ['gnasher', 36, 22, 'breach'],
       ['warden', 34, 19, 'breach'], ['warden', 38, 24, 'breach'],
       ['gnasher', 17, 22, 'breach'],
       ['warden', 7, 23, 'breach'], ['gnasher', 5, 25, 'breach'], ['gnasher', 10, 20, 'breach'],
-      ['gnasher', 8, 26, 'ambush'], ['gnasher', 11, 22, 'ambush'], ['warden', 39, 26, 'ambush'],
+      ['gnasher', 8, 26, 'ambush'], ['gnasher', 39, 26, 'ambush'],
     ]) k.spawn(kind, cx, cy, group);
 
     // ---- story zones (cell rectangles, inclusive) ----
@@ -298,7 +299,8 @@ export default {
     L.refs.console.screenMat.map = G.T.screenRed; L.refs.console.screenMat.needsUpdate = true;
     G.setRoomLights(0xff6a50, 0xff7a60, 0x8a6060, 0.5);
     const bd = L.doorOfKind('blast'); bd.locked = false; bd.lampMat.color.set(0x33ff66);
-    for (const e of G.enemies) if (e.group === 'chamber') G.later(0.9 + Math.random() * 1.4, () => e.spawn(true));
+    // creatures come through one at a time, so the wrench is enough
+    G.enemies.filter(e => e.group === 'chamber').forEach((e, i) => G.later(1.2 + i * 5, () => e.spawn(true)));
     G.later(1.5, () => G.spawnGroup('breach', false));
     G.updateFlow(true);
     G.later(3, () => {
@@ -307,7 +309,7 @@ export default {
     });
     G.later(8.5, () => { G.say('Get out through the blast door. The freight lift on the east side goes to the surface. I\'ll meet you there!', OKAFOR); G.setObjective('Escape: reach the freight lift (east)'); });
     G.later(15, () => { if (!P.torch) G.say(G.isTouch ? 'Tip: tap the torch button to switch on your flashlight.' : 'Tip: press [F] for your flashlight.'); });
-    G.later(2.6, () => G.saveCheckpoint());
+    G.later(6.5, () => G.saveCheckpoint());
   },
 
   // checkpoint restore: undo state that depends on things that happened after the checkpoint

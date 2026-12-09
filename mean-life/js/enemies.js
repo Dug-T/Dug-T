@@ -36,7 +36,7 @@ export class Enemy {
 
   reset() {
     this.pos.set(this.spawnX, 0, this.spawnZ); this.vel.set(0, 0, 0);
-    this.hp = this.def.hp; this.alive = true; this.state = this.spawned ? 'idle' : 'dormant';
+    this.hp = this.def.hp * (this.game.diff ? this.game.diff.ehp : 1); this.alive = true; this.state = this.spawned ? 'idle' : 'dormant';
     this.yaw = this.spawnYaw ?? Math.random() * 6.28; this.walk = Math.random() * 10;
     this.spin = 0; this.burst = 0; this.fireCd = 0; this.swell = -1; this.scanT = Math.random() * 6;
     this.think = Math.random() * 0.2; this.canSee = false; this.alerted = false;
@@ -87,6 +87,7 @@ export class Enemy {
   alert() {
     if (this.alerted || !this.alive) return;
     this.alerted = true;
+    if (this.game.bark) this.game.bark('see_' + this.kind, { gnasher: 'What the hell is that thing?', warden: 'Oh no. That one\'s big.', turret: 'Turret!', bloater: 'Is that thing… floating?' }[this.kind], 0);
     if (this.state === 'idle') this.state = 'chase';
     this.game.sound.play({ gnasher: 'gnasherAlert', warden: 'wardenAlert', turret: 'turretAlert', bloater: 'bloaterAlert' }[this.kind], this.pos);
   }
@@ -116,6 +117,7 @@ export class Enemy {
     this.leaping = false;
     this.deathDir = Math.random() < 0.5 ? 1 : -1;
     g.stats.kills++;
+    if (g.bark && Math.random() < 0.3) g.bark('kill', ['Stay down!', 'Got you.', 'Not today.', 'That\'s for ruining my morning.'][Math.floor(Math.random() * 4)], 14);
     if (this.kind === 'turret') {
       this.model.laser.visible = false; this.model.eye.color.setHex(0x220000);
       g.fx.sparks(this.pos.x, 1.0, this.pos.z, 20); g.fx.flash(this.pos.x, 1.2, this.pos.z, 0xffaa55, 25, 0.3);
@@ -233,7 +235,7 @@ export class Enemy {
           this.vel.x *= -0.3; this.vel.z *= -0.3;
         }
       }
-      if (this.grounded && this.vel.y <= 0) { this.leaping = false; this.cd = 1.0 + Math.random() * 0.8; }
+      if (this.grounded && this.vel.y <= 0) { this.leaping = false; this.cd = 1.4 + Math.random() * 1.0; }
       return 0;
     }
     if (this.canSee && dist < 5.5 && dist > 1.7 && this.cd <= 0 && Math.abs(P.pos.y - this.pos.y) < 1.6) {
@@ -339,7 +341,7 @@ export class Enemy {
         g.fx.sparks(mx, 1.0, mz, 2, Math.sin(a), 0, Math.cos(a));
         if (this.canSee && P.alive) {
           const moving = Math.hypot(P.vel.x, P.vel.z) > 3 ? 0.65 : 1;
-          const chance = Math.max(0.25, Math.min(0.85, 1 - dist / 28)) * moving * (P.crouch ? 0.8 : 1);
+          const chance = Math.max(0.25, Math.min(0.85, 1 - dist / 28)) * moving * (P.crouch ? 0.8 : 1) * g.diff.aim;
           if (Math.random() < chance) g.damagePlayer(5, this.pos.x, this.pos.z);
           else g.fx.sparks(P.pos.x + (Math.random() - 0.5) * 2, 0.05, P.pos.z + (Math.random() - 0.5) * 2, 3);
         }

@@ -16,6 +16,13 @@ export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
   { num: 2, title: 'Undertow' },
 ];
+// difficulty: how hard creatures hit, how tough they are, how much medkits heal
+export const DIFFS = {
+  easy: { label: 'Easy', dmg: 0.5, ehp: 0.7, heal: 35, regen: 50, cpHp: 80, aim: 0.65 },
+  normal: { label: 'Normal', dmg: 0.75, ehp: 0.9, heal: 25, regen: 25, cpHp: 60, aim: 0.85 },
+  hard: { label: 'Hard', dmg: 1.1, ehp: 1.15, heal: 20, regen: 0, cpHp: 40, aim: 1 },
+};
+let diffKey = DIFFS[localStorage.getItem('ml_diff')] ? localStorage.getItem('ml_diff') : 'easy';
 const params = new URLSearchParams(location.search);
 const chNum = Math.max(1, Math.min(CHAPTERS.length, parseInt(params.get('ch')) || 1));
 const chapter = (await import(`./chapters/ch${chNum}.js`)).default;
@@ -74,7 +81,7 @@ const player = {
 
 const game = {
   scene, camera, vmScene, T, physics, level, fx, sound, player,
-  chapter, isTouch, hemi, flags: { dark: false },
+  chapter, isTouch, hemi, flags: { dark: false }, diff: DIFFS[diffKey], lastHurt: -99,
   enemies: [], orbs: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
@@ -103,6 +110,8 @@ let hurtFlash = 0, pickupFlash = 0;
 game.damagePlayer = (amount, fx_, fz_) => {
   const P = player;
   if (!P.alive || game.state !== 'play') return;
+  amount *= game.diff.dmg;
+  game.lastHurt = game.time;
   if (P.armor > 0) {
     const absorbed = Math.min(P.armor, amount * 0.6);
     P.armor -= absorbed; amount -= absorbed;
@@ -113,6 +122,7 @@ game.damagePlayer = (amount, fx_, fz_) => {
   sound.play('hurt');
   if (fx_ !== undefined) showDamageDir(fx_, fz_);
   if (P.health <= 0) { P.health = 0; killPlayer(); }
+  else if (P.health < 30) bark('lowhp', 'I\'m hurt bad. I need a medkit.', 35);
 };
 
 game.damageBarrel = (b, dmg) => {
@@ -438,6 +448,26 @@ function zoneEvents() {
   }
 }
 
+// Rourke's spoken one-liners. Each key plays once per cooldown (0 = only ever once),
+// and only when nobody else is talking.
+const barkAt = {};
+function bark(key, text, cooldown = 15) {
+  if (game.state !== 'play') return;
+  const last = barkAt[key];
+  if (last !== undefined && (cooldown === 0 || game.time - last < cooldown)) return;
+  if (msgQueue.length || speechPending || msgT > 0.5) return;
+  barkAt[key] = game.time;
+  say(text, 'ROURKE');
+}
+game.bark = bark;
+
+// slow health regeneration on the easier settings
+function regen(dt) {
+  const P = player, cap = game.diff.regen;
+  if (!P.alive || !cap || P.health >= cap || game.time - game.lastHurt < 5) return;
+  P.health = Math.min(cap, P.health + dt * 4);
+}
+
 // standing in toxic sludge burns
 function hazards(dt) {
   const P = player;
@@ -470,10 +500,10 @@ function updateItems(dt) {
     let ok = true, msg = '';
     switch (it.type) {
       case 'wrench': weapons.give('wrench'); msg = 'Picked up: PIPE WRENCH'; sound.play('weapon'); break;
-      case 'pistol': weapons.give('pistol'); msg = 'Picked up: P-9 SIDEARM'; sound.play('weapon'); break;
-      case 'shotgun': weapons.give('shotgun'); msg = 'Picked up: BREACHER 12G SHOTGUN'; sound.play('weapon'); break;
-      case 'smg': weapons.give('smg'); msg = 'Picked up: K-7 SUBMACHINE GUN'; sound.play('weapon'); break;
-      case 'health': if (P.health >= 100) ok = false; else { P.health = Math.min(100, P.health + 25); msg = '+25 HEALTH'; sound.play('health'); } break;
+      case 'pistol': weapons.give('pistol'); msg = 'Picked up: P-9 SIDEARM'; sound.play('weapon'); bark('gotpistol', 'A gun. Now we\'re talking.', 0); break;
+      case 'shotgun': weapons.give('shotgun'); msg = 'Picked up: BREACHER 12G SHOTGUN'; sound.play('weapon'); bark('gotshotgun', 'Oh, I like this one.', 0); break;
+      case 'smg': weapons.give('smg'); msg = 'Picked up: K-7 SUBMACHINE GUN'; sound.play('weapon'); bark('gotsmg', 'Fully automatic. Perfect.', 0); break;
+      case 'health': if (P.health >= 100) ok = false; else { if (P.health < 40) bark('medkit', 'That\'s better.', 20); P.health = Math.min(100, P.health + game.diff.heal); msg = `+${game.diff.heal} HEALTH`; sound.play('health'); } break;
       case 'armor': if (P.armor >= 100) ok = false; else { P.armor = Math.min(100, P.armor + 25); msg = '+25 ARMOR'; sound.play('armor'); } break;
       case 'ammo': if (P.ammo.pistol >= 150) ok = false; else { P.ammo.pistol = Math.min(150, P.ammo.pistol + 18); msg = '+18 PISTOL ROUNDS'; sound.play('pickup'); } break;
       case 'smgammo': if (P.ammo.smg >= 240) ok = false; else { P.ammo.smg = Math.min(240, P.ammo.smg + 45); msg = '+45 SMG ROUNDS'; sound.play('pickup'); } break;
@@ -574,6 +604,7 @@ function updatePlayer(dt) {
   }
   if (input.use) useAction();
   hazards(dt);
+  regen(dt);
 }
 
 function updateCamera(dt) {
@@ -591,7 +622,7 @@ function saveCheckpoint() {
   const P = player;
   story.lastCheckpoint = {
     time: game.time, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw,
-    health: Math.max(P.health, 50), armor: P.armor, hasCard: P.hasCard,
+    health: Math.max(P.health, game.diff.cpHp), armor: P.armor, hasCard: P.hasCard,
     has: { ...P.has }, ammo: { ...P.ammo }, mag: { ...P.mag }, cur: weapons.cur, flags: { ...game.flags },
   };
 }
@@ -649,6 +680,30 @@ function loadout() {
 }
 
 $('chapterLabel').textContent = `CHAPTER ${chNum} · ${chapter.title}`;
+function renderDiff() {
+  $('diffs').innerHTML = Object.entries(DIFFS).map(([k, d]) => `<button data-diff="${k}" class="${k === diffKey ? 'cur' : ''}">${d.label}</button>`).join('');
+  $('diffSel').value = diffKey;
+}
+function setDiff(k) { diffKey = k; game.diff = DIFFS[k]; localStorage.setItem('ml_diff', k); for (const e of game.enemies) if (e.alive) e.hp = Math.min(e.hp, e.def.hp * game.diff.ehp); renderDiff(); }
+$('diffs').addEventListener('click', (e) => { const k = e.target.dataset && e.target.dataset.diff; if (k) setDiff(k); });
+$('diffSel').addEventListener('change', () => setDiff($('diffSel').value));
+renderDiff();
+// voice check: lets the player hear a line before starting
+function voiceStatus() {
+  const el = $('voiceStatus');
+  if (!voice.ok) { el.textContent = 'Voices: not supported in this browser (subtitles only)'; return; }
+  el.textContent = voice.enabled ? '🔊 Voices on' : '🔇 Voices off';
+}
+$('voiceTest').addEventListener('click', () => {
+  sound.init();
+  if (!voice.enabled) voice.setEnabled(true);
+  voiceEl.checked = true;
+  voice.stop();
+  const ok = voice.speak('Rourke, can you hear me? This is Doctor Okafor.', 'DR. OKAFOR (radio)');
+  voiceStatus();
+  if (ok) $('voiceStatus').textContent = '🔊 Playing a test line… (no sound? check your volume, or try Chrome or Edge)';
+});
+voiceStatus();
 $('chapters').innerHTML = CHAPTERS.map(c => `<a href="?ch=${c.num}" class="${c.num === chNum ? 'cur' : ''}">${c.num}. ${c.title}</a>`).join('');
 $('startBtn').addEventListener('click', () => {
   sound.init(); sound.loop('hum', true); voice.prime();
@@ -678,7 +733,7 @@ voice.volume = Math.min(1, vol * 1.2);
 const voiceEl = $('voiceOn');
 voiceEl.checked = voice.enabled;
 if (!voice.ok) { voiceEl.disabled = true; voiceEl.parentElement.title = 'This browser has no text-to-speech'; }
-voiceEl.addEventListener('change', () => voice.setEnabled(voiceEl.checked));
+voiceEl.addEventListener('change', () => { voice.setEnabled(voiceEl.checked); voiceStatus(); });
 
 function showWin() {
   const s = game.stats;
