@@ -67,12 +67,13 @@ export class Voice {
     const finish = () => { if (done) return; done = true; this.speaking = false; if (onDone) onDone(); };
     u.onend = finish; u.onerror = finish;
     this.speaking = true;
-    try { speechSynthesis.speak(u); } catch (e) { this.speaking = false; return false; }
+    try { if (speechSynthesis.pending || speechSynthesis.paused) speechSynthesis.cancel(); speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) { this.speaking = false; return false; }
     return true;
   }
 
   isRadio(speaker) { const p = this.profile(speaker); return !!(p && p.radio); }
   stop() { if (this.ok) speechSynthesis.cancel(); this.speaking = false; }
-  pause() { if (this.ok && this.speaking) speechSynthesis.pause(); }
+  // pausing speech can leave Chrome's engine stuck, so lines simply finish while paused
+  pause() {}
   resume() { if (this.ok) speechSynthesis.resume(); }
 }

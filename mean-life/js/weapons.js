@@ -121,7 +121,7 @@ export class Weapons {
         if (P.mag[this.cur] > 0) {
           if (this.cur !== 'pistol' || !this.firedPress || this.cd < -0.12) this.shoot(d);
         } else if (P.ammo[d.ammo] > 0) this.startReload();
-        else if (!this.firedPress) { g.sound.play('empty'); this.firedPress = true; this.cd = 0.25; }
+        else if (!this.firedPress) { g.sound.play('empty'); this.firedPress = true; this.cd = 0.25; if (g.bark) g.bark('empty', 'Out of ammo!', 20); }
       }
     }
     if (input.reload) this.startReload();

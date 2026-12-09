@@ -38,9 +38,14 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - **Bloaters** (Chapter 2): floating sacs that drift towards you, swell up and burst in a toxic blast. If you shoot one first, the blast can hurt the creatures around it.
   - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
+- **Difficulty:**
+  - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
+  - Easy halves incoming damage, makes creatures weaker, makes medkits stronger and slowly heals you back up to 50 health when you stay out of trouble.
 - **Spoken dialogue:**
   - Dr. Okafor (over the radio, with a crackle of static), the station intercom and Rourke are voiced with your browser's built-in text-to-speech. Each character has their own voice, pitch and pace.
   - Subtitles stay up until each line finishes, and urgent lines cut in.
+  - Rourke also reacts out loud: the first time he sees each creature, when he's badly hurt, when a gun runs dry and when he picks up a new weapon.
+  - Press **Test voices** on the title screen to check that speech works on your device.
   - You can turn voices off in the pause menu. Which voices you hear depends on the voices installed on your device, and browsers without text-to-speech just show subtitles.
 - **Hazards:** toxic sludge burns you while you stand in it. You can walk up onto catwalks and low ledges.
 - **Explosive barrels** that set each other off.

@@ -65,7 +65,7 @@
   /* ---------- screens ---------- */
   .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; pointer-events: auto; z-index: 10; }
   .screen.show { display: flex; }
-  #title { background: radial-gradient(ellipse at 50% 40%, rgba(40,10,5,.55), rgba(0,0,0,.92) 70%); }
+  #title { overflow-y: auto; padding: 20px 0; background: radial-gradient(ellipse at 50% 40%, rgba(40,10,5,.55), rgba(0,0,0,.92) 70%); }
   .logo { font-family: 'Russo One', sans-serif; font-size: clamp(54px, 11vw, 130px); letter-spacing: .06em; color: #fff; line-height: .95; text-align: center; position: relative; text-shadow: 3px 0 #ff3d1f, -3px 0 #3dc8ff, 0 0 40px rgba(255,80,40,.5); animation: glitch 4s infinite; }
   .logo span { color: var(--hud); }
   @keyframes glitch { 0%, 92%, 100% { transform: none; } 93% { transform: translate(4px,-2px) skewX(-8deg); } 95% { transform: translate(-5px,1px); } 97% { transform: translate(2px,2px) skewX(5deg); } }
@@ -76,6 +76,13 @@
   .controls { margin-top: 30px; display: grid; grid-template-columns: auto auto; gap: 4px 22px; font-size: 14px; color: #bbb; }
   .controls b { color: var(--hud2); font-weight: normal; text-align: right; }
   body.touch .controls { display: none; }
+  #diffRow { margin-top: 26px; display: flex; align-items: center; gap: 12px; color: #999; font-size: 13px; letter-spacing: 2px; }
+  #diffs { display: flex; gap: 6px; }
+  #diffs button, #voiceTest { font-family: inherit; font-size: 14px; letter-spacing: 1px; padding: 6px 14px; background: transparent; color: #bbb; border: 1px solid #555; cursor: pointer; }
+  #diffs button:hover, #voiceTest:hover { border-color: var(--hud); color: #fff; }
+  #diffs button.cur { border-color: var(--hud); color: #000; background: var(--hud); }
+  #voiceRow { margin-top: 14px; display: flex; align-items: center; gap: 12px; color: #bbb; font-size: 14px; flex-wrap: wrap; justify-content: center; }
+  #diffSel { background: #222; color: #eee; border: 1px solid #555; font-family: inherit; padding: 4px; }
   #chapters { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   #chapters a { color: #bbb; text-decoration: none; border: 1px solid #555; padding: 6px 14px; font-size: 14px; letter-spacing: 1px; }
   #chapters a:hover { border-color: var(--hud); color: #fff; }
@@ -149,8 +156,10 @@
 <div class="screen show" id="title">
   <div class="logo">MEAN<br><span>LIFE</span></div>
   <div class="tag" id="chapterLabel">CHAPTER 1 · RESONANCE</div>
+  <div id="diffRow"><span>DIFFICULTY</span><div id="diffs"></div></div>
   <button class="btn" id="startBtn">START</button>
   <div id="chapters"></div>
+  <div id="voiceRow"><span id="voiceStatus"></span><button id="voiceTest">Test voices</button></div>
   <div class="controls">
     <b>WASD</b><span>move</span>
     <b>Mouse</b><span>look · left click to fire</span>
@@ -170,6 +179,7 @@
   <div class="opts">
     <label for="sens">Mouse / look sensitivity</label><input type="range" id="sens" min="0.3" max="3" step="0.05">
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
+    <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
   <button class="btn" id="resumeBtn">RESUME</button>
