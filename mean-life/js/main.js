@@ -550,11 +550,14 @@ function runTimers() {
 }
 
 function useAction() {
+  // letting go of a held prop comes first, then the chapter's buttons and consoles, then picking things up
+  if (gravity.held && weapons.cur === 'grav') { gravity.useKey(); return; }
   if (chapter.use && chapter.use(game)) return;
+  gravity.useKey();
 }
 
 function getPrompt() {
-  return chapter.prompt ? chapter.prompt(game) : '';
+  return (chapter.prompt ? chapter.prompt(game) : '') || gravity.usePrompt();
 }
 
 function zoneEvents() {

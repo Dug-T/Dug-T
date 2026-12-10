@@ -131,6 +131,26 @@ export class Gravity {
     else { this.pulling = a.p; this.pullT = 1.4; this.wake(a.p); this.g.sound.play('gravGrab'); }
   }
 
+  // the USE key, as in Half-Life 2: picks up what you're looking at (bringing out the G-TETHER
+  // if needed), and lets go of what you're holding. Returns true if it did something.
+  useKey() {
+    const g = this.g, w = g.weapons;
+    if (!g.player.has.grav || !g.player.alive) return false;
+    if (this.held && w.cur === 'grav') { this.drop(0); g.sound.play('gravDrop'); return true; }
+    const a = this.aim(3.2);
+    if (!a) return false;
+    if (w.cur === 'grav' && !w.pending) { this.grab(a.p); return true; }
+    w.select('grav'); this.pendingGrab = a.p; this.pendingT = 1.2;
+    return true;
+  }
+  // what USE would do right now (for the on-screen prompt)
+  usePrompt() {
+    const g = this.g;
+    if (!g.player.has.grav) return '';
+    if (this.held && g.weapons.cur === 'grav') return g.act('let go');
+    return this.aim(3.2) ? g.act('pick it up') : '';
+  }
+
   // called by Weapons.update while the G-TETHER is out
   gunUpdate(dt, input, w) {
     this.cd -= dt;
@@ -140,6 +160,12 @@ export class Gravity {
 
   update(dt) {
     const g = this.g, cam = g.camera, P = g.player;
+    // picked up with USE: grab it as soon as the G-TETHER is in hand
+    if (this.pendingGrab) {
+      const p = this.pendingGrab; this.pendingT -= dt;
+      if (this.pendingT <= 0 || !this.alive(p) || g.weapons.pending !== 'grav' && g.weapons.cur !== 'grav') this.pendingGrab = null;
+      else if (g.weapons.cur === 'grav') { this.pendingGrab = null; if (!this.held) this.grab(p); }
+    }
     const using = g.weapons.cur === 'grav' && P.alive && g.state === 'play';
     if (this.held && (!using || !this.alive(this.held))) { const h = this.held; if (this.alive(h)) this.drop(0); else this.held = null; }
     // pulling something towards the player from a distance
@@ -292,7 +318,7 @@ export class Gravity {
   }
   restore(s) {
     if (this.held) { this.held = null; }
-    this.pulling = null;
+    this.pulling = null; this.pendingGrab = null;
     this.props.forEach((p, i) => {
       const o = s && s[i]; if (!o) return;
       if (p.barrel && p.barrel.exploded) return; // the chapter handles barrels already restored
