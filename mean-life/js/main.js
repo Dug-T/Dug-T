@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeTextures } from './textures.js';
 import { Sound } from './audio.js';
 import { Physics } from './physics.js';
-import { buildLevel, CELL, WALL_H } from './levelkit.js';
+import { buildLevel, CELL, WALL_H, HQ } from './levelkit.js';
 import { FX } from './fx.js';
 import { Enemy } from './enemies.js';
 import { Weapons, WDEFS } from './weapons.js';
@@ -18,6 +18,7 @@ export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
   { num: 2, title: 'Undertow' },
   { num: 3, title: 'Containment' },
+  { num: 4, title: 'Oversight' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
@@ -69,6 +70,14 @@ const torch = new THREE.SpotLight(0xfff2dc, 0, 28, 0.42, 0.55, 1.3);
 torch.position.set(0.15, -0.15, 0);
 torch.target.position.set(0, 0, -1);
 camera.add(torch, torch.target);
+if (HQ) {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  torch.castShadow = true;
+  torch.shadow.mapSize.set(1024, 1024);
+  torch.shadow.camera.near = 0.3; torch.shadow.camera.far = 28;
+  torch.shadow.bias = -0.0004; torch.shadow.normalBias = 0.03;
+}
 
 // soft studio-style reflections for metal and wet skin
 {
@@ -150,7 +159,7 @@ const player = {
 const game = {
   scene, camera, vmScene, T, physics, level, fx, sound, player,
   chapter, isTouch, hemi, flags: { dark: false }, diff: DIFFS[diffKey], lastHurt: -99, savesLeft: DIFFS[diffKey].saves,
-  enemies: [], orbs: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
+  enemies: [], orbs: [], openers: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
 };
@@ -158,6 +167,7 @@ const weapons = new Weapons(game);
 game.weapons = weapons;
 
 for (const s of level.spawns) game.enemies.push(new Enemy(game, s.kind, s.x, s.z, s.group, s.yaw));
+if (HQ) for (const e of game.enemies) e.mesh.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
 
 // ---------- helpers used by enemies & weapons ----------
 const _o = [0, 0, 0], _d = [0, 0, 0];
@@ -604,12 +614,14 @@ function updateDoors(dt) {
     if (!d.locked) {
       if (player.alive && Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 3.0) want = 1;
       for (const e of game.enemies) if (e.alive && e.spawned && e.state !== 'idle' && Math.hypot(e.pos.x - d.x, e.pos.z - d.z) < 2.4) { want = 1; break; }
+      for (const o of game.openers) if (Math.hypot(o.x - d.x, o.z - d.z) < 2.6) want = 1;
     }
     // never close on someone standing in the doorway
     if (want === 0 && d.open > 0.3) {
       const inside = (p, r) => Math.abs(p.x - d.x) < CELL / 2 + r && Math.abs(p.z - d.z) < CELL / 2 + r;
       if (inside(player.pos, player.r) && player.pos.y < 2) want = 1;
       for (const e of game.enemies) if (e.alive && e.spawned && inside(e.pos, e.r)) want = 1;
+      for (const o of game.openers) if (inside(o, 0.3)) want = 1;
     }
     const prev = d.open;
     d.open += Math.sign(want - d.open) * Math.min(Math.abs(want - d.open), dt * 1.9);
@@ -792,7 +804,24 @@ $('voiceTest').addEventListener('click', () => {
 });
 voiceStatus();
 $('chapters').innerHTML = CHAPTERS.map(c => `<a href="?ch=${c.num}" class="${c.num === chNum ? 'cur' : ''}">${c.num}. ${c.title}</a>`).join('');
+// true full screen (and landscape) on phones and tablets; toggle from the pause menu anywhere
+const docEl = document.documentElement;
+const canFullscreen = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function enterFullscreen() {
+  if (!canFullscreen || isFull()) return;
+  try {
+    const p = docEl.requestFullscreen ? docEl.requestFullscreen({ navigationUI: 'hide' }) : docEl.webkitRequestFullscreen();
+    if (p && p.then) p.then(() => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* not supported */ } }).catch(() => {});
+  } catch (e) { /* ignore */ }
+}
+function exitFullscreen() { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ } }
+$('fsBtn').addEventListener('click', () => (isFull() ? exitFullscreen() : enterFullscreen()));
+if (isTouch && !canFullscreen && !navigator.standalone) document.body.classList.add('iosTip');
+addEventListener('orientationchange', () => setTimeout(resize, 300));
+
 $('startBtn').addEventListener('click', () => {
+  if (isTouch) enterFullscreen();
   sound.init(); sound.loop('hum', true); voice.prime();
   $('title').classList.remove('show');
   game.state = 'play';
@@ -802,9 +831,9 @@ $('startBtn').addEventListener('click', () => {
   chapter.start(game);
   if (!story.lastCheckpoint) saveCheckpoint();
 });
-$('resumeBtn').addEventListener('click', () => pause(false));
+$('resumeBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); pause(false); });
 $('restartBtn').addEventListener('click', () => location.reload());
-$('retryBtn').addEventListener('click', respawn);
+$('retryBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); respawn(); });
 $('againBtn').addEventListener('click', () => location.reload());
 $('nextBtn').addEventListener('click', () => {
   const P = player;

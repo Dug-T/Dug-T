@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Mean Life</title>
@@ -11,7 +14,7 @@
 <style>
   :root { --hud: #ff7a3d; --hud2: #ffb36b; --dim: rgba(255,122,61,0.45); --bg: rgba(10,6,4,0.55); }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #eee; font-family: 'Share Tech Mono', monospace; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body { margin: 0; height: 100%; height: 100dvh; width: 100%; background: #000; overflow: hidden; color: #eee; font-family: 'Share Tech Mono', monospace; user-select: none; -webkit-user-select: none; touch-action: none; }
   canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
   .layer { position: fixed; inset: 0; pointer-events: none; }
 
@@ -107,10 +110,35 @@
   #joy { position: fixed; left: 0; bottom: 0; width: 42vw; height: 60vh; pointer-events: auto; }
   #joyBase { position: absolute; left: 70px; bottom: 70px; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: rgba(255,255,255,.05); }
   #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,122,61,.5); }
-  #look { position: fixed; right: 0; top: 0; width: 58vw; height: 100vh; pointer-events: auto; }
+  #look { position: fixed; right: 0; top: 0; width: 58vw; height: 100vh; height: 100dvh; pointer-events: auto; }
   .tb { position: fixed; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; background: rgba(0,0,0,.4); border: 2px solid rgba(255,122,61,.6); color: #ffd3b8; font-size: 12px; display: grid; place-items: center; letter-spacing: 1px; }
   .tb.big { width: 86px; height: 86px; font-size: 15px; background: rgba(255,80,40,.3); }
   #pauseBtn { position: fixed; top: 12px; right: 12px; pointer-events: auto; width: 44px; height: 44px; border-radius: 8px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.3); color: #fff; display: grid; place-items: center; font-size: 18px; }
+  #iosTip { display: none; color: var(--hud2); }
+  body.iosTip #iosTip { display: block; }
+  /* phones and tablets held sideways: one-line title, compact menus, keep clear of the notch */
+  @media (orientation: landscape) {
+    .logo .pbr { display: none; }
+    .logo { font-size: clamp(44px, 8.5vw, 130px); white-space: nowrap; }
+  }
+  @media (orientation: landscape) and (max-height: 560px) {
+    .logo { font-size: min(8.5vw, 17vh); }
+    .tag { margin-top: 4px; }
+    #diffRow { margin-top: 10px; }
+    .btn { margin-top: 12px; padding: 10px 40px; font-size: 19px; }
+    #title .controls, #title .note:not(#iosTip) { display: none; }
+    #chapters { margin-top: 10px; }
+    #voiceRow { margin-top: 8px; }
+    #pause h2 { font-size: 30px; margin-bottom: 0; }
+    .opts { gap: 6px 14px; margin-top: 6px; font-size: 14px; }
+    #pause .btn { margin-top: 10px; }
+  }
+  body.touch .controls { display: none; }
+  #vitals { left: calc(26px + env(safe-area-inset-left)); }
+  #weaponBox { right: calc(26px + env(safe-area-inset-right)); }
+  #objective { left: calc(22px + env(safe-area-inset-left)); }
+  #pauseBtn { right: calc(12px + env(safe-area-inset-right)); }
+  body.touch #vitals { left: 50%; }
 </style>
 </head>
 <body>
@@ -154,7 +182,7 @@
 </div>
 
 <div class="screen show" id="title">
-  <div class="logo">MEAN<br><span>LIFE</span></div>
+  <div class="logo">MEAN<br class="pbr"> <span>LIFE</span></div>
   <div class="tag" id="chapterLabel">CHAPTER 1 · RESONANCE</div>
   <div id="diffRow"><span>DIFFICULTY</span><div id="diffs"></div></div>
   <button class="btn" id="startBtn">START</button>
@@ -171,6 +199,7 @@
     <b>1–4 / wheel / Q</b><span>weapons</span>
     <b>Esc</b><span>pause</span>
   </div>
+  <div class="note" id="iosTip">On iPhone, for true full screen tap Share → <b>Add to Home Screen</b> and play from the home-screen icon.</div>
   <div class="note">Halvorsen Deep Station. You're Sam Rourke, a maintenance tech who picked the wrong morning to come to work. Choose a chapter below, or press START.</div>
 </div>
 
@@ -179,10 +208,12 @@
   <div class="opts">
     <label for="sens">Mouse / look sensitivity</label><input type="range" id="sens" min="0.3" max="3" step="0.05">
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
-    <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, film grain)</option><option value="low">Low (faster)</option></select>
+    <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, shadows, glossy floors)</option><option value="low">Low (faster)</option></select>
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
+    <label>Full screen</label><span><button class="btn alt" id="fsBtn" style="margin:0">TOGGLE</button></span>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
+  <div style="margin-top:8px;color:#888;font-size:13px">Changing graphics fully applies after RESTART CHAPTER.</div>
   <button class="btn" id="resumeBtn">RESUME</button>
   <button class="btn alt" id="restartBtn">RESTART CHAPTER</button>
 </div>

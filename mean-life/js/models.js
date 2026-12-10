@@ -581,9 +581,12 @@ export function makeScientist() {
   const trousers = S(0x2c3440, 0.85, 0), shoes = S(0x1a1612, 0.5, 0);
   const skinM = S(0x6b4430, 0.55, 0), hair = S(0x14100e, 0.7, 0), frame = S(0x222222, 0.3, 0.6);
   const shirt = S(0x5d7f9e, 0.8, 0), badge = new THREE.MeshBasicMaterial({ color: 0x55ccff });
+  const legs = {};
   for (const s of [-1, 1]) {
-    limb(root, [s * 0.1, 0.9, 0], [s * 0.1, 0.06, 0.02], 0.07, 0.055, trousers);
-    root.add(box(0.11, 0.07, 0.24, shoes, s * 0.1, 0.035, 0.05));
+    const hip = pivot(root, s * 0.1, 0.9, 0);
+    limb(hip, [0, 0, 0], [0, -0.84, 0.02], 0.07, 0.055, trousers);
+    hip.add(box(0.11, 0.07, 0.24, shoes, 0, -0.865, 0.05));
+    legs[s] = hip;
   }
   const torso = pivot(root, 0, 0.9, 0);
   const lower = cyl(0.2, 0.25, 0.45, coat, 0, 0.0, 0, 14); torso.add(lower);    // coat skirt
@@ -612,5 +615,5 @@ export function makeScientist() {
   // a tablet in her left hand
   arms[-1].el.rotation.x = -1.2;
   arms[-1].el.add(box(0.16, 0.22, 0.012, S(0x111111, 0.3, 0.5), 0.02, -0.33, 0.06));
-  return { root, head, torso, arms };
+  return { root, head, torso, arms, legs };
 }

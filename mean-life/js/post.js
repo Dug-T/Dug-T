@@ -25,7 +25,7 @@ void main() {
 }`;
 
 const FINAL = `
-uniform sampler2D tScene, tBloomA, tBloomB;
+uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
 uniform float time, bloom, grain, vignette, fringe, hurt, sat;
 uniform vec2 res;
 varying vec2 vUv;
@@ -39,7 +39,7 @@ void main() {
   c.g = texture2D(tScene, vUv).g;
   c.b = texture2D(tScene, vUv + off).b;
   vec3 b = texture2D(tBloomA, vUv).rgb * 0.7 + texture2D(tBloomB, vUv).rgb * 0.9;
-  c += b * bloom;
+  c += b * bloom * (1.0 + texture2D(tDirt, vUv).r * 2.5);
   // gentle grade: a little saturation, cool shadows, warm highlights
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, sat);
@@ -52,6 +52,24 @@ void main() {
   float n = hash(vUv * res + fract(time * 13.7) * 91.0) - 0.5;
   gl_FragColor.rgb += n * grain;
 }`;
+
+// smudges and specks on the "lens" that light up around bright lights
+function makeDirt() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 288;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  let seed = 9; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {
+    const x = r() * 512, y = r() * 288, rad = 20 + r() * 70, gr = g.createRadialGradient(x, y, 0, x, y, rad);
+    gr.addColorStop(0, `rgba(255,255,255,${0.12 + r() * 0.2})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < 140; i++) { g.fillStyle = `rgba(255,255,255,${0.15 + r() * 0.4})`; g.beginPath(); g.arc(r() * 512, r() * 288, 0.6 + r() * 2.4, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 3;
+  for (let i = 0; i < 6; i++) { g.beginPath(); const x = r() * 512, y = r() * 288; g.moveTo(x, y); g.bezierCurveTo(x + 40, y + r() * 60, x + 90, y - 30, x + 140 * r(), y + 50 * r()); g.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  return t;
+}
 
 export class Post {
   constructor(renderer, { samples = 4 } = {}) {
@@ -67,7 +85,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, res: { value: new THREE.Vector2(1, 1) },
+      hurt: { value: 0 }, sat: { value: 1.12 }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
