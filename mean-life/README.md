@@ -27,7 +27,7 @@ Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing ne
 | E | use (console, keycard door) |
 | R | reload |
 | F | flashlight |
-| Right click or G | G-TETHER: grab / drop a crate or barrel |
+| E, right click or G | G-TETHER: grab / drop a crate or barrel (E brings out the G-TETHER by itself) |
 | 1 2 3 4 5, mouse wheel, Q | switch weapon / last weapon |
 | Esc | pause (sensitivity and volume settings) |
 
@@ -45,6 +45,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
 - **G-TETHER field manipulator** (slot 5): found on a display plinth in Chapter 1's Research Lab B, and kept for the rest of the game.
   - Right click (or G, or the GRAB button) picks up a loose crate or barrel and holds it floating in front of you; from further away it pulls the object towards you. Press again to drop it.
+  - Like in Half-Life 2, you can also just press USE (E, or the USE button) while looking at a crate or barrel close by: the G-TETHER comes out by itself and picks it up. Press USE again to let go.
   - Left click launches what you're holding, or punts anything in front of you (crates, barrels, even creatures).
   - Thrown crates hurt creatures, and thrown barrels explode when they hit something hard. Explosions knock loose props around.
 - **Enemies:**
