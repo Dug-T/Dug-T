@@ -205,7 +205,33 @@ export class Weapons {
   meleeHit() {
     const g = this.g, cam = g.camera;
     cam.getWorldDirection(this._v);
-    g.fireBullet(cam.position, this._v.clone(), WDEFS.wrench.dmg, WDEFS.wrench.range, true);
+    // a swing sweeps an arc in front of you, so it also connects with creatures much shorter than you
+    // (a gnasher's back is well below the crosshair when it is snapping at your legs)
+    const range = WDEFS.wrench.range, o = cam.position, fl = Math.hypot(this._v.x, this._v.z) || 1;
+    const fx = this._v.x / fl, fz = this._v.z / fl;
+    let target = null, best = Infinity;
+    for (const e of g.enemies.concat(g.extraTargets || [])) {
+      if (!e.alive || !e.spawned || !e.pos || !e.hitboxes) continue;
+      const dx = e.pos.x - o.x, dz = e.pos.z - o.z, d = Math.hypot(dx, dz);
+      const reach = range + (e.def ? e.def.r : 0.4);
+      if (d > reach || d > best) continue;
+      if (d > 0.3 && (dx * fx + dz * fz) / d < 0.6) continue; // within about 53 degrees of where you face
+      const hb = e.hitboxes()[0];
+      if (hb && (hb.mx[1] < g.player.pos.y - 0.2 || hb.mn[1] > o.y + 0.6)) continue; // far above or below you
+      const ty = hb ? Math.min(o.y, (hb.mn[1] + hb.mx[1]) / 2) : o.y;
+      if (!g.los(o.x, o.y, o.z, e.pos.x, ty, e.pos.z)) continue;
+      target = e; best = d;
+    }
+    if (target) {
+      const dx = target.pos.x - o.x, dz = target.pos.z - o.z, d = Math.hypot(dx, dz) || 1;
+      const hb = target.hitboxes()[0];
+      const hy = hb ? Math.min(o.y, (hb.mn[1] + hb.mx[1]) / 2) : o.y;
+      target.hurt(WDEFS.wrench.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 });
+      g.sound.play('flesh', target.pos);
+      if (g.showHit) g.showHit(false);
+      return;
+    }
+    g.fireBullet(o, this._v.clone(), WDEFS.wrench.dmg, range, true);
   }
 
   animate(dt, input) {
