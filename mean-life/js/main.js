@@ -26,6 +26,7 @@ export const CHAPTERS = [
   { num: 5, title: 'Breakwater' },
   { num: 6, title: 'Landfall' },
   { num: 7, title: 'Threshold' },
+  { num: 8, title: 'Whiteout' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {

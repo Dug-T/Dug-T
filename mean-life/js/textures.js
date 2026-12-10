@@ -252,6 +252,60 @@ export function makeTextures() {
     grimeBottom(g, w, h, 0.5);
     grain(g, w, h, 18);
   });
+  // the mountain: wind-packed snow, rock with snow caught on its ledges, a timber cabin and concrete
+  T.floorSnow = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#dfe6ee'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, 22, 'rgba(150,170,200,0.28)', 50);
+    stains(g, w, h, 14, 'rgba(255,255,255,0.5)', 40);
+    // wind ripples (drifts)
+    for (let i = 0; i < 26; i++) {
+      const y0 = rnd() * h, a = 3 + rnd() * 5, ph = rnd() * 6;
+      g.strokeStyle = `rgba(140,160,195,${0.12 + rnd() * 0.12})`; g.lineWidth = 1 + rnd() * 2;
+      g.beginPath(); for (let x = -4; x <= w + 4; x += 8) { const y = y0 + Math.sin(x / 40 + ph) * a; if (x < 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();
+    }
+    for (let i = 0; i < 900; i++) { const v = rnd(); g.fillStyle = v > 0.5 ? `rgba(255,255,255,${0.4 + rnd() * 0.5})` : `rgba(160,178,205,${0.2 + rnd() * 0.25})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+    grain(g, w, h, 8);
+  });
+  T.wallSnowCliff = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#474c57'; g.fillRect(0, 0, w, h);
+    // broken rock facets, each shaded as if lit from above
+    for (let i = 0; i < 46; i++) {
+      const cx = rnd() * w, cy = rnd() * h, r = 18 + rnd() * 40, n = 5 + (rnd() * 3 | 0), v = 55 + rnd() * 45 | 0;
+      const gr = g.createLinearGradient(cx, cy - r, cx, cy + r);
+      gr.addColorStop(0, `rgb(${v + 22},${v + 26},${v + 34})`); gr.addColorStop(1, `rgb(${v - 22},${v - 20},${v - 14})`);
+      g.fillStyle = gr; g.beginPath();
+      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + rnd() * 0.5, rr = r * (0.6 + rnd() * 0.5); const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.7; if (k) g.lineTo(x, y); else g.moveTo(x, y); }
+      g.closePath(); g.fill(); g.strokeStyle = 'rgba(10,12,18,0.45)'; g.lineWidth = 1.5; g.stroke();
+    }
+    for (let i = 0; i < 14; i++) { g.strokeStyle = 'rgba(12,14,20,0.6)'; g.lineWidth = 1 + rnd() * 2; let x = rnd() * w, y = 0; g.beginPath(); g.moveTo(x, y); while (y < h) { x += (rnd() - 0.5) * 16; y += 10 + rnd() * 24; g.lineTo(x, y); } g.stroke(); }
+    // snow lodged in hollows and on ledges: soft irregular patches
+    for (let i = 0; i < 34; i++) {
+      const x = rnd() * w, y = rnd() * h, rw = 6 + rnd() * 26, rh = 2 + rnd() * 5;
+      g.fillStyle = `rgba(226,234,244,${0.45 + rnd() * 0.4})`; g.beginPath(); g.ellipse(x, y, rw, rh, (rnd() - 0.5) * 0.4, 0, Math.PI * 2); g.fill();
+    }
+    let gr = g.createLinearGradient(0, h * 0.8, 0, h); gr.addColorStop(0, 'rgba(225,233,244,0)'); gr.addColorStop(1, 'rgba(225,233,244,0.9)'); g.fillStyle = gr; g.fillRect(0, h * 0.8, w, h * 0.2);
+    grain(g, w, h, 14);
+  });
+  T.wallWood = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#5a3c26'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 26) {
+      const v = 70 + rnd() * 30 | 0; g.fillStyle = `rgb(${v + 20},${v - 4},${v - 30})`; g.fillRect(0, y, w, 24);
+      for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(40,24,12,0.35)'; g.lineWidth = 1; g.beginPath(); const yy = y + 3 + rnd() * 18; g.moveTo(0, yy); g.bezierCurveTo(w * 0.3, yy + (rnd() - 0.5) * 6, w * 0.6, yy + (rnd() - 0.5) * 6, w, yy); g.stroke(); }
+      g.fillStyle = 'rgba(20,10,5,0.7)'; g.fillRect(0, y + 23, w, 3);
+      g.fillStyle = 'rgba(240,246,252,0.55)'; g.fillRect(0, y + 20, w, 2 + rnd() * 2); // snow on each log
+    }
+    grimeBottom(g, w, h, 0.4);
+    grain(g, w, h, 14);
+  });
+  T.wallConcrete = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#8a8e94'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, 20, 'rgba(60,62,70,0.25)', 40);
+    for (let y = 0; y < h; y += 102) { g.fillStyle = 'rgba(30,30,35,0.4)'; g.fillRect(0, y, w, 2); }
+    for (let x = 0; x < w; x += 128) { g.fillStyle = 'rgba(30,30,35,0.35)'; g.fillRect(x, 0, 2, h); }
+    for (let i = 0; i < 10; i++) { const x = rnd() * w; const gr = g.createLinearGradient(0, 0, 0, h * 0.6); gr.addColorStop(0, 'rgba(40,40,45,0.3)'); gr.addColorStop(1, 'rgba(40,40,45,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + rnd() * 5, h * 0.6); }
+    const gr = g.createLinearGradient(0, h * 0.85, 0, h); gr.addColorStop(0, 'rgba(230,238,248,0)'); gr.addColorStop(1, 'rgba(230,238,248,0.85)'); g.fillStyle = gr; g.fillRect(0, h * 0.85, w, h * 0.15);
+    grain(g, w, h, 14);
+  });
   T.ceilTile = make(256, 256, (g, w, h) => {
     g.fillStyle = '#9c9c94'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }

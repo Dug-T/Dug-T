@@ -1,5 +1,5 @@
 // Post-processing: HDR scene target -> bloom (two blur levels) -> final grade
-// (tone mapping, chromatic fringe, vignette, film grain, damage tint).
+// (tone mapping, chromatic fringe, vignette, film grain, damage tint, frost on the lens).
 import * as THREE from 'three';
 
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -26,26 +26,38 @@ void main() {
 
 const FINAL = `
 uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
-uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays;
+uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost;
 uniform vec2 res, sun;
 uniform vec3 rayColor;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() {
   vec2 d = vUv - 0.5;
   float r2 = dot(d, d);
+  // frost on the lens: ice crystals creep in from the edges and bend the light coming through them
+  vec2 uv = vUv; float fr = 0.0, cr = 0.0;
+  if (frost > 0.0) {
+    vec2 q = vUv * vec2(res.x / res.y, 1.0) * 6.0;
+    float n = vnoise(q) * 0.5 + vnoise(q * 2.7) * 0.3 + vnoise(q * 8.1) * 0.2;
+    float edge = length(d * vec2(1.15, 1.0)) * 1.75;
+    fr = smoothstep(1.5 - frost * 1.05, 1.66 - frost * 0.95, edge + (n - 0.5) * 0.75) * smoothstep(0.0, 0.12, frost);
+    cr = abs(vnoise(q * 3.3 + 7.0) - 0.5) * 2.0 * (0.6 + 0.4 * abs(vnoise(q * 11.0) - 0.5) * 2.0);
+    uv += (vec2(vnoise(q * 4.0 + 3.1), vnoise(q * 4.0 + 9.7)) - 0.5) * 0.045 * fr;
+  }
   vec2 off = d * fringe * r2;
   vec3 c;
-  c.r = texture2D(tScene, vUv - off).r;
-  c.g = texture2D(tScene, vUv).g;
-  c.b = texture2D(tScene, vUv + off).b;
-  vec3 b = texture2D(tBloomA, vUv).rgb * 0.7 + texture2D(tBloomB, vUv).rgb * 0.9;
+  c.r = texture2D(tScene, uv - off).r;
+  c.g = texture2D(tScene, uv).g;
+  c.b = texture2D(tScene, uv + off).b;
+  vec3 b = texture2D(tBloomA, uv).rgb * 0.7 + texture2D(tBloomB, uv).rgb * 0.9;
   c += b * bloom * (1.0 + texture2D(tDirt, vUv).r * 2.5);
   // light shafts: smear the bright parts of the image away from the sun (or another strong light)
   if (rays > 0.0) {
-    vec2 dv = (vUv - sun) * (0.85 / 28.0), uv = vUv;
+    vec2 dv = (vUv - sun) * (0.85 / 28.0), ruv = vUv;
     float dec = 1.0; vec3 acc = vec3(0.0);
-    for (int i = 0; i < 28; i++) { uv -= dv; acc += texture2D(tBloomA, uv).rgb * dec; dec *= 0.95; }
+    for (int i = 0; i < 28; i++) { ruv -= dv; acc += texture2D(tBloomA, ruv).rgb * dec; dec *= 0.95; }
     c += acc * (rays / 14.0) * rayColor * (1.0 + texture2D(tDirt, vUv).r);
     // lens flare: ghosts of the light reflected through the centre of the lens, and a faint halo.
     // (they fade away by themselves when the light is hidden, as its bloom disappears)
@@ -70,6 +82,7 @@ void main() {
   c = mix(vec3(l), c, sat);
   c *= mix(vec3(0.94, 0.98, 1.06), vec3(1.04, 1.0, 0.95), smoothstep(0.0, 0.6, l));
   c = mix(c, c * vec3(1.4, 0.45, 0.4) + vec3(0.04, 0.0, 0.0), hurt * smoothstep(0.05, 0.35, r2));
+  c = mix(c, c * 0.55 + vec3(0.62, 0.74, 0.86) * (0.3 + 0.45 * (1.0 - cr)) + b * 0.4, fr * 0.85);
   c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
@@ -110,7 +123,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
+      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
