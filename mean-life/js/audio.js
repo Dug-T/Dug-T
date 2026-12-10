@@ -122,6 +122,10 @@ export class Sound {
       case 'gravDry': S({ type: 'square', f0: 260, f1: 180, dur: 0.12, vol: 0.12 }); N({ dur: 0.08, type: 'bandpass', f0: 900, q: 6, vol: 0.2 }); break;
       case 'crate': N({ dur: 0.18, type: 'lowpass', f0: 700, f1: 200, vol: 0.7 }); S({ type: 'triangle', f0: r(120, 160), f1: 70, dur: 0.12, vol: 0.3 }); break;
       // storm and sea
+      // the mountain: ice shattering, metal groaning in the cold, a crackling fire
+      case 'ice': N({ dur: 0.5, type: 'highpass', f0: 3000, f1: 6000, vol: 1.1 }); for (let i = 0; i < 6; i++) S({ type: 'triangle', f0: r(1800, 4200), f1: r(900, 2000), dur: 0.12, vol: 0.12, delay: i * 0.05 }); N({ dur: 0.9, f0: 1500, f1: 200, vol: 0.7, delay: 0.05 }); break;
+      case 'creak': S({ type: 'sawtooth', f0: r(55, 75), f1: r(35, 50), dur: 2.2, vol: 0.35, attack: 0.4 }); N({ dur: 2, type: 'bandpass', f0: 500, f1: 180, q: 8, vol: 0.5, attack: 0.3 }); break;
+      case 'crackle': for (let i = 0; i < 4; i++) N({ dur: 0.04, type: 'highpass', f0: 2500, vol: r(0.1, 0.3), delay: Math.random() * 0.5 }); break;
       case 'thunder': N({ dur: 0.25, f0: 5000, f1: 800, vol: 0.9 }); N({ dur: 4, f0: 600, f1: 40, vol: 1.6, attack: 0.15, delay: 0.1 }); S({ f0: 45, f1: 25, dur: 3, vol: 0.8, attack: 0.3, delay: 0.1 }); break;
       case 'splash': N({ dur: 1.2, f0: 2500, f1: 200, vol: 1.2, attack: 0.05 }); N({ dur: 0.8, type: 'highpass', f0: 2000, vol: 0.4, delay: 0.2 }); break;
       case 'levRoar': S({ type: 'sawtooth', f0: 70, f1: 38, dur: 2.4, vol: 0.7, attack: 0.3 }); S({ type: 'sawtooth', f0: 140, f1: 90, dur: 2, vol: 0.25, attack: 0.4 }); N({ dur: 2.2, type: 'bandpass', f0: 300, f1: 120, q: 3, vol: 0.9, attack: 0.3 }); break;
@@ -132,7 +136,7 @@ export class Sound {
     }
   }
 
-  // looping sounds: 'hum' (station ambience), 'alarm', 'whine' (resonator spin-up)
+  // looping sounds: 'hum' (station ambience), 'alarm', 'whine' (resonator spin-up), 'storm', 'blizzard'
   loop(name, on) {
     if (!this.ctx) return;
     const ctx = this.ctx;
@@ -166,6 +170,14 @@ export class Sound {
         if (type === 'bandpass') { const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13; const lg = ctx.createGain(); lg.gain.value = 600; lfo.connect(lg); lg.connect(fl.frequency); lfo.start(); nodes.push(lfo); }
       }
       target = 0.35;
+    } else if (name === 'blizzard') { // howling mountain wind
+      for (const [type, f, v, q] of [['lowpass', 300, 1.0, 1], ['bandpass', 700, 0.6, 6], ['bandpass', 1300, 0.35, 9], ['highpass', 4000, 0.15, 1]]) {
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.playbackRate.value = 0.6 + Math.random() * 0.5;
+        const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+        const g = ctx.createGain(); g.gain.value = v; src.connect(fl); fl.connect(g); g.connect(gain); src.start(); nodes.push(src);
+        if (type === 'bandpass') { const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07 + Math.random() * 0.1; const lg = ctx.createGain(); lg.gain.value = f * 0.45; lfo.connect(lg); lg.connect(fl.frequency); lfo.start(); nodes.push(lfo); }
+      }
+      target = 0.3;
     } else if (name === 'gravHold') {
       osc('sine', 98, 0.5); osc('sine', 147.5, 0.3); osc('sawtooth', 49, 0.05);
       target = 0.08;
