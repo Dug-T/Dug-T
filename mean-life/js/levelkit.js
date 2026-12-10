@@ -82,9 +82,15 @@ export function buildLevel(scene, T, physics, chapter) {
       physics.add([x - w / 2, y, z - d / 2], [x + w / 2, y + h, z + d / 2], type);
       return m;
     },
+    // a big crate: stays where it is (and blocks creatures' paths) until the G-TETHER moves it
     crate(cx, cy, size = 1.3, ox = 0, oz = 0, stack = 0) {
-      const m = kit.solidBox(size, size, size, crateMat, cx2x(cx) + ox, stack, cx2x(cy) + oz, 'crate');
+      const x = cx2x(cx) + ox, z = cx2x(cy) + oz;
+      const m = box(size, size, size, crateMat, x, stack + size / 2, z);
       m.rotation.y = (Math.random() - 0.5) * 0.08;
+      levelGroup.add(m);
+      const p = { kind: 'crate', mesh: m, r: size / 2, h: size, pos: new THREE.Vector3(x, stack, z), mass: size * 1.25, cell: [cx, cy] };
+      p.col = physics.add([x - size / 2, stack, z - size / 2], [x + size / 2, stack + size, z + size / 2], 'crate', p);
+      level.props.push(p);
       kit.block(cx, cy);
       return m;
     },

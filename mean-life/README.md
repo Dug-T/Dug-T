@@ -27,7 +27,7 @@ Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing ne
 | E | use (console, keycard door) |
 | R | reload |
 | F | flashlight |
-| E, right click or G | G-TETHER: grab / drop a crate or barrel (E brings out the G-TETHER by itself) |
+| E, right click or G | G-TETHER: grab / drop a crate or barrel, or pull in a pickup (E brings out the G-TETHER by itself) |
 | 1 2 3 4 5, mouse wheel, Q | switch weapon / last weapon |
 | Esc | pause (sensitivity and volume settings) |
 
@@ -46,6 +46,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **G-TETHER field manipulator** (slot 5): found on a display plinth in Chapter 1's Research Lab B, and kept for the rest of the game.
   - Right click (or G, or the GRAB button) picks up a loose crate or barrel and holds it floating in front of you; from further away it pulls the object towards you. Press again to drop it.
   - Like in Half-Life 2, you can also just press USE (E, or the USE button) while looking at a crate or barrel close by: the G-TETHER comes out by itself and picks it up. Press USE again to let go.
+  - Every crate can be picked up, big ones included (they are heavier, and hit harder when thrown). Grabbing at a medkit, armour or ammo pulls it in to you.
   - Left click launches what you're holding, or punts anything in front of you (crates, barrels, even creatures).
   - Thrown crates hurt creatures, and thrown barrels explode when they hit something hard. Explosions knock loose props around.
 - **Enemies:**
@@ -83,6 +84,13 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Scripted events:** the array failing, the lights turning red, alarms, enemies arriving through the rift, an ambush when you pick up the keycard, and a lift ride out.
 - **Checkpoints:** when you die you go back to the last checkpoint, and the world is restored to how it was then.
 - **Systems:** creatures find their way to you with a flow-field pathfinder, open doors, and are alerted by gunfire. There's also a flashlight, damage-direction indicators, hit markers, and a stats screen at the end.
+
+## Version history
+
+The version is shown on the title screen and in the pause menu (`VERSION` in `js/main.js`). Each new change goes up by 0.1.
+
+- **1.1**: the G-TETHER now picks up every crate, including the big ones that used to be fixed in place, and pulls pickups (medkits, armour, ammo) in to you.
+- **1.0**: Chapters 1 to 7, and everything before version numbers.
 
 ## Code layout
 
