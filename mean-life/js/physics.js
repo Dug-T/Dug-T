@@ -39,6 +39,7 @@ export class Physics {
     for (const c of this.colliders) {
       if (!c.active || c === ent.self) continue;
       if (!this.overlaps(c, p.x, p.y, p.z, ent.r, ent.h)) continue;
+      if (ent.skip && ent.skip(c)) continue;
       // step up onto low ledges (catwalks, kerbs)
       if (a !== 1 && ent.step && c.mx[1] - p.y > 0 && c.mx[1] - p.y <= ent.step && this.free(p.x, c.mx[1] + 1e-3, p.z, ent.r, ent.h, ent.self)) {
         p.y = c.mx[1] + 1e-3; res.stepped = true; continue;

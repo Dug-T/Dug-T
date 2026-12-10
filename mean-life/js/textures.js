@@ -188,6 +188,26 @@ export function makeTextures() {
     hazard(g, 0, 0, w, 16, 12); hazard(g, 0, h - 16, w, 16, 12);
     grain(g, w, h, 14);
   });
+  // rig deck: painted steel plate with weld seams, rust streaks and a walkway line
+  T.floorDeck = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#4a5052'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 12) for (let x = (y / 12 % 2) * 6; x < w; x += 12) {
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.save(); g.translate(x, y); g.rotate(0.6); g.fillRect(0, 0, 7, 2); g.restore();
+    }
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h);
+    stains(g, w, h, 10, 'rgba(110,60,25,0.25)', 30);
+    g.fillStyle = 'rgba(214,165,28,0.55)'; g.fillRect(w * 0.47, 0, w * 0.06, h);
+    grain(g, w, h, 18);
+  });
+  // exterior cladding for rig buildings (tall)
+  T.wallRig = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#7c8286'; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x, 0, 3, h); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(x + 3, 0, 2, h); }
+    stains(g, w, h, 18, 'rgba(110,60,25,0.3)', 26);
+    for (let i = 0; i < 14; i++) { const x = rnd() * w; const gr = g.createLinearGradient(0, h * 0.2, 0, h); gr.addColorStop(0, 'rgba(120,60,20,0.35)'); gr.addColorStop(1, 'rgba(120,60,20,0)'); g.fillStyle = gr; g.fillRect(x, h * 0.2, 3 + rnd() * 4, h * 0.8); }
+    hazard(g, 0, h - 30, w, 30, 16);
+    grain(g, w, h, 16);
+  });
   T.ceilTile = make(256, 256, (g, w, h) => {
     g.fillStyle = '#9c9c94'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }

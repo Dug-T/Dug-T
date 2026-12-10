@@ -8,6 +8,7 @@ import { buildLevel, CELL, WALL_H, HQ } from './levelkit.js';
 import { FX } from './fx.js';
 import { Enemy } from './enemies.js';
 import { Weapons, WDEFS } from './weapons.js';
+import { Gravity } from './gravity.js';
 import { rayBox } from './physics.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
@@ -19,6 +20,7 @@ export const CHAPTERS = [
   { num: 2, title: 'Undertow' },
   { num: 3, title: 'Containment' },
   { num: 4, title: 'Oversight' },
+  { num: 5, title: 'Breakwater' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
@@ -31,7 +33,14 @@ export const DIFFS = {
 };
 let diffKey = DIFFS[localStorage.getItem('ml_diff')] ? localStorage.getItem('ml_diff') : 'easy';
 const params = new URLSearchParams(location.search);
-const chNum = Math.max(1, Math.min(CHAPTERS.length, parseInt(params.get('ch')) || 1));
+// The story is played in order: Chapter 1 first, then each finished chapter unlocks the next.
+// ml_save (kept in this browser) remembers the chapter reached and the gear carried into it.
+function readSave() { try { const s = JSON.parse(localStorage.getItem('ml_save') || 'null'); return s && s.ch > 1 && s.ch <= CHAPTERS.length ? s : null; } catch (e) { return null; } }
+const save = readSave();
+const asked = Math.max(1, Math.min(CHAPTERS.length, parseInt(params.get('ch')) || 1));
+const devMode = params.has('dev');
+const chNum = devMode || asked === 1 || (save && asked <= save.ch) ? asked : 1;
+if (chNum !== asked || (params.has('ch') && chNum === 1 && !devMode)) history.replaceState(null, '', location.pathname);
 const chapter = (await import(`./chapters/ch${chNum}.js`)).default;
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
@@ -151,7 +160,7 @@ const player = {
   pos: new THREE.Vector3(level.start.x, 0, level.start.z), vel: new THREE.Vector3(),
   yaw: level.start.yaw, pitch: 0, r: 0.33, h: 1.75, eye: 1.62, crouch: false, grounded: true, sprinting: false,
   health: 100, armor: 0, alive: true, hasCard: false, torch: false,
-  has: { wrench: false, pistol: false, shotgun: false, smg: false },
+  has: { wrench: false, pistol: false, shotgun: false, smg: false, grav: false },
   ammo: { pistol: 0, shells: 0, smg: 0 }, mag: { pistol: 0, shotgun: 0, smg: 0 },
   bobT: 0, stepT: 0, roll: 0, step: 0.4, toxT: 0,
 };
@@ -159,12 +168,14 @@ const player = {
 const game = {
   scene, camera, vmScene, T, physics, level, fx, sound, player,
   chapter, isTouch, hemi, flags: { dark: false }, diff: DIFFS[diffKey], lastHurt: -99, savesLeft: DIFFS[diffKey].saves,
-  enemies: [], orbs: [], openers: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
+  enemies: [], extraTargets: [], orbs: [], openers: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
 };
 const weapons = new Weapons(game);
 game.weapons = weapons;
+const gravity = new Gravity(game);
+game.gravity = gravity;
 
 for (const s of level.spawns) game.enemies.push(new Enemy(game, s.kind, s.x, s.z, s.group, s.yaw));
 if (HQ) for (const e of game.enemies) e.mesh.traverse(o => { if (o.isMesh && !o.material.isMeshBasicMaterial && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
@@ -174,7 +185,7 @@ const _o = [0, 0, 0], _d = [0, 0, 0];
 game.los = (ax, ay, az, bx, by, bz) => {
   const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz);
   _o[0] = ax; _o[1] = ay; _o[2] = az; _d[0] = dx / d; _d[1] = dy / d; _d[2] = dz / d;
-  return !physics.raycast(_o, _d, d, c => c.type === 'barrel' || c.type === 'enemybody' || c.type === 'crate' && c.mx[1] < Math.min(ay, by));
+  return !physics.raycast(_o, _d, d, c => c.type === 'sea' || c.type === 'barrel' || c.type === 'enemybody' || c.type === 'crate' && c.mx[1] < Math.min(ay, by));
 };
 
 game.alertNear = (pos, radius) => {
@@ -219,15 +230,17 @@ function explodeBarrel(b) {
   b.exploded = true;
   b.mesh.visible = false; b.col.active = false;
   level.blocked[level.idx(b.cx, b.cy)] = 0;
-  fx.explosion(b.x, 0.5, b.z);
+  const by = (b.y || 0) + 0.5;
+  fx.explosion(b.x, by, b.z);
   sound.play('explosion', { x: b.x, z: b.z });
   game.shake = Math.max(game.shake, 1.2 / (1 + Math.hypot(player.pos.x - b.x, player.pos.z - b.z) * 0.2));
   game.alertNear({ x: b.x, z: b.z }, 30);
-  game.blast(b.x, 0.5, b.z, 5.5, 90);
+  game.blast(b.x, by, b.z, 5.5, 90);
   for (const o of level.barrels) if (!o.exploded && Math.hypot(o.x - b.x, o.z - b.z) < 3.5) game.damageBarrel(o, 100);
 }
 
 game.blast = function (x, y, z, radius, dmg, exclude = null) {
+  gravity.blast(x, y, z, radius * 1.3);
   for (const e of game.enemies) {
     if (!e.alive || !e.spawned || e === exclude) continue;
     const d = Math.hypot(e.pos.x - x, e.pos.y + 0.5 - y, e.pos.z - z);
@@ -252,9 +265,9 @@ game.blast = function (x, y, z, radius, dmg, exclude = null) {
 // Returns true if an enemy was hit.
 game.fireBullet = (origin, dir, dmg, range, melee) => {
   const o = [origin.x, origin.y, origin.z], d = [dir.x, dir.y, dir.z];
-  const wall = physics.raycast(o, d, range, c => c.type === 'enemybody');
+  const wall = physics.raycast(o, d, range, c => c.type === 'enemybody' || c.type === 'sea');
   let best = wall ? wall.t : range, hitE = null, part = null;
-  for (const e of game.enemies) {
+  for (const e of game.enemies.concat(game.extraTargets)) {
     if (!e.alive || !e.spawned) continue;
     if (Math.hypot(e.pos.x - o[0], e.pos.z - o[2]) > best + 2) continue;
     for (const hb of e.hitboxes()) {
@@ -388,6 +401,8 @@ function readInput() {
   if (pressed.has('Digit2')) weapons.select('pistol');
   if (pressed.has('Digit3')) weapons.select('shotgun');
   if (pressed.has('Digit4')) weapons.select('smg');
+  if (pressed.has('Digit5')) weapons.select('grav');
+  input.alt = pressed.has('Mouse2') || pressed.has('KeyG') || pressed.has('T_grab');
   if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
   if (pressed.has('T_swap')) weapons.cycle(1);
 }
@@ -447,6 +462,7 @@ function showDamageDir(x, z) {
 }
 let hitT = 0;
 function showHitMarker(head) { hitT = 0.18; hud.hit.classList.toggle('head', !!head); }
+game.showHit = showHitMarker;
 
 function updateHud(dt) {
   const P = player;
@@ -457,11 +473,11 @@ function updateHud(dt) {
   if (!d) { setText(hud.wname, 'wn', ''); setText(hud.ammo, 'am', ''); setText(hud.reserve, 'ar2', ''); }
   else {
     setText(hud.wname, 'wn', d.name);
-    if (d.melee) { setText(hud.ammo, 'am', '∞'); setText(hud.reserve, 'ar2', ''); }
+    if (d.melee || d.grav) { setText(hud.ammo, 'am', '∞'); setText(hud.reserve, 'ar2', ''); }
     else { setText(hud.ammo, 'am', P.mag[weapons.cur]); setText(hud.reserve, 'ar2', '/ ' + P.ammo[d.ammo]); }
   }
-  const slots = ['wrench', 'pistol', 'shotgun', 'smg'].map((n, i) => `<span class="${P.has[n] ? 'own' : ''} ${weapons.cur === n ? 'cur' : ''}">${i + 1}</span>`).join('');
-  if (lastHud.slots !== slots) { lastHud.slots = slots; hud.slots.innerHTML = slots; }
+  const slots = ['wrench', 'pistol', 'shotgun', 'smg', 'grav'].map((n, i) => `<span class="${P.has[n] ? 'own' : ''} ${weapons.cur === n ? 'cur' : ''}">${i + 1}</span>`).join('');
+  if (lastHud.slots !== slots) { lastHud.slots = slots; hud.slots.innerHTML = slots; document.body.classList.toggle('hasGrav', !!P.has.grav); }
   hud.card.style.display = P.hasCard ? 'block' : 'none';
   hurtFlash = Math.max(0, hurtFlash - dt * 1.2);
   hud.hurt.style.opacity = Math.max(hurtFlash, P.health < 25 && P.alive ? 0.25 + Math.sin(game.time * 4) * 0.1 : 0);
@@ -591,6 +607,8 @@ function updateItems(dt) {
       case 'ammo': if (P.ammo.pistol >= 150) ok = false; else { P.ammo.pistol = Math.min(150, P.ammo.pistol + 18); msg = '+18 PISTOL ROUNDS'; sound.play('pickup'); } break;
       case 'smgammo': if (P.ammo.smg >= 240) ok = false; else { P.ammo.smg = Math.min(240, P.ammo.smg + 45); msg = '+45 SMG ROUNDS'; sound.play('pickup'); } break;
       case 'shells': if (P.ammo.shells >= 48) ok = false; else { P.ammo.shells = Math.min(48, P.ammo.shells + 8); msg = '+8 SHELLS'; sound.play('pickup'); } break;
+      case 'grav': weapons.give('grav'); msg = 'Picked up: G-TETHER FIELD MANIPULATOR'; sound.play('gravGrab'); sound.play('weapon');
+        setTimeout(() => showPickup(isTouch ? 'G-TETHER: GRAB button picks up crates and barrels, FIRE launches them' : 'G-TETHER: [RIGHT CLICK] grab / drop · [LEFT CLICK] launch or punt · [5] select'), 2300); break;
       case 'keycard': P.hasCard = true; msg = 'Picked up: SECURITY KEYCARD'; sound.play('keycard'); break;
     }
     if (ok && chapter.pickup) chapter.pickup(game, it);
@@ -721,7 +739,7 @@ function saveCheckpoint() {
   story.lastCheckpoint = {
     time: game.time, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw,
     health: Math.max(P.health, game.diff.cpHp), armor: P.armor, hasCard: P.hasCard,
-    has: { ...P.has }, ammo: { ...P.ammo }, mag: { ...P.mag }, cur: weapons.cur, flags: { ...game.flags },
+    has: { ...P.has }, ammo: { ...P.ammo }, mag: { ...P.mag }, cur: weapons.cur, flags: { ...game.flags }, props: gravity.snapshot(),
   };
 }
 
@@ -750,6 +768,7 @@ function respawn() {
     if (e.alive || e.diedAt > cp.time) e.reset();
   }
   for (const z of level.zones) if (z.fired && z.firedAt > cp.time) z.fired = false;
+  gravity.restore(cp.props);
   if (chapter.restore) chapter.restore(game, cp);
   for (const o of game.orbs) { scene.remove(o.mesh); }
   game.orbs.length = 0;
@@ -767,14 +786,12 @@ function pause(on) {
 }
 // weapons, health and ammo carried over from the previous chapter (or a fair default)
 function loadout() {
-  let carry = null;
-  try { carry = JSON.parse(sessionStorage.getItem('ml_carry') || 'null'); } catch (e) { carry = null; }
-  sessionStorage.removeItem('ml_carry');
+  const carry = readSave();
   const P = player;
   if (carry && carry.ch === chNum) {
     Object.assign(P.has, carry.has); Object.assign(P.ammo, carry.ammo); Object.assign(P.mag, carry.mag);
     P.health = Math.max(carry.health, 60); P.armor = carry.armor;
-    weapons.select(carry.cur || 'wrench', true);
+    weapons.select(P.has[carry.cur] ? carry.cur : 'wrench', true);
   } else if (chapter.loadout) chapter.loadout(game);
 }
 
@@ -803,7 +820,18 @@ $('voiceTest').addEventListener('click', () => {
   if (ok) $('voiceStatus').textContent = '🔊 Playing a test line… (no sound? check your volume, or try Chrome or Edge)';
 });
 voiceStatus();
-$('chapters').innerHTML = CHAPTERS.map(c => `<a href="?ch=${c.num}" class="${c.num === chNum ? 'cur' : ''}">${c.num}. ${c.title}</a>`).join('');
+// title buttons: start this chapter, or carry on from the furthest chapter reached
+if (chNum === 1 && save && !devMode) {
+  $('contBtn').style.display = '';
+  $('contBtn').textContent = `CONTINUE · CHAPTER ${save.ch}`;
+  $('contBtn').addEventListener('click', () => { location.href = `?ch=${save.ch}`; });
+  $('startBtn').textContent = 'NEW GAME';
+}
+if (chNum > 1) {
+  $('startBtn').textContent = `CONTINUE · CHAPTER ${chNum}`;
+  $('newBtn').style.display = '';
+  $('newBtn').addEventListener('click', () => { if (confirm('Start a new game from Chapter 1? Your progress will be lost.')) { localStorage.removeItem('ml_save'); location.href = location.pathname; } });
+}
 // true full screen (and landscape) on phones and tablets; toggle from the pause menu anywhere
 const docEl = document.documentElement;
 const canFullscreen = !!(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
@@ -821,6 +849,7 @@ if (isTouch && !canFullscreen && !navigator.standalone) document.body.classList.
 addEventListener('orientationchange', () => setTimeout(resize, 300));
 
 $('startBtn').addEventListener('click', () => {
+  if (chNum === 1 && !devMode) localStorage.removeItem('ml_save'); // a new game
   if (isTouch) enterFullscreen();
   sound.init(); sound.loop('hum', true); voice.prime();
   $('title').classList.remove('show');
@@ -837,8 +866,10 @@ $('retryBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); 
 $('againBtn').addEventListener('click', () => location.reload());
 $('nextBtn').addEventListener('click', () => {
   const P = player;
-  sessionStorage.setItem('ml_carry', JSON.stringify({ ch: chNum + 1, has: P.has, ammo: P.ammo, mag: P.mag, health: P.health, armor: P.armor, cur: weapons.cur }));
-  location.href = `?ch=${chNum + 1}`;
+  if (chNum >= CHAPTERS.length) { localStorage.removeItem('ml_save'); location.href = location.pathname; return; }
+  const prev = readSave();
+  if (!(prev && prev.ch > chNum + 1)) localStorage.setItem('ml_save', JSON.stringify({ ch: chNum + 1, has: P.has, ammo: P.ammo, mag: P.mag, health: P.health, armor: P.armor, cur: weapons.cur }));
+  location.href = `?ch=${chNum + 1}` + (devMode ? '&dev=1' : '');
 });
 if (isTouch) $('pauseBtn').addEventListener('touchstart', (e) => { e.preventDefault(); pause(true); });
 const sensEl = $('sens'), volEl = $('vol');
@@ -865,9 +896,12 @@ function showWin() {
   $('winTitle').textContent = `CHAPTER ${chNum} COMPLETE`;
   $('winTag').textContent = chapter.winText || '';
   const next = CHAPTERS.find(c => c.num === chNum + 1);
-  $('winNote').textContent = next ? (chapter.winNote || '') : (chapter.winNote || '') + ' Chapter ' + (chNum + 1) + ' is still to be built.';
-  $('nextBtn').style.display = next ? '' : 'none';
-  if (next) $('nextBtn').textContent = `CONTINUE TO CHAPTER ${next.num}`;
+  $('winNote').textContent = chapter.winNote || '';
+  $('nextBtn').textContent = next ? `CONTINUE TO CHAPTER ${next.num}` : 'PLAY AGAIN FROM CHAPTER 1';
+  // save progress straight away, so closing the page here still unlocks the next chapter
+  const prev = readSave();
+  if (next && !(prev && prev.ch > next.num)) { const P = player; localStorage.setItem('ml_save', JSON.stringify({ ch: next.num, has: P.has, ammo: P.ammo, mag: P.mag, health: P.health, armor: P.armor, cur: weapons.cur })); }
+  else if (!next) localStorage.removeItem('ml_save');
   localStorage.setItem('ml_done_' + chNum, '1');
   $('win').classList.add('show');
   voice.stop();
@@ -898,6 +932,7 @@ function frame(now) {
     game.time += dt;
     if (game.state !== 'ending') updatePlayer(dt);
     if (game.state === 'play') weapons.update(dt, input); else weapons.animate(dt, input);
+    gravity.update(dt);
     updateFlow(false);
     for (const e of game.enemies) e.update(dt);
     for (const o of game.orbs) o.update(dt);

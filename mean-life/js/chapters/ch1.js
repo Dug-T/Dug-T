@@ -114,13 +114,19 @@ export default {
       }
     }
     k.add(box(5.8, 0.06, 5.8, k.lm(T.floorMetal), cx2x(42), 0.03, cx2x(23)));
+    // the G-TETHER prototype on a display plinth, with loose crates to try it on
+    k.solidBox(0.7, 0.95, 0.7, mats.deskMat, cx2x(11), 0, cx2x(20)); k.block(11, 20);
+    k.add(box(0.74, 0.04, 0.74, new THREE.MeshBasicMaterial({ color: 0xffa050 }), cx2x(11), 0.95, cx2x(20)));
+    k.sign('PROTOTYPE', 11, 19, 'n', { sub: 'G-TETHER FIELD MANIPULATOR', fg: '#ffa050' }, 1.8);
+    for (const [cx, cy, sz] of [[4, 23, 0.7], [11, 25, 0.75], [7, 19, 0.65], [12, 26, 0.6]]) k.prop(cx, cy, sz);
+    for (const [cx, cy, sz] of [[23, 25, 0.8], [29, 24, 0.7], [32, 21, 0.75], [36, 22, 0.7], [38, 24, 0.8], [26, 26, 0.65]]) k.prop(cx, cy, sz);
 
     // ---- lights ----
     k.light(4, 3); k.light(15, 4);
     k.light(24, 4, 26); k.light(32, 4, 26); k.light(24, 10, 26); k.light(32, 10, 26);
     k.light(28, 15, 16); k.light(17, 15);
     k.light(26, 21, 26, 0xffe2b0, 17); k.light(35, 21, 26, 0xffe2b0, 17); k.light(30, 26, 22, 0xffe2b0, 15);
-    k.light(17, 22, 14); k.light(6, 21); k.light(10, 25); k.light(42, 23, 18, 0xffffff);
+    k.light(17, 22, 14); k.light(6, 21); k.light(10, 25); k.light(11, 20, 10, 0xffb070, 6); k.light(42, 23, 18, 0xffffff);
 
     // ---- signs ----
     k.sign('LEVEL -4', 2, 6, 's', { sub: 'MAINTENANCE · STAFF LOCKERS' });
@@ -139,6 +145,7 @@ export default {
     k.item('shotgun', 38, 19, 0.6); k.item('shells', 38, 26, 0.35, -0.5); k.item('shells', 23, 23);
     k.item('ammo', 31, 22); k.item('health', 23, 27); k.item('health', 37, 22); k.item('ammo', 28, 27);
     k.item('keycard', 4, 20, 0.6);
+    k.item('grav', 11, 20, 1.25);
     k.item('health', 34, 6); k.item('health', 29, 16); k.item('ammo', 23, 15); k.item('health', 20, 22);
     k.item('ammo', 12, 19); k.item('shells', 11, 26); k.item('health', 4, 26); k.item('armor', 11, 20);
 
@@ -251,6 +258,12 @@ export default {
   },
 
   pickup(G, it) {
+    if (it.type === 'grav') {
+      G.say('What\'s this? Some kind of… field projector?', ROURKE, 0, true);
+      G.say('That\'s the G-Tether! Our gravity-field prototype. It can grab almost anything loose and throw it. Crates, barrels, you name it.', OKAFOR);
+      G.say(G.isTouch ? 'Tap GRAB to pick something up, then FIRE to launch it. Try one of those barrels on the creatures.' : 'Right-click to grab and drop, left-click to launch. Try throwing one of those barrels at the creatures.', OKAFOR);
+      G.say('Finally, a tool I actually like.', ROURKE);
+    }
     if (it.type === 'wrench' && !G.flags.breached) G.later(0.6, () => G.setObjective('Go to Test Chamber C'));
     if (it.type === 'keycard') {
       G.setObjective('Use the keycard on the freight lift door (east)');

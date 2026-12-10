@@ -71,6 +71,15 @@ export class FX {
       m.visible = false; scene.add(m); this.splats.push(m);
     }
     this.splatI = 0;
+    // explosion fireballs and ground shockwaves (small pools, animated in update)
+    this.balls = []; this.rings = [];
+    const bg = new THREE.SphereGeometry(1, 20, 14), rg = new THREE.RingGeometry(0.8, 1, 48); rg.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      b.visible = false; scene.add(b); this.balls.push({ m: b, t: 1, dur: 1, size: 1 });
+      const r = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffd0a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      r.visible = false; scene.add(r); this.rings.push({ m: r, t: 1, dur: 1, size: 1 });
+    }
     // flash lights: a fixed pool so the shaders never recompile mid-game
     this.lights = [];
     for (let i = 0; i < 3; i++) {
@@ -105,7 +114,25 @@ export class FX {
   muzzleSmoke(x, y, z) {
     for (let i = 0; i < 2; i++) this.norm.spawn(x, y, z, R(0.2), 0.4, R(0.2), 0.6, 0.6, 0.6, 0.25, 0.1, 0.5, 0.6, 0, 1);
   }
-  explosion(x, y, z) {
+  _pool(list, x, y, z, dur, size, color) {
+    const o = list.find(o => o.t >= o.dur) || list[0];
+    o.t = 0; o.dur = dur; o.size = size; o.m.position.set(x, y, z); o.m.visible = true;
+    if (color !== undefined) o.m.material.color.set(color);
+    return o;
+  }
+  explosion(x, y, z, scale = 1) {
+    this._pool(this.balls, x, y + 0.4, z, 0.45, 2.4 * scale, 0xffa040);
+    this._pool(this.rings, x, 0.06, z, 0.5, 7 * scale, 0xffd0a0);
+    for (let i = 0; i < 22; i++) { // tumbling debris
+      const s = 4 + Math.random() * 6;
+      this.norm.spawn(x, y + 0.3, z, R(1) * s, 2 + Math.random() * s, R(1) * s, 0.08, 0.07, 0.06, 1, 0.07, 0.06, 0.9 + Math.random() * 0.6, 16, 0.3);
+    }
+    for (let i = 0; i < 30; i++) { // embers that drift up
+      this.add.spawn(x + R(0.8), y + 0.5, z + R(0.8), R(2.5), 2 + Math.random() * 4, R(2.5), 1, 0.55, 0.15, 1, 0.05, 0.02, 1.2 + Math.random() * 1.4, -0.6, 0.8);
+    }
+    for (let i = 0; i < 16; i++) { // a slow column of smoke
+      this.norm.spawn(x + R(0.8), y + 0.8 + Math.random(), z + R(0.8), R(0.6), 0.8 + Math.random() * 1.2, R(0.6), 0.09, 0.085, 0.08, 0.55, 1, 3.6, 3 + Math.random() * 2, -0.15, 0.6);
+    }
     for (let i = 0; i < 40; i++) {
       const s = 3 + Math.random() * 7;
       this.add.spawn(x, y + 0.3, z, R(1) * s, Math.random() * s * 0.8, R(1) * s, 1, 0.55 + Math.random() * 0.3, 0.15, 1, 0.4, 1.2, 0.35 + Math.random() * 0.4, 2, 3);
@@ -136,6 +163,19 @@ export class FX {
     for (let i = 0; i < 18; i++) { const s = 2 + Math.random() * 3; this.add.spawn(x, y, z, R(1) * s, R(1) * s, R(1) * s, 1, 0.5 + Math.random() * 0.3, 0.1, 1, 0.12, 0.03, 0.4, 3, 2); }
     this.flash(x, y, z, 0xff7a20, 20, 0.3);
   }
+  splash(x, y, z, scale = 1) {
+    for (let i = 0; i < 26 * scale; i++) {
+      const s = (1 + Math.random() * 3) * scale;
+      this.norm.spawn(x + R(0.5 * scale), y, z + R(0.5 * scale), R(1) * s, 3 + Math.random() * 6 * scale, R(1) * s, 0.75, 0.85, 0.9, 0.8, 0.15 * scale, 0.5 * scale, 0.8 + Math.random() * 0.6, 9, 0.5);
+    }
+  }
+  rainSplash(x, z) { this.add.spawn(x, 0.03, z, R(0.6), 0.8 + Math.random(), R(0.6), 0.5, 0.6, 0.7, 0.5, 0.05, 0.02, 0.18, 9, 0); }
+  // the G-TETHER field: sparks drawn in towards the held prop
+  gravSpark(x, y, z, r) {
+    const a = Math.random() * 6.28, b = (Math.random() - 0.5) * 3, d = r + 0.5;
+    const ox = Math.cos(a) * d, oy = Math.sin(b) * d * 0.6, oz = Math.sin(a) * d;
+    this.add.spawn(x + ox, y + oy, z + oz, -ox * 3, -oy * 3, -oz * 3, 1, 0.65, 0.3, 0.9, 0.06, 0.02, 0.25, 0, 0);
+  }
   bulletHole(x, y, z, nx, ny, nz) {
     const m = this.holes[this.holeI]; this.holeI = (this.holeI + 1) % this.holes.length;
     m.position.set(x + nx * 0.01, y + ny * 0.01, z + nz * 0.01);
@@ -152,6 +192,19 @@ export class FX {
   }
   update(dt) {
     this.add.update(dt); this.norm.update(dt);
+    for (const b of this.balls) {
+      if (b.t >= b.dur) { b.m.visible = false; continue; }
+      b.t += dt; const k = Math.min(1, b.t / b.dur);
+      b.m.scale.setScalar(b.size * (0.25 + Math.sqrt(k) * 0.75));
+      b.m.material.opacity = (1 - k) * (1 - k);
+      b.m.material.color.setRGB(1, 0.75 - k * 0.45, 0.35 - k * 0.3);
+    }
+    for (const r of this.rings) {
+      if (r.t >= r.dur) { r.m.visible = false; continue; }
+      r.t += dt; const k = Math.min(1, r.t / r.dur);
+      r.m.scale.setScalar(r.size * (0.1 + k * 0.9));
+      r.m.material.opacity = (1 - k) * 0.7;
+    }
     for (const L of this.lights) {
       if (L.t >= L.dur) { L.l.intensity = 0; continue; }
       L.t += dt;

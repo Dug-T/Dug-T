@@ -135,6 +135,7 @@ export default {
     }
     k.crate(18, 21, 1.2); k.crate(31, 21, 1.3); k.crate(31, 20, 1.0); k.crate(30, 9, 1.2);
     k.barrel(18, 13); k.barrel(32, 17); k.barrel(23, 21);
+    for (const [cx, cy, sz] of [[20, 10, 0.75], [29, 12, 0.8], [21, 19, 0.7], [28, 18, 0.75], [23, 4, 0.7]]) k.prop(cx, cy, sz); // loose crates for the G-TETHER
     k.pipe(34, 66, cx2x(8) - 0.8, WALL_H - 0.3, 0.14);
     k.sign('CENTRAL ATRIUM', 17, 8, 'n', { sub: 'LEVEL -1 · BIO-CONTAINMENT' });
     k.sign('CONTAINMENT LABS', 32, 14, 'e', { sub: 'LOCKDOWN IN EFFECT', fg: '#ff6a3d' });
@@ -218,7 +219,7 @@ export default {
 
   loadout(G) {
     const P = G.player;
-    Object.assign(P.has, { wrench: true, pistol: true, shotgun: true, smg: true });
+    Object.assign(P.has, { wrench: true, pistol: true, shotgun: true, smg: true, grav: true });
     Object.assign(P.mag, { pistol: 12, shotgun: 6, smg: 30 });
     Object.assign(P.ammo, { pistol: 36, shells: 12, smg: 60 });
     P.health = 100; P.armor = 25;

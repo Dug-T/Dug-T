@@ -1,6 +1,6 @@
 // The player's arsenal: view models, firing, reloading and switching.
 import * as THREE from 'three';
-import { makeWrench, makePistol, makeShotgun, makeSMG, addHands, setCounter } from './models.js';
+import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, addHands, setCounter } from './models.js';
 
 export const WDEFS = {
   wrench: { name: 'PIPE WRENCH', slot: 1, melee: true, rate: 0.48, dmg: 28, range: 2.1,
@@ -11,15 +11,17 @@ export const WDEFS = {
     pos: [0.16, -0.17, -0.5], rot: [0, 0.03, 0], scale: 0.75 },
   smg: { name: 'K-7 SMG', slot: 4, rate: 0.085, dmg: 10, mag: 30, ammo: 'smg', spread: 0.028, pellets: 1, reload: 1.6, sound: 'smg', auto: true,
     pos: [0.17, -0.18, -0.48], rot: [0, 0.03, 0], scale: 0.85 },
+  grav: { name: 'G-TETHER', slot: 5, grav: true,
+    pos: [0.18, -0.2, -0.46], rot: [0.12, 0.12, 0], scale: 0.8 },
 };
-export const ORDER = ['wrench', 'pistol', 'shotgun', 'smg'];
+export const ORDER = ['wrench', 'pistol', 'shotgun', 'smg', 'grav'];
 
 export class Weapons {
   constructor(game) {
     this.g = game;
     this.holder = new THREE.Group();
     game.vmScene.add(this.holder);
-    this.models = { wrench: makeWrench(), pistol: makePistol(), shotgun: makeShotgun(), smg: makeSMG() };
+    this.models = { wrench: makeWrench(), pistol: makePistol(), shotgun: makeShotgun(), smg: makeSMG(), grav: makeGravGun() };
     for (const [k, m] of Object.entries(this.models)) { addHands(k, m); m.visible = false; this.holder.add(m); }
     // spent casings flying out of the ejection port
     const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 1 });
@@ -81,7 +83,7 @@ export class Weapons {
 
   startReload() {
     const d = this.def, P = this.g.player;
-    if (!d || d.melee || this.reloading || this.switching) return;
+    if (!d || d.melee || d.grav || this.reloading || this.switching) return;
     if (P.mag[this.cur] >= d.mag || P.ammo[d.ammo] <= 0) return;
     this.reloading = true; this.reloadT = 0;
     this.g.sound.play(this.cur === 'shotgun' ? 'shell' : 'reload');
@@ -119,6 +121,9 @@ export class Weapons {
       this.meleeT -= dt;
       if (this.meleeT < 0) this.meleeHit();
     }
+
+    // the G-TETHER has its own grab / launch controls
+    if (d.grav) { this.g.gravity.gunUpdate(dt, input, this); this.animate(dt, input); return; }
 
     // firing
     if (!input.fire) this.firedPress = false;
@@ -230,6 +235,14 @@ export class Weapons {
     if (this.switching > 0) py -= (1 - this.switching / 0.15) * 0.3;
     else if (this.switching < 0) py -= (-this.switching / 0.25) * 0.3;
     if (P.sprinting && hs > 0.5 && !this.reloading) { rx -= 0.25; ry += 0.4; px -= 0.04; }
+    if (d.grav) { // claws open while holding; the core pulses
+      const gv = g.gravity, open = gv ? gv.open : 0;
+      m.userData.claws.forEach(c => { c.rotation.x = -0.15 - open * 0.55 + Math.sin(g.time * 30) * open * 0.03; });
+      const pulse = 1 + Math.sin(g.time * (open > 0.5 ? 14 : 3)) * 0.12 + open * 0.35 + this.kick * 0.6;
+      m.userData.core.scale.setScalar(pulse);
+      m.userData.coreMat.color.setHSL(0.08, 1, 0.55 + open * 0.2 + this.kick * 0.2);
+      if (open > 0.5) { px += (Math.random() - 0.5) * 0.002; py += (Math.random() - 0.5) * 0.002; }
+    }
     m.position.set(px, py, pz);
     m.rotation.set(rx, ry, rz);
     // muzzle flash
