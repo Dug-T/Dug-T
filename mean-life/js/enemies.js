@@ -1,6 +1,6 @@
 // Creatures from the other side of the rift, and their projectiles.
 import * as THREE from 'three';
-import { makeGnasher, makeWarden, makeTurret, makeBloater } from './models.js';
+import { makeGnasher, makeWarden, makeTurret, makeBloater, makeAnchor } from './models.js';
 import { CELL } from './levelkit.js';
 
 const KINDS = {
@@ -8,8 +8,9 @@ const KINDS = {
   warden: { hp: 95, speed: 2.5, r: 0.4, h: 2.0, sight: 32, blood: 0xe07a1a, eyeY: 1.85 },
   turret: { hp: 70, speed: 0, r: 0.35, h: 1.3, sight: 24, blood: 0x222222, eyeY: 1.05, mech: true },
   bloater: { hp: 22, speed: 2.1, r: 0.45, h: 0.9, sight: 20, blood: 0xb8d040, eyeY: 0.45 },
+  anchor: { hp: 140, speed: 0, r: 0.6, h: 2.2, sight: 16, blood: 0xb07aff, eyeY: 1.4, mech: true },
 };
-const MAKERS = { gnasher: makeGnasher, warden: makeWarden, turret: makeTurret, bloater: makeBloater };
+const MAKERS = { gnasher: makeGnasher, warden: makeWarden, turret: makeTurret, bloater: makeBloater, anchor: makeAnchor };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export class Enemy {
@@ -25,9 +26,10 @@ export class Enemy {
     this.r = this.def.r; this.h = this.def.h; this.step = 0.4;
     this.boxes = [{ mn: [0, 0, 0], mx: [0, 0, 0], part: 'body' }];
     if (kind === 'warden') this.boxes.push({ mn: [0, 0, 0], mx: [0, 0, 0], part: 'head' });
-    if (kind === 'turret') {
-      // the tripod is solid; bullets ignore this collider and use the hitbox instead
-      this.col = game.physics.add([x - 0.35, 0, z - 0.35], [x + 0.35, 1.25, z + 0.35], 'enemybody');
+    if (kind === 'turret' || kind === 'anchor') {
+      // solid to walk into; bullets ignore this collider and use the hitbox instead
+      const r = kind === 'anchor' ? 0.6 : 0.35, h = kind === 'anchor' ? 2.2 : 1.25;
+      this.col = game.physics.add([x - r, 0, z - r], [x + r, h, z + r], 'enemybody');
       this.col.active = false;
     }
     this.spawned = false; this.spawnedAt = -1;
@@ -46,7 +48,9 @@ export class Enemy {
     this.model.body.rotation.set(0, 0, 0); this.model.body.position.set(0, 0, 0); this.model.body.scale.set(1, 1, 1);
     this.model.skin.emissive?.setHex(0);
     if (this.kind === 'bloater') this.pos.y = 1.2;
-    if (this.kind === 'turret') { this.model.head.rotation.set(0, 0, 0); this.model.laser.visible = false; this.model.eye.color.setHex(0xff2a1a); if (this.col) this.col.active = this.spawned; }
+    if (this.kind === 'turret') { this.model.head.rotation.set(0, 0, 0); this.model.laser.visible = false; this.model.eye.color.setHex(0xff2a1a); }
+    if (this.kind === 'anchor') { this.model.crystal.visible = this.model.orbit.visible = true; this.model.crystal.scale.set(1, 1, 1); }
+    if (this.col) this.col.active = this.spawned;
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.kind === 'turret' ? 0 : this.yaw;
   }
@@ -64,7 +68,11 @@ export class Enemy {
 
   hitboxes() {
     const p = this.pos;
-    if (this.kind === 'turret' || this.kind === 'bloater') {
+    if (this.kind === 'anchor') {
+      const b = this.boxes[0];
+      b.mn[0] = p.x - 0.55; b.mn[1] = 0.2; b.mn[2] = p.z - 0.55;
+      b.mx[0] = p.x + 0.55; b.mx[1] = 2.3; b.mx[2] = p.z + 0.55;
+    } else if (this.kind === 'turret' || this.kind === 'bloater') {
       const b = this.boxes[0], r = this.kind === 'turret' ? 0.38 : 0.5;
       const y0 = this.kind === 'turret' ? 0.6 : p.y - 0.45, y1 = this.kind === 'turret' ? 1.3 : p.y + 0.45;
       b.mn[0] = p.x - r; b.mn[1] = y0; b.mn[2] = p.z - r;
@@ -87,9 +95,9 @@ export class Enemy {
   alert() {
     if (this.alerted || !this.alive) return;
     this.alerted = true;
-    if (this.game.bark) this.game.bark('see_' + this.kind, { gnasher: 'What the hell is that thing?', warden: 'Oh no. That one\'s big.', turret: 'Turret!', bloater: 'Is that thing… floating?' }[this.kind], 0);
+    if (this.game.bark) this.game.bark('see_' + this.kind, { gnasher: 'What the hell is that thing?', warden: 'Oh no. That one\'s big.', turret: 'Turret!', bloater: 'Is that thing… floating?', anchor: 'That crystal… it\'s feeding the rift.' }[this.kind], 0);
     if (this.state === 'idle') this.state = 'chase';
-    this.game.sound.play({ gnasher: 'gnasherAlert', warden: 'wardenAlert', turret: 'turretAlert', bloater: 'bloaterAlert' }[this.kind], this.pos);
+    this.game.sound.play({ gnasher: 'gnasherAlert', warden: 'wardenAlert', turret: 'turretAlert', bloater: 'bloaterAlert', anchor: 'rift' }[this.kind], this.pos);
   }
 
   hurt(dmg, dx, dz, part, hitPoint) {
@@ -104,7 +112,7 @@ export class Enemy {
     if (!this.alerted) this.alert();
     if (this.state === 'idle') this.state = 'chase';
     if (this.hp <= 0) { this.die(dx, dz); return; }
-    if (this.kind === 'turret' || this.kind === 'bloater') return;
+    if (this.kind === 'turret' || this.kind === 'bloater' || this.kind === 'anchor') return;
     if (dmg >= 12 && this.state !== 'charge') this.pain = 0.18;
     if (Math.random() < 0.5) g.sound.play(this.kind === 'gnasher' ? 'gnasherPain' : 'wardenPain', this.pos);
     // knockback
@@ -125,6 +133,17 @@ export class Enemy {
       return;
     }
     if (this.kind === 'bloater') { this.pop(); return; }
+    if (this.kind === 'anchor') {
+      const m = this.model;
+      m.crystal.visible = m.orbit.visible = false;
+      if (this.col) this.col.active = false;
+      g.fx.explosion(this.pos.x, 1.4, this.pos.z);
+      g.fx.goo(this.pos.x, 1.4, this.pos.z, 0xb07aff, 30, 0, 0);
+      g.fx.flash(this.pos.x, 1.5, this.pos.z, 0xb07aff, 40, 0.5);
+      g.sound.play('explosion', this.pos); g.sound.play('rift', this.pos);
+      g.shake = Math.max(g.shake, 0.5);
+      return;
+    }
     g.sound.play(this.kind === 'gnasher' ? 'gnasherDie' : 'wardenDie', this.pos);
     g.fx.goo(this.pos.x, this.pos.y + 0.6, this.pos.z, this.def.blood, 22, dx, dz);
     g.fx.splat(this.pos.x, this.pos.z, this.def.blood, this.kind === 'gnasher' ? 1.4 : 2.0, 0.8);
@@ -205,6 +224,7 @@ export class Enemy {
     if (!P.alive && this.state !== 'idle') { this.state = 'idle'; }
     if (this.kind === 'turret') { this.turretAI(dt, dx, dz, dist); return; }
     if (this.kind === 'bloater') { this.bloaterAI(dt, dx, dz, dist); return; }
+    if (this.kind === 'anchor') { this.anchorAI(dt, dx, dz, dist); return; }
 
     let speed = 0;
     if (this.state === 'idle') {
@@ -221,6 +241,24 @@ export class Enemy {
     this.mesh.position.copy(this.pos);
     this.mesh.rotation.y = this.yaw;
     this.animate(dt, speed);
+  }
+
+  // crystal pylon: spins, pulses and lobs energy orbs at anyone close
+  anchorAI(dt, dx, dz, dist) {
+    const g = this.game, P = g.player, m = this.model;
+    m.orbit.rotation.y += dt * 1.2;
+    m.crystal.rotation.y -= dt * 0.5;
+    m.crystal.position.y = 1.35 + Math.sin(g.time * 1.7 + this.spawnX) * 0.08;
+    const pulse = 0.6 + 0.4 * Math.sin(g.time * 4 + this.spawnZ);
+    m.eye.color.setRGB(0.6 + pulse * 0.4, 0.4 + pulse * 0.3, 1);
+    m.shard.emissive.setRGB(0.25 + pulse * 0.15, 0.1 + pulse * 0.08, 0.6);
+    if (this.canSee && dist < 14 && this.rangedCd <= 0) {
+      this.rangedCd = 2.6 + Math.random() * 1.5;
+      const sx = this.pos.x, sy = 1.6, sz = this.pos.z;
+      const v = new THREE.Vector3(P.pos.x - sx, P.pos.y + P.eye - 0.4 - sy, P.pos.z - sz).normalize().multiplyScalar(11);
+      g.orbs.push(new Orb(g, sx + v.x * 0.07, sy, sz + v.z * 0.07, v, 0xb07aff));
+      g.sound.play('orb', this.pos);
+    }
   }
 
   gnasherAI(dt, dx, dz, dist) {
@@ -428,7 +466,7 @@ export class Enemy {
       if (this.deathT < 4 && Math.random() < dt * 6) this.game.fx.sparks(this.pos.x, 1.1, this.pos.z, 3);
       return;
     }
-    if (this.kind === 'bloater') return;
+    if (this.kind === 'bloater' || this.kind === 'anchor') return;
     const k = Math.min(1, this.deathT / (this.kind === 'gnasher' ? 0.35 : 0.8));
     const e = 1 - (1 - k) * (1 - k);
     if (this.kind === 'gnasher') {
@@ -450,11 +488,11 @@ export class Enemy {
 const orbGeo = new THREE.SphereGeometry(0.16, 10, 8);
 const orbMat = new THREE.MeshBasicMaterial({ color: 0xffb040 });
 export class Orb {
-  constructor(game, x, y, z, vel) {
+  constructor(game, x, y, z, vel, color = 0xff7a20) {
     this.game = game;
     this.pos = new THREE.Vector3(x, y, z); this.vel = vel; this.life = 4; this.dead = false;
     this.mesh = new THREE.Mesh(orbGeo, orbMat);
-    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: game.T.glow, color: 0xff7a20, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: game.T.glow, color, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.glow.scale.set(1.1, 1.1, 1); this.mesh.add(this.glow);
     this.mesh.position.copy(this.pos);
     game.scene.add(this.mesh);

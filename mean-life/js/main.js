@@ -17,6 +17,7 @@ const $ = (id) => document.getElementById(id);
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
   { num: 2, title: 'Undertow' },
+  { num: 3, title: 'Containment' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
