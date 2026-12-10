@@ -40,7 +40,8 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
 - **Difficulty:**
   - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
-  - Easy halves incoming damage, makes creatures weaker, makes medkits stronger and slowly heals you back up to 50 health when you stay out of trouble.
+  - Easy: you take about a third of the damage, creatures are weaker and there are fewer of them, medkits heal more, you heal back to full a few seconds after the fighting stops, and twice per checkpoint a hit that would kill you leaves you on 1 health instead.
+  - Normal and Hard add extra creatures to Chapter 1's breach and heal you less.
 - **Spoken dialogue:**
   - Dr. Okafor (over the radio, with a crackle of static), the station intercom and Rourke are voiced with your browser's built-in text-to-speech. Each character has their own voice, pitch and pace.
   - Subtitles stay up until each line finishes, and urgent lines cut in.

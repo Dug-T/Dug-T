@@ -18,9 +18,12 @@ export const CHAPTERS = [
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
-  easy: { label: 'Easy', dmg: 0.5, ehp: 0.7, heal: 35, regen: 50, cpHp: 80, aim: 0.65 },
-  normal: { label: 'Normal', dmg: 0.75, ehp: 0.9, heal: 25, regen: 25, cpHp: 60, aim: 0.85 },
-  hard: { label: 'Hard', dmg: 1.1, ehp: 1.15, heal: 20, regen: 0, cpHp: 40, aim: 1 },
+  // dmg: damage taken, ehp: creature health, heal: medkit, regen: heal back up to, regenRate: hp/s,
+  // regenWait: seconds unhurt before healing, cpHp: health floor at checkpoints, aim: turret accuracy,
+  // grace: seconds of protection after a hit, saves: lethal hits survived per checkpoint (left on 1 hp)
+  easy: { label: 'Easy', dmg: 0.3, ehp: 0.55, heal: 50, regen: 100, regenRate: 10, regenWait: 3, cpHp: 100, aim: 0.5, grace: 0.6, saves: 2, extras: false },
+  normal: { label: 'Normal', dmg: 0.6, ehp: 0.8, heal: 30, regen: 40, regenRate: 5, regenWait: 5, cpHp: 75, aim: 0.75, grace: 0.25, saves: 0, extras: true },
+  hard: { label: 'Hard', dmg: 1.1, ehp: 1.15, heal: 20, regen: 0, regenRate: 0, regenWait: 99, cpHp: 40, aim: 1, grace: 0, saves: 0, extras: true },
 };
 let diffKey = DIFFS[localStorage.getItem('ml_diff')] ? localStorage.getItem('ml_diff') : 'easy';
 const params = new URLSearchParams(location.search);
@@ -81,7 +84,7 @@ const player = {
 
 const game = {
   scene, camera, vmScene, T, physics, level, fx, sound, player,
-  chapter, isTouch, hemi, flags: { dark: false }, diff: DIFFS[diffKey], lastHurt: -99,
+  chapter, isTouch, hemi, flags: { dark: false }, diff: DIFFS[diffKey], lastHurt: -99, savesLeft: DIFFS[diffKey].saves,
   enemies: [], orbs: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
@@ -110,6 +113,7 @@ let hurtFlash = 0, pickupFlash = 0;
 game.damagePlayer = (amount, fx_, fz_) => {
   const P = player;
   if (!P.alive || game.state !== 'play') return;
+  if (game.time - game.lastHurt < game.diff.grace) return;
   amount *= game.diff.dmg;
   game.lastHurt = game.time;
   if (P.armor > 0) {
@@ -121,6 +125,10 @@ game.damagePlayer = (amount, fx_, fz_) => {
   game.shake = Math.max(game.shake, 0.25);
   sound.play('hurt');
   if (fx_ !== undefined) showDamageDir(fx_, fz_);
+  if (P.health <= 0 && game.savesLeft > 0) {
+    game.savesLeft--; P.health = 1; game.lastHurt = game.time + 1.5; // a longer breather
+    bark('save', 'Too close! I need to get out of here.', 0);
+  }
   if (P.health <= 0) { P.health = 0; killPlayer(); }
   else if (P.health < 30) bark('lowhp', 'I\'m hurt bad. I need a medkit.', 35);
 };
@@ -464,8 +472,8 @@ game.bark = bark;
 // slow health regeneration on the easier settings
 function regen(dt) {
   const P = player, cap = game.diff.regen;
-  if (!P.alive || !cap || P.health >= cap || game.time - game.lastHurt < 5) return;
-  P.health = Math.min(cap, P.health + dt * 4);
+  if (!P.alive || !cap || P.health >= cap || game.time - game.lastHurt < game.diff.regenWait) return;
+  P.health = Math.min(cap, P.health + dt * game.diff.regenRate);
 }
 
 // standing in toxic sludge burns
@@ -620,6 +628,7 @@ function updateCamera(dt) {
 // ---------- checkpoints & death ----------
 function saveCheckpoint() {
   const P = player;
+  game.savesLeft = game.diff.saves;
   story.lastCheckpoint = {
     time: game.time, x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw,
     health: Math.max(P.health, game.diff.cpHp), armor: P.armor, hasCard: P.hasCard,
@@ -640,7 +649,8 @@ function respawn() {
   const cp = story.lastCheckpoint;
   if (!cp) { location.reload(); return; }
   const P = player;
-  Object.assign(P, { health: cp.health, armor: cp.armor, hasCard: cp.hasCard, has: { ...cp.has }, ammo: { ...cp.ammo }, mag: { ...cp.mag },
+  game.savesLeft = game.diff.saves; game.lastHurt = game.time + 1; // a moment of protection after respawning
+  Object.assign(P, { health: Math.max(cp.health, game.diff.cpHp), armor: cp.armor, hasCard: cp.hasCard, has: { ...cp.has }, ammo: { ...cp.ammo }, mag: { ...cp.mag },
     yaw: cp.yaw, pitch: 0, alive: true, roll: 0, eye: 1.62, crouch: false, h: 1.75 });
   P.pos.set(cp.x, cp.y, cp.z); P.vel.set(0, 0, 0);
   weapons.cur = null; weapons.pending = null; weapons.reloading = false;
@@ -684,7 +694,7 @@ function renderDiff() {
   $('diffs').innerHTML = Object.entries(DIFFS).map(([k, d]) => `<button data-diff="${k}" class="${k === diffKey ? 'cur' : ''}">${d.label}</button>`).join('');
   $('diffSel').value = diffKey;
 }
-function setDiff(k) { diffKey = k; game.diff = DIFFS[k]; localStorage.setItem('ml_diff', k); for (const e of game.enemies) if (e.alive) e.hp = Math.min(e.hp, e.def.hp * game.diff.ehp); renderDiff(); }
+function setDiff(k) { diffKey = k; game.diff = DIFFS[k]; game.savesLeft = DIFFS[k].saves; localStorage.setItem('ml_diff', k); for (const e of game.enemies) if (e.alive) e.hp = Math.min(e.hp, e.def.hp * game.diff.ehp); renderDiff(); }
 $('diffs').addEventListener('click', (e) => { const k = e.target.dataset && e.target.dataset.diff; if (k) setDiff(k); });
 $('diffSel').addEventListener('change', () => setDiff($('diffSel').value));
 renderDiff();

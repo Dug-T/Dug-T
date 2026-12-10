@@ -145,11 +145,11 @@ export default {
     // ---- creatures (they arrive when the array fails) ----
     for (const [kind, cx, cy, group] of [
       ['gnasher', 24, 3, 'chamber'], ['gnasher', 33, 9, 'chamber'],
-      ['gnasher', 28, 15, 'breach'], ['gnasher', 18, 16, 'breach'],
+      ['gnasher', 28, 15, 'breach'], ['gnasher', 18, 16, 'breachX'],
       ['gnasher', 30, 23, 'breach'], ['gnasher', 36, 22, 'breach'],
-      ['warden', 34, 19, 'breach'], ['warden', 38, 24, 'breach'],
+      ['warden', 34, 19, 'breach'], ['warden', 38, 24, 'breachX'],
       ['gnasher', 17, 22, 'breach'],
-      ['warden', 7, 23, 'breach'], ['gnasher', 5, 25, 'breach'], ['gnasher', 10, 20, 'breach'],
+      ['warden', 7, 23, 'breachX'], ['gnasher', 5, 25, 'breach'], ['gnasher', 10, 20, 'breachX'],
       ['gnasher', 8, 26, 'ambush'], ['gnasher', 39, 26, 'ambush'],
     ]) k.spawn(kind, cx, cy, group);
 
@@ -302,6 +302,7 @@ export default {
     // creatures come through one at a time, so the wrench is enough
     G.enemies.filter(e => e.group === 'chamber').forEach((e, i) => G.later(1.2 + i * 5, () => e.spawn(true)));
     G.later(1.5, () => G.spawnGroup('breach', false));
+    if (G.diff.extras) G.later(1.6, () => G.spawnGroup('breachX', false)); // extra creatures on Normal/Hard
     G.updateFlow(true);
     G.later(3, () => {
       G.say('Rourke! Are you there? The array tore something open. Things are coming through!', OKAFOR, 0, true);
