@@ -1,0 +1,109 @@
+// Post-processing: HDR scene target -> bloom (two blur levels) -> final grade
+// (tone mapping, chromatic fringe, vignette, film grain, damage tint).
+import * as THREE from 'three';
+
+const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const BRIGHT = `
+uniform sampler2D tSrc; uniform float threshold; varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tSrc, vUv).rgb;
+  float l = max(c.r, max(c.g, c.b));
+  float k = smoothstep(threshold, threshold + 0.6, l);
+  gl_FragColor = vec4(c * k, 1.0);
+}`;
+
+const BLUR = `
+uniform sampler2D tSrc; uniform vec2 dir; varying vec2 vUv;
+void main() {
+  vec3 s = texture2D(tSrc, vUv).rgb * 0.2270270;
+  s += texture2D(tSrc, vUv + dir * 1.3846153).rgb * 0.3162162;
+  s += texture2D(tSrc, vUv - dir * 1.3846153).rgb * 0.3162162;
+  s += texture2D(tSrc, vUv + dir * 3.2307692).rgb * 0.0702702;
+  s += texture2D(tSrc, vUv - dir * 3.2307692).rgb * 0.0702702;
+  gl_FragColor = vec4(s, 1.0);
+}`;
+
+const FINAL = `
+uniform sampler2D tScene, tBloomA, tBloomB;
+uniform float time, bloom, grain, vignette, fringe, hurt, sat;
+uniform vec2 res;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec2 d = vUv - 0.5;
+  float r2 = dot(d, d);
+  vec2 off = d * fringe * r2;
+  vec3 c;
+  c.r = texture2D(tScene, vUv - off).r;
+  c.g = texture2D(tScene, vUv).g;
+  c.b = texture2D(tScene, vUv + off).b;
+  vec3 b = texture2D(tBloomA, vUv).rgb * 0.7 + texture2D(tBloomB, vUv).rgb * 0.9;
+  c += b * bloom;
+  // gentle grade: a little saturation, cool shadows, warm highlights
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, sat);
+  c *= mix(vec3(0.94, 0.98, 1.06), vec3(1.04, 1.0, 0.95), smoothstep(0.0, 0.6, l));
+  c = mix(c, c * vec3(1.4, 0.45, 0.4) + vec3(0.04, 0.0, 0.0), hurt * smoothstep(0.05, 0.35, r2));
+  c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  float n = hash(vUv * res + fract(time * 13.7) * 91.0) - 0.5;
+  gl_FragColor.rgb += n * grain;
+}`;
+
+export class Post {
+  constructor(renderer, { samples = 4 } = {}) {
+    this.r = renderer;
+    const opt = { type: THREE.HalfFloatType, depthBuffer: false };
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
+    this.a1 = new THREE.WebGLRenderTarget(4, 4, opt); this.a2 = new THREE.WebGLRenderTarget(4, 4, opt);
+    this.b1 = new THREE.WebGLRenderTarget(4, 4, opt); this.b2 = new THREE.WebGLRenderTarget(4, 4, opt);
+    const mat = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
+    this.bright = mat(BRIGHT, { tSrc: { value: null }, threshold: { value: 0.9 } });
+    this.blur = mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
+    this.copy = mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
+    this.final = mat(FINAL, {
+      tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
+      time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
+      hurt: { value: 0 }, sat: { value: 1.12 }, res: { value: new THREE.Vector2(1, 1) },
+    }, { toneMapped: true });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
+    this.quad.frustumCulled = false;
+    this.scene = new THREE.Scene(); this.scene.add(this.quad);
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+
+  setSize(w, h) {
+    this.rt.setSize(w, h);
+    const aw = Math.max(1, w >> 2), ah = Math.max(1, h >> 2);
+    this.a1.setSize(aw, ah); this.a2.setSize(aw, ah);
+    this.b1.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1)); this.b2.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
+    this.final.uniforms.res.value.set(w, h);
+  }
+
+  // call before drawing the frame's scenes
+  begin() { this.r.setRenderTarget(this.rt); this.r.clear(); }
+
+  pass(material, target) { this.quad.material = material; this.r.setRenderTarget(target); this.r.render(this.scene, this.cam); }
+
+  blurInto(src, tmp, w, h) {
+    const u = this.blur.uniforms;
+    u.tSrc.value = src.texture; u.dir.value.set(1 / w, 0); this.pass(this.blur, tmp);
+    u.tSrc.value = tmp.texture; u.dir.value.set(0, 1 / h); this.pass(this.blur, src);
+  }
+
+  end(time, hurt) {
+    this.bright.uniforms.tSrc.value = this.rt.texture;
+    this.pass(this.bright, this.a1);
+    this.blurInto(this.a1, this.a2, this.a1.width, this.a1.height);
+    this.copy.uniforms.tSrc.value = this.a1.texture; this.copy.uniforms.dir.value.set(0.5 / this.a1.width, 0.5 / this.a1.height);
+    this.pass(this.copy, this.b1);
+    this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
+    this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
+    const u = this.final.uniforms;
+    u.time.value = time; u.hurt.value = hurt;
+    this.pass(this.final, null);
+  }
+}

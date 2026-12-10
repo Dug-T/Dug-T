@@ -10,6 +10,8 @@ import { Enemy } from './enemies.js';
 import { Weapons, WDEFS } from './weapons.js';
 import { rayBox } from './physics.js';
 import { Voice } from './voice.js';
+import { Post } from './post.js';
+import { weaponMaterials } from './models.js';
 
 const $ = (id) => document.getElementById(id);
 export const CHAPTERS = [
@@ -39,6 +41,9 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.autoClear = false;
+// graphics quality: 'high' adds bloom, film grain, vignette and colour grading
+let gfx = localStorage.getItem('ml_gfx') || (isTouch ? 'low' : 'high');
+const post = new Post(renderer, { samples: isTouch ? 0 : 4 });
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x040506);
@@ -64,11 +69,70 @@ torch.position.set(0.15, -0.15, 0);
 torch.target.position.set(0, 0, -1);
 camera.add(torch, torch.target);
 
+// soft studio-style reflections for metal and wet skin
+{
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.BoxGeometry(20, 10, 20), new THREE.MeshBasicMaterial({ color: 0x3a4048, side: THREE.BackSide })));
+  const panel = (c, k, x, y, z, w, h, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) })); m.position.set(x, y, z); env.add(m); };
+  panel(0xfff1dc, 6, 0, 4.8, 0, 6, 0.2, 2);       // ceiling strip
+  panel(0xbfd8ff, 2.5, -9.8, 1, 3, 0.2, 3, 5);   // cool side light
+  panel(0xffb070, 2, 9.8, 0, -4, 0.2, 2, 4);     // warm side light
+  panel(0x3a3328, 1, 0, -4.9, 0, 20, 0.2, 20);   // floor bounce
+  const pm = new THREE.PMREMGenerator(renderer);
+  const tex = pm.fromScene(env, 0.03).texture;
+  scene.environment = tex; vmScene.environment = tex;
+  pm.dispose();
+}
+
 const T = makeTextures();
 const physics = new Physics(0, WALL_H);
 const level = buildLevel(scene, T, physics, chapter);
 const { W, H } = level;
 const fx = new FX(scene, T);
+
+// floating dust in the air around the player
+const dust = (() => {
+  const n = 420, pos = new Float32Array(n * 3), rnd = new Float32Array(n);
+  for (let i = 0; i < n; i++) { pos[i * 3] = Math.random() * 16; pos[i * 3 + 1] = Math.random() * 3.2; pos[i * 3 + 2] = Math.random() * 16; rnd[i] = Math.random(); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, cam: { value: new THREE.Vector3() }, scale: { value: 300 }, tint: { value: new THREE.Color(0xd8cdb8) } },
+    vertexShader: `uniform float time, scale; uniform vec3 cam; attribute float rnd; varying float vA;
+      void main() {
+        vec3 p = position + vec3(sin(time * 0.3 + rnd * 20.0) * 0.4 + time * 0.05, sin(time * 0.2 + rnd * 9.0) * 0.3, cos(time * 0.25 + rnd * 13.0) * 0.4);
+        p.xz = mod(p.xz - cam.xz + 8.0, 16.0) - 8.0 + cam.xz;
+        p.y = mod(p.y, 3.2);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float d = -mv.z;
+        vA = smoothstep(0.3, 1.2, d) * (1.0 - smoothstep(5.0, 8.0, d)) * (0.4 + rnd * 0.6);
+        gl_PointSize = scale * (0.008 + rnd * 0.012) / d;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform vec3 tint; varying float vA;
+      void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = vec4(tint, (1.0 - r * 2.0) * vA * 0.35); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false;
+  scene.add(pts);
+  return mat;
+})();
+
+// soft beams of light under each ceiling lamp
+const beamGeo = new THREE.CylinderGeometry(0.45, 1.5, 2.6, 20, 1, true);
+const beamVS = `varying float vH; varying vec3 vN; varying vec3 vV; varying float vD;
+  void main() { vH = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+const beamFS = `uniform vec3 color; uniform float strength; varying float vH; varying vec3 vN; varying vec3 vV; varying float vD;
+  void main() { float e = pow(abs(dot(vN, vV)), 2.0); float a = strength * pow(vH, 1.6) * e * smoothstep(0.6, 2.5, vD) * (1.0 - smoothstep(18.0, 30.0, vD)); gl_FragColor = vec4(color * a, 1.0); }`;
+for (const l of level.lights) {
+  const m = new THREE.Mesh(beamGeo, new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color() }, strength: { value: 0 } }, vertexShader: beamVS, fragmentShader: beamFS,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  }));
+  m.position.set(l.light.position.x, WALL_H - 0.06 - 1.3, l.light.position.z);
+  scene.add(m); l.beam = m;
+}
 const sound = new Sound();
 const voice = new Voice();
 
@@ -555,7 +619,19 @@ function updateDoors(dt) {
 }
 
 // ---------- per-frame lighting shared by all chapters ----------
+let envDark = null;
 function updateLights(dt) {
+  for (const l of level.lights) {
+    const u = l.beam.material.uniforms;
+    u.color.value.copy(l.light.color);
+    u.strength.value = gfx === 'high' ? 0.075 * Math.min(1.5, l.light.intensity / 22) : 0;
+    l.beam.visible = u.strength.value > 0.002;
+  }
+  dust.uniforms.time.value = game.time; dust.uniforms.cam.value.copy(camera.position);
+  if (envDark !== game.flags.dark) {
+    envDark = game.flags.dark;
+    for (const m of weaponMaterials) m.envMapIntensity = envDark ? 0.3 : 1;
+  }
   torch.intensity = player.torch ? 45 : 0;
   const dark = game.flags.dark;
   vmHemi.intensity = dark ? 0.9 + (player.torch ? 0.5 : 0) : 1.4;
@@ -740,6 +816,9 @@ sensEl.value = sens; volEl.value = vol;
 sensEl.addEventListener('input', () => { sens = parseFloat(sensEl.value); localStorage.setItem('ml_sens', sens); });
 volEl.addEventListener('input', () => { vol = parseFloat(volEl.value); sound.setVolume(vol); voice.volume = Math.min(1, vol * 1.2); localStorage.setItem('ml_vol', vol); });
 voice.volume = Math.min(1, vol * 1.2);
+const gfxEl = $('gfxSel');
+gfxEl.value = gfx;
+gfxEl.addEventListener('change', () => { gfx = gfxEl.value; localStorage.setItem('ml_gfx', gfx); });
 const voiceEl = $('voiceOn');
 voiceEl.checked = voice.enabled;
 if (!voice.ok) { voiceEl.disabled = true; voiceEl.parentElement.title = 'This browser has no text-to-speech'; }
@@ -772,6 +851,9 @@ function resize() {
   camera.aspect = vmCam.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   fx.setScale(innerHeight * renderer.getPixelRatio(), camera.fov);
+  const pr = renderer.getPixelRatio();
+  post.setSize(Math.floor(innerWidth * pr), Math.floor(innerHeight * pr));
+  dust.uniforms.scale.value = innerHeight * pr;
 }
 addEventListener('resize', resize);
 resize();
@@ -818,10 +900,11 @@ function frame(now) {
   updateCamera(dt);
   input.lookDX = 0; input.lookDY = 0;
   pressed.clear();
-  renderer.clear();
+  if (gfx === 'high') post.begin(); else { renderer.setRenderTarget(null); renderer.clear(); }
   renderer.render(scene, camera);
   renderer.clearDepth();
   if (game.state !== 'title') renderer.render(vmScene, vmCam);
+  if (gfx === 'high') post.end(game.time, Math.min(1, hurtFlash * 0.5 + (player.alive && player.health < 25 && game.state === 'play' ? 0.25 : 0)));
 }
 requestAnimationFrame(frame);
 
