@@ -37,7 +37,7 @@ export class Gravity {
       p.vel = new THREE.Vector3(); p.self = p.col; p.spin = 0; p.hitCd = new Map();
       p.skip = (c) => c.type === 'sea' && p.pos.y > 1.15; // over the railing and out to sea
     }
-    if (p.barrel && !p.unblocked) { p.unblocked = true; const L = this.g.level; L.blocked[L.idx(p.barrel.cx, p.barrel.cy)] = 0; }
+    if ((p.barrel || p.cell) && !p.unblocked) { p.unblocked = true; const L = this.g.level, c = p.cell || [p.barrel.cx, p.barrel.cy]; L.blocked[L.idx(c[0], c[1])] = 0; }
     p.awake = true; p.restT = 0;
   }
 
@@ -56,6 +56,23 @@ export class Gravity {
     }
     return hit ? { p: hit, t: best } : null;
   }
+
+  // a pickup (medkit, ammo...) under the crosshair within range (or null)
+  aimItem(range) {
+    const g = this.g, cam = g.camera;
+    cam.getWorldDirection(_d);
+    const o = [cam.position.x, cam.position.y, cam.position.z], d = [_d.x, _d.y, _d.z];
+    const wall = g.physics.raycast(o, d, range, c => c.type === 'enemybody' || c.type === 'barrel' || c.type === 'crate' && c.ref && c.ref.pos && c.ref.h < 1);
+    let best = wall ? wall.t : range, hit = null;
+    for (const it of g.level.items) {
+      if (it.taken || it === this.pullItem) continue;
+      const t = rayBox(o, d, [it.x - 0.4, it.y - 0.35, it.z - 0.4], [it.x + 0.4, it.y + 0.35, it.z + 0.4], best);
+      if (t !== null && t < best) { best = t; hit = it; }
+    }
+    return hit;
+  }
+  // pull a pickup in towards Douglas (it is collected when it reaches him)
+  pullIn(it) { this.pullItem = it; this.pullItemT = 2; this.g.sound.play('gravGrab'); }
 
   aimEnemy(range) {
     const g = this.g, cam = g.camera;
@@ -126,7 +143,7 @@ export class Gravity {
   secondary() {
     if (this.held) { this.drop(0); this.g.sound.play('gravDrop'); return; }
     const a = this.aim(16);
-    if (!a) { this.g.sound.play('gravDry'); return; }
+    if (!a) { const it = this.aimItem(16); if (it) this.pullIn(it); else this.g.sound.play('gravDry'); return; }
     if (a.t < 3.2) this.grab(a.p);
     else { this.pulling = a.p; this.pullT = 1.4; this.wake(a.p); this.g.sound.play('gravGrab'); }
   }
@@ -138,7 +155,7 @@ export class Gravity {
     if (!g.player.has.grav || !g.player.alive) return false;
     if (this.held && w.cur === 'grav') { this.drop(0); g.sound.play('gravDrop'); return true; }
     const a = this.aim(3.2);
-    if (!a) return false;
+    if (!a) { const it = this.aimItem(3.2); if (it) { this.pullIn(it); return true; } return false; }
     if (w.cur === 'grav' && !w.pending) { this.grab(a.p); return true; }
     w.select('grav'); this.pendingGrab = a.p; this.pendingT = 1.2;
     return true;
@@ -148,7 +165,7 @@ export class Gravity {
     const g = this.g;
     if (!g.player.has.grav) return '';
     if (this.held && g.weapons.cur === 'grav') return g.act('let go');
-    return this.aim(3.2) ? g.act('pick it up') : '';
+    return this.aim(3.2) || this.aimItem(3.2) ? g.act('pick it up') : '';
   }
 
   // called by Weapons.update while the G-TETHER is out
@@ -167,6 +184,18 @@ export class Gravity {
       else if (g.weapons.cur === 'grav') { this.pendingGrab = null; if (!this.held) this.grab(p); }
     }
     const using = g.weapons.cur === 'grav' && P.alive && g.state === 'play';
+    // a pickup flying in towards Douglas
+    if (this.pullItem) {
+      const it = this.pullItem; this.pullItemT -= dt;
+      if (it.taken || this.pullItemT <= 0 || !P.alive) this.pullItem = null;
+      else {
+        _t.set(P.pos.x - it.x, P.pos.y + 0.8 - it.y, P.pos.z - it.z);
+        const d = _t.length(), step = Math.min(d, dt * 14);
+        if (d > 0.01) { it.x += _t.x / d * step; it.y += _t.y / d * step; it.z += _t.z / d * step; }
+        it.mesh.position.set(it.x, it.y, it.z);
+        if (d < 0.5) this.pullItem = null; // close enough to be collected (or left at his feet if he can't carry it)
+      }
+    }
     if (this.held && (!using || !this.alive(this.held))) { const h = this.held; if (this.alive(h)) this.drop(0); else this.held = null; }
     // pulling something towards the player from a distance
     if (this.pulling) {
@@ -318,7 +347,7 @@ export class Gravity {
   }
   restore(s) {
     if (this.held) { this.held = null; }
-    this.pulling = null; this.pendingGrab = null;
+    this.pulling = null; this.pendingGrab = null; this.pullItem = null;
     this.props.forEach((p, i) => {
       const o = s && s[i]; if (!o) return;
       if (p.barrel && p.barrel.exploded) return; // the chapter handles barrels already restored
