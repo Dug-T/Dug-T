@@ -26,8 +26,9 @@ void main() {
 
 const FINAL = `
 uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
-uniform float time, bloom, grain, vignette, fringe, hurt, sat;
-uniform vec2 res;
+uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays;
+uniform vec2 res, sun;
+uniform vec3 rayColor;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -40,6 +41,13 @@ void main() {
   c.b = texture2D(tScene, vUv + off).b;
   vec3 b = texture2D(tBloomA, vUv).rgb * 0.7 + texture2D(tBloomB, vUv).rgb * 0.9;
   c += b * bloom * (1.0 + texture2D(tDirt, vUv).r * 2.5);
+  // light shafts: smear the bright parts of the image away from the sun (or another strong light)
+  if (rays > 0.0) {
+    vec2 dv = (vUv - sun) * (0.85 / 28.0), uv = vUv;
+    float dec = 1.0; vec3 acc = vec3(0.0);
+    for (int i = 0; i < 28; i++) { uv -= dv; acc += texture2D(tBloomA, uv).rgb * dec; dec *= 0.95; }
+    c += acc * (rays / 14.0) * rayColor * (1.0 + texture2D(tDirt, vUv).r);
+  }
   // gentle grade: a little saturation, cool shadows, warm highlights
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, sat);
@@ -85,7 +93,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
+      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;

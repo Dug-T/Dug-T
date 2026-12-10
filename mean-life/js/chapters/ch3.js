@@ -320,6 +320,7 @@ export default {
     if (!s.closed) {
       const left = this.anchorsLeft(G);
       let k = 0.45 + left * 0.18;
+      if (G.setRays) G.setRays(R.rift.position.x, 1.6, R.rift.position.z, 0.6 * k * R.rift.scale.x, 0xb48cff); // purple light shafts
       if (s.closing >= 0) {
         s.closing += dt;
         k *= Math.max(0, 1 - s.closing / 2.2);

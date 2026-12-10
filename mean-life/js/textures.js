@@ -208,6 +208,31 @@ export function makeTextures() {
     hazard(g, 0, h - 30, w, 30, 16);
     grain(g, w, h, 16);
   });
+  // outdoors: grass and dirt, worn asphalt, and a rock cliff face
+  T.floorGround = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#4a5a2c'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, 16, 'rgba(90,70,40,0.45)', 46);
+    stains(g, w, h, 12, 'rgba(40,60,20,0.4)', 40);
+    for (let i = 0; i < 1400; i++) { const v = rnd(); g.fillStyle = v > 0.5 ? `rgba(120,150,60,${0.25 + rnd() * 0.3})` : `rgba(30,40,15,${0.25 + rnd() * 0.3})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 2 + rnd() * 4); }
+    for (let i = 0; i < 30; i++) { g.fillStyle = `rgba(120,115,105,${0.4 + rnd() * 0.4})`; g.beginPath(); g.arc(rnd() * w, rnd() * h, 1 + rnd() * 3, 0, 7); g.fill(); }
+    grain(g, w, h, 14);
+  });
+  T.floorRoad = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#3a3b3d'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2500; i++) { const v = 40 + rnd() * 50 | 0; g.fillStyle = `rgba(${v},${v},${v},0.5)`; g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5); }
+    stains(g, w, h, 8, 'rgba(20,20,20,0.35)', 40);
+    g.strokeStyle = 'rgba(15,15,15,0.6)'; g.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) { let x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
+    grain(g, w, h, 12);
+  });
+  T.wallCliff = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#5d5a52'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { const x = rnd() * w, y = rnd() * h, rw = 20 + rnd() * 60, rh = 10 + rnd() * 40, v = 70 + rnd() * 40 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.6)`; g.fillRect(x, y, rw, rh); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x, y + rh, rw, 3); }
+    for (let i = 0; i < 18; i++) { g.strokeStyle = 'rgba(20,18,15,0.5)'; g.lineWidth = 1 + rnd() * 2; let x = rnd() * w, y = 0; g.beginPath(); g.moveTo(x, y); while (y < h) { x += (rnd() - 0.5) * 14; y += 10 + rnd() * 20; g.lineTo(x, y); } g.stroke(); }
+    stains(g, w, h, 14, 'rgba(60,80,30,0.35)', 30, h * 0.6);
+    grimeBottom(g, w, h, 0.5);
+    grain(g, w, h, 18);
+  });
   T.ceilTile = make(256, 256, (g, w, h) => {
     g.fillStyle = '#9c9c94'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(rnd() * w, rnd() * h, 2, 2); }

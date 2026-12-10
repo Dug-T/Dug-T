@@ -21,6 +21,7 @@ export const CHAPTERS = [
   { num: 3, title: 'Containment' },
   { num: 4, title: 'Oversight' },
   { num: 5, title: 'Breakwater' },
+  { num: 6, title: 'Landfall' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
@@ -55,6 +56,7 @@ renderer.autoClear = false;
 // graphics quality: 'high' adds bloom, film grain, vignette and colour grading
 let gfx = localStorage.getItem('ml_gfx') || 'high';
 const post = new Post(renderer, { samples: isTouch ? 0 : 4 });
+
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x040506);
@@ -171,6 +173,22 @@ const game = {
   enemies: [], extraTargets: [], orbs: [], openers: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
+};
+game.post = post; game.gfxHigh = () => gfx === 'high';
+// light shafts from one strong light per frame (the sun, a rift, lightning); chapters call this in update
+const _rv = new THREE.Vector3(), _rd = new THREE.Vector3();
+game.setRays = (x, y, z, strength, color) => {
+  const u = post.final.uniforms;
+  camera.getWorldDirection(_rd);
+  _rv.set(x - camera.position.x, y - camera.position.y, z - camera.position.z);
+  if (_rv.dot(_rd) <= 0) return;
+  _rv.set(x, y, z).project(camera);
+  const off = Math.max(Math.abs(_rv.x), Math.abs(_rv.y));
+  const k = 1 - Math.min(1, Math.max(0, (off - 1) / 0.7));
+  if (k <= 0) return;
+  u.sun.value.set(_rv.x * 0.5 + 0.5, _rv.y * 0.5 + 0.5);
+  u.rays.value = strength * k;
+  if (color !== undefined) u.rayColor.value.set(color);
 };
 const weapons = new Weapons(game);
 game.weapons = weapons;
@@ -928,6 +946,7 @@ const fpsEl = $('fps');
 let fpsFrames = 0, fpsT = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  post.final.uniforms.rays.value = 0;
   fpsFrames++;
   if (now - fpsT >= 500) { fpsEl.textContent = `${Math.round(fpsFrames * 1000 / (now - fpsT))} FPS`; fpsFrames = 0; fpsT = now; }
   const dt = Math.min(0.05, (now - last) / 1000);
