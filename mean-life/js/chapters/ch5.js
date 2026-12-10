@@ -7,7 +7,7 @@ import { Orb } from '../enemies.js';
 import { CELL } from '../levelkit.js';
 
 const OKAFOR = 'DR. OKAFOR';
-const ROURKE = 'ROURKE';
+const DOUGLAS = 'DOUGLAS';
 const PILOT = 'RESCUE PILOT (radio)';
 const RADIO = { x: 37, z: 4.2 };            // radio console in the comms room
 const PAD = { x: 77, z: 34 };               // helipad centre
@@ -496,7 +496,7 @@ export default {
     G.sound.loop('hum', false);
     G.setObjective('Find the radio room and call for rescue (north side of deck A)');
     G.later(1.0, () => G.say('We\'re up. Halvorsen platform, surface level. Listen to that storm.', OKAFOR));
-    G.later(4.6, () => G.say('Something hit the shuttle on the way up. Something big.', ROURKE));
+    G.later(4.6, () => G.say('Something hit the shuttle on the way up. Something big.', DOUGLAS));
     G.later(7.4, () => G.say('I know. The radio room is across deck A. We call for a helicopter and we get off this rig. Stay close.', OKAFOR));
     G.later(0.5, () => G.saveCheckpoint());
   },
@@ -507,7 +507,7 @@ export default {
       const s = this.s; s.radio = true;
       G.sound.play('radio');
       const R = G.level.refs; R.radioScreen.map = G.T.screen; R.radioScreen.needsUpdate = true;
-      G.say('Mayday, mayday. This is Halvorsen platform. Two survivors. Requesting immediate evacuation.', ROURKE, 0, true);
+      G.say('Mayday, mayday. This is Halvorsen platform. Two survivors. Requesting immediate evacuation.', DOUGLAS, 0, true);
       G.later(5.5, () => G.say('Halvorsen, this is Rescue Two-One. We read you. Weather is bad but we can make it. Eight minutes out. Get to your helipad.', PILOT));
       G.later(12.5, () => {
         G.say('The helipad is east, past the walkway. I\'m opening the gate from here.', OKAFOR);
@@ -516,7 +516,7 @@ export default {
         G.setObjective('Get to the helipad (east, across the walkway)');
         s.gate = true;
         G.spawnGroup('comms', true);
-        G.later(2, () => G.say('Company! Behind us, on the deck!', ROURKE));
+        G.later(2, () => G.say('Company! Behind us, on the deck!', DOUGLAS));
         G.later(4, () => G.saveCheckpoint());
       });
       return true;
@@ -542,7 +542,7 @@ export default {
       case 'comms':
         if (s.radio) return true;
         G.saveCheckpoint();
-        G.say('There\'s the radio. Emergency band. Call it in, Rourke.', OKAFOR);
+        G.say('There\'s the radio. Emergency band. Call it in, Douglas.', OKAFOR);
         G.setObjective('Use the radio to call for rescue');
         break;
       case 'walk':
@@ -557,7 +557,7 @@ export default {
       case 'board':
         if (!s.chopperDown || s.rescued) return false;
         s.rescued = true;
-        G.say('Go, go, go! Get us out of here!', ROURKE, 0, true);
+        G.say('Go, go, go! Get us out of here!', DOUGLAS, 0, true);
         G.say('Holding on! Take her up!', OKAFOR);
         this.doc.m.root.visible = false;
         G.later(1.2, () => G.endChapter());
@@ -602,7 +602,7 @@ export default {
     G.setObjective('Survive until the helicopter arrives');
     G.say('Okay, the pad is clear. Now we just wait for—', OKAFOR, 0, true);
     G.later(2.2, () => { G.sound.play('levRoar'); G.shake = Math.max(G.shake, 1.2); });
-    G.later(3.0, () => G.say('Oh no. It followed us up. Rourke, it\'s the thing from the window!', OKAFOR));
+    G.later(3.0, () => G.say('Oh no. It followed us up. Douglas, it\'s the thing from the window!', OKAFOR));
     G.later(7.5, () => G.say('Bullets won\'t do much against that hide. When it opens its jaws, throw a barrel straight down its throat! There\'s a barrel store on the west side of the pad.', OKAFOR));
     G.later(14, () => G.say(G.isTouch ? 'Grab a barrel with GRAB, aim up at the mouth, then FIRE.' : 'Grab a barrel with right-click, aim up at its mouth, then left-click to launch it.', OKAFOR));
   },
@@ -639,7 +639,7 @@ export default {
     if (p.barrel) {
       G.fx.explosion(cx, cy, cz, 1.4); G.sound.play('explosion', { x: cx, z: cz });
       G.shake = Math.max(G.shake, 0.8);
-      if (inMouth) { this.damageBoss(G, 34, true); G.say(['Right down its throat!', 'Got it! It felt that one!', 'Bullseye!'][B.roars++ % 3], ROURKE, 0, true); }
+      if (inMouth) { this.damageBoss(G, 34, true); G.say(['Right down its throat!', 'Got it! It felt that one!', 'Bullseye!'][B.roars++ % 3], DOUGLAS, 0, true); }
       else { this.damageBoss(G, 9, false); G.sound.play('levPain'); }
     } else {
       G.sound.play('crate', { x: cx, z: cz });
@@ -653,7 +653,7 @@ export default {
     B.dead = true; B.state = 'die'; B.t = 0; B.target.alive = false;
     for (const t of B.tents) { t.state = 'off'; t.g.visible = false; t.warn.visible = false; }
     G.sound.play('levRoar'); G.shake = Math.max(G.shake, 1.5);
-    G.say('It\'s going down! You did it, Rourke!', OKAFOR, 0, true);
+    G.say('It\'s going down! You did it, Douglas!', OKAFOR, 0, true);
     G.setObjective('Wait for the helicopter');
     for (const e of G.enemies) if (e.group === 'boss' && e.alive && e.spawned) e.hurt(999, 0, 0, 'body');
     G.later(5, () => this.callChopper(G));

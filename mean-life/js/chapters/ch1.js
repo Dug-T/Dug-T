@@ -1,9 +1,9 @@
 // Chapter 1 "Resonance": Level -4 of Halvorsen Deep Station.
-// The resonance array fails, a rift opens, and Rourke has to reach the freight lift.
+// The resonance array fails, a rift opens, and Douglas has to reach the freight lift.
 import * as THREE from 'three';
 
 const OKAFOR = 'DR. OKAFOR (radio)';
-const ROURKE = 'ROURKE';
+const DOUGLAS = 'DOUGLAS';
 
 export default {
   num: 1, title: 'RESONANCE', W: 46, H: 30,
@@ -182,8 +182,8 @@ export default {
     G.setObjective('Collect your gear from the staff lockers');
     G.later(1.2, () => G.say('Attention, Level -4 staff: resonance test seven begins in Test Chamber C in ten minutes.', 'STATION INTERCOM'));
     G.later(7.5, () => {
-      G.say('Rourke, there you are. Grab your tools from the lockers and get over to Chamber C. The array\'s coupling is acting up again.', OKAFOR);
-      G.say('Morning, Doc. Sorry I\'m late, the lift was crawling again. On my way.', ROURKE);
+      G.say('Douglas, there you are. Grab your tools from the lockers and get over to Chamber C. The array\'s coupling is acting up again.', OKAFOR);
+      G.say('Morning, Doc. Sorry I\'m late, the lift was crawling again. On my way.', DOUGLAS);
     });
   },
 
@@ -200,7 +200,7 @@ export default {
     if (this.nearConsole(G)) {
       this.s.breachT = 0;
       G.setObjective('Stand by…');
-      G.say('Okay, I\'m at the console. Starting it up.', ROURKE, 0, true);
+      G.say('Okay, I\'m at the console. Starting it up.', DOUGLAS, 0, true);
       G.say('Coupling looks good from here. Bringing the array up… now.', OKAFOR);
       G.sound.loop('whine', true);
       G.level.refs.console.btnMat.color.set(0x33ff66);
@@ -243,14 +243,14 @@ export default {
       case 'chamber': if (b) return false; G.say('Good, you\'re here. Step up to the control console and start the array when you\'re ready.', OKAFOR); G.setObjective('Start the resonance array at the control console'); break;
       case 'south': G.say('The security office is just west of here. There should be a sidearm in the weapons locker.', OKAFOR); break;
       case 'security': case 'lab': G.saveCheckpoint(); break;
-      case 'storage': G.saveCheckpoint(); G.say('That\'s the storage hall. The lift is past it. Watch out for the tall ones: they throw fire.', OKAFOR); G.say('Tall ones. Great. Love that.', ROURKE); break;
+      case 'storage': G.saveCheckpoint(); G.say('That\'s the storage hall. The lift is past it. Watch out for the tall ones: they throw fire.', OKAFOR); G.say('Tall ones. Great. Love that.', DOUGLAS); break;
       case 'liftdoor': this.cardHint(G); break;
       case 'lift':
         if (G.level.doorOfKind('locked').locked || this.s.ending) return false;
         this.s.ending = true;
         G.level.doorOfKind('locked').locked = true;
-        G.say('Going up. Hold on, Rourke!', OKAFOR, 0, true);
-        G.say('Come on, come on… move!', ROURKE);
+        G.say('Going up. Hold on, Douglas!', OKAFOR, 0, true);
+        G.say('Come on, come on… move!', DOUGLAS);
         G.endChapter();
         break;
     }
@@ -259,15 +259,15 @@ export default {
 
   pickup(G, it) {
     if (it.type === 'grav') {
-      G.say('What\'s this? Some kind of… field projector?', ROURKE, 0, true);
+      G.say('What\'s this? Some kind of… field projector?', DOUGLAS, 0, true);
       G.say('That\'s the G-Tether! Our gravity-field prototype. It can grab almost anything loose and throw it. Crates, barrels, you name it.', OKAFOR);
       G.say(G.isTouch ? 'Tap GRAB to pick something up, then FIRE to launch it. Try one of those barrels on the creatures.' : 'Right-click to grab and drop, left-click to launch. Try throwing one of those barrels at the creatures.', OKAFOR);
-      G.say('Finally, a tool I actually like.', ROURKE);
+      G.say('Finally, a tool I actually like.', DOUGLAS);
     }
     if (it.type === 'wrench' && !G.flags.breached) G.later(0.6, () => G.setObjective('Go to Test Chamber C'));
     if (it.type === 'keycard') {
       G.setObjective('Use the keycard on the freight lift door (east)');
-      G.say('Got the card. Heading back to the lift.', ROURKE, 0, true);
+      G.say('Got the card. Heading back to the lift.', DOUGLAS, 0, true);
       G.say('That\'s the one! Now get back to the lift, and hurry.', OKAFOR);
       G.later(1.2, () => G.spawnGroup('ambush', true));
     }
@@ -284,7 +284,7 @@ export default {
       r.coreMat.color.setRGB(0.37 + k * 0.6, 0.9 - k * 0.3, 1);
       L.refs.coreLight.intensity = 20 + k * 120;
       for (const l of L.lights) l.light.intensity = l.base * (Math.random() < k * 0.3 ? 0.2 : 1);
-      if (bt > 1.2 && !this.s.flick) { this.s.flick = true; G.say('Wait… the field\'s climbing. That\'s not right. Rourke, step back from the—', OKAFOR, 3, true); }
+      if (bt > 1.2 && !this.s.flick) { this.s.flick = true; G.say('Wait… the field\'s climbing. That\'s not right. Douglas, step back from the—', OKAFOR, 3, true); }
       if (bt >= 3.3) this.breach(G);
     } else if (!G.flags.breached) {
       L.refs.coreLight.intensity = 18 + Math.sin(t * 3) * 3;
@@ -318,8 +318,8 @@ export default {
     if (G.diff.extras) G.later(1.6, () => G.spawnGroup('breachX', false)); // extra creatures on Normal/Hard
     G.updateFlow(true);
     G.later(3, () => {
-      G.say('Rourke! Are you there? The array tore something open. Things are coming through!', OKAFOR, 0, true);
-      G.say('I\'m here! I\'m okay! What the hell just happened?', ROURKE);
+      G.say('Douglas! Are you there? The array tore something open. Things are coming through!', OKAFOR, 0, true);
+      G.say('I\'m here! I\'m okay! What the hell just happened?', DOUGLAS);
     });
     G.later(8.5, () => { G.say('Get out through the blast door. The freight lift on the east side goes to the surface. I\'ll meet you there!', OKAFOR); G.setObjective('Escape: reach the freight lift (east)'); });
     G.later(15, () => { if (!P.torch) G.say(G.isTouch ? 'Tip: tap the torch button to switch on your flashlight.' : 'Tip: press [F] for your flashlight.'); });

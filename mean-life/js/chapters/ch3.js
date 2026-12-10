@@ -1,12 +1,12 @@
 // Chapter 3 "Containment": Level -1, Bio-Containment.
-// The rift has followed Rourke up and is tearing open in the central atrium.
+// The rift has followed Douglas up and is tearing open in the central atrium.
 // Three crystal anchors pin it in place: destroy them all to close it, then reach Dr. Okafor's lab.
 import * as THREE from 'three';
 import { makeGnasher, makeScientist } from '../models.js';
 
 const OKAFOR = 'DR. OKAFOR (radio)';
 const OKAFOR_HERE = 'DR. OKAFOR';
-const ROURKE = 'ROURKE';
+const DOUGLAS = 'DOUGLAS';
 const RIFT = { cx: 25, cy: 15 };
 
 const riftVS = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
@@ -233,8 +233,8 @@ export default {
     G.fadeIn(2.5);
     G.sound.play('powerUp');
     G.setObjective('Reach Dr. Okafor\'s lab (east end of containment)');
-    G.later(1.5, () => G.say('Rourke, you made it to Level -1! I\'ve got you on the camera by the service lift.', OKAFOR));
-    G.later(5, () => G.say('Doc. Where are you?', ROURKE));
+    G.later(1.5, () => G.say('Douglas, you made it to Level -1! I\'ve got you on the camera by the service lift.', OKAFOR));
+    G.later(5, () => G.say('Doc. Where are you?', DOUGLAS));
     G.later(6.5, () => G.say('Locked in my lab at the east end of containment. The rift followed you up. It\'s tearing open in the central atrium, and you\'ll have to go through it to reach me.', OKAFOR));
     G.later(0.5, () => G.saveCheckpoint());
   },
@@ -258,8 +258,8 @@ export default {
     switch (z.name) {
       case 'decon': G.say('Storage is north and the break room is south, if you need supplies before the atrium.', ''); break;
       case 'specimens':
-        G.say('Are those… the same things? You\'ve been keeping them in jars?', ROURKE, 0, true);
-        G.say('We pulled specimens through on the early tests. Nobody was supposed to know. I\'m sorry, Rourke.', OKAFOR);
+        G.say('Are those… the same things? You\'ve been keeping them in jars?', DOUGLAS, 0, true);
+        G.say('We pulled specimens through on the early tests. Nobody was supposed to know. I\'m sorry, Douglas.', OKAFOR);
         break;
       case 'breakroom': break;
       case 'atrium':
@@ -267,19 +267,19 @@ export default {
         s.active = true;
         G.saveCheckpoint();
         G.later(0.8, () => G.spawnGroup('atrium', true));
-        G.say('Okay. That is a hole in the air.', ROURKE, 0, true);
+        G.say('Okay. That is a hole in the air.', DOUGLAS, 0, true);
         G.say('See those crystal pylons? They\'re anchoring the rift to our side. Destroy all three and it should collapse.', OKAFOR);
         G.later(9, () => G.say('One is here in the atrium, one is in the armoury to the north, and one is in cold storage to the south. It\'ll keep spitting creatures out until they\'re gone.', OKAFOR));
         this.anchorObjective(G);
         break;
       case 'armory': G.saveCheckpoint(); G.say('The security armoury. Watch out, the lockdown turned the turret on.', OKAFOR); break;
-      case 'cold': G.saveCheckpoint(); G.say('It\'s freezing in here.', ROURKE); break;
+      case 'cold': G.saveCheckpoint(); G.say('It\'s freezing in here.', DOUGLAS); break;
       case 'east': if (s.closed) G.saveCheckpoint(); break;
       case 'lab':
         if (!s.closed || s.ending) return false;
         s.ending = true;
-        G.say('Rourke! You\'re real. You actually made it.', OKAFOR_HERE, 0, true);
-        G.say('Told you I would. So what now?', ROURKE);
+        G.say('Douglas! You\'re real. You actually made it.', OKAFOR_HERE, 0, true);
+        G.say('Told you I would. So what now?', DOUGLAS);
         G.say('Now we find out who ordered test seven, and we shut this place down for good. Come on.', OKAFOR_HERE);
         G.later(1, () => G.endChapter());
         break;

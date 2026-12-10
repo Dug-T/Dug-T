@@ -113,6 +113,9 @@
   .tb { position: fixed; pointer-events: auto; width: 62px; height: 62px; border-radius: 50%; background: rgba(0,0,0,.4); border: 2px solid rgba(255,122,61,.6); color: #ffd3b8; font-size: 12px; display: grid; place-items: center; letter-spacing: 1px; }
   .tb.big { width: 86px; height: 86px; font-size: 15px; background: rgba(255,80,40,.3); }
   #pauseBtn { position: fixed; top: 12px; right: 12px; pointer-events: auto; width: 44px; height: 44px; border-radius: 8px; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.3); color: #fff; display: grid; place-items: center; font-size: 18px; }
+  #fps { position: fixed; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); z-index: 50; font: 12px/1 monospace; color: #9fe8a0; background: rgba(0,0,0,.45); padding: 4px 6px; pointer-events: none; letter-spacing: 1px; }
+  body.touch #fps { right: calc(64px + env(safe-area-inset-right)); }
+  .copy { margin-top: 14px; color: #777; font-size: 12px; letter-spacing: 1px; }
   #iosTip { display: none; color: var(--hud2); }
   body.iosTip #iosTip { display: block; }
   /* phones and tablets held sideways: one-line title, compact menus, keep clear of the notch */
@@ -179,6 +182,7 @@
   <div class="tb grab" data-act="grab" style="right:30px;bottom:240px">GRAB</div>
   <div id="pauseBtn">❚❚</div>
 </div>
+<div id="fps">-- FPS</div>
 
 <div class="screen show" id="title">
   <div class="logo">MEAN<br class="pbr"> <span>LIFE</span></div>
@@ -201,7 +205,8 @@
     <b>Esc</b><span>pause</span>
   </div>
   <div class="note" id="iosTip">On iPhone, for true full screen tap Share → <b>Add to Home Screen</b> and play from the home-screen icon.</div>
-  <div class="note">Halvorsen Deep Station. You're Sam Rourke, a maintenance tech who picked the wrong morning to come to work. The story plays in order: finish a chapter to unlock the next.</div>
+  <div class="note">Halvorsen Deep Station. You're Douglas, a maintenance tech who picked the wrong morning to come to work. The story plays in order: finish a chapter to unlock the next.</div>
+  <div class="copy">© 2026 Douglas Thomson. All rights reserved.</div>
 </div>
 
 <div class="screen" id="pause">

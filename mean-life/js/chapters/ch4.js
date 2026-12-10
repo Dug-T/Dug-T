@@ -1,12 +1,12 @@
 // Chapter 4 "Oversight": Level 0, Administration and the shuttle dock.
-// Dr. Okafor travels with Rourke now. Find the director's keycard and the truth about test seven,
+// Dr. Okafor travels with Douglas now. Find the director's keycard and the truth about test seven,
 // then defend Okafor at the dock while she prepares the surface shuttle.
 import * as THREE from 'three';
 import { makeScientist } from '../models.js';
 import { CELL } from '../levelkit.js';
 
 const OKAFOR = 'DR. OKAFOR';
-const ROURKE = 'ROURKE';
+const DOUGLAS = 'DOUGLAS';
 const LOG = 'DIRECTOR MARSH (log)';
 const CONSOLE = { x: 85, z: 13 };          // launch console on the dock
 const DOCK_DOOR = { x: 81, z: 29 };
@@ -345,7 +345,7 @@ export default {
     G.sound.play('powerUp');
     G.setObjective('Find the director\'s office (south side of the concourse)');
     G.later(1.2, () => G.say('Level zero. Administration. The director\'s office is through the concourse.', OKAFOR));
-    G.later(5, () => G.say('And then?', ROURKE));
+    G.later(5, () => G.say('And then?', DOUGLAS));
     G.later(6.2, () => G.say('Then we take the surface shuttle from the dock and tell the world what happened down here. I\'ll stay right behind you.', OKAFOR));
     G.later(0.5, () => G.saveCheckpoint());
   },
@@ -360,7 +360,7 @@ export default {
       if (!this.s.readLog) {
         this.s.readLog = true;
         G.say('He knew. He knew exactly what could happen, and he did it anyway.', OKAFOR);
-        G.say('Then let\'s make sure everybody else knows too.', ROURKE);
+        G.say('Then let\'s make sure everybody else knows too.', DOUGLAS);
       }
       return true;
     }
@@ -384,7 +384,7 @@ export default {
   pickup(G, it) {
     if (it.type !== 'keycard') return;
     G.setObjective('Unlock the shuttle dock (east side of the concourse)');
-    G.say('Got Marsh\'s keycard.', ROURKE, 0, true);
+    G.say('Got Marsh\'s keycard.', DOUGLAS, 0, true);
     G.say('Good. The dock is on the east side of the concourse. Wait, I hear something!', OKAFOR);
     G.later(1.2, () => G.spawnGroup('suite', true));
     G.later(4, () => G.saveCheckpoint());
@@ -396,10 +396,10 @@ export default {
       case 'security': G.say('Security up here is automated. Turrets. Stay low and keep moving.', OKAFOR); break;
       case 'concourse':
         G.saveCheckpoint();
-        G.say('Is that… the ocean?', ROURKE, 0, true);
+        G.say('Is that… the ocean?', DOUGLAS, 0, true);
         G.say('Two kilometres of it, straight up. Beautiful, isn\'t it? Don\'t look too long.', OKAFOR);
         G.later(2.5, () => G.spawnGroup('concourse', true));
-        G.later(12, () => G.say('Did something just swim past the window? Something big?', ROURKE));
+        G.later(12, () => G.say('Did something just swim past the window? Something big?', DOUGLAS));
         G.later(15, () => G.say('Let\'s not find out.', OKAFOR));
         break;
       case 'suite':
@@ -424,7 +424,7 @@ export default {
       case 'board':
         if (!s.ready || s.ending) return false;
         s.ending = true;
-        G.say('Let\'s get out of here.', ROURKE, 0, true);
+        G.say('Let\'s get out of here.', DOUGLAS, 0, true);
         G.say('Sealing the hatch. Hold on to something.', OKAFOR);
         this.doc.m.root.visible = false;
         G.later(0.8, () => G.endChapter());

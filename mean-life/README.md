@@ -2,7 +2,7 @@
 
 An original first-person sci-fi shooter that runs in the browser. The full story, five chapters, is playable now.
 
-You are Sam Rourke, a maintenance tech at Halvorsen Deep Station.
+You are Douglas, a maintenance tech at Halvorsen Deep Station.
 
 1. **Resonance** (Level -4): you start the morning's resonance test, and the array tears a rift open. Creatures pour through, the lights go red, and you have to fight your way to the freight lift.
 2. **Undertow** (Level -3): the freight lift's cable snaps and drops you into water reclamation, where the power is out. You cross toxic coolant channels on catwalks, get past security turrets and Bloaters, and throw two breakers. That brings the lights back and runs the service elevator.
@@ -53,19 +53,19 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
 - **Phones and tablets:** tapping START switches to true full screen and locks to landscape, where the browser allows it. In landscape the title reads MEAN LIFE on one line. On iPhone, Safari can't go full screen from a web page, so use Share → Add to Home Screen and play from the icon. You can also toggle full screen from the pause menu on any device.
 - **Graphics:**
-  - High quality (the default on computers) adds bloom around bright lights, soft beams of light under the lamps, floating dust, colour grading, a vignette, film grain and a red edge when you're hurt.
-  - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Rourke's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
+  - High quality (the default on every device) adds bloom around bright lights, soft beams of light under the lamps, floating dust, colour grading, a vignette, film grain and a red edge when you're hurt.
+  - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Douglas's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
   - High also adds flashlight shadows, bumpy wall and floor surfaces and glossy floors that reflect the lights. Every level has soft shading where walls meet floors and ceilings, and the lens picks up smudges around bright lights.
   - Chapter 5 is outdoors: a moving storm sky, a rolling ocean with foam and glints, rain streaks and splashes, lightning that lights up the clouds and sea (thunder follows a moment later), wet reflective decks, and a rescue helicopter with a searchlight.
-  - Switch to Low in the pause menu if the game runs slowly (Low is the default on phones and tablets).
+  - Switch to Low in the pause menu if the game runs slowly (High is the default everywhere, including phones). An FPS counter in the top-right corner always shows how fast the game is running.
 - **Difficulty:**
   - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
   - Easy: you take about a third of the damage, creatures are weaker and there are fewer of them, medkits heal more, you heal back to full a few seconds after the fighting stops, and twice per checkpoint a hit that would kill you leaves you on 1 health instead.
   - Normal and Hard add extra creatures to Chapter 1's breach and heal you less.
 - **Spoken dialogue:**
-  - Dr. Okafor (over the radio, with a crackle of static), the station intercom and Rourke are voiced with your browser's built-in text-to-speech. Each character has their own voice, pitch and pace.
+  - Dr. Okafor (over the radio, with a crackle of static), the station intercom and Douglas are voiced with your browser's built-in text-to-speech. Each character has their own voice, pitch and pace.
   - Subtitles stay up until each line finishes, and urgent lines cut in.
-  - Rourke also reacts out loud: the first time he sees each creature, when he's badly hurt, when a gun runs dry and when he picks up a new weapon.
+  - Douglas also reacts out loud: the first time he sees each creature, when he's badly hurt, when a gun runs dry and when he picks up a new weapon.
   - Press **Test voices** on the title screen to check that speech works on your device.
   - You can turn voices off in the pause menu. Which voices you hear depends on the voices installed on your device, and browsers without text-to-speech just show subtitles.
 - **Hazards:** toxic sludge burns you while you stand in it. You can walk up onto catwalks and low ledges.
@@ -91,5 +91,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - `js/textures.js`: canvas-painted textures and signs
 
 To add a chapter, copy one of the chapter files, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
+
+© 2026 Douglas Thomson. All rights reserved.
 
 Open the browser console and type `MEANLIFE` to inspect the live game state while testing.
