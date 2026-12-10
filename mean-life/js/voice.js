@@ -8,7 +8,6 @@ const PROFILES = [
   { match: /OKAFOR/, gender: 'f', pitch: 1.08, rate: 1.04, radio: true },
   { match: /INTERCOM/, gender: 'm', pitch: 0.65, rate: 0.9, radio: true, alt: true },
   { match: /DOUGLAS/, gender: 'm', pitch: 0.92, rate: 1.02 },
-  { match: /MARSH/, gender: 'm', pitch: 0.78, rate: 0.94, radio: true },
 ];
 
 export class Voice {

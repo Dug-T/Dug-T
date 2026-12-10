@@ -169,7 +169,7 @@ export default {
   gravity: 14,
   vmTint: 0xd8c8ff,
   winText: 'HOME',
-  winNote: 'Douglas tumbles out onto the wet grass at the foot of the relay tower, and the tear snaps shut behind him like a held breath let go. Dr. Okafor is already running towards him. Above them, the sky is just a sky again. But the needle on her handheld is still twitching, faint and steady, pointing north, towards the mountains. "Someone else is listening," she says. "Marsh."',
+  winNote: 'Douglas tumbles out onto the wet grass at the foot of the relay tower, and the tear snaps shut behind him like a held breath let go. Dr. Okafor is already running towards him. Above them, the sky is just a sky again. Thanks for playing Mean Life!',
 
   layout(k) {
     const { cx2x, box, cyl, sph, T, scene, level, physics } = k;
