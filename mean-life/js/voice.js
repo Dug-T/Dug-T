@@ -7,7 +7,7 @@ const MALE = /\bmale\b|\bman\b|daniel|alex|fred|david|mark|guy|ryan|george|thoma
 const PROFILES = [
   { match: /OKAFOR/, gender: 'f', pitch: 1.08, rate: 1.04, radio: true },
   { match: /INTERCOM/, gender: 'm', pitch: 0.65, rate: 0.9, radio: true, alt: true },
-  { match: /ROURKE/, gender: 'm', pitch: 0.92, rate: 1.02 },
+  { match: /DOUGLAS/, gender: 'm', pitch: 0.92, rate: 1.02 },
 ];
 
 export class Voice {

@@ -10,7 +10,7 @@ export const CELL = 2, WALL_H = 3.2, DOOR_H = 2.4;
 export const cx2x = (cx) => cx * CELL + CELL / 2;
 
 // high graphics: glossy floors and flashlight shadows (read once at load)
-export const HQ = (localStorage.getItem('ml_gfx') || (matchMedia('(pointer: coarse)').matches ? 'low' : 'high')) === 'high';
+export const HQ = (localStorage.getItem('ml_gfx') || 'high') === 'high';
 
 class Geo {
   constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; }

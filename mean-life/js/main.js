@@ -53,7 +53,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.autoClear = false;
 // graphics quality: 'high' adds bloom, film grain, vignette and colour grading
-let gfx = localStorage.getItem('ml_gfx') || (isTouch ? 'low' : 'high');
+let gfx = localStorage.getItem('ml_gfx') || 'high';
 const post = new Post(renderer, { samples: isTouch ? 0 : 4 });
 
 const scene = new THREE.Scene();
@@ -547,7 +547,7 @@ function zoneEvents() {
   }
 }
 
-// Rourke's spoken one-liners. Each key plays once per cooldown (0 = only ever once),
+// Douglas's spoken one-liners. Each key plays once per cooldown (0 = only ever once),
 // and only when nobody else is talking.
 const barkAt = {};
 function bark(key, text, cooldown = 15) {
@@ -556,7 +556,7 @@ function bark(key, text, cooldown = 15) {
   if (last !== undefined && (cooldown === 0 || game.time - last < cooldown)) return;
   if (msgQueue.length || speechPending || msgT > 0.5) return;
   barkAt[key] = game.time;
-  say(text, 'ROURKE');
+  say(text, 'DOUGLAS');
 }
 game.bark = bark;
 
@@ -815,7 +815,7 @@ $('voiceTest').addEventListener('click', () => {
   if (!voice.enabled) voice.setEnabled(true);
   voiceEl.checked = true;
   voice.stop();
-  const ok = voice.speak('Rourke, can you hear me? This is Doctor Okafor.', 'DR. OKAFOR (radio)');
+  const ok = voice.speak('Douglas, can you hear me? This is Doctor Okafor.', 'DR. OKAFOR (radio)');
   voiceStatus();
   if (ok) $('voiceStatus').textContent = '🔊 Playing a test line… (no sound? check your volume, or try Chrome or Edge)';
 });
@@ -923,8 +923,13 @@ addEventListener('resize', resize);
 resize();
 
 let last = performance.now();
+// frames-per-second counter, always shown (updated twice a second)
+const fpsEl = $('fps');
+let fpsFrames = 0, fpsT = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  fpsFrames++;
+  if (now - fpsT >= 500) { fpsEl.textContent = `${Math.round(fpsFrames * 1000 / (now - fpsT))} FPS`; fpsFrames = 0; fpsT = now; }
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   readInput();
