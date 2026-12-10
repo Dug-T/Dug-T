@@ -114,8 +114,8 @@ export default {
   openAir: ['ground', 'road'],
   edge: 'forest',
   vmTint: 0xffd0b0,
-  winText: 'THE RIFT IS CLOSED',
-  winNote: 'The light over the relay tower folds in on itself and is gone. The sun comes up over a quiet coast. Dr. Okafor sits down in the wet grass and laughs, for the first time since test seven. Thanks for playing Mean Life!',
+  winText: 'THE RIFT HAS FALLEN',
+  winNote: 'The light over the relay tower folds in on itself. But at the foot of the tower a single tear remains, no wider than a doorway, humming. Dr. Okafor checks her readings twice. "It\'s being held open. From the other side." Douglas reloads, and steps through.',
 
   layout(k) {
     const { cx2x, box, cyl, sph, T, scene, level, physics } = k;
@@ -464,7 +464,7 @@ export default {
     for (const e of G.enemies) if (e.alive && e.spawned) e.hurt(9999, 0, 0, 'body');
     G.later(5, () => { G.say('Look. Look at the sky. It\'s closing!', OKAFOR, 0, true); });
     G.later(9, () => G.say('Is it over?', DOUGLAS));
-    G.later(11, () => G.say('It\'s over, Douglas. It\'s really over.', OKAFOR));
+    G.later(11, () => G.say('Almost. Something on the other side is still holding a tear open. I\'m reading it right by the tower.', OKAFOR));
     G.later(14, () => G.endChapter());
   },
 

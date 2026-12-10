@@ -218,6 +218,11 @@ export class Gravity {
       if (p.thrown && g.chapter.propHit && g.chapter.propHit(g, p, sp0)) continue;
       // out over the sea: it sinks
       const L = g.level, ccx = Math.floor(p.pos.x / 2), ccy = Math.floor(p.pos.z / 2);
+      // over a bottomless drop: it falls, and is gone (or comes back home)
+      if (g.chapter.abyss) {
+        p.floorY = L.isVoid(ccx, ccy) ? -500 : undefined;
+        if (p.pos.y < -30) { if (p.home) this.respawn(p, p.home.x, p.home.y, p.home.z); else this.sink(p, true); continue; }
+      }
       if (L.isOpenAir && (ccx < 0 || ccy < 0 || ccx >= L.W || ccy >= L.H || L.grid[L.idx(ccx, ccy)] === 0) && p.pos.y < 0.6) { if (p.home) this.respawn(p, p.home.x, p.home.y, p.home.z); else this.sink(p); continue; }
       // thrown props smash into creatures
       if (sp0 > 5) {
@@ -250,10 +255,11 @@ export class Gravity {
     }
   }
 
-  sink(p) {
+  sink(p, quiet = false) {
     p.sunk = true; p.awake = false; p.col.active = false; p.mesh.visible = false;
     if (this.held === p) this.held = null;
     if (p.barrel) p.barrel.exploded = true;
+    if (quiet) return;
     this.g.fx.splash(p.pos.x, -0.5, p.pos.z);
     this.g.sound.play('splash', { x: p.pos.x, z: p.pos.z });
   }
@@ -262,6 +268,7 @@ export class Gravity {
     p.sunk = false; p.awake = false; p.ghost = false; p.thrown = false; p.unblocked = true;
     if (p.vel) p.vel.set(0, 0, 0);
     if (p.barrel) { p.barrel.exploded = false; p.barrel.hp = 20; }
+    p.floorY = undefined;
     p.pos.set(x, y, z); p.col.active = true; p.mesh.visible = true; p.mesh.rotation.set(0, Math.random() * 6, 0);
     this.sync(p);
   }
