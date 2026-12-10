@@ -57,6 +57,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
 - **Phones and tablets:** tapping START switches to true full screen and locks to landscape, where the browser allows it. In landscape the title reads MEAN LIFE on one line. On iPhone, Safari can't go full screen from a web page, so use Share → Add to Home Screen and play from the icon. You can also toggle full screen from the pause menu on any device.
+- **Inside Facebook (and Instagram):** their in-app browsers can't go full screen or turn to landscape, and the Facebook app on iPhone stays upright. So whenever a phone is held upright, the game draws itself turned sideways, controls included: just turn the phone and play in landscape. The title screen also suggests ⋯ → Open in browser for true full screen. You can switch this off in the pause menu ("Landscape when phone is upright").
 - **Graphics:**
   - High quality (the default on every device) adds bloom around bright lights, soft beams of light under the lamps, floating dust, colour grading, a vignette, film grain and a red edge when you're hurt.
   - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Douglas's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
