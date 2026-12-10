@@ -1,6 +1,6 @@
 # Mean Life
 
-An original first-person sci-fi shooter that runs in the browser. Two chapters are playable now.
+An original first-person sci-fi shooter that runs in the browser. The full story, five chapters, is playable now.
 
 You are Sam Rourke, a maintenance tech at Halvorsen Deep Station.
 
@@ -8,8 +8,9 @@ You are Sam Rourke, a maintenance tech at Halvorsen Deep Station.
 2. **Undertow** (Level -3): the freight lift's cable snaps and drops you into water reclamation, where the power is out. You cross toxic coolant channels on catwalks, get past security turrets and Bloaters, and throw two breakers. That brings the lights back and runs the service elevator.
 3. **Containment** (Level -1): the rift has followed you up and is tearing open in the central atrium, spitting out creatures. Destroy the three crystal anchors that hold it open (in the atrium, the armoury and cold storage) to collapse it, then fight through to Dr. Okafor's lab and meet her in person.
 4. **Oversight** (Level 0): Dr. Okafor travels with you now. Cross the administration concourse (with a huge window onto the deep ocean), find the director's keycard and his log about test seven, then defend Okafor at the moon-pool dock while she prepares the surface shuttle.
+5. **Breakwater** (the surface platform): the shuttle surfaces at night in a storm. Cross the rain-lashed decks to the radio room and call for a rescue helicopter, then hold the helipad against the leviathan that followed you up from the deep. Throw explosive barrels into its open jaws with the G-TETHER until it sinks.
 
-Pick a chapter on the title screen (or open `?ch=2`, `?ch=3` or `?ch=4`). When you finish a chapter, **Continue** carries your weapons, ammo and health over to the next one. Starting a chapter directly gives you a standard loadout.
+The story plays in order: a new game always starts at Chapter 1, and finishing a chapter unlocks the next one, carrying your weapons, ammo and health over. Your progress is saved in the browser, so the title screen offers **Continue** to pick up at the furthest chapter you reached (or **New game** to start again). For testing, `?ch=N&dev=1` opens any chapter directly with a standard loadout.
 
 Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing needs installing: Three.js is bundled in `lib/`, and every texture, model and sound is generated in code.
 
@@ -24,10 +25,11 @@ Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing ne
 | E | use (console, keycard door) |
 | R | reload |
 | F | flashlight |
-| 1 2 3 4, mouse wheel, Q | switch weapon / last weapon |
+| Right click or G | G-TETHER: grab / drop a crate or barrel |
+| 1 2 3 4 5, mouse wheel, Q | switch weapon / last weapon |
 | Esc | pause (sensitivity and volume settings) |
 
-On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch.
+On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch. A GRAB button appears once you have the G-TETHER.
 
 ## What's in the game
 
@@ -35,12 +37,18 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Chapter 2 map:** wrecked lift shaft → maintenance corridor and office → pump hall (sludge channel and catwalks) → control offices and breaker station B → generator room (breaker station A, turrets) → service elevator.
 - **Chapter 3 map:** service elevator → decontamination corridor → specimen storage (north) and break room (south) → central atrium (the rift) → security armoury (north) and cold storage (south) → sealed east hall → Dr. Okafor's lab.
 - **Chapter 4 map:** arrival lift → security checkpoint (turret) and maintenance closet → admin concourse (ocean window) → director's suite (keycard, log terminal) → dock hall → shuttle bay (moon pool, launch console, shuttle).
+- **Chapter 5 map:** surfacing dock (shuttle in the moon pool) → deck A (containers, crane) → comms room (radio) → walkway gate → helipad (barrel store, Okafor's shelter). Outdoors, with open sky.
 - **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
+- **G-TETHER field manipulator** (slot 5): found on a display plinth in Chapter 1's Research Lab B, and kept for the rest of the game.
+  - Right click (or G, or the GRAB button) picks up a loose crate or barrel and holds it floating in front of you; from further away it pulls the object towards you. Press again to drop it.
+  - Left click launches what you're holding, or punts anything in front of you (crates, barrels, even creatures).
+  - Thrown crates hurt creatures, and thrown barrels explode when they hit something hard. Explosions knock loose props around.
 - **Enemies:**
   - **Gnashers:** fast, low creatures that leap at you and bite.
   - **Wardens:** tall bipeds that charge up and throw plasma bolts, and claw you up close. Headshots do double damage.
   - **Bloaters** (Chapter 2): floating sacs that drift towards you, swell up and burst in a toxic blast. If you shoot one first, the blast can hurt the creatures around it.
   - **Rift anchors** (Chapter 3): crystal pylons that hold the rift open. They don't move, but they throw purple energy orbs at anyone nearby, and the rift keeps sending creatures through until all three are destroyed.
+  - **The leviathan** (Chapter 5): a huge sea creature that rises beside the helipad. It slams tentacles onto the deck (a red ring shows where, so move!), spits acid orbs, and roars with its jaws wide open. That's your chance to throw a barrel down its throat. Bullets barely scratch it.
   - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
 - **Phones and tablets:** tapping START switches to true full screen and locks to landscape, where the browser allows it. In landscape the title reads MEAN LIFE on one line. On iPhone, Safari can't go full screen from a web page, so use Share → Add to Home Screen and play from the icon. You can also toggle full screen from the pause menu on any device.
@@ -48,6 +56,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - High quality (the default on computers) adds bloom around bright lights, soft beams of light under the lamps, floating dust, colour grading, a vignette, film grain and a red edge when you're hurt.
   - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Rourke's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
   - High also adds flashlight shadows, bumpy wall and floor surfaces and glossy floors that reflect the lights. Every level has soft shading where walls meet floors and ceilings, and the lens picks up smudges around bright lights.
+  - Chapter 5 is outdoors: a moving storm sky, a rolling ocean with foam and glints, rain streaks and splashes, lightning that lights up the clouds and sea (thunder follows a moment later), wet reflective decks, and a rescue helicopter with a searchlight.
   - Switch to Low in the pause menu if the game runs slowly (Low is the default on phones and tablets).
 - **Difficulty:**
   - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
@@ -60,7 +69,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - Press **Test voices** on the title screen to check that speech works on your device.
   - You can turn voices off in the pause menu. Which voices you hear depends on the voices installed on your device, and browsers without text-to-speech just show subtitles.
 - **Hazards:** toxic sludge burns you while you stand in it. You can walk up onto catwalks and low ledges.
-- **Explosive barrels** that set each other off.
+- **Explosive barrels** that set each other off, with a fireball, shockwave ring, flying debris, embers and a column of smoke.
 - **Scripted events:** the array failing, the lights turning red, alarms, enemies arriving through the rift, an ambush when you pick up the keycard, and a lift ride out.
 - **Checkpoints:** when you die you go back to the last checkpoint, and the world is restored to how it was then.
 - **Systems:** creatures find their way to you with a flow-field pathfinder, open doors, and are alerted by gunfire. There's also a flashlight, damage-direction indicators, hit markers, and a stats screen at the end.
@@ -68,9 +77,10 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 ## Code layout
 
 - `js/main.js`: game shell shared by every chapter: game loop, player movement, pickups, doors, hazards, checkpoints, HUD and menus. It loads the chapter named by `?ch=N`.
-- `js/chapters/ch1.js` to `ch4.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
-- `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`. It turns the grid into walls, floors and ceilings
+- `js/chapters/ch1.js` to `ch5.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
+- `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `prop` (loose crate), `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`, `building`. It turns the grid into walls, floors and ceilings. Themes listed in a chapter's `openAir` are outdoors: no ceiling, railings at the edge of the sea, tall walls on buildings
 - `js/enemies.js`: creature AI and animation, plus the plasma bolts
+- `js/gravity.js`: loose props (falling, bouncing, sinking in the sea) and the G-TETHER's grab, pull, punt and launch
 - `js/weapons.js`: weapon stats, firing, reloading and the on-screen weapon models
 - `js/models.js`: weapon and creature models built from primitives
 - `js/physics.js`: box collision and ray casting
@@ -80,6 +90,6 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - `js/voice.js`: spoken dialogue (character voice profiles on top of the Web Speech API)
 - `js/textures.js`: canvas-painted textures and signs
 
-To make Chapter 5, copy `js/chapters/ch4.js` to `ch5.js`, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
+To add a chapter, copy one of the chapter files, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
 
 Open the browser console and type `MEANLIFE` to inspect the live game state while testing.

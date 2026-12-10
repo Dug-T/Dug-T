@@ -320,6 +320,49 @@ export function setCounter(model, n) {
   c.ct.needsUpdate = true;
 }
 
+
+// G-TETHER field manipulator: an orange-and-steel body, a glowing core and three claws that open
+export function makeGravGun() {
+  const g = new THREE.Group(), M = W();
+  const orange = WM(0xd9661f, 0.45, 0.25, { roughnessMap: scratchTex() });
+  const core = new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.95 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xffd9a0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.3, emissive: 0x552200 });
+  g.add(box(0.09, 0.075, 0.24, orange, 0, 0.0, 0.02));                   // main housing
+  g.add(box(0.094, 0.025, 0.25, M.gun, 0, 0.048, 0.02));
+  g.add(box(0.04, 0.02, 0.14, M.gunMid, 0.0, 0.07, 0.06));               // top fin
+  for (let i = 0; i < 5; i++) g.add(box(0.046, 0.005, 0.01, M.black, 0, 0.081, 0.0 + i * 0.03));
+  for (const sx of [-1, 1]) {                                            // side panels and vents
+    g.add(box(0.006, 0.055, 0.18, M.gun, sx * 0.047, 0.0, 0.02));
+    for (let i = 0; i < 5; i++) g.add(box(0.004, 0.04, 0.008, M.black, sx * 0.051, 0.0, -0.05 + i * 0.035));
+    g.add(zcyl(0.01, 0.2, M.steel, sx * 0.06, -0.035, -0.02));             // power conduits
+  }
+  g.add(box(0.12, 0.012, 0.1, M.accent, 0, -0.035, 0.08));               // hazard band
+  g.add(zcyl(0.068, 0.06, M.gun, 0, 0.02, -0.12, 18));                    // emitter collar (wider than the body)
+  g.add(zcyl(0.06, 0.03, M.steel, 0, 0.02, -0.165, 18));
+  const coreMesh = sph(0.045, core, 0, 0.02, -0.19, 14, 10); g.add(coreMesh);   // glowing core
+  const shell = sph(0.05, glass, 0, 0.02, -0.19, 14, 10); g.add(shell);
+  g.add(torus(0.064, 0.007, M.accent, 0, 0.02, -0.15));
+  g.add(box(0.04, 0.13, 0.06, M.polymer, 0, -0.09, 0.08));                // grip
+  g.add(box(0.035, 0.02, 0.14, M.gun, 0, -0.05, -0.06));                  // front handle
+  g.add(box(0.03, 0.08, 0.035, M.polymer, 0, -0.1, -0.1));
+  // three claws around the emitter; each pivots outward when the field grabs something
+  const claws = [];
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * Math.PI * 2 + Math.PI / 2;
+    const piv = pivot(g, Math.cos(a) * 0.062, 0.02 + Math.sin(a) * 0.062, -0.16);
+    piv.rotation.z = a - Math.PI / 2;
+    const arm = pivot(piv, 0, 0, 0);
+    arm.add(box(0.018, 0.014, 0.16, M.steel, 0, 0.006, -0.08));
+    add(arm, box(0.018, 0.014, 0.07, M.gunMid, 0, -0.012, -0.18), -0.6);
+    arm.add(box(0.016, 0.016, 0.016, M.black, 0, 0, 0));
+    claws.push(arm);
+  }
+  for (let i = 0; i < 3; i++) g.add(box(0.012, 0.008, 0.008, i === 0 ? M.green : M.blue, -0.03 + i * 0.03, 0.09, 0.12));
+  g.userData.muzzle = new V3(0, 0.02, -0.26);
+  g.userData.claws = claws; g.userData.core = coreMesh; g.userData.coreMat = core;
+  return g;
+}
+
 // hands for each held weapon (added only to the view models, not to pickups)
 export function addHands(kind, g) {
   if (kind === 'wrench') {
@@ -335,6 +378,11 @@ export function addHands(kind, g) {
     forearm(g, [0.025, -0.12, 0.15], [0.12, -0.38, 0.6]);
     fist(g, 0, -0.04, -0.32, Math.PI / 2, 0, 0, true);                  // hand on the pump
     forearm(g, [-0.03, -0.08, -0.29], [-0.3, -0.42, 0.05], true);
+  } else if (kind === 'grav') {
+    fist(g, 0, -0.09, 0.085, 0.1, 0, 0);
+    forearm(g, [0.025, -0.15, 0.13], [0.14, -0.4, 0.58]);
+    fist(g, 0, -0.1, -0.1, 0, 0, 0, true);                               // hand on the front handle
+    forearm(g, [-0.03, -0.15, -0.07], [-0.32, -0.45, 0.2], true);
   } else if (kind === 'smg') {
     fist(g, 0, -0.08, 0.065, 0.25, 0, 0);
     forearm(g, [0.025, -0.13, 0.12], [0.12, -0.38, 0.58]);

@@ -86,10 +86,9 @@
   #diffs button.cur { border-color: var(--hud); color: #000; background: var(--hud); }
   #voiceRow { margin-top: 14px; display: flex; align-items: center; gap: 12px; color: #bbb; font-size: 14px; flex-wrap: wrap; justify-content: center; }
   #diffSel, #gfxSel { background: #222; color: #eee; border: 1px solid #555; font-family: inherit; padding: 4px; }
-  #chapters { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-  #chapters a { color: #bbb; text-decoration: none; border: 1px solid #555; padding: 6px 14px; font-size: 14px; letter-spacing: 1px; }
-  #chapters a:hover { border-color: var(--hud); color: #fff; }
-  #chapters a.cur { border-color: var(--hud); color: var(--hud); }
+  #contBtn { margin-top: 12px; }
+  .tb.grab { display: none; border-color: rgba(255,170,80,.8); }
+  body.hasGrav .tb.grab { display: grid; }
   .note { margin-top: 26px; max-width: 560px; text-align: center; color: #888; font-size: 13px; line-height: 1.5; padding: 0 20px; }
   #pause, #dead, #win { background: rgba(0,0,0,.75); }
   h2 { font-family: 'Russo One', sans-serif; font-size: 48px; margin: 0 0 10px; letter-spacing: 4px; color: var(--hud); }
@@ -127,7 +126,6 @@
     #diffRow { margin-top: 10px; }
     .btn { margin-top: 12px; padding: 10px 40px; font-size: 19px; }
     #title .controls, #title .note:not(#iosTip) { display: none; }
-    #chapters { margin-top: 10px; }
     #voiceRow { margin-top: 8px; }
     #pause h2 { font-size: 30px; margin-bottom: 0; }
     .opts { gap: 6px 14px; margin-top: 6px; font-size: 14px; }
@@ -178,6 +176,7 @@
   <div class="tb" data-act="reload" style="right:30px;bottom:140px">RELOAD</div>
   <div class="tb" data-act="swap" style="right:100px;bottom:190px">SWAP</div>
   <div class="tb" data-act="light" style="right:200px;bottom:150px">TORCH</div>
+  <div class="tb grab" data-act="grab" style="right:30px;bottom:240px">GRAB</div>
   <div id="pauseBtn">❚❚</div>
 </div>
 
@@ -186,7 +185,8 @@
   <div class="tag" id="chapterLabel">CHAPTER 1 · RESONANCE</div>
   <div id="diffRow"><span>DIFFICULTY</span><div id="diffs"></div></div>
   <button class="btn" id="startBtn">START</button>
-  <div id="chapters"></div>
+  <button class="btn" id="contBtn" style="display:none">CONTINUE</button>
+  <button class="btn alt small" id="newBtn" style="display:none">NEW GAME</button>
   <div id="voiceRow"><span id="voiceStatus"></span><button id="voiceTest">Test voices</button></div>
   <div class="controls">
     <b>WASD</b><span>move</span>
@@ -196,11 +196,12 @@
     <b>E</b><span>use</span>
     <b>R</b><span>reload</span>
     <b>F</b><span>flashlight</span>
-    <b>1–4 / wheel / Q</b><span>weapons</span>
+    <b>Right click / G</b><span>G-TETHER grab · drop</span>
+    <b>1–5 / wheel / Q</b><span>weapons</span>
     <b>Esc</b><span>pause</span>
   </div>
   <div class="note" id="iosTip">On iPhone, for true full screen tap Share → <b>Add to Home Screen</b> and play from the home-screen icon.</div>
-  <div class="note">Halvorsen Deep Station. You're Sam Rourke, a maintenance tech who picked the wrong morning to come to work. Choose a chapter below, or press START.</div>
+  <div class="note">Halvorsen Deep Station. You're Sam Rourke, a maintenance tech who picked the wrong morning to come to work. The story plays in order: finish a chapter to unlock the next.</div>
 </div>
 
 <div class="screen" id="pause">
@@ -230,7 +231,7 @@
   <div id="winStats"></div>
   <div class="note" id="winNote"></div>
   <button class="btn" id="nextBtn">CONTINUE</button>
-  <button class="btn alt" id="againBtn">PLAY AGAIN</button>
+  <button class="btn alt" id="againBtn">REPLAY CHAPTER</button>
 </div>
 
 <script type="importmap">

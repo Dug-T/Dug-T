@@ -70,6 +70,7 @@ export default {
     }
     for (const [cx, cy, s] of [[20, 13, 1.3], [23, 2, 1.2], [35, 13, 1.4], [32, 2, 1.1]]) k.crate(cx, cy, s);
     k.barrel(23, 12); k.barrel(31, 7); k.barrel(36, 3);
+    for (const [cx, cy, sz] of [[21, 6, 0.75], [33, 10, 0.8], [22, 9, 0.65], [33, 17, 0.75], [36, 20, 0.7]]) k.prop(cx, cy, sz); // loose crates for the G-TETHER
     // coolant glows from below
     for (const cy of [4, 11]) {
       const g = new THREE.PointLight(0x8dff4a, 9, 10, 1.5);
@@ -175,7 +176,7 @@ export default {
 
   loadout(G) {
     const P = G.player;
-    Object.assign(P.has, { wrench: true, pistol: true, shotgun: true });
+    Object.assign(P.has, { wrench: true, pistol: true, shotgun: true, grav: true });
     Object.assign(P.mag, { pistol: 12, shotgun: 6 });
     Object.assign(P.ammo, { pistol: 36, shells: 12 });
     P.health = 100; P.armor = 25;

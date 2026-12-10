@@ -115,6 +115,20 @@ export class Sound {
       case 'radio': N({ dur: 0.12, type: 'bandpass', f0: 2200, q: 1.5, vol: 0.35 }); S({ type: 'square', f0: 1800, dur: 0.04, vol: 0.05 }); break;
       case 'radioEnd': N({ dur: 0.18, type: 'bandpass', f0: 1800, f1: 900, q: 1.5, vol: 0.3 }); S({ type: 'square', f0: 1200, dur: 0.05, vol: 0.06, delay: 0.05 }); break;
       case 'flashlight': S({ type: 'square', f0: 2200, dur: 0.02, vol: 0.06 }); break;
+      // G-TETHER field manipulator
+      case 'gravGrab': S({ f0: 180, f1: 620, dur: 0.25, vol: 0.3 }); S({ type: 'sawtooth', f0: 90, f1: 240, dur: 0.3, vol: 0.08 }); N({ dur: 0.2, type: 'bandpass', f0: 600, f1: 2400, q: 5, vol: 0.3 }); break;
+      case 'gravPunt': N({ dur: 0.35, f0: 3500, f1: 200, vol: 1.1 }); S({ f0: 240, f1: 45, dur: 0.3, vol: 0.9 }); S({ type: 'square', f0: 900, f1: 300, dur: 0.1, vol: 0.12 }); break;
+      case 'gravDrop': S({ f0: 520, f1: 140, dur: 0.22, vol: 0.22 }); N({ dur: 0.12, type: 'bandpass', f0: 1200, q: 4, vol: 0.2 }); break;
+      case 'gravDry': S({ type: 'square', f0: 260, f1: 180, dur: 0.12, vol: 0.12 }); N({ dur: 0.08, type: 'bandpass', f0: 900, q: 6, vol: 0.2 }); break;
+      case 'crate': N({ dur: 0.18, type: 'lowpass', f0: 700, f1: 200, vol: 0.7 }); S({ type: 'triangle', f0: r(120, 160), f1: 70, dur: 0.12, vol: 0.3 }); break;
+      // storm and sea
+      case 'thunder': N({ dur: 0.25, f0: 5000, f1: 800, vol: 0.9 }); N({ dur: 4, f0: 600, f1: 40, vol: 1.6, attack: 0.15, delay: 0.1 }); S({ f0: 45, f1: 25, dur: 3, vol: 0.8, attack: 0.3, delay: 0.1 }); break;
+      case 'splash': N({ dur: 1.2, f0: 2500, f1: 200, vol: 1.2, attack: 0.05 }); N({ dur: 0.8, type: 'highpass', f0: 2000, vol: 0.4, delay: 0.2 }); break;
+      case 'levRoar': S({ type: 'sawtooth', f0: 70, f1: 38, dur: 2.4, vol: 0.7, attack: 0.3 }); S({ type: 'sawtooth', f0: 140, f1: 90, dur: 2, vol: 0.25, attack: 0.4 }); N({ dur: 2.2, type: 'bandpass', f0: 300, f1: 120, q: 3, vol: 0.9, attack: 0.3 }); break;
+      case 'levSlam': N({ dur: 1.4, f0: 1200, f1: 50, vol: 1.8 }); S({ f0: 60, f1: 22, dur: 1.2, vol: 1.3 }); break;
+      case 'levPain': S({ type: 'sawtooth', f0: 220, f1: 70, dur: 1.2, vol: 0.6 }); N({ dur: 1, type: 'bandpass', f0: 800, f1: 200, q: 3, vol: 0.6 }); break;
+      case 'levWarn': S({ type: 'sawtooth', f0: 50, f1: 90, dur: 1, vol: 0.4, attack: 0.5 }); break;
+      case 'chopper': for (let i = 0; i < 6; i++) N({ dur: 0.08, type: 'lowpass', f0: 300, vol: 0.5, delay: i * 0.11 }); break;
     }
   }
 
@@ -144,6 +158,17 @@ export class Sound {
       const lfo = ctx.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 1.1;
       const lg = ctx.createGain(); lg.gain.value = 140; lfo.connect(lg); lg.connect(o.frequency); lfo.start(); nodes.push(lfo);
       target = 0.05;
+    } else if (name === 'storm') { // wind, rain and surf
+      for (const [type, f, v] of [['lowpass', 400, 0.9], ['bandpass', 1800, 0.35], ['highpass', 5000, 0.25]]) {
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.playbackRate.value = 0.7 + Math.random() * 0.6;
+        const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f;
+        const g = ctx.createGain(); g.gain.value = v; src.connect(fl); fl.connect(g); g.connect(gain); src.start(); nodes.push(src);
+        if (type === 'bandpass') { const lfo = ctx.createOscillator(); lfo.frequency.value = 0.13; const lg = ctx.createGain(); lg.gain.value = 600; lfo.connect(lg); lg.connect(fl.frequency); lfo.start(); nodes.push(lfo); }
+      }
+      target = 0.35;
+    } else if (name === 'gravHold') {
+      osc('sine', 98, 0.5); osc('sine', 147.5, 0.3); osc('sawtooth', 49, 0.05);
+      target = 0.08;
     } else if (name === 'whine') {
       const o = osc('sawtooth', 80, 0.3); const o2 = osc('sine', 160, 0.6);
       o.frequency.linearRampToValueAtTime(900, ctx.currentTime + 3.2);

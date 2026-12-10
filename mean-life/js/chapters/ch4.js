@@ -216,6 +216,7 @@ export default {
     const cs = box(1.1, 0.6, 0.05, conScreen, CONSOLE.x, 1.35, CONSOLE.z - 1.35); cs.rotation.x = -0.3; k.add(cs);
     k.block(42, 6);
     k.crate(41, 2, 1.2); k.crate(46, 26, 1.3); k.crate(41, 26, 1.0); k.barrel(46, 2); k.barrel(42, 26);
+    for (const [cx, cy, sz] of [[22, 12, 0.75], [32, 15, 0.8], [25, 19, 0.7], [31, 11, 0.75], [41, 20, 0.8], [46, 23, 0.7]]) k.prop(cx, cy, sz); // loose crates for the G-TETHER
     k.pipe(82, 94, 2 * CELL + 0.3, WALL_H - 0.3, 0.15);
     k.sign('SURFACE SHUTTLE', 42, 2, 'n', { sub: 'MOON POOL · DOCK 1' });
 
@@ -261,7 +262,7 @@ export default {
 
   loadout(G) {
     const P = G.player;
-    Object.assign(P.has, { wrench: true, pistol: true, shotgun: true, smg: true });
+    Object.assign(P.has, { wrench: true, pistol: true, shotgun: true, smg: true, grav: true });
     Object.assign(P.mag, { pistol: 12, shotgun: 6, smg: 30 });
     Object.assign(P.ammo, { pistol: 48, shells: 18, smg: 90 });
     P.health = 100; P.armor = 50;

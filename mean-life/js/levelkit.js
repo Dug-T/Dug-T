@@ -4,7 +4,7 @@
 // then the kit turns the grid into merged wall/floor/ceiling meshes and colliders.
 import * as THREE from 'three';
 import { makeSign } from './textures.js';
-import { makeWrench, makePistol, makeShotgun, makeSMG, box, cyl, sph } from './models.js';
+import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, box, cyl, sph } from './models.js';
 
 export const CELL = 2, WALL_H = 3.2, DOOR_H = 2.4;
 export const cx2x = (cx) => cx * CELL + CELL / 2;
@@ -59,7 +59,7 @@ export function buildLevel(scene, T, physics, chapter) {
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3d8 });
 
   const level = {
-    W, H, grid, theme, blocked, hazard, bridge, idx, doors, doorAt, barrels: [], items: [], spawns: [], zones: [], lights: [],
+    W, H, grid, theme, blocked, hazard, bridge, idx, doors, doorAt, barrels: [], props: [], items: [], spawns: [], zones: [], lights: [],
     lampMat, group: levelGroup, start: { x: cx2x(1), z: cx2x(1), yaw: 0 },
   };
 
@@ -97,7 +97,21 @@ export function buildLevel(scene, T, physics, chapter) {
       b.col = physics.add([x - 0.38, 0, z - 0.38], [x + 0.38, 1.1, z + 0.38], 'barrel', b);
       level.barrels.push(b);
       kit.block(cx, cy);
+      // every barrel can also be grabbed and thrown with the G-TETHER
+      b.prop = { kind: 'barrel', mesh, col: b.col, barrel: b, r: 0.38, h: 1.1, pos: new THREE.Vector3(x, 0, z), mass: 1.6 };
+      level.props.push(b.prop);
       return b;
+    },
+    // a small loose crate that can be picked up and thrown (does not block creatures' paths)
+    prop(cx, cy, size = 0.8, ox = 0, oz = 0, y = 0) {
+      const x = cx2x(cx) + ox, z = cx2x(cy) + oz;
+      const mesh = box(size, size, size, crateMat, x, y + size / 2, z);
+      mesh.rotation.y = (Math.random() - 0.5) * 0.3;
+      levelGroup.add(mesh);
+      const p = { kind: 'crate', mesh, r: size / 2, h: size, pos: new THREE.Vector3(x, y, z), mass: size * 1.2 };
+      p.col = physics.add([x - size / 2, y, z - size / 2], [x + size / 2, y + size, z + size / 2], 'crate', p);
+      level.props.push(p);
+      return p;
     },
     // lockers along a wall: dir is the wall side ('n','s','w','e'), cells listed along it
     lockers(cells, dir) {
@@ -177,25 +191,65 @@ export function buildLevel(scene, T, physics, chapter) {
   const catwalkMat = lm(T.floorMetal);
   const railMat = new THREE.MeshLambertMaterial({ color: 0xc9a020 });
 
+  // outdoor levels: themes listed in chapter.openAir have no ceiling; rock next to them is the sea
+  // (drawn as a railing) unless marked as a building with kit.building (drawn as a tall wall)
+  const OPEN_AIR = new Set(chapter.openAir || []);
+  const tall = new Uint8Array(W * H);
+  kit.building = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) tall[idx(i, j)] = 1; };
+  kit.isOpenAir = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && grid[idx(cx, cy)] !== 0 && OPEN_AIR.has(theme[idx(cx, cy)]);
+
   // ---------- let the chapter build its map ----------
   level.refs = chapter.layout(kit) || {};
 
   const open = (x, y) => x >= 0 && y >= 0 && x < W && y < H && grid[idx(x, y)] !== 0;
+  const air = (x, y) => open(x, y) && OPEN_AIR.has(theme[idx(x, y)]);
+  level.isOpenAir = OPEN_AIR.size ? kit.isOpenAir : null;
+  const railG = new Geo(), tallG = new Geo();
+  // an axis-aligned box made of quads (for railings)
+  const geoBox = (g, x0, y0, z0, x1, y1, z1) => {
+    g.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]);
+    g.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1]);
+    g.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0]);
+    g.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0]);
+    g.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0]);
+  };
+  // railing along one cell edge, inset into the open cell
+  const railing = (ax, az, bx, bz, nx, nz) => {
+    const o = 0.12, X0 = Math.min(ax, bx) + nx * o, X1 = Math.max(ax, bx) + nx * o, Z0 = Math.min(az, bz) + nz * o, Z1 = Math.max(az, bz) + nz * o;
+    const t = 0.03;
+    geoBox(railG, X0 - t, 1.02, Z0 - t, X1 + t, 1.1, Z1 + t);
+    geoBox(railG, X0 - t, 0.55, Z0 - t, X1 + t, 0.6, Z1 + t);
+    geoBox(railG, X0 - t, 0, Z0 - t, X1 + t, 0.12, Z1 + t);
+    for (const f of [0, 0.5]) { const px = X0 + (X1 - X0) * f, pz = Z0 + (Z1 - Z0) * f; geoBox(railG, px - 0.04, 0, pz - 0.04, px + 0.04, 1.1, pz + 0.04); }
+  };
+  // tall exterior wall (two storeys) with the floor-edge shading
+  const tallFace = (ax, az, bx, bz, n) => {
+    const TH = WALL_H * 2.2;
+    tallG.quad([ax, 0, az], [bx, 0, bz], [bx, 0.7, bz], [ax, 0.7, az], n, 0, 1, 0, 0.7 / WALL_H, [0.45, 0.45, 1, 1]);
+    tallG.quad([ax, 0.7, az], [bx, 0.7, bz], [bx, TH, bz], [ax, TH, az], n, 0, 1, 0.7 / WALL_H, TH / WALL_H, [1, 1, 0.8, 0.8]);
+  };
 
   // ---------- walls, floors, ceilings ----------
-  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal };
-  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal };
-  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal };
+  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig };
+  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck };
+  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal };
   const mat = {};
   const wallG = {}, floorG = {}, ceilG = {};
   const get = (o, k) => (o[k] ||= new Geo());
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const x0 = x * CELL, x1 = x0 + CELL, z0 = y * CELL, z1 = z0 + CELL, h = WALL_H;
     if (grid[idx(x, y)] === 0) {
-      if (open(x, y - 1)) wallFace(get(wallG, theme[idx(x, y - 1)]), x1, z0, x0, z0, [0, 0, -1]);
-      if (open(x, y + 1)) wallFace(get(wallG, theme[idx(x, y + 1)]), x0, z1, x1, z1, [0, 0, 1]);
-      if (open(x - 1, y)) wallFace(get(wallG, theme[idx(x - 1, y)]), x0, z0, x0, z1, [-1, 0, 0]);
-      if (open(x + 1, y)) wallFace(get(wallG, theme[idx(x + 1, y)]), x1, z1, x1, z0, [1, 0, 0]);
+      const tl = tall[idx(x, y)];
+      const side = (nx, ny, ax, az, bx, bz, n) => {
+        if (!open(nx, ny)) return;
+        if (!air(nx, ny)) wallFace(get(wallG, theme[idx(nx, ny)]), ax, az, bx, bz, n);
+        else if (tl) tallFace(ax, az, bx, bz, n);
+        else railing(ax, az, bx, bz, -n[0], -n[2]);
+      };
+      side(x, y - 1, x1, z0, x0, z0, [0, 0, -1]);
+      side(x, y + 1, x0, z1, x1, z1, [0, 0, 1]);
+      side(x - 1, y, x0, z0, x0, z1, [-1, 0, 0]);
+      side(x + 1, y, x1, z1, x1, z0, [1, 0, 0]);
     } else {
       const th = theme[idx(x, y)];
       // floor and ceiling split 3x3 so the edges along walls get darker
@@ -215,13 +269,13 @@ export function buildLevel(scene, T, physics, chapter) {
         const u0 = (xa - x0) / CELL, u1 = (xb - x0) / CELL;
         fg.quad([xa, 0, zb], [xb, 0, zb], [xb, 0, za], [xa, 0, za], [0, 1, 0], u0, u1, (z1 - zb) / CELL, (z1 - za) / CELL,
           [ao(i, j + 1), ao(i + 1, j + 1), ao(i + 1, j), ao(i, j)]);
-        cg.quad([xa, h, za], [xb, h, za], [xb, h, zb], [xa, h, zb], [0, -1, 0], u0, u1, (za - z0) / CELL, (zb - z0) / CELL,
+        if (!OPEN_AIR.has(th)) cg.quad([xa, h, za], [xb, h, za], [xb, h, zb], [xa, h, zb], [0, -1, 0], u0, u1, (za - z0) / CELL, (zb - z0) / CELL,
           [soft(ao(i, j)), soft(ao(i + 1, j)), soft(ao(i + 1, j + 1)), soft(ao(i, j + 1))]);
       }
     }
   }
   const surf = (map, bump) => new THREE.MeshLambertMaterial(HQ ? { map, vertexColors: true, bumpMap: map, bumpScale: bump } : { map, vertexColors: true });
-  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5] };
+  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35] };
   const floorMat = (k) => HQ
     ? new THREE.MeshStandardMaterial({ map: floorTex[k], vertexColors: true, roughness: GLOSS[k][0], metalness: GLOSS[k][1], bumpMap: floorTex[k], bumpScale: 0.5, envMapIntensity: 0.35 })
     : surf(floorTex[k], 0.5);
@@ -233,21 +287,26 @@ export function buildLevel(scene, T, physics, chapter) {
       const m = new THREE.Mesh(g.build(), level.sludgeMat); m.position.y = 0.01; levelGroup.add(m);
     } else levelGroup.add(new THREE.Mesh(g.build(), mat['f' + k] ||= floorMat(k)));
   }
-  for (const [k, g] of Object.entries(ceilG)) levelGroup.add(new THREE.Mesh(g.build(), mat['c' + k] ||= surf(ceilTex[k], 0.6)));
+  if (railG.p.length) levelGroup.add(new THREE.Mesh(railG.build(), new THREE.MeshStandardMaterial({ color: 0xd9a820, roughness: 0.5, metalness: 0.3, vertexColors: true })));
+  if (tallG.p.length) { const tm = T.wallRig.clone(); tm.needsUpdate = true; levelGroup.add(new THREE.Mesh(tallG.build(), surf(tm, 0.8))); }
+  for (const [k, g] of Object.entries(ceilG)) if (g.p.length) levelGroup.add(new THREE.Mesh(g.build(), mat['c' + k] ||= surf(ceilTex[k], 0.6)));
 
   // ---------- wall colliders: merge rock cells into big rectangles ----------
   const used = new Uint8Array(W * H);
+  // (in outdoor levels, rock that is not a building is open sea: thrown props can fly over its railing)
+  const kind = (i) => (OPEN_AIR.size && !tall[i] ? 2 : 1);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (grid[idx(x, y)] !== 0 || used[idx(x, y)]) continue;
+    const kd = kind(idx(x, y)), same = (i) => grid[i] === 0 && !used[i] && kind(i) === kd;
     let w = 1;
-    while (x + w < W && grid[idx(x + w, y)] === 0 && !used[idx(x + w, y)]) w++;
+    while (x + w < W && same(idx(x + w, y))) w++;
     let h = 1;
     outer: while (y + h < H) {
-      for (let i = 0; i < w; i++) if (grid[idx(x + i, y + h)] !== 0 || used[idx(x + i, y + h)]) break outer;
+      for (let i = 0; i < w; i++) if (!same(idx(x + i, y + h))) break outer;
       h++;
     }
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used[idx(x + i, y + j)] = 1;
-    physics.add([x * CELL, -1, y * CELL], [(x + w) * CELL, WALL_H + 1, (y + h) * CELL], 'wall');
+    physics.add([x * CELL, -1, y * CELL], [(x + w) * CELL, kd === 2 ? 40 : WALL_H + 1, (y + h) * CELL], kd === 2 ? 'sea' : 'wall');
   }
 
   // ---------- doors ----------
@@ -321,6 +380,7 @@ function pickupModel(type, T) {
     m = new THREE.Group();
     m.add(box(0.36, 0.2, 0.24, L(0x8a1f17)));
     m.add(box(0.37, 0.05, 0.25, B(0xffd080), 0, 0.05, 0));
+  } else if (type === 'grav') { m = makeGravGun(); m.scale.setScalar(2.2); m.rotation.y = Math.PI / 2;
   } else if (type === 'keycard') {
     m = new THREE.Group();
     m.add(box(0.32, 0.02, 0.2, B(0xff4433)));
