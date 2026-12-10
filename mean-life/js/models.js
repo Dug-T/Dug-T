@@ -1,10 +1,82 @@
-// Low-poly models built from primitives: weapons and creatures.
+// Models built from primitives: weapons (with the player's hands) and creatures.
+// Physically based materials, procedural skin/grip textures and lots of small parts.
 import * as THREE from 'three';
 
-const L = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
+const V3 = THREE.Vector3;
 const geoCache = new Map();
 function cachedGeo(key, make) { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); }
 
+// every weapon material, so the game can dim reflections in dark areas
+export const weaponMaterials = new Set();
+const S = (color, roughness = 0.6, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
+const WM = (color, roughness, metalness, o) => { const m = S(color, roughness, metalness, o); weaponMaterials.add(m); return m; };
+const glowM = (color) => new THREE.MeshBasicMaterial({ color });
+
+// ---------- procedural textures ----------
+const texCache = new Map();
+function canvasTex(key, size, draw, { srgb = true, repeat = 1 } = {}) {
+  if (texCache.has(key)) return texCache.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
+  t.anisotropy = 4;
+  texCache.set(key, t); return t;
+}
+let seed = 1;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+// mottled creature skin: base colour with darker blotches and lighter speckles
+function skinTex(key, base, dark, light) {
+  return canvasTex('skin' + key, 256, (g, s) => {
+    seed = 7;
+    g.fillStyle = base; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * s, y = rnd() * s, r = 6 + rnd() * 26;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, dark); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = 0.35 + rnd() * 0.4; g.fillStyle = gr;
+      for (const [ox, oy] of [[0, 0], [s, 0], [-s, 0], [0, s], [0, -s]]) { g.save(); g.translate(ox, oy); g.fillRect(x - r, y - r, r * 2, r * 2); g.restore(); }
+    }
+    g.globalAlpha = 0.5; g.fillStyle = light;
+    for (let i = 0; i < 260; i++) { g.beginPath(); g.arc(rnd() * s, rnd() * s, 0.6 + rnd() * 1.8, 0, 7); g.fill(); }
+    g.globalAlpha = 0.25; g.strokeStyle = dark; g.lineWidth = 1.2;
+    for (let i = 0; i < 18; i++) { // veins
+      let x = rnd() * s, y = rnd() * s; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; g.lineTo(x, y); }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }, { repeat: 2 });
+}
+// fine bumpy noise for skin and leathery surfaces
+const bumpTex = () => canvasTex('bump', 256, (g, s) => {
+  seed = 3; g.fillStyle = '#808080'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 1800; i++) { const v = 90 + rnd() * 120 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(rnd() * s, rnd() * s, 0.8 + rnd() * 3.5, 0, 7); g.fill(); }
+}, { srgb: false, repeat: 3 });
+// stippled polymer grip
+const gripTex = () => canvasTex('grip', 128, (g, s) => {
+  g.fillStyle = '#777'; g.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 4) for (let x = (y / 4 % 2) * 2; x < s; x += 4) { g.fillStyle = '#d0d0d0'; g.fillRect(x, y, 2, 2); }
+}, { srgb: false, repeat: 2 });
+// worn metal: faint scratches for roughness
+const scratchTex = () => canvasTex('scratch', 256, (g, s) => {
+  seed = 11; g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, s, s);
+  g.lineWidth = 1;
+  for (let i = 0; i < 160; i++) {
+    const v = 40 + rnd() * 80 | 0; g.strokeStyle = `rgba(${v},${v},${v},0.6)`;
+    const x = rnd() * s, y = rnd() * s, a = rnd() * 6.3, l = 6 + rnd() * 40;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+}, { srgb: false });
+const hazardTex = () => canvasTex('hazard', 128, (g, s) => {
+  g.fillStyle = '#d6a51c'; g.fillRect(0, 0, s, s);
+  g.fillStyle = '#151515';
+  for (let i = -s; i < s * 2; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i + 16 - s, s); g.lineTo(i - s, s); g.fill(); }
+});
+
+// ---------- primitive helpers ----------
 export function box(w, h, d, m, x = 0, y = 0, z = 0) {
   const o = new THREE.Mesh(cachedGeo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), m);
   o.position.set(x, y, z); return o;
@@ -21,72 +93,312 @@ export function cone(r, h, m, x = 0, y = 0, z = 0, seg = 6) {
   const o = new THREE.Mesh(cachedGeo(`k${r},${h},${seg}`, () => new THREE.ConeGeometry(r, h, seg)), m);
   o.position.set(x, y, z); return o;
 }
+function torus(r, t, m, x = 0, y = 0, z = 0, arc = Math.PI * 2, seg = 16) {
+  const o = new THREE.Mesh(cachedGeo(`t${r},${t},${arc},${seg}`, () => new THREE.TorusGeometry(r, t, 6, seg, arc)), m);
+  o.position.set(x, y, z); return o;
+}
+// along Z: a cylinder lying along the barrel axis
+function zcyl(r, len, m, x, y, z, seg = 14, r2 = r) { const o = cyl(r2, r, len, m, x, y, z, seg); o.rotation.x = Math.PI / 2; return o; }
+const _up = new V3(0, 1, 0);
+// tapered cylinder from point a to point b
+function limb(parent, a, b, ra, rb, m, seg = 10) {
+  const A = new V3(...a), B = new V3(...b), len = A.distanceTo(B);
+  const o = cyl(rb, ra, len, m, 0, 0, 0, seg);
+  o.position.copy(A).add(B).multiplyScalar(0.5);
+  o.quaternion.setFromUnitVectors(_up, B.sub(A).normalize());
+  parent.add(o); return o;
+}
+function tube(parent, pts, r, m, seg = 16, radial = 6) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => new V3(...p)));
+  const o = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, r, radial, false), m);
+  parent.add(o); return o;
+}
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+function add(parent, o, rx = 0, ry = 0, rz = 0) { o.rotation.x += rx; o.rotation.y += ry; o.rotation.z += rz; parent.add(o); return o; }
+
+// ---------- the player's hands (gloves and jumpsuit sleeves) ----------
+let handMats = null;
+function getHandMats() {
+  if (handMats) return handMats;
+  handMats = {
+    glove: WM(0x2b2420, 0.75, 0, { bumpMap: bumpTex(), bumpScale: 0.8 }),
+    knuckle: WM(0x1a1614, 0.6, 0),
+    sleeve: WM(0x2f4652, 0.92, 0, { bumpMap: bumpTex(), bumpScale: 0.4 }),
+    cuff: WM(0x1b1d1f, 0.8, 0),
+    stripe: WM(0xc9c27a, 0.4, 0.1, { emissive: 0x2a2810 }),
+    watch: glowM(0x4dffb0),
+  };
+  return handMats;
+}
+// a fist closed around a grip running along local Y (forward is -Z); back of the hand faces +X
+function fist(parent, x, y, z, rx = 0, ry = 0, rz = 0, mirror = false) {
+  const M = getHandMats(), h = pivot(parent, x, y, z);
+  h.rotation.set(rx, ry, rz);
+  if (mirror) h.scale.x = -1;
+  h.add(box(0.03, 0.1, 0.085, M.glove, 0.03, 0, 0.005));           // back of hand
+  for (let i = 0; i < 4; i++) {                                       // curled fingers
+    const yy = 0.036 - i * 0.025, f = pivot(h, 0, yy, -0.04);
+    add(f, cyl(0.0125, 0.0125, 0.06, M.glove, 0, 0, 0, 8), 0, 0, Math.PI / 2);
+    f.add(sph(0.0135, M.knuckle, 0.034, 0, 0.008, 8, 6));
+    f.add(sph(0.012, M.glove, -0.03, 0, 0.012, 8, 6));
+  }
+  limb(h, [0.025, 0.035, 0.03], [-0.02, 0.05, -0.012], 0.014, 0.012, M.glove); // thumb
+  h.add(sph(0.012, M.glove, -0.022, 0.05, -0.014, 8, 6));
+  h.add(box(0.06, 0.035, 0.07, M.glove, 0.012, -0.05, 0.02));       // heel of the palm
+  return h;
+}
+function forearm(parent, wrist, elbow, mirror = false) {
+  const M = getHandMats();
+  const w = new V3(...wrist), e = new V3(...elbow), d = e.clone().sub(w).normalize();
+  const c1 = w.clone().addScaledVector(d, 0.05), c2 = w.clone().addScaledVector(d, 0.075);
+  limb(parent, wrist, c1.toArray(), 0.03, 0.034, M.glove);
+  limb(parent, c1.toArray(), c2.toArray(), 0.04, 0.041, M.cuff);
+  limb(parent, c2.toArray(), elbow, 0.042, 0.055, M.sleeve);
+  const s1 = w.clone().addScaledVector(d, 0.2), s2 = w.clone().addScaledVector(d, 0.23);
+  limb(parent, s1.toArray(), s2.toArray(), 0.0475, 0.0485, M.stripe);
+  if (!mirror) { const wt = c1.clone(); wt.y += 0.03; parent.add(box(0.022, 0.008, 0.022, M.watch, wt.x, wt.y, wt.z)); }
+}
 
 // ---------- weapons (point down -Z, origin at the grip) ----------
+let wmats = null;
+function W() {
+  if (wmats) return wmats;
+  const sc = scratchTex();
+  wmats = {
+    steel: WM(0xc4cad0, 0.3, 0.9, { roughnessMap: sc }),
+    gun: WM(0x3c4146, 0.42, 0.55, { roughnessMap: sc }),
+    gunMid: WM(0x5d646b, 0.45, 0.55, { roughnessMap: sc }),
+    polymer: WM(0x2a2c2e, 0.7, 0.05, { bumpMap: gripTex(), bumpScale: 0.6 }),
+    frame: WM(0x34383b, 0.55, 0.1),
+    black: WM(0x070708, 0.9, 0),
+    brass: WM(0xc9a24a, 0.3, 1),
+    wood: WM(0x6e4224, 0.55, 0, { bumpMap: bumpTex(), bumpScale: 0.25 }),
+    woodDark: WM(0x3d2413, 0.6, 0),
+    rubber: WM(0x141414, 0.95, 0),
+    red: WM(0xa3271c, 0.6, 0, { bumpMap: gripTex(), bumpScale: 0.5 }),
+    redDark: WM(0x5e140e, 0.7, 0),
+    shell: WM(0xb3201a, 0.5, 0.05),
+    accent: WM(0xff7a2a, 0.4, 0.2, { emissive: 0x3a1500 }),
+    blueAcc: WM(0x2f5d73, 0.45, 0.4),
+    glass: new THREE.MeshStandardMaterial({ color: 0x6fd6ff, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.25 }),
+    green: glowM(0x55ff99), blue: glowM(0x55ccff), dot: glowM(0xff3020),
+  };
+  return wmats;
+}
+
 export function makeWrench() {
-  const g = new THREE.Group();
-  const steel = L(0xa9afb5), dark = L(0x2e3134), red = L(0xa3271c);
-  g.add(box(0.045, 0.46, 0.032, steel, 0, 0.02, 0));
-  g.add(box(0.058, 0.22, 0.042, red, 0, -0.13, 0));
-  g.add(box(0.17, 0.055, 0.05, steel, 0.035, 0.25, 0));
-  g.add(box(0.045, 0.11, 0.05, steel, 0.1, 0.31, 0));
-  g.add(box(0.05, 0.05, 0.05, dark, -0.025, 0.2, 0));
-  g.add(box(0.03, 0.04, 0.052, dark, 0.06, 0.29, 0));
-  g.userData.muzzle = new THREE.Vector3(0.05, 0.3, 0);
+  const g = new THREE.Group(), M = W();
+  g.add(box(0.045, 0.46, 0.022, M.steel, 0, 0.02, 0));                 // I-beam handle
+  g.add(box(0.03, 0.4, 0.034, M.gunMid, 0, 0.04, 0));
+  g.add(box(0.058, 0.22, 0.042, M.red, 0, -0.13, 0));                  // rubber grip
+  for (let i = 0; i < 7; i++) g.add(box(0.062, 0.008, 0.046, M.redDark, 0, -0.225 + i * 0.03, 0));
+  g.add(box(0.05, 0.022, 0.046, M.rubber, 0, -0.25, 0));
+  add(g, torus(0.012, 0.004, M.steel, 0, -0.27, 0));          // hanging ring
+  g.add(box(0.17, 0.055, 0.05, M.steel, 0.035, 0.25, 0));             // fixed jaw
+  g.add(box(0.045, 0.11, 0.05, M.steel, 0.1, 0.31, 0));
+  for (let i = 0; i < 4; i++) g.add(box(0.006, 0.012, 0.052, M.gun, 0.075, 0.27 + i * 0.022, 0));
+  const knurl = cyl(0.022, 0.022, 0.055, M.gunMid, -0.025, 0.2, 0, 16); g.add(knurl); // adjusting screw
+  for (let i = 0; i < 5; i++) g.add(cyl(0.0235, 0.0235, 0.004, M.gun, -0.025, 0.18 + i * 0.01, 0, 16));
+  g.add(box(0.05, 0.06, 0.05, M.steel, -0.03, 0.29, 0));             // sliding jaw
+  for (let i = 0; i < 4; i++) g.add(box(0.006, 0.01, 0.052, M.gun, -0.003, 0.27 + i * 0.016, 0));
+  g.add(box(0.03, 0.04, 0.052, M.gun, 0.06, 0.29, 0));
+  g.userData.muzzle = new V3(0.05, 0.3, 0);
   return g;
 }
+
 export function makePistol() {
-  const g = new THREE.Group();
-  const dark = L(0x23272a), mid = L(0x4c5258), grip = L(0x18191a), glow = new THREE.MeshBasicMaterial({ color: 0x55ff99 });
-  g.add(box(0.04, 0.045, 0.23, mid, 0, 0.032, -0.03));
-  g.add(box(0.036, 0.03, 0.2, dark, 0, -0.004, -0.02));
-  const gr = box(0.036, 0.13, 0.056, grip, 0, -0.07, 0.055); gr.rotation.x = 0.22; g.add(gr);
-  g.add(box(0.01, 0.03, 0.05, dark, 0, -0.03, 0.0));
-  g.add(box(0.008, 0.012, 0.012, glow, 0, 0.061, 0.06));
-  g.add(box(0.008, 0.012, 0.012, glow, 0, 0.061, -0.13));
-  g.userData.muzzle = new THREE.Vector3(0, 0.032, -0.16);
+  const g = new THREE.Group(), M = W();
+  g.add(box(0.04, 0.045, 0.23, M.gun, 0, 0.032, -0.03));              // slide
+  g.add(box(0.03, 0.012, 0.225, M.gun, 0, 0.058, -0.03));
+  for (let i = 0; i < 7; i++) g.add(box(0.042, 0.034, 0.004, M.black, 0, 0.034, 0.045 + i * 0.008)); // serrations
+  g.add(box(0.003, 0.016, 0.045, M.black, 0.0205, 0.044, -0.025));    // ejection port
+  g.add(box(0.002, 0.012, 0.035, M.brass, 0.021, 0.044, -0.025));
+  g.add(box(0.0415, 0.006, 0.09, M.accent, 0, 0.022, -0.075));        // orange stripe
+  g.add(zcyl(0.011, 0.02, M.steel, 0, 0.03, -0.15));                   // barrel tip
+  g.add(zcyl(0.0065, 0.004, M.black, 0, 0.03, -0.1605, 10));
+  g.add(box(0.036, 0.03, 0.2, M.frame, 0, -0.004, -0.02));              // frame
+  g.add(box(0.03, 0.012, 0.08, M.frame, 0, -0.024, -0.08));              // rail
+  for (let i = 0; i < 4; i++) g.add(box(0.032, 0.005, 0.006, M.black, 0, -0.031, -0.11 + i * 0.018));
+  g.add(box(0.008, 0.006, 0.055, M.frame, 0, -0.045, -0.005));          // trigger guard
+  g.add(box(0.008, 0.032, 0.006, M.frame, 0, -0.03, -0.032));
+  add(g, box(0.006, 0.022, 0.006, M.steel, 0, -0.028, 0.0), 0.35);
+  add(g, box(0.036, 0.13, 0.056, M.frame, 0, -0.07, 0.055), 0.22); // grip
+  add(g, box(0.039, 0.09, 0.044, M.polymer, 0, -0.075, 0.056), 0.22);
+  add(g, box(0.04, 0.012, 0.062, M.gun, 0, -0.134, 0.07), 0.22);   // magazine base
+  g.add(box(0.012, 0.02, 0.012, M.steel, 0, 0.052, 0.088));              // hammer
+  g.add(box(0.03, 0.012, 0.012, M.gun, 0, 0.068, 0.068));                // rear sight
+  g.add(box(0.006, 0.012, 0.008, M.gun, 0, 0.068, -0.13));                // front sight
+  for (const x of [-0.009, 0.009]) g.add(box(0.005, 0.005, 0.004, M.green, x, 0.07, 0.061));
+  g.add(box(0.005, 0.005, 0.004, M.green, 0, 0.07, -0.135));
+  g.userData.muzzle = new V3(0, 0.032, -0.16);
+  g.userData.eject = new V3(0.025, 0.045, -0.025);
   return g;
 }
+
 export function makeShotgun() {
-  const g = new THREE.Group();
-  const dark = L(0x222527), mid = L(0x44494d), wood = L(0x6b4423);
-  const b = cyl(0.019, 0.019, 0.62, dark, 0, 0.028, -0.4); b.rotation.x = Math.PI / 2; g.add(b);
-  const t = cyl(0.016, 0.016, 0.5, mid, 0, -0.012, -0.34); t.rotation.x = Math.PI / 2; g.add(t);
-  g.add(box(0.062, 0.085, 0.24, mid, 0, 0.005, -0.01));
-  g.add(box(0.058, 0.052, 0.17, wood, 0, -0.016, -0.32));
-  const s = box(0.05, 0.09, 0.3, wood, 0, -0.045, 0.24); s.rotation.x = -0.14; g.add(s);
-  g.add(box(0.012, 0.03, 0.06, dark, 0, -0.06, 0.06));
-  g.userData.muzzle = new THREE.Vector3(0, 0.028, -0.72);
+  const g = new THREE.Group(), M = W();
+  g.add(zcyl(0.019, 0.62, M.gun, 0, 0.028, -0.4));                      // barrel
+  g.add(box(0.012, 0.008, 0.6, M.gunMid, 0, 0.051, -0.4));               // vent rib
+  for (let i = 0; i < 8; i++) g.add(box(0.008, 0.006, 0.01, M.gun, 0, 0.045, -0.13 - i * 0.075));
+  g.add(sph(0.0055, M.brass, 0, 0.058, -0.7, 8, 6));                     // bead sight
+  g.add(zcyl(0.022, 0.025, M.steel, 0, 0.028, -0.705));                  // muzzle ring
+  g.add(zcyl(0.013, 0.004, M.black, 0, 0.028, -0.718, 10));
+  g.add(zcyl(0.016, 0.5, M.gunMid, 0, -0.012, -0.34));                   // magazine tube
+  g.add(zcyl(0.019, 0.03, M.steel, 0, -0.012, -0.6));
+  g.add(box(0.03, 0.05, 0.012, M.gun, 0, 0.008, -0.62));                  // barrel clamp
+  g.add(box(0.062, 0.085, 0.24, M.gunMid, 0, 0.005, -0.01));             // receiver
+  g.add(box(0.052, 0.012, 0.2, M.gun, 0, 0.053, -0.01));
+  g.add(box(0.003, 0.03, 0.08, M.black, 0.032, 0.015, -0.03));           // ejection port
+  for (let i = 0; i < 4; i++) {                                           // side-saddle shells
+    const z = -0.075 + i * 0.03;
+    g.add(cyl(0.011, 0.011, 0.05, M.shell, -0.042, 0.012, z, 10));
+    g.add(cyl(0.0115, 0.0115, 0.012, M.brass, -0.042, -0.018, z, 10));
+  }
+  g.add(box(0.008, 0.07, 0.13, M.frame, -0.034, 0.005, -0.03));
+  g.add(box(0.058, 0.052, 0.17, M.wood, 0, -0.016, -0.32));             // pump
+  for (let i = 0; i < 6; i++) g.add(box(0.061, 0.055, 0.008, M.woodDark, 0, -0.016, -0.39 + i * 0.026));
+  g.add(box(0.012, 0.006, 0.07, M.frame, 0, -0.075, 0.035));             // trigger guard
+  g.add(box(0.012, 0.035, 0.008, M.frame, 0, -0.058, 0.0));
+  add(g, box(0.008, 0.03, 0.008, M.steel, 0, -0.055, 0.04), 0.3);
+  const s = box(0.05, 0.09, 0.3, M.wood, 0, -0.045, 0.24); s.rotation.x = -0.14; g.add(s); // stock
+  const pad = box(0.054, 0.1, 0.025, M.rubber, 0, -0.068, 0.395); pad.rotation.x = -0.14; g.add(pad);
+  add(g, torus(0.012, 0.0035, M.steel, 0.028, -0.07, 0.3), 0, Math.PI / 2);
+  g.userData.muzzle = new V3(0, 0.028, -0.72);
+  g.userData.eject = new V3(0.035, 0.02, -0.03);
+  g.userData.shell = true;
   return g;
+}
+
+export function makeSMG() {
+  const g = new THREE.Group(), M = W();
+  g.add(box(0.055, 0.075, 0.3, M.gunMid, 0, 0.01, -0.06));              // receiver
+  g.add(box(0.05, 0.03, 0.26, M.gun, 0, 0.06, -0.06));
+  g.add(box(0.03, 0.012, 0.22, M.gun, 0, 0.081, -0.05));                 // top rail
+  for (let i = 0; i < 9; i++) g.add(box(0.032, 0.006, 0.008, M.black, 0, 0.088, -0.15 + i * 0.024));
+  // red-dot sight
+  g.add(box(0.035, 0.008, 0.05, M.gun, 0, 0.093, 0.0));
+  g.add(box(0.035, 0.006, 0.05, M.gun, 0, 0.134, 0.0));
+  for (const x of [-0.0145, 0.0145]) g.add(box(0.006, 0.04, 0.05, M.gun, x, 0.114, 0.0));
+  g.add(box(0.026, 0.034, 0.002, M.glass, 0, 0.114, -0.02));
+  g.add(sph(0.0028, M.dot, 0, 0.115, -0.021, 6, 4));
+  g.add(zcyl(0.024, 0.14, M.gun, 0, 0.015, -0.27, 16));                 // barrel shroud
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) g.add(box(0.004, 0.01, 0.018, M.black, s * 0.023, 0.015, -0.22 - i * 0.03));
+  g.add(zcyl(0.012, 0.05, M.steel, 0, 0.015, -0.36));
+  g.add(zcyl(0.0065, 0.004, M.black, 0, 0.015, -0.386, 10));
+  // curved magazine
+  for (let i = 0; i < 3; i++) { const mg = box(0.035, 0.065, 0.05, M.gun, 0, -0.065 - i * 0.055, -0.09 + i * 0.012); mg.rotation.x = -0.12 - i * 0.12; g.add(mg); }
+  add(g, box(0.04, 0.012, 0.056, M.gunMid, 0, -0.22, -0.055), -0.4);
+  add(g, box(0.04, 0.12, 0.05, M.polymer, 0, -0.08, 0.06), 0.25); // grip
+  g.add(box(0.01, 0.006, 0.06, M.frame, 0, -0.05, 0.0));
+  add(g, box(0.006, 0.022, 0.006, M.steel, 0, -0.035, 0.01), 0.3);
+  g.add(cyl(0.016, 0.018, 0.09, M.polymer, 0, -0.07, -0.21, 10));       // foregrip
+  g.add(box(0.03, 0.02, 0.04, M.blueAcc, 0, -0.022, -0.21));
+  g.add(box(0.012, 0.05, 0.2, M.gun, 0.034, 0.0, -0.02));                // folded stock along the side
+  g.add(box(0.014, 0.08, 0.014, M.rubber, 0.034, -0.005, -0.12));
+  g.add(box(0.012, 0.012, 0.03, M.steel, 0.032, 0.06, 0.0));             // charging handle
+  // ammo counter on the back of the receiver
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 32;
+  const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace;
+  const counter = new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.017), new THREE.MeshBasicMaterial({ map: ct }));
+  counter.position.set(0, 0.06, 0.0905); g.add(counter);
+  g.userData.counter = { cv, ct, last: -1 };
+  g.userData.muzzle = new V3(0, 0.015, -0.4);
+  g.userData.eject = new V3(0.03, 0.05, -0.06);
+  return g;
+}
+
+// update the SMG's digital ammo counter
+export function setCounter(model, n) {
+  const c = model.userData.counter;
+  if (!c || c.last === n) return;
+  c.last = n;
+  const g = c.cv.getContext('2d');
+  g.fillStyle = '#031418'; g.fillRect(0, 0, 64, 32);
+  g.font = 'bold 26px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = n <= 8 ? '#ff5040' : '#55ccff';
+  g.fillText(String(n).padStart(2, '0'), 32, 17);
+  c.ct.needsUpdate = true;
+}
+
+// hands for each held weapon (added only to the view models, not to pickups)
+export function addHands(kind, g) {
+  if (kind === 'wrench') {
+    fist(g, 0, -0.13, 0, 0, 0, 0);
+    forearm(g, [0.03, -0.2, 0.03], [0.1, -0.62, 0.3]);
+  } else if (kind === 'pistol') {
+    fist(g, 0, -0.075, 0.06, 0.22, 0, 0);
+    forearm(g, [0.02, -0.13, 0.11], [0.12, -0.36, 0.55]);
+    fist(g, -0.012, -0.095, 0.07, 0.3, 0.5, 0, true);                    // supporting hand
+    forearm(g, [-0.04, -0.14, 0.11], [-0.32, -0.4, 0.45], true);
+  } else if (kind === 'shotgun') {
+    fist(g, 0, -0.07, 0.1, 0.5, 0, 0);
+    forearm(g, [0.025, -0.12, 0.15], [0.12, -0.38, 0.6]);
+    fist(g, 0, -0.04, -0.32, Math.PI / 2, 0, 0, true);                  // hand on the pump
+    forearm(g, [-0.03, -0.08, -0.29], [-0.3, -0.42, 0.05], true);
+  } else if (kind === 'smg') {
+    fist(g, 0, -0.08, 0.065, 0.25, 0, 0);
+    forearm(g, [0.025, -0.13, 0.12], [0.12, -0.38, 0.58]);
+    fist(g, 0, -0.085, -0.21, 0, 0, 0, true);                            // hand on the foregrip
+    forearm(g, [-0.03, -0.14, -0.18], [-0.3, -0.45, 0.15], true);
+  }
 }
 
 // ---------- creatures (face +Z) ----------
+const CENV = 0.45; // creature reflection strength
+
 export function makeGnasher() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
-  const skin = L(0x8b5a72), belly = L(0xcaa192), tooth = L(0xece6d6), spineM = L(0x4b2c3d);
+  const skin = S(0xffffff, 0.5, 0, { map: skinTex('gn', '#8b5a72', '#4a2338', '#c99ab0'), bumpMap: bumpTex(), bumpScale: 1.2, envMapIntensity: CENV });
+  const belly = S(0xcaa192, 0.6, 0, { bumpMap: bumpTex(), bumpScale: 0.8, envMapIntensity: CENV });
+  const bone = S(0xece6d6, 0.35, 0, { envMapIntensity: CENV });
+  const spineM = S(0x4b2c3d, 0.45, 0.1, { envMapIntensity: CENV });
+  const gum = S(0x5a1018, 0.4, 0), tongue = S(0xb23040, 0.3, 0);
   const eye = new THREE.MeshBasicMaterial({ color: 0xffe14a });
-  const torso = sph(0.42, skin, 0, 0.5, 0); torso.scale.set(1, 0.72, 1.25); body.add(torso);
-  const b2 = sph(0.36, belly, 0, 0.4, 0.06); b2.scale.set(0.88, 0.55, 1.1); body.add(b2);
-  for (let i = 0; i < 4; i++) { const c = cone(0.06, 0.22, spineM, 0, 0.78 - i * 0.03, 0.22 - i * 0.18); c.rotation.x = -0.5; body.add(c); }
-  const head = pivot(body, 0, 0.52, 0.42);
-  head.add(box(0.46, 0.15, 0.36, skin, 0, 0.07, 0.14));
-  const jaw = pivot(head, 0, -0.02, 0);
-  jaw.add(box(0.42, 0.09, 0.34, skin, 0, -0.05, 0.14));
-  for (let i = 0; i < 6; i++) {
-    const x = -0.17 + i * 0.068;
-    const up = cone(0.022, 0.08, tooth, x, -0.01, 0.29); up.rotation.x = Math.PI; head.add(up);
-    jaw.add(cone(0.02, 0.07, tooth, x, 0.0, 0.29));
+  const socket = S(0x1a0a10, 0.3, 0);
+  const torso = sph(0.42, skin, 0, 0.5, 0, 20, 14); torso.scale.set(1, 0.72, 1.25); body.add(torso);
+  const b2 = sph(0.36, belly, 0, 0.4, 0.06, 16, 10); b2.scale.set(0.88, 0.55, 1.1); body.add(b2);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {                 // ribs showing through the skin
+    const r = cyl(0.016, 0.01, 0.28, spineM, s * 0.33, 0.5, 0.22 - i * 0.15, 6); r.rotation.z = s * 0.45; r.rotation.x = 0.2; body.add(r);
   }
-  head.add(sph(0.05, eye, -0.11, 0.16, 0.06, 8, 6));
-  head.add(sph(0.05, eye, 0.11, 0.16, 0.06, 8, 6));
-  head.add(sph(0.04, eye, 0, 0.18, 0.16, 8, 6));
+  for (let i = 0; i < 7; i++) {                                          // back spines
+    const z = 0.32 - i * 0.12, hgt = 0.26 - i * 0.025, y = 0.8 - Math.abs(i - 2) * 0.025;
+    const c = cone(0.05 - i * 0.004, hgt, spineM, 0, y, z); c.rotation.x = -0.55; body.add(c);
+    const t = cone(0.018, 0.07, bone, 0, y + hgt * 0.42, z - hgt * 0.27); t.rotation.x = -0.55; body.add(t);
+  }
+  let tz = -0.5, ty = 0.5, tr = 0.14;                                    // tail
+  for (let i = 0; i < 4; i++) { body.add(sph(tr, skin, 0, ty, tz, 10, 8)); tz -= tr * 1.4; ty += 0.03; tr *= 0.72; }
+  const tip = cone(0.04, 0.16, bone, 0, ty, tz); tip.rotation.x = -Math.PI / 2; body.add(tip);
+  const head = pivot(body, 0, 0.52, 0.42);
+  const skull = sph(0.24, skin, 0, 0.08, 0.1, 16, 12); skull.scale.set(1, 0.5, 0.95); head.add(skull);
+  head.add(box(0.44, 0.07, 0.3, skin, 0, 0.04, 0.16));
+  for (const s of [-1, 1]) { const br = box(0.14, 0.05, 0.09, spineM, s * 0.1, 0.18, 0.1); br.rotation.z = -s * 0.25; head.add(br); }
+  for (const s of [-1, 1]) head.add(sph(0.016, socket, s * 0.05, 0.1, 0.31, 6, 4)); // nostrils
+  head.add(box(0.4, 0.03, 0.28, gum, 0, 0.0, 0.15));
+  const jaw = pivot(head, 0, -0.02, 0);
+  jaw.add(box(0.42, 0.08, 0.34, skin, 0, -0.05, 0.14));
+  jaw.add(box(0.36, 0.02, 0.28, gum, 0, -0.005, 0.14));
+  const tg = sph(0.09, tongue, 0, 0.0, 0.12, 10, 6); tg.scale.set(0.9, 0.3, 1.5); jaw.add(tg);
+  for (let i = 0; i < 8; i++) {
+    const x = -0.175 + i * 0.05, big = i === 0 || i === 7;
+    const up = cone(big ? 0.024 : 0.017, big ? 0.13 : 0.075, bone, x, -0.01, 0.29); up.rotation.x = Math.PI; head.add(up);
+    jaw.add(cone(0.016, big ? 0.1 : 0.065, bone, x, 0.0, 0.29));
+  }
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {                  // side teeth
+    const up = cone(0.014, 0.06, bone, s * 0.2, -0.01, 0.22 - i * 0.06); up.rotation.x = Math.PI; head.add(up);
+  }
+  for (const [x, y, z, r] of [[-0.11, 0.16, 0.06, 0.05], [0.11, 0.16, 0.06, 0.05], [0, 0.18, 0.16, 0.04], [-0.17, 0.13, 0.13, 0.025], [0.17, 0.13, 0.13, 0.025]]) {
+    head.add(sph(r * 1.25, socket, x, y, z - r * 0.35, 8, 6));
+    head.add(sph(r, eye, x, y, z + r * 0.3, 10, 8));
+  }
   const legs = [];
   for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
     const hip = pivot(body, sx * 0.3, 0.46, sz * 0.32);
-    hip.add(box(0.09, 0.3, 0.09, skin, 0, -0.14, 0));
-    const knee = pivot(hip, 0, -0.27, 0);
-    const shin = box(0.07, 0.24, 0.07, spineM, 0, -0.1, sz * 0.05); shin.rotation.x = sz * 0.35; knee.add(shin);
+    hip.add(sph(0.09, skin, 0, 0, 0, 10, 8));
+    limb(hip, [0, 0, 0], [sx * 0.03, -0.27, 0], 0.07, 0.05, skin);
+    const knee = pivot(hip, sx * 0.03, -0.27, 0);
+    knee.add(sph(0.05, spineM, 0, 0, 0, 8, 6));
+    limb(knee, [0, 0, 0], [0, -0.2, sz * 0.09], 0.045, 0.03, spineM);
+    for (let c = -1; c <= 1; c++) { const cl = cone(0.014, 0.08, bone, c * 0.03, -0.21, sz * 0.09 + 0.04); cl.rotation.x = Math.PI / 2; knee.add(cl); }
     hip.rotation.z = sx * 0.25;
     legs.push(hip);
   }
@@ -95,71 +407,100 @@ export function makeGnasher() {
 
 export function makeWarden() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
-  const skin = L(0x5d6b4c), plate = L(0x363d30), claw = L(0xd8d2c0);
+  const skin = S(0xffffff, 0.55, 0, { map: skinTex('wd', '#5d6b4c', '#2c3424', '#8a9a6c'), bumpMap: bumpTex(), bumpScale: 1.2, envMapIntensity: CENV });
+  const plate = S(0x363d30, 0.32, 0.25, { bumpMap: bumpTex(), bumpScale: 0.4, envMapIntensity: CENV });
+  const plateEdge = S(0x5a5a3e, 0.3, 0.3, { envMapIntensity: CENV });
+  const claw = S(0xd8d2c0, 0.3, 0, { envMapIntensity: CENV });
+  const vein = S(0x7a2f2a, 0.4, 0);
   const eye = new THREE.MeshBasicMaterial({ color: 0xff8a1f });
   const legs = {};
   for (const s of [-1, 1]) {
     const hip = pivot(body, s * 0.19, 1.02, 0);
-    hip.add(box(0.15, 0.52, 0.16, skin, 0, -0.25, 0));
+    hip.add(sph(0.1, skin, 0, 0, 0, 10, 8));
+    limb(hip, [0, 0, 0], [0, -0.5, 0.02], 0.095, 0.07, skin);
+    const thighPlate = box(0.16, 0.3, 0.08, plate, 0, -0.2, 0.07); thighPlate.rotation.x = 0.06; hip.add(thighPlate);
     const knee = pivot(hip, 0, -0.5, 0);
-    knee.add(box(0.12, 0.52, 0.12, plate, 0, -0.25, -0.02));
-    knee.add(box(0.14, 0.05, 0.24, plate, 0, -0.5, 0.05));
+    knee.add(sph(0.075, plateEdge, 0, 0, 0.03, 10, 8));
+    limb(knee, [0, 0, 0], [0, -0.48, -0.04], 0.07, 0.055, skin);
+    knee.add(box(0.12, 0.36, 0.07, plate, 0, -0.22, 0.04));
+    knee.add(box(0.15, 0.06, 0.24, plate, 0, -0.5, 0.05));               // hoof
+    for (let c = -1; c <= 1; c++) { const t = cone(0.02, 0.09, claw, c * 0.045, -0.51, 0.19); t.rotation.x = Math.PI / 2; knee.add(t); }
     legs[s] = { hip, knee };
   }
-  body.add(box(0.42, 0.2, 0.26, plate, 0, 1.04, 0));
+  body.add(box(0.42, 0.2, 0.26, plate, 0, 1.04, 0));                     // pelvis
+  body.add(box(0.44, 0.04, 0.28, plateEdge, 0, 1.13, 0));
   const torso = pivot(body, 0, 1.08, 0); torso.rotation.x = 0.35;
-  torso.add(box(0.56, 0.72, 0.36, skin, 0, 0.4, 0));
-  torso.add(box(0.5, 0.28, 0.3, plate, 0, 0.62, -0.08));
-  const hump = sph(0.22, plate, 0, 0.72, -0.16); hump.scale.set(1.4, 0.8, 1); torso.add(hump);
+  const chest = sph(0.32, skin, 0, 0.42, 0, 16, 12); chest.scale.set(0.95, 1.2, 0.62); torso.add(chest);
+  for (let i = 0; i < 4; i++) torso.add(box(0.3 - i * 0.02, 0.07, 0.06, plate, 0, 0.12 + i * 0.09, 0.17)); // abdomen plates
+  torso.add(box(0.5, 0.28, 0.3, plate, 0, 0.62, -0.06));                 // chest armour
+  torso.add(box(0.52, 0.03, 0.31, plateEdge, 0, 0.765, -0.06));
+  for (let i = 0; i < 3; i++) torso.add(box(0.06, 0.02, 0.02, eye, (i - 1) * 0.12, 0.6, 0.1)); // glowing vents
+  const hump = sph(0.22, plate, 0, 0.72, -0.16, 14, 10); hump.scale.set(1.4, 0.8, 1); torso.add(hump);
+  for (let i = 0; i < 3; i++) { const sp = cone(0.04, 0.22 - i * 0.04, claw, (i - 1) * 0.13, 0.86, -0.25); sp.rotation.x = -0.6; torso.add(sp); }
+  for (const s of [-1, 1]) tube(torso, [[s * 0.12, 0.85, -0.25], [s * 0.25, 0.9, -0.15], [s * 0.34, 0.75, -0.02]], 0.018, vein, 10, 5);
   const head = pivot(torso, 0, 0.86, 0.12);
-  const hd = sph(0.17, skin, 0, 0, 0.02); hd.scale.set(1, 0.9, 1.25); head.add(hd);
+  const hd = sph(0.17, skin, 0, 0, 0.02, 14, 10); hd.scale.set(1, 0.9, 1.25); head.add(hd);
+  const crest = box(0.06, 0.08, 0.3, plate, 0, 0.13, -0.02); crest.rotation.x = -0.2; head.add(crest);
+  for (let i = 0; i < 3; i++) { const c = cone(0.025, 0.12, claw, 0, 0.2 - i * 0.02, 0.06 - i * 0.1); c.rotation.x = -0.7; head.add(c); }
   for (const [x, y] of [[-0.07, 0.05], [0.07, 0.05], [-0.04, -0.03], [0.04, -0.03]]) head.add(sph(0.035, eye, x, y, 0.2, 8, 6));
-  const mouth = box(0.14, 0.04, 0.04, eye, 0, -0.1, 0.19); head.add(mouth);
+  head.add(box(0.14, 0.04, 0.04, eye, 0, -0.1, 0.19));
+  for (const s of [-1, 1]) { const md = cone(0.022, 0.12, claw, s * 0.09, -0.14, 0.2); md.rotation.set(Math.PI * 0.85, 0, s * 0.3); head.add(md); }
   const arms = {};
   for (const s of [-1, 1]) {
     const sh = pivot(torso, s * 0.36, 0.66, 0);
-    sh.add(box(0.11, 0.56, 0.11, skin, 0, -0.27, 0));
+    const pad = sph(0.13, plate, 0, 0.02, 0, 12, 8); pad.scale.set(1.1, 0.8, 1); sh.add(pad);
+    const spike = cone(0.03, 0.14, claw, s * 0.08, 0.1, 0); spike.rotation.z = -s * 0.7; sh.add(spike);
+    limb(sh, [0, 0, 0], [0, -0.54, 0], 0.07, 0.055, skin);
     const el = pivot(sh, 0, -0.54, 0);
-    el.add(box(0.1, 0.5, 0.1, plate, 0, -0.24, 0));
-    for (let i = -1; i <= 1; i++) { const c = cone(0.025, 0.16, claw, i * 0.035, -0.55, 0.02); c.rotation.x = Math.PI; el.add(c); }
+    el.add(sph(0.06, plateEdge, 0, 0, 0, 8, 6));
+    limb(el, [0, 0, 0], [0, -0.48, 0.01], 0.06, 0.05, skin);
+    el.add(box(0.1, 0.4, 0.08, plate, 0, -0.22, 0.03));
+    el.add(box(0.03, 0.36, 0.04, plateEdge, 0, -0.22, 0.075));
+    for (let i = -1; i <= 1; i++) { const c = cone(0.028, 0.22, claw, i * 0.035, -0.6, 0.03); c.rotation.x = Math.PI - 0.25; el.add(c); }
+    const wsp = cone(0.02, 0.1, claw, 0, -0.35, -0.06); wsp.rotation.x = -2.2; el.add(wsp);
     sh.rotation.z = s * 0.12;
     arms[s] = { sh, el };
   }
   return { root, body, torso, head, legs, arms, skin, eye };
 }
 
-export function makeSMG() {
-  const g = new THREE.Group();
-  const dark = L(0x1f2326), mid = L(0x3d454c), accent = L(0x2f5d73);
-  g.add(box(0.055, 0.075, 0.3, mid, 0, 0.01, -0.06));
-  g.add(box(0.05, 0.03, 0.26, dark, 0, 0.06, -0.06));
-  const b = cyl(0.015, 0.015, 0.16, dark, 0, 0.015, -0.28); b.rotation.x = Math.PI / 2; g.add(b);
-  const mag = box(0.035, 0.16, 0.05, dark, 0, -0.1, -0.1); mag.rotation.x = -0.15; g.add(mag);
-  const grip = box(0.04, 0.12, 0.05, dark, 0, -0.08, 0.06); grip.rotation.x = 0.25; g.add(grip);
-  g.add(box(0.03, 0.06, 0.04, accent, 0, -0.05, -0.2));
-  g.add(box(0.04, 0.05, 0.18, dark, 0, 0.0, 0.18));
-  g.add(box(0.012, 0.03, 0.012, new THREE.MeshBasicMaterial({ color: 0x55ccff }), 0, 0.085, -0.02));
-  g.userData.muzzle = new THREE.Vector3(0, 0.015, -0.37);
-  return g;
-}
-
 // Station security turret (faces +Z when yaw = 0)
 export function makeTurret() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
-  const metal = L(0x5d646a), dark = L(0x24282b), yellow = L(0xc9a020);
-  const skin = L(0x4a5156);
+  const sc = scratchTex();
+  const metal = S(0x6d757b, 0.35, 0.85, { roughnessMap: sc }), dark = S(0x24282b, 0.45, 0.7);
+  const skin = S(0x4a5156, 0.4, 0.75, { roughnessMap: sc });
+  const stripes = S(0xffffff, 0.5, 0.2, { map: hazardTex() });
+  const rubber = S(0x111111, 0.9, 0), cable = S(0x1a1a1a, 0.6, 0);
+  body.add(cyl(0.34, 0.38, 0.04, dark, 0, 0.02, 0, 20));
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; body.add(cyl(0.015, 0.015, 0.02, metal, Math.sin(a) * 0.3, 0.05, Math.cos(a) * 0.3, 6)); }
   for (let i = 0; i < 3; i++) {
     const a = i * Math.PI * 2 / 3;
-    const leg = box(0.06, 0.75, 0.06, dark, Math.sin(a) * 0.25, 0.33, Math.cos(a) * 0.25);
-    leg.rotation.x = Math.cos(a) * 0.35; leg.rotation.z = -Math.sin(a) * 0.35; body.add(leg);
+    limb(body, [Math.sin(a) * 0.32, 0.04, Math.cos(a) * 0.32], [Math.sin(a) * 0.1, 0.7, Math.cos(a) * 0.1], 0.03, 0.025, dark, 8);
+    body.add(box(0.1, 0.03, 0.1, rubber, Math.sin(a) * 0.32, 0.05, Math.cos(a) * 0.32));
   }
-  body.add(cyl(0.12, 0.16, 0.25, metal, 0, 0.75, 0));
+  body.add(cyl(0.12, 0.16, 0.25, metal, 0, 0.75, 0, 16));
+  add(body, torus(0.14, 0.02, dark, 0, 0.88, 0), Math.PI / 2);
+  const ammo = box(0.16, 0.14, 0.12, stripes, 0.2, 0.62, -0.05); body.add(ammo);
+  tube(body, [[0.2, 0.7, -0.05], [0.24, 0.85, 0.02], [0.12, 0.95, 0.0]], 0.015, cable, 10, 5);
+  tube(body, [[-0.3, 0.04, 0.1], [-0.18, 0.4, 0.05], [-0.13, 0.75, 0.0]], 0.012, cable, 10, 5);
   const head = pivot(body, 0, 0.95, 0);
   head.add(box(0.42, 0.32, 0.5, skin, 0, 0.05, 0));
-  head.add(box(0.44, 0.06, 0.52, yellow, 0, 0.18, 0));
-  for (const s of [-1, 1]) { const b = cyl(0.035, 0.035, 0.4, dark, s * 0.09, 0.0, 0.42); b.rotation.x = Math.PI / 2; head.add(b); }
+  head.add(box(0.44, 0.06, 0.52, stripes, 0, 0.18, 0));
+  const face = box(0.4, 0.22, 0.06, metal, 0, 0.06, 0.26); face.rotation.x = -0.15; head.add(face);
+  for (let i = 0; i < 4; i++) head.add(box(0.005, 0.012, 0.3, dark, 0.212, 0.0 - i * 0.03 + 0.08, -0.02));
+  for (let i = 0; i < 4; i++) head.add(box(0.005, 0.012, 0.3, dark, -0.212, 0.0 - i * 0.03 + 0.08, -0.02));
+  for (const s of [-1, 1]) {
+    head.add(zcyl(0.035, 0.4, dark, s * 0.09, 0.0, 0.42));
+    head.add(zcyl(0.05, 0.16, metal, s * 0.09, 0.0, 0.34, 12));
+    for (let i = 0; i < 3; i++) head.add(box(0.012, 0.012, 0.022, rubber, s * 0.09 + s * 0.045, 0, 0.29 + i * 0.04));
+    head.add(zcyl(0.02, 0.01, rubber, s * 0.09, 0.0, 0.625, 10));
+  }
+  head.add(cyl(0.006, 0.006, 0.25, dark, -0.15, 0.32, -0.15, 5));         // antenna
+  head.add(sph(0.012, new THREE.MeshBasicMaterial({ color: 0xff3020 }), -0.15, 0.45, -0.15, 6, 4));
   const eye = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
-  head.add(sph(0.05, eye, 0, 0.1, 0.26, 8, 6));
+  head.add(torus(0.065, 0.012, dark, 0, 0.1, 0.29));
+  head.add(sph(0.05, eye, 0, 0.1, 0.27, 10, 8));
   const laser = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 4), new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
   laser.rotation.x = Math.PI / 2; laser.position.set(0, 0.1, 0.8); laser.visible = false;
   head.add(laser);
@@ -169,21 +510,36 @@ export function makeTurret() {
 // Floating, swollen creature that bursts when close
 export function makeBloater() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
-  const skin = L(0xa8b25a, { transparent: true, opacity: 0.88, emissive: 0x1a2200 });
-  const vein = L(0x5b3a4a);
-  const sac = sph(0.48, skin, 0, 0, 0, 16, 12); sac.scale.set(1, 0.9, 1); body.add(sac);
+  const skin = S(0xa8b25a, 0.25, 0, { transparent: true, opacity: 0.85, emissive: 0x1a2200, bumpMap: bumpTex(), bumpScale: 1, envMapIntensity: 0.8 });
+  const vein = S(0x5b3a4a, 0.4, 0);
+  const core = new THREE.MeshBasicMaterial({ color: 0xd8ff40 });
+  const sac = sph(0.48, skin, 0, 0, 0, 24, 16); sac.scale.set(1, 0.9, 1); body.add(sac);
+  seed = 5;
+  for (let i = 0; i < 8; i++) {                                          // veins over the sac
+    const a0 = rnd() * 6.3, pts = [];
+    for (let k = 0; k < 5; k++) {
+      const a = a0 + k * 0.35 + (rnd() - 0.5) * 0.3, el = -0.9 + k * 0.4;
+      pts.push([Math.cos(a) * Math.cos(el) * 0.47, Math.sin(el) * 0.43, Math.sin(a) * Math.cos(el) * 0.47]);
+    }
+    tube(body, pts, 0.014, vein, 12, 5);
+  }
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4, y = (i / 9 - 0.5) * 0.6;
-    body.add(sph(0.08 + (i % 3) * 0.03, vein, Math.cos(a) * 0.42, y, Math.sin(a) * 0.42, 6, 5));
+    body.add(sph(0.06 + (i % 3) * 0.025, vein, Math.cos(a) * 0.43, y, Math.sin(a) * 0.43, 8, 6));
+    if (i % 2 === 0) body.add(sph(0.03, core, Math.cos(a + 0.6) * 0.45, y + 0.1, Math.sin(a + 0.6) * 0.45, 6, 4)); // glowing pustules
   }
-  const core = new THREE.MeshBasicMaterial({ color: 0xd8ff40 });
-  body.add(sph(0.16, core, 0, 0, 0, 10, 8));
+  body.add(sph(0.16, core, 0, 0, 0, 12, 10));
   const eye = new THREE.MeshBasicMaterial({ color: 0xff5a30 });
-  body.add(sph(0.07, eye, -0.13, 0.12, 0.42, 8, 6)); body.add(sph(0.07, eye, 0.13, 0.12, 0.42, 8, 6));
+  const lid = S(0x6b5a3a, 0.5, 0);
+  for (const s of [-1, 1]) { body.add(sph(0.09, lid, s * 0.13, 0.12, 0.39, 8, 6)); body.add(sph(0.07, eye, s * 0.13, 0.12, 0.42, 10, 8)); }
+  const mouth = box(0.16, 0.03, 0.04, S(0x2a0a0a, 0.5, 0), 0, -0.08, 0.45); body.add(mouth);
   const tendrils = [];
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3, t = pivot(body, Math.cos(a) * 0.25, -0.35, Math.sin(a) * 0.25);
-    t.add(cyl(0.025, 0.01, 0.7, vein, 0, -0.35, 0, 5));
+    t.add(cyl(0.03, 0.02, 0.3, vein, 0, -0.15, 0, 6));
+    t.add(cyl(0.02, 0.012, 0.3, vein, 0.02, -0.44, 0, 6));
+    t.add(cyl(0.012, 0.004, 0.25, vein, 0.03, -0.71, 0, 5));
+    t.add(sph(0.02, core, 0.03, -0.84, 0, 6, 4));
     tendrils.push(t);
   }
   return { root, body, skin, eye, core, tendrils };

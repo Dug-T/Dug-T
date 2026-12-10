@@ -38,6 +38,10 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - **Bloaters** (Chapter 2): floating sacs that drift towards you, swell up and burst in a toxic blast. If you shoot one first, the blast can hurt the creatures around it.
   - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
+- **Graphics:**
+  - High quality (the default on computers) adds bloom around bright lights, soft beams of light under the lamps, floating dust, colour grading, a vignette, film grain and a red edge when you're hurt.
+  - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Rourke's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
+  - Switch to Low in the pause menu if the game runs slowly (Low is the default on phones and tablets).
 - **Difficulty:**
   - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
   - Easy: you take about a third of the damage, creatures are weaker and there are fewer of them, medkits heal more, you heal back to full a few seconds after the fighting stops, and twice per checkpoint a hit that would kill you leaves you on 1 health instead.
@@ -64,6 +68,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - `js/models.js`: weapon and creature models built from primitives
 - `js/physics.js`: box collision and ray casting
 - `js/fx.js`: particles, bullet holes, splats and flash lights
+- `js/post.js`: post-processing (bloom, grading, vignette, film grain)
 - `js/audio.js`: synthesised sound effects and ambient loops
 - `js/voice.js`: spoken dialogue (character voice profiles on top of the Web Speech API)
 - `js/textures.js`: canvas-painted textures and signs

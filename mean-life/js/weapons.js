@@ -1,6 +1,6 @@
 // The player's arsenal: view models, firing, reloading and switching.
 import * as THREE from 'three';
-import { makeWrench, makePistol, makeShotgun, makeSMG } from './models.js';
+import { makeWrench, makePistol, makeShotgun, makeSMG, addHands, setCounter } from './models.js';
 
 export const WDEFS = {
   wrench: { name: 'PIPE WRENCH', slot: 1, melee: true, rate: 0.48, dmg: 28, range: 2.1,
@@ -20,7 +20,18 @@ export class Weapons {
     this.holder = new THREE.Group();
     game.vmScene.add(this.holder);
     this.models = { wrench: makeWrench(), pistol: makePistol(), shotgun: makeShotgun(), smg: makeSMG() };
-    for (const m of Object.values(this.models)) { m.visible = false; this.holder.add(m); }
+    for (const [k, m] of Object.entries(this.models)) { addHands(k, m); m.visible = false; this.holder.add(m); }
+    // spent casings flying out of the ejection port
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 1 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xb3201a, roughness: 0.5 });
+    this.casings = [];
+    for (let i = 0; i < 10; i++) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 8), brass);
+      c.visible = false; this.holder.add(c);
+      this.casings.push({ mesh: c, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0 });
+    }
+    this.shellGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.05, 8); this.casingGeo = this.casings[0].mesh.geometry;
+    this.brass = brass; this.red = red; this.ejectT = -1;
     const fm = new THREE.MeshBasicMaterial({ map: game.T.flash, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), fm);
     this.flash.visible = false;
@@ -154,9 +165,36 @@ export class Weapons {
     if (anyHit) g.stats.hits++;
     g.fx.flash(cam.position.x, cam.position.y, cam.position.z, 0xffc070, this.cur === 'shotgun' ? 30 : 16, 0.07);
     g.vmFlash = 0.07;
+    if (this.cur === 'shotgun') this.ejectT = 0.35; else this.eject();
     // pitch kick
     P.pitch += this.cur === 'shotgun' ? 0.035 : this.cur === 'smg' ? 0.006 : 0.012;
     if (this.cur === 'smg') P.yaw += (Math.random() - 0.5) * 0.006;
+  }
+
+  eject() {
+    const m = this.models[this.cur];
+    if (!m || !m.userData.eject) return;
+    const c = this.casings.find(c => c.life <= 0) || this.casings[0];
+    const sh = !!m.userData.shell;
+    c.mesh.geometry = sh ? this.shellGeo : this.casingGeo;
+    c.mesh.material = sh ? this.red : this.brass;
+    c.mesh.position.copy(m.userData.eject).multiplyScalar(m.scale.x).applyEuler(m.rotation).add(m.position);
+    c.vel.set(0.9 + Math.random() * 0.5, 0.8 + Math.random() * 0.5, 0.2 + Math.random() * 0.3);
+    c.spin.set(Math.random() * 20, Math.random() * 20, 10 + Math.random() * 20);
+    c.mesh.rotation.set(0, 0, Math.PI / 2);
+    c.life = 0.8; c.mesh.visible = true;
+  }
+
+  updateCasings(dt) {
+    if (this.ejectT > 0) { this.ejectT -= dt; if (this.ejectT <= 0) this.eject(); }
+    for (const c of this.casings) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      c.vel.y -= 6 * dt;
+      c.mesh.position.addScaledVector(c.vel, dt);
+      c.mesh.rotation.x += c.spin.x * dt; c.mesh.rotation.y += c.spin.y * dt; c.mesh.rotation.z += c.spin.z * dt;
+      if (c.life <= 0) c.mesh.visible = false;
+    }
   }
 
   meleeHit() {
@@ -168,6 +206,8 @@ export class Weapons {
   animate(dt, input) {
     const g = this.g, P = g.player, d = this.def;
     const m = this.models[this.cur];
+    this.updateCasings(dt);
+    setCounter(this.models.smg, P.mag.smg);
     if (!d || !m) return;
     const hs = P.grounded ? Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5) : 0;
     this.bobT += dt * (4 + hs * 6);

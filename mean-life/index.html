@@ -82,7 +82,7 @@
   #diffs button:hover, #voiceTest:hover { border-color: var(--hud); color: #fff; }
   #diffs button.cur { border-color: var(--hud); color: #000; background: var(--hud); }
   #voiceRow { margin-top: 14px; display: flex; align-items: center; gap: 12px; color: #bbb; font-size: 14px; flex-wrap: wrap; justify-content: center; }
-  #diffSel { background: #222; color: #eee; border: 1px solid #555; font-family: inherit; padding: 4px; }
+  #diffSel, #gfxSel { background: #222; color: #eee; border: 1px solid #555; font-family: inherit; padding: 4px; }
   #chapters { margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   #chapters a { color: #bbb; text-decoration: none; border: 1px solid #555; padding: 6px 14px; font-size: 14px; letter-spacing: 1px; }
   #chapters a:hover { border-color: var(--hud); color: #fff; }
@@ -179,6 +179,7 @@
   <div class="opts">
     <label for="sens">Mouse / look sensitivity</label><input type="range" id="sens" min="0.3" max="3" step="0.05">
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
+    <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, film grain)</option><option value="low">Low (faster)</option></select>
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
