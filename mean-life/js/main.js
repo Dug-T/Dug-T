@@ -46,6 +46,24 @@ if (chNum !== asked || (params.has('ch') && chNum === 1 && !devMode)) history.re
 const chapter = (await import(`./chapters/ch${chNum}.js`)).default;
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
+// Phones where the page can't turn to landscape by itself (Facebook's and Instagram's in-app browsers can't
+// go full screen or lock the orientation, and the Facebook app on iPhone stays upright): while the phone is
+// held upright, the whole game is drawn turned sideways, so turning the phone gives landscape.
+const inApp = /FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger/i.test(navigator.userAgent);
+if (isTouch && inApp) document.body.classList.add('fbTip');
+let rotPref = localStorage.getItem('ml_rot') || 'auto';
+let rotated = false, viewW = innerWidth, viewH = innerHeight;
+function applyRotation() {
+  rotated = isTouch && rotPref !== 'off' && innerHeight > innerWidth;
+  const b = document.body, st = b.style;
+  b.classList.toggle('rotated', rotated);
+  viewW = rotated ? innerHeight : innerWidth; viewH = rotated ? innerWidth : innerHeight;
+  if (rotated) { st.width = viewW + 'px'; st.height = viewH + 'px'; st.setProperty('--W', viewW + 'px'); st.setProperty('--H', viewH + 'px'); }
+  else { st.width = st.height = ''; }
+}
+applyRotation();
+// a touch point in the game's own (landscape) coordinates
+const tp = (t) => (rotated ? { x: t.clientY, y: innerWidth - t.clientX } : { x: t.clientX, y: t.clientY });
 
 // ---------- renderer & scenes ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !isTouch, powerPreference: 'high-performance' });
@@ -369,18 +387,19 @@ canvas.addEventListener('click', () => { if (game.state === 'play' && !locked) l
 if (isTouch) {
   const joy = $('joy'), knob = $('knob'), look = $('look');
   let jid = null, jx = 0, jy = 0, lid = null, lx = 0, ly = 0;
-  joy.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; jid = t.identifier; jx = t.clientX; jy = t.clientY; e.preventDefault(); }, { passive: false });
-  look.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; lid = t.identifier; lx = t.clientX; ly = t.clientY; e.preventDefault(); }, { passive: false });
+  joy.addEventListener('touchstart', (e) => { const t = e.changedTouches[0], q = tp(t); jid = t.identifier; jx = q.x; jy = q.y; e.preventDefault(); }, { passive: false });
+  look.addEventListener('touchstart', (e) => { const t = e.changedTouches[0], q = tp(t); lid = t.identifier; lx = q.x; ly = q.y; e.preventDefault(); }, { passive: false });
   addEventListener('touchmove', (e) => {
     for (const t of e.changedTouches) {
+      const q = tp(t);
       if (t.identifier === jid) {
-        let dx = t.clientX - jx, dy = t.clientY - jy; const d = Math.hypot(dx, dy), max = 55;
+        let dx = q.x - jx, dy = q.y - jy; const d = Math.hypot(dx, dy), max = 55;
         if (d > max) { dx *= max / d; dy *= max / d; }
         knob.style.transform = `translate(${dx}px, ${dy}px)`;
         input.strafe = dx / max; input.fwd = -dy / max;
         input.sprint = d > max * 0.98 && dy < -40;
       } else if (t.identifier === lid) {
-        input.lookDX += (t.clientX - lx) * 2.2; input.lookDY += (t.clientY - ly) * 2.2; lx = t.clientX; ly = t.clientY;
+        input.lookDX += (q.x - lx) * 2.2; input.lookDY += (q.y - ly) * 2.2; lx = q.x; ly = q.y;
       }
     }
   }, { passive: false });
@@ -394,7 +413,7 @@ if (isTouch) {
     const act = b.dataset.act;
     b.addEventListener('touchstart', (e) => {
       e.preventDefault(); e.stopPropagation();
-      const t = e.changedTouches[0]; if (act === 'fire') { lid = t.identifier; lx = t.clientX; ly = t.clientY; }
+      const t = e.changedTouches[0], q = tp(t); if (act === 'fire') { lid = t.identifier; lx = q.x; ly = q.y; }
       if (act === 'fire') input.fire = true;
       else if (act === 'crouch') input.crouch = !input.crouch;
       else pressed.add('T_' + act);
@@ -900,6 +919,9 @@ sensEl.value = sens; volEl.value = vol;
 sensEl.addEventListener('input', () => { sens = parseFloat(sensEl.value); localStorage.setItem('ml_sens', sens); });
 volEl.addEventListener('input', () => { vol = parseFloat(volEl.value); sound.setVolume(vol); voice.volume = Math.min(1, vol * 1.2); localStorage.setItem('ml_vol', vol); });
 voice.volume = Math.min(1, vol * 1.2);
+const rotEl = $('rotSel');
+rotEl.value = rotPref;
+rotEl.addEventListener('change', () => { rotPref = rotEl.value; localStorage.setItem('ml_rot', rotPref); resize(); });
 const gfxEl = $('gfxSel');
 gfxEl.value = gfx;
 gfxEl.addEventListener('change', () => { gfx = gfxEl.value; localStorage.setItem('ml_gfx', gfx); });
@@ -934,13 +956,14 @@ function showWin() {
 
 // ---------- main loop ----------
 function resize() {
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = vmCam.aspect = innerWidth / innerHeight;
+  applyRotation();
+  renderer.setSize(viewW, viewH);
+  camera.aspect = vmCam.aspect = viewW / viewH;
   camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
-  fx.setScale(innerHeight * renderer.getPixelRatio(), camera.fov);
+  fx.setScale(viewH * renderer.getPixelRatio(), camera.fov);
   const pr = renderer.getPixelRatio();
-  post.setSize(Math.floor(innerWidth * pr), Math.floor(innerHeight * pr));
-  dust.uniforms.scale.value = innerHeight * pr;
+  post.setSize(Math.floor(viewW * pr), Math.floor(viewH * pr));
+  dust.uniforms.scale.value = viewH * pr;
 }
 addEventListener('resize', resize);
 resize();

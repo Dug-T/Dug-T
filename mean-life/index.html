@@ -128,7 +128,7 @@
     .tag { margin-top: 4px; }
     #diffRow { margin-top: 10px; }
     .btn { margin-top: 12px; padding: 10px 40px; font-size: 19px; }
-    #title .controls, #title .note:not(#iosTip) { display: none; }
+    #title .controls, #title .note:not(#iosTip):not(#fbTip) { display: none; }
     #voiceRow { margin-top: 8px; }
     #pause h2 { font-size: 30px; margin-bottom: 0; }
     .opts { gap: 6px 14px; margin-top: 6px; font-size: 14px; }
@@ -140,6 +140,26 @@
   #objective { left: calc(22px + env(safe-area-inset-left)); }
   #pauseBtn { right: calc(12px + env(safe-area-inset-right)); }
   body.touch #vitals { left: 50%; }
+  /* held upright where the page can't turn itself (Facebook / Instagram in-app browsers, iPhone Safari):
+     the whole game is drawn turned sideways, so turning the phone gives landscape. --W and --H are the
+     landscape width and height, set by the game. */
+  body.rotated { position: fixed; left: 0; top: 0; transform-origin: 0 0; transform: translateX(var(--H)) rotate(90deg); }
+  body.rotated #joy { width: calc(var(--W) * 0.42); height: calc(var(--H) * 0.6); }
+  body.rotated #look { width: calc(var(--W) * 0.58); height: var(--H); }
+  body.rotated #subs { max-width: calc(var(--W) * 0.7); }
+  body.rotated .logo .pbr { display: none; }
+  body.rotated .logo { font-size: min(calc(var(--W) * 0.085), calc(var(--H) * 0.17)); white-space: nowrap; }
+  body.rotated .tag { margin-top: 4px; font-size: 13px; }
+  body.rotated #diffRow { margin-top: 10px; }
+  body.rotated .btn { margin-top: 12px; padding: 10px 40px; font-size: 19px; }
+  body.rotated #title .controls, body.rotated #title .note:not(#iosTip):not(#fbTip) { display: none; }
+  body.rotated #voiceRow { margin-top: 8px; }
+  body.rotated #pause h2 { font-size: 30px; margin-bottom: 0; }
+  body.rotated .opts { gap: 6px 14px; margin-top: 6px; font-size: 14px; }
+  body.rotated #pause .btn { margin-top: 10px; }
+  #fbTip { display: none; color: var(--hud2); }
+  body.fbTip #fbTip { display: block; }
+  body.fbTip #iosTip { display: none; }
 </style>
 </head>
 <body>
@@ -204,6 +224,7 @@
     <b>1–5 / wheel / Q</b><span>weapons</span>
     <b>Esc</b><span>pause</span>
   </div>
+  <div class="note" id="fbTip">Playing inside Facebook? Turn your phone sideways to play in landscape. For true full screen, tap <b>⋯</b> → <b>Open in browser</b>.</div>
   <div class="note" id="iosTip">On iPhone, for true full screen tap Share → <b>Add to Home Screen</b> and play from the home-screen icon.</div>
   <div class="note">Halvorsen Deep Station. You're Douglas, a maintenance tech who picked the wrong morning to come to work. The story plays in order: finish a chapter to unlock the next.</div>
   <div class="copy">© 2026 Douglas Thomson. All rights reserved.</div>
@@ -216,6 +237,7 @@
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
     <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, shadows, glossy floors)</option><option value="low">Low (faster)</option></select>
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
+    <label for="rotSel">Landscape when phone is upright</label><select id="rotSel"><option value="auto">On (turn the game sideways)</option><option value="off">Off</option></select>
     <label>Full screen</label><span><button class="btn alt" id="fsBtn" style="margin:0">TOGGLE</button></span>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
