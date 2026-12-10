@@ -112,6 +112,8 @@ export class Sound {
       case 'sizzle': N({ dur: 0.25, type: 'highpass', f0: 3000, vol: 0.18 }); break;
       case 'breaker': S({ type: 'square', f0: 90, f1: 50, dur: 0.15, vol: 0.5 }); N({ dur: 0.2, f0: 1500, f1: 200, vol: 0.8 }); S({ type: 'sawtooth', f0: 60, dur: 1.2, vol: 0.1, delay: 0.15, attack: 0.3 }); break;
       case 'powerUp': S({ type: 'sawtooth', f0: 40, f1: 120, dur: 2.5, vol: 0.35, attack: 0.8 }); S({ f0: 200, f1: 900, dur: 2.2, vol: 0.15, attack: 1 }); N({ dur: 0.4, f0: 2000, f1: 300, vol: 0.6, delay: 2.0 }); break;
+      case 'chime': S({ f0: 784, dur: 0.9, vol: 0.16, attack: 0.01 }); S({ f0: 1568, dur: 0.5, vol: 0.03 }); S({ f0: 622, dur: 1.2, vol: 0.16, attack: 0.01, delay: 0.45 }); S({ f0: 1244, dur: 0.6, vol: 0.03, delay: 0.45 }); break;
+      case 'paper': N({ dur: 0.16, type: 'highpass', f0: 2500, f1: 4000, vol: 0.22 }); N({ dur: 0.12, type: 'bandpass', f0: 1800, q: 0.8, vol: 0.12, delay: 0.08 }); break;
       case 'radio': N({ dur: 0.12, type: 'bandpass', f0: 2200, q: 1.5, vol: 0.35 }); S({ type: 'square', f0: 1800, dur: 0.04, vol: 0.05 }); break;
       case 'radioEnd': N({ dur: 0.18, type: 'bandpass', f0: 1800, f1: 900, q: 1.5, vol: 0.3 }); S({ type: 'square', f0: 1200, dur: 0.05, vol: 0.06, delay: 0.05 }); break;
       case 'flashlight': S({ type: 'square', f0: 2200, dur: 0.02, vol: 0.06 }); break;

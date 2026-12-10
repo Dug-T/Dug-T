@@ -160,6 +160,20 @@
   #fbTip { display: none; color: var(--hud2); }
   body.fbTip #fbTip { display: block; }
   body.fbTip #iosTip { display: none; }
+  /* a note picked up off the floor */
+  .tc { display: none; } body.touch .tc { display: inline; } body.touch .kb { display: none; }
+  #noteBox { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.55); z-index: 30; }
+  #noteBox.show { display: flex; }
+  #noteBox .paper { position: relative; width: min(440px, 84vw); max-height: 84vh; overflow: auto; padding: 26px 28px 18px 44px; color: #2a2620; transform: rotate(-1.2deg);
+    background: repeating-linear-gradient(#f1e8d0 0 23px, #b9c4dc 23px 24px), #f1e8d0; box-shadow: 0 10px 40px rgba(0,0,0,.7), inset 0 0 40px rgba(120,90,40,.18);
+    font-family: 'Courier New', Courier, monospace; font-size: 15px; line-height: 24px; }
+  #noteBox .paper::before { content: ''; position: absolute; left: 30px; top: 0; bottom: 0; width: 2px; background: #c9493a; opacity: .7; }
+  #noteTitle { margin: 0 0 6px; font-size: 17px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; color: #1d1a16; }
+  #noteText { margin: 0; white-space: pre-wrap; }
+  #noteCount { display: block; margin-top: 14px; font-size: 12px; color: #6b6355; letter-spacing: 1px; }
+  #noteHint { position: absolute; bottom: 7%; left: 0; right: 0; text-align: center; color: #ddd; font-size: 13px; letter-spacing: 2px; text-shadow: 0 0 6px #000; }
+  body.touch #noteBox .paper { font-size: 13px; line-height: 20px; background: repeating-linear-gradient(#f1e8d0 0 19px, #b9c4dc 19px 20px), #f1e8d0; padding: 16px 18px 12px 38px; }
+  body.rotated #noteBox .paper { max-height: calc(var(--H) * 0.82); width: min(440px, calc(var(--W) * 0.84)); }
 </style>
 </head>
 <body>
@@ -175,6 +189,7 @@
   <div id="subs"></div>
   <div id="prompt"></div>
   <div id="pickupMsg"></div>
+  <div id="noteBox"><div class="paper"><h3 id="noteTitle"></h3><p id="noteText"></p><span id="noteCount"></span></div><div id="noteHint"><span class="kb">PRESS E OR CLICK TO PUT IT DOWN</span><span class="tc">TAP TO PUT IT DOWN</span></div></div>
   <div id="cardIcon">▣ KEYCARD</div>
   <div class="hudbox" id="vitals">
     <div class="stat" id="hpBox"><span class="lbl">HEALTH</span><span class="val" id="hpVal">100</span></div>

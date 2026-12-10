@@ -1,5 +1,6 @@
 // Post-processing: HDR scene target -> bloom (two blur levels) -> final grade
-// (tone mapping, chromatic fringe, vignette, film grain, damage tint, frost on the lens).
+// (tone mapping, chromatic fringe, vignette, film grain, damage tint, frost on the lens,
+// and the ripple of an explosion's shockwave).
 import * as THREE from 'three';
 
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -28,6 +29,7 @@ const FINAL = `
 uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
 uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost;
 uniform vec2 res, sun;
+uniform vec4 shock; // the shockwave: centre on screen, age (0 to 1), strength
 uniform vec3 rayColor;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -46,7 +48,19 @@ void main() {
     cr = abs(vnoise(q * 3.3 + 7.0) - 0.5) * 2.0 * (0.6 + 0.4 * abs(vnoise(q * 11.0) - 0.5) * 2.0);
     uv += (vec2(vnoise(q * 4.0 + 3.1), vnoise(q * 4.0 + 9.7)) - 0.5) * 0.045 * fr;
   }
-  vec2 off = d * fringe * r2;
+  // an explosion's shockwave: a ring of bent light racing outwards, with a little heat shimmer inside it
+  float sh = 0.0;
+  if (shock.w > 0.0) {
+    vec2 asp = vec2(res.x / res.y, 1.0);
+    vec2 sd = (uv - shock.xy) * asp;
+    float dist = length(sd), rad = shock.z * 0.75;
+    float ring = exp(-pow((dist - rad) / (0.03 + shock.z * 0.05), 2.0)) * (1.0 - shock.z) * shock.w;
+    float heat = smoothstep(rad, 0.0, dist) * (1.0 - shock.z) * shock.w * 0.004;
+    uv -= (sd / max(dist, 1e-4)) / asp * ring * 0.03;
+    uv += vec2(sin(vUv.y * 90.0 + time * 30.0), cos(vUv.x * 80.0 + time * 26.0)) * heat;
+    sh = ring;
+  }
+  vec2 off = d * (fringe + sh * 0.05) * r2;
   vec3 c;
   c.r = texture2D(tScene, uv - off).r;
   c.g = texture2D(tScene, uv).g;
@@ -123,7 +137,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
+      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -137,6 +151,14 @@ export class Post {
     this.a1.setSize(aw, ah); this.a2.setSize(aw, ah);
     this.b1.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1)); this.b2.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
     this.final.uniforms.res.value.set(w, h);
+  }
+
+  // start a shockwave at a point in the world (it follows the camera while it lasts)
+  shock(camera, x, y, z, strength = 1) {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    const dist = camera.position.distanceTo(new THREE.Vector3(x, y, z));
+    if (v.z > 1 || dist > 40) return;
+    this.sh = { camera, p: new THREE.Vector3(x, y, z), t0: -1, s: strength * Math.min(1, 9 / (dist + 3)) * 1.6 };
   }
 
   // call before drawing the frame's scenes
@@ -160,6 +182,15 @@ export class Post {
     this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
     const u = this.final.uniforms;
     u.time.value = time; u.hurt.value = hurt;
+    u.shock.value.w = 0;
+    if (this.sh) {
+      const S = this.sh;
+      if (S.t0 < 0) S.t0 = time;
+      const age = (time - S.t0) / 0.7;
+      const v = S.p.clone().project(S.camera);
+      if (age >= 1) this.sh = null;
+      else if (v.z < 1) u.shock.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5, age, S.s);
+    }
     this.pass(this.final, null);
   }
 }

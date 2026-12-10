@@ -292,6 +292,10 @@ export class Gravity {
           const dmg = Math.min(140, sp0 * p.mass * 4.5);
           const n = Math.hypot(v.x, v.z) || 1;
           e.hurt(dmg, v.x / n, v.z / n, 'body', { x: e.pos.x, y: p.pos.y + p.h / 2, z: e.pos.z });
+          if (!e.alive && g.bark && e.kind !== 'turret' && e.kind !== 'anchor') {
+            const L = p.kind === 'barrel' ? ['Special delivery!', 'Return to sender.'] : ['Health and safety would not approve.', 'Lift with your legs. Or, you know, a gravity gun.', 'And that\'s why we stack crates properly.', 'Signed for, by the look of it.'];
+            g.bark('propkill', L[Math.floor(Math.random() * L.length)], 25);
+          }
           g.sound.play('flesh', e.pos);
           if (g.showHit) g.showHit(false);
           v.x *= -0.25; v.z *= -0.25;
