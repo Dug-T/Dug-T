@@ -227,6 +227,7 @@ export class Weapons {
       const hb = target.hitboxes()[0];
       const hy = hb ? Math.min(o.y, (hb.mn[1] + hb.mx[1]) / 2) : o.y;
       target.hurt(WDEFS.wrench.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 });
+      if (!target.alive && g.bark) { const L = ['Percussive maintenance.', 'Twenty years of training, finally paying off.', 'Consider yourself serviced.', 'Fixed it.']; g.bark('wrenchkill', L[Math.floor(Math.random() * L.length)], 30); }
       g.sound.play('flesh', target.pos);
       if (g.showHit) g.showHit(false);
       return;

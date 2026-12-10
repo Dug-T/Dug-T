@@ -13,10 +13,11 @@ import { rayBox } from './physics.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
+import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '1.2';
+export const VERSION = '1.3';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -282,6 +283,9 @@ function explodeBarrel(b) {
 
 game.blast = function (x, y, z, radius, dmg, exclude = null) {
   gravity.blast(x, y, z, radius * 1.3);
+  if (radius >= 3) post.shock(camera, x, y, z, Math.min(1.4, radius / 5));
+  const kills0 = game.stats.kills;
+  game.later(0.05, () => { if (game.stats.kills - kills0 >= 2) bark('multikill', ['Two for the price of one.', 'Now that\'s what I call efficiency.', 'Somebody\'s going to have to clean that up. Probably me.'][Math.floor(Math.random() * 3)], 30); });
   for (const e of game.enemies) {
     if (!e.alive || !e.spawned || e === exclude) continue;
     const d = Math.hypot(e.pos.x - x, e.pos.y + 0.5 - y, e.pos.z - z);
@@ -372,7 +376,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('mousedown', (e) => { if (e.button === 0 && locked) input.fire = true; if (e.button === 2 && locked) pressed.add('Mouse2'); });
+addEventListener('mousedown', (e) => { if (game.state === 'reading') { extras.close(); return; } if (e.button === 0 && locked) input.fire = true; if (e.button === 2 && locked) pressed.add('Mouse2'); });
 addEventListener('mouseup', (e) => { if (e.button === 0) input.fire = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => { if (locked) { input.lookDX += e.movementX; input.lookDY += e.movementY; } });
@@ -382,6 +386,7 @@ let locked = false;
 const canvas = $('gl');
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
+  if (!locked && game.state === 'reading' && !isTouch) { extras.close(); pause(true); }
   if (!locked && game.state === 'play' && !isTouch) pause(true);
 });
 function lock() { if (!isTouch && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
@@ -576,11 +581,12 @@ function useAction() {
   // letting go of a held prop comes first, then the chapter's buttons and consoles, then picking things up
   if (gravity.held && weapons.cur === 'grav') { gravity.useKey(); return; }
   if (chapter.use && chapter.use(game)) return;
+  if (extras.use()) return;
   gravity.useKey();
 }
 
 function getPrompt() {
-  return (chapter.prompt ? chapter.prompt(game) : '') || gravity.usePrompt();
+  return (chapter.prompt ? chapter.prompt(game) : '') || extras.prompt() || gravity.usePrompt();
 }
 
 function zoneEvents() {
@@ -604,6 +610,11 @@ function bark(key, text, cooldown = 15) {
   say(text, 'DOUGLAS');
 }
 game.bark = bark;
+game.talking = () => !!(msgQueue.length || speechPending || msgT > 0.5);
+// notes to read, wall screens, PA announcements and idle chatter (js/extras.js)
+const extras = createExtras(game, { box: $('noteBox'), title: $('noteTitle'), text: $('noteText'), count: $('noteCount') });
+game.extras = extras;
+$('noteBox').addEventListener('click', () => extras.close());
 
 // slow health regeneration on the easier settings
 function regen(dt) {
@@ -941,7 +952,8 @@ function showWin() {
     <div><span>Time</span><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b></div>
     <div><span>Creatures killed</span><b>${s.kills} / ${game.enemies.length}</b></div>
     <div><span>Accuracy</span><b>${s.shots ? Math.round(s.hits / s.shots * 100) : 0}%</b></div>
-    <div><span>Deaths</span><b>${s.deaths}</b></div>`;
+    <div><span>Deaths</span><b>${s.deaths}</b></div>` +
+    (extras.total ? `<div><span>Notes found</span><b>${extras.found} / ${extras.total}</b></div>` : '');
   $('winTitle').textContent = `CHAPTER ${chNum} COMPLETE`;
   $('winTag').textContent = chapter.winText || '';
   const next = CHAPTERS.find(c => c.num === chNum + 1);
@@ -998,6 +1010,8 @@ function frame(now) {
     runTimers();
     chapter.update(game, dt);
     updateLights(dt);
+    if (game.state === 'play') extras.update(dt);
+    extras.screens(dt);
     if (game.state === 'play') zoneEvents();
     if (game.state === 'ending') {
       story.endT += dt;
@@ -1016,7 +1030,13 @@ function frame(now) {
     player.yaw = level.start.yaw + Math.sin(game.time * 0.2) * 0.5;
     if (chapter.titleUpdate) chapter.titleUpdate(game, dt);
     updateLights(dt);
+    extras.screens(dt);
     fx.update(dt);
+  } else if (game.state === 'reading') {
+    // reading a note: the world waits
+    hud.prompt.textContent = '';
+    extras.screens(dt);
+    if (input.use || pressed.has('Escape') || pressed.has('Space') || pressed.has('Enter')) extras.close();
   }
   updateCamera(dt);
   input.lookDX = 0; input.lookDY = 0;

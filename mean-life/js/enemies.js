@@ -125,7 +125,7 @@ export class Enemy {
     this.leaping = false;
     this.deathDir = Math.random() < 0.5 ? 1 : -1;
     g.stats.kills++;
-    if (g.bark && Math.random() < 0.3) g.bark('kill', ['Stay down!', 'Got you.', 'Not today.', 'That\'s for ruining my morning.'][Math.floor(Math.random() * 4)], 14);
+    if (g.bark && Math.random() < 0.3) g.bark('kill', ['Stay down!', 'Got you.', 'Not today.', 'That\'s for ruining my morning.', 'I\'m putting that in my timesheet.', 'Back to wherever you came from.', 'This is not in my job description.', 'And stay out of my pipes.'][Math.floor(Math.random() * 8)], 14);
     if (this.kind === 'turret') {
       this.model.laser.visible = false; this.model.eye.color.setHex(0x220000);
       g.fx.sparks(this.pos.x, 1.0, this.pos.z, 20); g.fx.flash(this.pos.x, 1.2, this.pos.z, 0xffaa55, 25, 0.3);
@@ -481,6 +481,17 @@ export class Enemy {
     }
     // fall to the floor if killed mid-air
     if (this.pos.y > 0) { this.vel.y -= 20 * dt; this.pos.y = Math.max(0, this.pos.y + this.vel.y * dt); this.mesh.position.y = this.pos.y; }
+    // after a while the body goes back where it came from: it glows violet, sheds sparks and sinks away
+    const t = this.deathT - 6;
+    if (t > 0 && this.mesh.visible) {
+      const u = Math.min(1, t / 2.2);
+      this.mesh.position.y = this.pos.y - u * u * 1.2;
+      const glow = Math.min(1, t * 1.5) * 0.7;
+      if (m.skin.emissive) m.skin.emissive.setRGB(0.5 * glow, 0.2 * glow, 1.0 * glow);
+      const n = Math.random() < dt * 16 * (1 - u * 0.6) ? 1 : 0;
+      for (let i = 0; i < n; i++) this.game.fx.wisp(this.pos.x + (Math.random() - 0.5) * 0.9, this.pos.y + 0.2 + Math.random() * 0.4, this.pos.z + (Math.random() - 0.5) * 0.9);
+      if (u >= 1) { this.mesh.visible = false; this.game.fx.flash(this.pos.x, 0.4, this.pos.z, 0x9b6bff, 6, 0.3); }
+    }
   }
 }
 

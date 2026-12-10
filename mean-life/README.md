@@ -25,7 +25,7 @@ Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing ne
 | Mouse | look; left click to fire |
 | Space / Ctrl or C | jump / crouch |
 | Shift | sprint |
-| E | use (console, keycard door) |
+| E | use (console, keycard door), or read a note lying on the floor |
 | R | reload |
 | F | flashlight |
 | E, right click or G | G-TETHER: grab / drop a crate or barrel, or pull in a pickup (E brings out the G-TETHER by itself) |
@@ -44,6 +44,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Chapter 6 map:** crash clearing (burning helicopter) → forest track → coast road (stalled truck, power cell #1) → relay compound: generator shed (cell #2), the north-east corner (cell #3, guarded by crystals), the relay tower and its three sockets, and the control bunker.
 - **Chapter 7 map:** arrival island (the standing stones and the tear) → rock bridge → central island → jump pads to the north and east islands, and a rock bridge to the south island, each with a resonance heart. Falling off an edge drops you back on solid ground with some damage.
 - **Chapter 8 map:** landing pad → mountain road and the timber cabin (stove) → frozen compound gate (guard hut, fuel drums) → courtyard (Marsh's snowcat, a container) → the observatory: lobby, Marsh's office (terminal, keycard), east lab and machine hall → the dish platform on the edge of the drop, with its three capacitor banks.
+- **Things to find:** every chapter hides three notes on the floor (they glow softly): staff memos, logs, warnings and complaints, telling more of the story (and of Gary from Facilities). Press E to read one; the game waits while you do. The end-of-chapter screen counts how many you found. In the station, wall screens run the news ticker and the PA makes announcements, and Douglas has something to say about most things, including standing around doing nothing.
 - **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
 - **G-TETHER field manipulator** (slot 5): found on a display plinth in Chapter 1's Research Lab B, and kept for the rest of the game.
   - Right click (or G, or the GRAB button) picks up a loose crate or barrel and holds it floating in front of you; from further away it pulls the object towards you. Press again to drop it.
@@ -91,6 +92,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 
 The version is shown on the title screen and in the pause menu (`VERSION` in `js/main.js`). Each new change goes up by 0.1.
 
+- **1.3**: more story and humour, and new effects. Every chapter has three notes to find and read (E), counted on the chapter's end screen. The station's PA makes (unhelpful) announcements, wall screens run the station news ticker, and Douglas has a lot more to say for himself. Explosions send a shockwave ripple across the screen, and dead creatures dissolve back into the rift.
 - **1.2**: Chapter 8, *Whiteout*: a snowbound radar station in a blizzard, with frost on the lens, the cold to stay out of, stalkers that only show in torchlight, and a mast to bring down.
 - **1.1**: the G-TETHER now picks up every crate, including the big ones that used to be fixed in place, and pulls pickups (medkits, armour, ammo) in to you.
 - **1.0**: Chapters 1 to 7, and everything before version numbers.
@@ -98,7 +100,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 ## Code layout
 
 - `js/main.js`: game shell shared by every chapter: game loop, player movement, pickups, doors, hazards, checkpoints, HUD and menus. It loads the chapter named by `?ch=N`.
-- `js/chapters/ch1.js` to `ch7.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
+- `js/chapters/ch1.js` to `ch8.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
 - `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `prop` (loose crate), `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`, `building`. It turns the grid into walls, floors and ceilings. Themes listed in a chapter's `openAir` are outdoors: no ceiling, railings at the edge of the sea (or a solid tree line when the chapter's `edge` is `'forest'`), tall walls on buildings, and rock cliffs
 - `js/enemies.js`: creature AI and animation, plus the plasma bolts
 - `js/gravity.js`: loose props (falling, bouncing, sinking in the sea) and the G-TETHER's grab, pull, punt and launch
@@ -106,7 +108,8 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - `js/models.js`: weapon and creature models built from primitives
 - `js/physics.js`: box collision and ray casting
 - `js/fx.js`: particles, bullet holes, splats and flash lights
-- `js/post.js`: post-processing (bloom, grading, vignette, film grain)
+- `js/post.js`: post-processing (bloom, grading, vignette, film grain, lens frost, explosion shockwaves)
+- `js/extras.js`: the notes to find in each chapter, the wall news screens, the PA announcements and Douglas's idle chatter
 - `js/audio.js`: synthesised sound effects and ambient loops
 - `js/voice.js`: spoken dialogue (character voice profiles on top of the Web Speech API)
 - `js/textures.js`: canvas-painted textures and signs
