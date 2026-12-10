@@ -47,6 +47,23 @@ void main() {
     float dec = 1.0; vec3 acc = vec3(0.0);
     for (int i = 0; i < 28; i++) { uv -= dv; acc += texture2D(tBloomA, uv).rgb * dec; dec *= 0.95; }
     c += acc * (rays / 14.0) * rayColor * (1.0 + texture2D(tDirt, vUv).r);
+    // lens flare: ghosts of the light reflected through the centre of the lens, and a faint halo.
+    // (they fade away by themselves when the light is hidden, as its bloom disappears)
+    vec3 src = texture2D(tBloomA, sun).rgb;
+    float lum = min(1.5, dot(src, vec3(0.3, 0.5, 0.2)));
+    float asp = res.x / res.y;
+    vec2 toC = vec2(0.5) - sun;
+    vec3 fl = vec3(0.0);
+    for (int i = 0; i < 5; i++) {
+      float k = float(i) * 0.42 + 0.5, r = 0.02 + fract(float(i) * 0.37) * 0.07;
+      vec2 gp = sun + toC * k * 2.0;
+      float d = length((vUv - gp) * vec2(asp, 1.0));
+      vec3 tint = mix(vec3(0.5, 0.8, 1.0), vec3(1.0, 0.55, 0.35), fract(float(i) * 0.61));
+      fl += tint * (smoothstep(r, r * 0.55, d) * 0.5 + smoothstep(r * 1.08, r, d) * smoothstep(r * 0.8, r, d) * 0.6);
+    }
+    float hd = length((vUv - (sun + toC * 1.0)) * vec2(asp, 1.0));
+    fl += rayColor * smoothstep(0.03, 0.0, abs(hd - 0.32)) * 0.35;
+    c += fl * lum * rays * 0.15 * (1.0 + texture2D(tDirt, vUv).r * 1.5);
   }
   // gentle grade: a little saturation, cool shadows, warm highlights
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));

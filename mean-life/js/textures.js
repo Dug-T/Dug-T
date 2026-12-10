@@ -225,6 +225,25 @@ export function makeTextures() {
     for (let i = 0; i < 4; i++) { let x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (rnd() - 0.5) * 40; y += (rnd() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
     grain(g, w, h, 12);
   });
+  // the other side of the rift: violet stone with teal lichen and glowing veins
+  T.floorAlien = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#3a2f4a'; g.fillRect(0, 0, w, h);
+    stains(g, w, h, 18, 'rgba(70,40,90,0.5)', 44);
+    stains(g, w, h, 14, 'rgba(30,90,90,0.4)', 36);
+    for (let i = 0; i < 1100; i++) { const v = rnd(); g.fillStyle = v > 0.6 ? `rgba(80,190,170,${0.2 + rnd() * 0.3})` : v > 0.3 ? `rgba(120,80,150,${0.2 + rnd() * 0.3})` : `rgba(15,10,25,${0.3 + rnd() * 0.3})`; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 3); }
+    for (let i = 0; i < 6; i++) {
+      let x = rnd() * w, y = rnd() * h; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 8; k++) { x += (rnd() - 0.5) * 36; y += (rnd() - 0.5) * 36; g.lineTo(x, y); }
+      g.strokeStyle = 'rgba(20,10,30,0.7)'; g.lineWidth = 3; g.stroke(); g.strokeStyle = 'rgba(150,255,230,0.55)'; g.lineWidth = 1; g.stroke();
+    }
+    grain(g, w, h, 14);
+  });
+  T.wallAlien = make(256, 410, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a3c5c'); gr.addColorStop(1, '#1c1428'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 50; i++) { const x = rnd() * w, y = rnd() * h, rw = 10 + rnd() * 40, rh = 20 + rnd() * 70; g.fillStyle = `rgba(${90 + rnd() * 40 | 0},${60 + rnd() * 30 | 0},${120 + rnd() * 40 | 0},0.35)`; g.fillRect(x, y, rw, rh); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x + rw, y, 3, rh); }
+    for (let i = 0; i < 10; i++) { g.strokeStyle = 'rgba(120,255,220,0.5)'; g.lineWidth = 1 + rnd(); let x = rnd() * w, y = 0; g.beginPath(); g.moveTo(x, y); while (y < h) { x += (rnd() - 0.5) * 18; y += 8 + rnd() * 18; g.lineTo(x, y); } g.stroke(); }
+    grain(g, w, h, 16);
+  });
   T.wallCliff = make(256, 410, (g, w, h) => {
     g.fillStyle = '#5d5a52'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 60; i++) { const x = rnd() * w, y = rnd() * h, rw = 20 + rnd() * 60, rh = 10 + rnd() * 40, v = 70 + rnd() * 40 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.6)`; g.fillRect(x, y, rw, rh); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x, y + rh, rw, 3); }

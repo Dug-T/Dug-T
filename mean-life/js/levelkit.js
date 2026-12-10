@@ -199,6 +199,7 @@ export function buildLevel(scene, T, physics, chapter) {
   kit.building = (x, y, w, h, kind = 'rig') => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) tall[idx(i, j)] = kind === 'rock' ? 2 : 1; };
   kit.isRock = (cx, cy) => cx < 0 || cy < 0 || cx >= W || cy >= H || grid[idx(cx, cy)] === 0;
   kit.isTall = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && tall[idx(cx, cy)] > 0;
+  level.isVoid = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && floorTheme[idx(cx, cy)] === 'void';
   kit.isOpenAir = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && grid[idx(cx, cy)] !== 0 && OPEN_AIR.has(theme[idx(cx, cy)]);
 
   // ---------- let the chapter build its map ----------
@@ -233,9 +234,9 @@ export function buildLevel(scene, T, physics, chapter) {
   };
 
   // ---------- walls, floors, ceilings ----------
-  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig, ground: T.wallCliff, road: T.wallCliff };
-  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck, ground: T.floorGround, road: T.floorRoad };
-  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal, ground: T.ceilMetal, road: T.ceilMetal };
+  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig, ground: T.wallCliff, road: T.wallCliff, alien: T.wallAlien };
+  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck, ground: T.floorGround, road: T.floorRoad, alien: T.floorAlien };
+  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal, ground: T.ceilMetal, road: T.ceilMetal, alien: T.ceilMetal };
   const mat = {};
   const wallG = {}, floorG = {}, ceilG = {};
   const get = (o, k) => (o[k] ||= new Geo());
@@ -247,7 +248,7 @@ export function buildLevel(scene, T, physics, chapter) {
         if (!open(nx, ny)) return;
         if (!air(nx, ny)) wallFace(get(wallG, theme[idx(nx, ny)]), ax, az, bx, bz, n);
         else if (tl) tallFace(ax, az, bx, bz, n, tl === 2);
-        else if (chapter.edge !== 'forest') railing(ax, az, bx, bz, -n[0], -n[2]);
+        else if (chapter.edge !== 'forest' && chapter.edge !== 'void') railing(ax, az, bx, bz, -n[0], -n[2]);
       };
       side(x, y - 1, x1, z0, x0, z0, [0, 0, -1]);
       side(x, y + 1, x0, z1, x1, z1, [0, 0, 1]);
@@ -278,7 +279,7 @@ export function buildLevel(scene, T, physics, chapter) {
     }
   }
   const surf = (map, bump) => new THREE.MeshLambertMaterial(HQ ? { map, vertexColors: true, bumpMap: map, bumpScale: bump } : { map, vertexColors: true });
-  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0] };
+  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0], alien: [0.55, 0.1] };
   const floorMat = (k) => HQ
     ? new THREE.MeshStandardMaterial({ map: floorTex[k], vertexColors: true, roughness: GLOSS[k][0], metalness: GLOSS[k][1], bumpMap: floorTex[k], bumpScale: 0.5, envMapIntensity: 0.35 })
     : surf(floorTex[k], 0.5);
@@ -299,7 +300,7 @@ export function buildLevel(scene, T, physics, chapter) {
   const used = new Uint8Array(W * H);
   // (in outdoor levels, rock that is not a building is open sea: thrown props can fly over its railing)
   // (a forest edge is a solid wall of trees: nothing flies over it)
-  const forest = chapter.edge === 'forest';
+  const forest = chapter.edge === 'forest' || chapter.edge === 'void';
   const kind = (i) => (OPEN_AIR.size && !tall[i] ? (forest ? 3 : 2) : 1);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (grid[idx(x, y)] !== 0 || used[idx(x, y)]) continue;

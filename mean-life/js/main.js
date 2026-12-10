@@ -22,6 +22,7 @@ export const CHAPTERS = [
   { num: 4, title: 'Oversight' },
   { num: 5, title: 'Breakwater' },
   { num: 6, title: 'Landfall' },
+  { num: 7, title: 'Threshold' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
@@ -714,11 +715,12 @@ function updatePlayer(dt) {
   const wx = -sy * fw + cy * st, wz = -cy * fw - sy * st;
   P.sprinting = input.sprint && !P.crouch && fw > 0.3;
   const speed = P.crouch ? 2.3 : P.sprinting ? 7.4 : 4.8;
-  const accel = P.grounded ? 12 : 2.5;
+  if (P.grounded) P.launched = false;
+  const accel = P.grounded ? 12 : P.launched ? 0.1 : 2.5; // (thrown by a jump pad: hardly any air control)
   P.vel.x += (wx * speed - P.vel.x) * Math.min(1, accel * dt);
   P.vel.z += (wz * speed - P.vel.z) * Math.min(1, accel * dt);
   if (input.jump && P.grounded && !P.crouch) { P.vel.y = 6.8; P.grounded = false; }
-  P.vel.y -= 20 * dt;
+  P.vel.y -= (chapter.gravity || 20) * dt;
   const vyBefore = P.vel.y;
   const res = physics.move(P, P.vel.x * dt, P.vel.y * dt, P.vel.z * dt);
   if (res.x) P.vel.x = 0;

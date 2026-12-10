@@ -54,7 +54,8 @@ export class Physics {
       }
     }
     if (a === 1) {
-      if (p.y <= this.floorY) { p.y = this.floorY; res.down = true; }
+      const fy = ent.floorY !== undefined ? ent.floorY : this.floorY; // (an entity over an abyss has no floor)
+      if (p.y <= fy) { p.y = fy; res.down = true; }
       if (p.y + ent.h >= this.ceilY) { p.y = this.ceilY - ent.h; res.up = true; }
     }
   }
