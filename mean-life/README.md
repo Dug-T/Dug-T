@@ -7,8 +7,9 @@ You are Sam Rourke, a maintenance tech at Halvorsen Deep Station.
 1. **Resonance** (Level -4): you start the morning's resonance test, and the array tears a rift open. Creatures pour through, the lights go red, and you have to fight your way to the freight lift.
 2. **Undertow** (Level -3): the freight lift's cable snaps and drops you into water reclamation, where the power is out. You cross toxic coolant channels on catwalks, get past security turrets and Bloaters, and throw two breakers. That brings the lights back and runs the service elevator.
 3. **Containment** (Level -1): the rift has followed you up and is tearing open in the central atrium, spitting out creatures. Destroy the three crystal anchors that hold it open (in the atrium, the armoury and cold storage) to collapse it, then fight through to Dr. Okafor's lab and meet her in person.
+4. **Oversight** (Level 0): Dr. Okafor travels with you now. Cross the administration concourse (with a huge window onto the deep ocean), find the director's keycard and his log about test seven, then defend Okafor at the moon-pool dock while she prepares the surface shuttle.
 
-Pick a chapter on the title screen (or open `?ch=2` or `?ch=3`). When you finish a chapter, **Continue** carries your weapons, ammo and health over to the next one. Starting a chapter directly gives you a standard loadout.
+Pick a chapter on the title screen (or open `?ch=2`, `?ch=3` or `?ch=4`). When you finish a chapter, **Continue** carries your weapons, ammo and health over to the next one. Starting a chapter directly gives you a standard loadout.
 
 Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing needs installing: Three.js is bundled in `lib/`, and every texture, model and sound is generated in code.
 
@@ -33,6 +34,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Chapter 1 map:** locker room → corridor → Test Chamber C (the resonance array) → security office → storage hall → Research Lab B → freight lift.
 - **Chapter 2 map:** wrecked lift shaft → maintenance corridor and office → pump hall (sludge channel and catwalks) → control offices and breaker station B → generator room (breaker station A, turrets) → service elevator.
 - **Chapter 3 map:** service elevator → decontamination corridor → specimen storage (north) and break room (south) → central atrium (the rift) → security armoury (north) and cold storage (south) → sealed east hall → Dr. Okafor's lab.
+- **Chapter 4 map:** arrival lift → security checkpoint (turret) and maintenance closet → admin concourse (ocean window) → director's suite (keycard, log terminal) → dock hall → shuttle bay (moon pool, launch console, shuttle).
 - **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
 - **Enemies:**
   - **Gnashers:** fast, low creatures that leap at you and bite.
@@ -41,9 +43,11 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - **Rift anchors** (Chapter 3): crystal pylons that hold the rift open. They don't move, but they throw purple energy orbs at anyone nearby, and the rift keeps sending creatures through until all three are destroyed.
   - **Security turrets** (Chapter 2): they sweep the room, lock on with a red laser and fire in bursts. Moving or crouching makes them miss more often.
 - **Pickups:** health, armor, pistol rounds, shells, SMG rounds, and the security keycard.
+- **Phones and tablets:** tapping START switches to true full screen and locks to landscape, where the browser allows it. In landscape the title reads MEAN LIFE on one line. On iPhone, Safari can't go full screen from a web page, so use Share → Add to Home Screen and play from the icon. You can also toggle full screen from the pause menu on any device.
 - **Graphics:**
   - High quality (the default on computers) adds bloom around bright lights, soft beams of light under the lamps, floating dust, colour grading, a vignette, film grain and a red edge when you're hurt.
   - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Rourke's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
+  - High also adds flashlight shadows, bumpy wall and floor surfaces and glossy floors that reflect the lights. Every level has soft shading where walls meet floors and ceilings, and the lens picks up smudges around bright lights.
   - Switch to Low in the pause menu if the game runs slowly (Low is the default on phones and tablets).
 - **Difficulty:**
   - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
@@ -64,7 +68,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 ## Code layout
 
 - `js/main.js`: game shell shared by every chapter: game loop, player movement, pickups, doors, hazards, checkpoints, HUD and menus. It loads the chapter named by `?ch=N`.
-- `js/chapters/ch1.js`, `ch2.js`, `ch3.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
+- `js/chapters/ch1.js` to `ch4.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
 - `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`. It turns the grid into walls, floors and ceilings
 - `js/enemies.js`: creature AI and animation, plus the plasma bolts
 - `js/weapons.js`: weapon stats, firing, reloading and the on-screen weapon models
@@ -76,6 +80,6 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - `js/voice.js`: spoken dialogue (character voice profiles on top of the Web Speech API)
 - `js/textures.js`: canvas-painted textures and signs
 
-To make Chapter 4, copy `js/chapters/ch3.js` to `ch4.js`, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
+To make Chapter 5, copy `js/chapters/ch4.js` to `ch5.js`, change its layout and story, and add it to the `CHAPTERS` list at the top of `main.js`.
 
 Open the browser console and type `MEANLIFE` to inspect the live game state while testing.

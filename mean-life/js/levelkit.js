@@ -9,20 +9,33 @@ import { makeWrench, makePistol, makeShotgun, makeSMG, box, cyl, sph } from './m
 export const CELL = 2, WALL_H = 3.2, DOOR_H = 2.4;
 export const cx2x = (cx) => cx * CELL + CELL / 2;
 
+// high graphics: glossy floors and flashlight shadows (read once at load)
+export const HQ = (localStorage.getItem('ml_gfx') || (matchMedia('(pointer: coarse)').matches ? 'low' : 'high')) === 'high';
+
 class Geo {
-  constructor() { this.p = []; this.n = []; this.uv = []; }
+  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; }
   // corners: bottom-left, bottom-right, top-right, top-left as seen from the front
-  quad(a, b, c, d, n, u0 = 0, u1 = 1, v0 = 0, v1 = 1) {
+  // ao: brightness at each corner (baked ambient occlusion)
+  quad(a, b, c, d, n, u0 = 0, u1 = 1, v0 = 0, v1 = 1, ao = [1, 1, 1, 1]) {
     const P = [a, b, c, a, c, d];
     const U = [[u0, v0], [u1, v0], [u1, v1], [u0, v0], [u1, v1], [u0, v1]];
-    for (let i = 0; i < 6; i++) { this.p.push(...P[i]); this.n.push(...n); this.uv.push(...U[i]); }
+    const A = [ao[0], ao[1], ao[2], ao[0], ao[2], ao[3]];
+    for (let i = 0; i < 6; i++) { this.p.push(...P[i]); this.n.push(...n); this.uv.push(...U[i]); this.c.push(A[i], A[i], A[i]); }
   }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     return g;
+  }
+}
+// wall face split into strips so the floor and ceiling edges can be shaded darker
+const STRIPS = [[0, 0.7, 0.42, 1], [0.7, WALL_H - 0.55, 1, 1], [WALL_H - 0.55, WALL_H, 1, 0.7]];
+function wallFace(g, ax, az, bx, bz, n) {
+  for (const [y0, y1, a0, a1] of STRIPS) {
+    g.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], n, 0, 1, y0 / WALL_H, y1 / WALL_H, [a0, a0, a1, a1]);
   }
 }
 
@@ -107,6 +120,10 @@ export function buildLevel(scene, T, physics, chapter) {
     sludge(x, y, w, h) {
       for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { hazard[idx(i, j)] = 1; floorTheme[idx(i, j)] = 'sludge'; }
     },
+    // open water (no floor drawn; creatures can't walk there; the chapter adds rails and the water itself)
+    pool(x, y, w, h) {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { floorTheme[idx(i, j)] = 'void'; blocked[idx(i, j)] = 1; }
+    },
     // raised metal walkway along X from cell x0 to x1 (inclusive) on row cy
     catwalk(x0, x1, cy, height = 0.35) {
       const xa = x0 * CELL, xb = (x1 + 1) * CELL, z = cx2x(cy);
@@ -175,24 +192,48 @@ export function buildLevel(scene, T, physics, chapter) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const x0 = x * CELL, x1 = x0 + CELL, z0 = y * CELL, z1 = z0 + CELL, h = WALL_H;
     if (grid[idx(x, y)] === 0) {
-      if (open(x, y - 1)) get(wallG, theme[idx(x, y - 1)]).quad([x1, 0, z0], [x0, 0, z0], [x0, h, z0], [x1, h, z0], [0, 0, -1]);
-      if (open(x, y + 1)) get(wallG, theme[idx(x, y + 1)]).quad([x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1], [0, 0, 1]);
-      if (open(x - 1, y)) get(wallG, theme[idx(x - 1, y)]).quad([x0, 0, z0], [x0, 0, z1], [x0, h, z1], [x0, h, z0], [-1, 0, 0]);
-      if (open(x + 1, y)) get(wallG, theme[idx(x + 1, y)]).quad([x1, 0, z1], [x1, 0, z0], [x1, h, z0], [x1, h, z1], [1, 0, 0]);
+      if (open(x, y - 1)) wallFace(get(wallG, theme[idx(x, y - 1)]), x1, z0, x0, z0, [0, 0, -1]);
+      if (open(x, y + 1)) wallFace(get(wallG, theme[idx(x, y + 1)]), x0, z1, x1, z1, [0, 0, 1]);
+      if (open(x - 1, y)) wallFace(get(wallG, theme[idx(x - 1, y)]), x0, z0, x0, z1, [-1, 0, 0]);
+      if (open(x + 1, y)) wallFace(get(wallG, theme[idx(x + 1, y)]), x1, z1, x1, z0, [1, 0, 0]);
     } else {
       const th = theme[idx(x, y)];
-      get(floorG, floorTheme[idx(x, y)] || th).quad([x0, 0, z1], [x1, 0, z1], [x1, 0, z0], [x0, 0, z0], [0, 1, 0]);
-      get(ceilG, th).quad([x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1], [0, -1, 0]);
+      // floor and ceiling split 3x3 so the edges along walls get darker
+      const L = !open(x - 1, y), R = !open(x + 1, y), U = !open(x, y - 1), D = !open(x, y + 1);
+      const corner = [[!open(x - 1, y - 1), !open(x + 1, y - 1)], [!open(x - 1, y + 1), !open(x + 1, y + 1)]];
+      const e = 0.55, xs = [x0, x0 + e, x1 - e, x1], zs = [z0, z0 + e, z1 - e, z1];
+      const ao = (i, j) => {
+        let a = 1;
+        if (i === 0 && L) a *= 0.5; if (i === 3 && R) a *= 0.5; if (j === 0 && U) a *= 0.5; if (j === 3 && D) a *= 0.5;
+        if ((i === 0 || i === 3) && (j === 0 || j === 3) && a === 1 && corner[j ? 1 : 0][i ? 1 : 0]) a = 0.62;
+        return a;
+      };
+      const fg = get(floorG, floorTheme[idx(x, y)] || th), cg = get(ceilG, th);
+      const soft = (a) => 1 - (1 - a) * 0.6;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+        const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+        const u0 = (xa - x0) / CELL, u1 = (xb - x0) / CELL;
+        fg.quad([xa, 0, zb], [xb, 0, zb], [xb, 0, za], [xa, 0, za], [0, 1, 0], u0, u1, (z1 - zb) / CELL, (z1 - za) / CELL,
+          [ao(i, j + 1), ao(i + 1, j + 1), ao(i + 1, j), ao(i, j)]);
+        cg.quad([xa, h, za], [xb, h, za], [xb, h, zb], [xa, h, zb], [0, -1, 0], u0, u1, (za - z0) / CELL, (zb - z0) / CELL,
+          [soft(ao(i, j)), soft(ao(i + 1, j)), soft(ao(i + 1, j + 1)), soft(ao(i, j + 1))]);
+      }
     }
   }
-  for (const [k, g] of Object.entries(wallG)) levelGroup.add(new THREE.Mesh(g.build(), mat['w' + k] ||= lm(wallTex[k])));
+  const surf = (map, bump) => new THREE.MeshLambertMaterial(HQ ? { map, vertexColors: true, bumpMap: map, bumpScale: bump } : { map, vertexColors: true });
+  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5] };
+  const floorMat = (k) => HQ
+    ? new THREE.MeshStandardMaterial({ map: floorTex[k], vertexColors: true, roughness: GLOSS[k][0], metalness: GLOSS[k][1], bumpMap: floorTex[k], bumpScale: 0.5, envMapIntensity: 0.35 })
+    : surf(floorTex[k], 0.5);
+  for (const [k, g] of Object.entries(wallG)) levelGroup.add(new THREE.Mesh(g.build(), mat['w' + k] ||= surf(wallTex[k], 0.8)));
   for (const [k, g] of Object.entries(floorG)) {
+    if (k === 'void') continue;
     if (k === 'sludge') {
       level.sludgeMat = new THREE.MeshBasicMaterial({ map: T.sludge, color: 0xb8ff70 });
       const m = new THREE.Mesh(g.build(), level.sludgeMat); m.position.y = 0.01; levelGroup.add(m);
-    } else levelGroup.add(new THREE.Mesh(g.build(), mat['f' + k] ||= lm(floorTex[k])));
+    } else levelGroup.add(new THREE.Mesh(g.build(), mat['f' + k] ||= floorMat(k)));
   }
-  for (const [k, g] of Object.entries(ceilG)) levelGroup.add(new THREE.Mesh(g.build(), mat['c' + k] ||= lm(ceilTex[k])));
+  for (const [k, g] of Object.entries(ceilG)) levelGroup.add(new THREE.Mesh(g.build(), mat['c' + k] ||= surf(ceilTex[k], 0.6)));
 
   // ---------- wall colliders: merge rock cells into big rectangles ----------
   const used = new Uint8Array(W * H);
@@ -242,6 +283,11 @@ export function buildLevel(scene, T, physics, chapter) {
     return true;
   };
   level.doorOfKind = (kind) => doors.find(d => d.kind === kind);
+  // everything solid casts and receives the flashlight's shadow (high graphics)
+  if (HQ) levelGroup.traverse(o => {
+    if (!o.isMesh || o.material.isMeshBasicMaterial || o.material.transparent || o.material.isShaderMaterial) return;
+    o.castShadow = o.receiveShadow = true;
+  });
   return level;
 }
 
