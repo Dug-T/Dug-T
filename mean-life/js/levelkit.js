@@ -195,7 +195,10 @@ export function buildLevel(scene, T, physics, chapter) {
   // (drawn as a railing) unless marked as a building with kit.building (drawn as a tall wall)
   const OPEN_AIR = new Set(chapter.openAir || []);
   const tall = new Uint8Array(W * H);
-  kit.building = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) tall[idx(i, j)] = 1; };
+  // kind 1: rig cladding, 2: rock cliff
+  kit.building = (x, y, w, h, kind = 'rig') => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) tall[idx(i, j)] = kind === 'rock' ? 2 : 1; };
+  kit.isRock = (cx, cy) => cx < 0 || cy < 0 || cx >= W || cy >= H || grid[idx(cx, cy)] === 0;
+  kit.isTall = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && tall[idx(cx, cy)] > 0;
   kit.isOpenAir = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && grid[idx(cx, cy)] !== 0 && OPEN_AIR.has(theme[idx(cx, cy)]);
 
   // ---------- let the chapter build its map ----------
@@ -204,7 +207,7 @@ export function buildLevel(scene, T, physics, chapter) {
   const open = (x, y) => x >= 0 && y >= 0 && x < W && y < H && grid[idx(x, y)] !== 0;
   const air = (x, y) => open(x, y) && OPEN_AIR.has(theme[idx(x, y)]);
   level.isOpenAir = OPEN_AIR.size ? kit.isOpenAir : null;
-  const railG = new Geo(), tallG = new Geo();
+  const railG = new Geo(), tallG = new Geo(), cliffG = new Geo();
   // an axis-aligned box made of quads (for railings)
   const geoBox = (g, x0, y0, z0, x1, y1, z1) => {
     g.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1]);
@@ -223,16 +226,16 @@ export function buildLevel(scene, T, physics, chapter) {
     for (const f of [0, 0.5]) { const px = X0 + (X1 - X0) * f, pz = Z0 + (Z1 - Z0) * f; geoBox(railG, px - 0.04, 0, pz - 0.04, px + 0.04, 1.1, pz + 0.04); }
   };
   // tall exterior wall (two storeys) with the floor-edge shading
-  const tallFace = (ax, az, bx, bz, n) => {
-    const TH = WALL_H * 2.2;
-    tallG.quad([ax, 0, az], [bx, 0, bz], [bx, 0.7, bz], [ax, 0.7, az], n, 0, 1, 0, 0.7 / WALL_H, [0.45, 0.45, 1, 1]);
-    tallG.quad([ax, 0.7, az], [bx, 0.7, bz], [bx, TH, bz], [ax, TH, az], n, 0, 1, 0.7 / WALL_H, TH / WALL_H, [1, 1, 0.8, 0.8]);
+  const tallFace = (ax, az, bx, bz, n, rock) => {
+    const TH = WALL_H * (rock ? 3.2 : 2.2), tallG_ = rock ? cliffG : tallG;
+    tallG_.quad([ax, 0, az], [bx, 0, bz], [bx, 0.7, bz], [ax, 0.7, az], n, 0, 1, 0, 0.7 / WALL_H, [0.45, 0.45, 1, 1]);
+    tallG_.quad([ax, 0.7, az], [bx, 0.7, bz], [bx, TH, bz], [ax, TH, az], n, 0, 1, 0.7 / WALL_H, TH / WALL_H, [1, 1, 0.8, 0.8]);
   };
 
   // ---------- walls, floors, ceilings ----------
-  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig };
-  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck };
-  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal };
+  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig, ground: T.wallCliff, road: T.wallCliff };
+  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck, ground: T.floorGround, road: T.floorRoad };
+  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal, ground: T.ceilMetal, road: T.ceilMetal };
   const mat = {};
   const wallG = {}, floorG = {}, ceilG = {};
   const get = (o, k) => (o[k] ||= new Geo());
@@ -243,8 +246,8 @@ export function buildLevel(scene, T, physics, chapter) {
       const side = (nx, ny, ax, az, bx, bz, n) => {
         if (!open(nx, ny)) return;
         if (!air(nx, ny)) wallFace(get(wallG, theme[idx(nx, ny)]), ax, az, bx, bz, n);
-        else if (tl) tallFace(ax, az, bx, bz, n);
-        else railing(ax, az, bx, bz, -n[0], -n[2]);
+        else if (tl) tallFace(ax, az, bx, bz, n, tl === 2);
+        else if (chapter.edge !== 'forest') railing(ax, az, bx, bz, -n[0], -n[2]);
       };
       side(x, y - 1, x1, z0, x0, z0, [0, 0, -1]);
       side(x, y + 1, x0, z1, x1, z1, [0, 0, 1]);
@@ -275,7 +278,7 @@ export function buildLevel(scene, T, physics, chapter) {
     }
   }
   const surf = (map, bump) => new THREE.MeshLambertMaterial(HQ ? { map, vertexColors: true, bumpMap: map, bumpScale: bump } : { map, vertexColors: true });
-  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35] };
+  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0] };
   const floorMat = (k) => HQ
     ? new THREE.MeshStandardMaterial({ map: floorTex[k], vertexColors: true, roughness: GLOSS[k][0], metalness: GLOSS[k][1], bumpMap: floorTex[k], bumpScale: 0.5, envMapIntensity: 0.35 })
     : surf(floorTex[k], 0.5);
@@ -288,13 +291,16 @@ export function buildLevel(scene, T, physics, chapter) {
     } else levelGroup.add(new THREE.Mesh(g.build(), mat['f' + k] ||= floorMat(k)));
   }
   if (railG.p.length) levelGroup.add(new THREE.Mesh(railG.build(), new THREE.MeshStandardMaterial({ color: 0xd9a820, roughness: 0.5, metalness: 0.3, vertexColors: true })));
+  if (cliffG.p.length) levelGroup.add(new THREE.Mesh(cliffG.build(), surf(T.wallCliff, 1.2)));
   if (tallG.p.length) { const tm = T.wallRig.clone(); tm.needsUpdate = true; levelGroup.add(new THREE.Mesh(tallG.build(), surf(tm, 0.8))); }
   for (const [k, g] of Object.entries(ceilG)) if (g.p.length) levelGroup.add(new THREE.Mesh(g.build(), mat['c' + k] ||= surf(ceilTex[k], 0.6)));
 
   // ---------- wall colliders: merge rock cells into big rectangles ----------
   const used = new Uint8Array(W * H);
   // (in outdoor levels, rock that is not a building is open sea: thrown props can fly over its railing)
-  const kind = (i) => (OPEN_AIR.size && !tall[i] ? 2 : 1);
+  // (a forest edge is a solid wall of trees: nothing flies over it)
+  const forest = chapter.edge === 'forest';
+  const kind = (i) => (OPEN_AIR.size && !tall[i] ? (forest ? 3 : 2) : 1);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (grid[idx(x, y)] !== 0 || used[idx(x, y)]) continue;
     const kd = kind(idx(x, y)), same = (i) => grid[i] === 0 && !used[i] && kind(i) === kd;
@@ -306,7 +312,7 @@ export function buildLevel(scene, T, physics, chapter) {
       h++;
     }
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used[idx(x + i, y + j)] = 1;
-    physics.add([x * CELL, -1, y * CELL], [(x + w) * CELL, kd === 2 ? 40 : WALL_H + 1, (y + h) * CELL], kd === 2 ? 'sea' : 'wall');
+    physics.add([x * CELL, -1, y * CELL], [(x + w) * CELL, kd >= 2 ? 40 : WALL_H + 1, (y + h) * CELL], kd === 2 ? 'sea' : 'wall');
   }
 
   // ---------- doors ----------

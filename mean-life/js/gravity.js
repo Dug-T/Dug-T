@@ -22,7 +22,7 @@ export class Gravity {
 
   get props() { return this.g.level.props; }
 
-  alive(p) { return !p.sunk && !(p.barrel && p.barrel.exploded); }
+  alive(p) { return !p.sunk && !p.locked && !(p.barrel && p.barrel.exploded); }
 
   sync(p) {
     const { pos, r, h, col, mesh } = p;
@@ -218,7 +218,7 @@ export class Gravity {
       if (p.thrown && g.chapter.propHit && g.chapter.propHit(g, p, sp0)) continue;
       // out over the sea: it sinks
       const L = g.level, ccx = Math.floor(p.pos.x / 2), ccy = Math.floor(p.pos.z / 2);
-      if (L.isOpenAir && (ccx < 0 || ccy < 0 || ccx >= L.W || ccy >= L.H || L.grid[L.idx(ccx, ccy)] === 0) && p.pos.y < 0.6) { this.sink(p); continue; }
+      if (L.isOpenAir && (ccx < 0 || ccy < 0 || ccx >= L.W || ccy >= L.H || L.grid[L.idx(ccx, ccy)] === 0) && p.pos.y < 0.6) { if (p.home) this.respawn(p, p.home.x, p.home.y, p.home.z); else this.sink(p); continue; }
       // thrown props smash into creatures
       if (sp0 > 5) {
         for (const e of g.enemies) {

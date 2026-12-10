@@ -1,6 +1,6 @@
 # Mean Life
 
-An original first-person sci-fi shooter that runs in the browser. The full story, five chapters, is playable now.
+An original first-person sci-fi shooter that runs in the browser. The full story, six chapters, is playable now.
 
 You are Douglas, a maintenance tech at Halvorsen Deep Station.
 
@@ -9,6 +9,7 @@ You are Douglas, a maintenance tech at Halvorsen Deep Station.
 3. **Containment** (Level -1): the rift has followed you up and is tearing open in the central atrium, spitting out creatures. Destroy the three crystal anchors that hold it open (in the atrium, the armoury and cold storage) to collapse it, then fight through to Dr. Okafor's lab and meet her in person.
 4. **Oversight** (Level 0): Dr. Okafor travels with you now. Cross the administration concourse (with a huge window onto the deep ocean), find the director's keycard and his log about test seven, then defend Okafor at the moon-pool dock while she prepares the surface shuttle.
 5. **Breakwater** (the surface platform): the shuttle surfaces at night in a storm. Cross the rain-lashed decks to the radio room and call for a rescue helicopter, then hold the helipad against the leviathan that followed you up from the deep. Throw explosive barrels into its open jaws with the G-TETHER until it sinks.
+6. **Landfall** (the mainland coast): the helicopter crashes in a forest clearing at dawn, and the rift has followed you to the surface, hanging over the Halvorsen relay station. Carry three power cells into the relay tower's sockets with the G-TETHER, then hold off the creatures while Dr. Okafor overloads the tower and the rift collapses.
 
 The story plays in order: a new game always starts at Chapter 1, and finishing a chapter unlocks the next one, carrying your weapons, ammo and health over. Your progress is saved in the browser, so the title screen offers **Continue** to pick up at the furthest chapter you reached (or **New game** to start again). For testing, `?ch=N&dev=1` opens any chapter directly with a standard loadout.
 
@@ -38,6 +39,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Chapter 3 map:** service elevator → decontamination corridor → specimen storage (north) and break room (south) → central atrium (the rift) → security armoury (north) and cold storage (south) → sealed east hall → Dr. Okafor's lab.
 - **Chapter 4 map:** arrival lift → security checkpoint (turret) and maintenance closet → admin concourse (ocean window) → director's suite (keycard, log terminal) → dock hall → shuttle bay (moon pool, launch console, shuttle).
 - **Chapter 5 map:** surfacing dock (shuttle in the moon pool) → deck A (containers, crane) → comms room (radio) → walkway gate → helipad (barrel store, Okafor's shelter). Outdoors, with open sky.
+- **Chapter 6 map:** crash clearing (burning helicopter) → forest track → coast road (stalled truck, power cell #1) → relay compound: generator shed (cell #2), the north-east corner (cell #3, guarded by crystals), the relay tower and its three sockets, and the control bunker.
 - **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
 - **G-TETHER field manipulator** (slot 5): found on a display plinth in Chapter 1's Research Lab B, and kept for the rest of the game.
   - Right click (or G, or the GRAB button) picks up a loose crate or barrel and holds it floating in front of you; from further away it pulls the object towards you. Press again to drop it.
@@ -57,6 +59,8 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Douglas's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
   - High also adds flashlight shadows, bumpy wall and floor surfaces and glossy floors that reflect the lights. Every level has soft shading where walls meet floors and ceilings, and the lens picks up smudges around bright lights.
   - Chapter 5 is outdoors: a moving storm sky, a rolling ocean with foam and glints, rain streaks and splashes, lightning that lights up the clouds and sea (thunder follows a moment later), wet reflective decks, and a rescue helicopter with a searchlight.
+  - Chapter 6 is a dawn forest: a low sun in a warm cloudy sky, light shafts streaming from the sun (and from the rift as it collapses), thousands of grass blades swaying in the wind, pine forests, boulders, drifting ground mist, a burning wreck, and a swirling rift vortex in the clouds with lightning arcing down to the relay tower.
+  - Light shafts also pour out of the rift in Chapter 3 and the lightning in Chapter 5.
   - Switch to Low in the pause menu if the game runs slowly (High is the default everywhere, including phones). An FPS counter in the top-right corner always shows how fast the game is running.
 - **Difficulty:**
   - Pick Easy (the default), Normal or Hard on the title screen, or change it any time in the pause menu.
@@ -77,8 +81,8 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 ## Code layout
 
 - `js/main.js`: game shell shared by every chapter: game loop, player movement, pickups, doors, hazards, checkpoints, HUD and menus. It loads the chapter named by `?ch=N`.
-- `js/chapters/ch1.js` to `ch5.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
-- `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `prop` (loose crate), `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`, `building`. It turns the grid into walls, floors and ceilings. Themes listed in a chapter's `openAir` are outdoors: no ceiling, railings at the edge of the sea, tall walls on buildings
+- `js/chapters/ch1.js` to `ch6.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
+- `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `prop` (loose crate), `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`, `building`. It turns the grid into walls, floors and ceilings. Themes listed in a chapter's `openAir` are outdoors: no ceiling, railings at the edge of the sea (or a solid tree line when the chapter's `edge` is `'forest'`), tall walls on buildings, and rock cliffs
 - `js/enemies.js`: creature AI and animation, plus the plasma bolts
 - `js/gravity.js`: loose props (falling, bouncing, sinking in the sea) and the G-TETHER's grab, pull, punt and launch
 - `js/weapons.js`: weapon stats, firing, reloading and the on-screen weapon models

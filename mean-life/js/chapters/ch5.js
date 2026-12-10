@@ -198,7 +198,7 @@ function makeWarn(T) {
   return m;
 }
 // the rescue helicopter
-function makeChopper() {
+export function makeChopper() {
   const hull = new THREE.MeshStandardMaterial({ color: 0xd8dde0, roughness: 0.4, metalness: 0.4 });
   const red = new THREE.MeshStandardMaterial({ color: 0xc8261b, roughness: 0.45, metalness: 0.2 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x22272b, roughness: 0.5, metalness: 0.5 });
@@ -227,7 +227,7 @@ export default {
   openAir: ['deck'],
   vmTint: 0x9fb4d8,
   winText: 'YOU ESCAPED HALVORSEN DEEP',
-  winNote: 'The helicopter banks away over the black water. Behind you, the platform\'s lights go out one by one… Thanks for playing Mean Life!',
+  winNote: 'The helicopter banks away over the black water towards the mainland. Ahead, above the coast, the clouds are turning slowly… purple.',
 
   layout(k) {
     const { cx2x, box, cyl, mats, WALL_H, T, scene } = k;
@@ -871,6 +871,7 @@ export default {
     const fl = w.flashT > 0 ? w.flashT * (0.6 + 0.4 * Math.sin(t * 60)) : 0;
     R.sky.uniforms.flash.value = fl; R.sea.uniforms.flash.value = fl; R.rain.uniforms.flash.value = fl;
     R.flashL.intensity = fl * 3.5;
+    if (fl > 0.05 && G.setRays) { const d = R.sky.uniforms.flashDir.value; G.setRays(cam.x + d.x * 200, cam.y + d.y * 200, cam.z + d.z * 200, fl * 0.9, 0xcfdcff); }
     if (w.boltT > 0) { w.boltT -= dt; R.bolt.material.opacity = Math.random() > 0.3 ? 1 : 0.2; if (w.boltT <= 0) R.bolt.visible = false; }
   },
 
