@@ -544,3 +544,73 @@ export function makeBloater() {
   }
   return { root, body, skin, eye, core, tendrils };
 }
+
+// Rift anchor: a crystal pylon that pins the rift open
+export function makeAnchor() {
+  const root = new THREE.Group(), body = pivot(root, 0, 0, 0);
+  const skin = S(0x2b2733, 0.4, 0.6, { roughnessMap: scratchTex() });
+  const rock = S(0x3a2f4a, 0.8, 0, { bumpMap: bumpTex(), bumpScale: 1.5 });
+  const eye = new THREE.MeshBasicMaterial({ color: 0xc58bff });
+  const shard = S(0x8a5cff, 0.12, 0.1, { emissive: 0x5a2aa8, transparent: true, opacity: 0.85, envMapIntensity: 1.2 });
+  body.add(cyl(0.7, 0.85, 0.25, rock, 0, 0.12, 0, 9));
+  for (let i = 0; i < 7; i++) { const a = i * 0.9; const r = sph(0.2 + (i % 3) * 0.06, rock, Math.cos(a) * 0.7, 0.12, Math.sin(a) * 0.7, 7, 5); r.scale.y = 0.6; body.add(r); }
+  body.add(cyl(0.38, 0.5, 0.35, skin, 0, 0.4, 0, 8));
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; const c = box(0.08, 0.5, 0.08, skin, Math.cos(a) * 0.42, 0.55, Math.sin(a) * 0.42); c.rotation.z = Math.cos(a) * 0.4; c.rotation.x = -Math.sin(a) * 0.4; body.add(c); }
+  const crystal = pivot(body, 0, 1.35, 0);
+  const main = new THREE.Mesh(cachedGeo('oct', () => new THREE.OctahedronGeometry(0.4, 0)), shard);
+  main.scale.set(0.8, 2.2, 0.8); crystal.add(main);
+  const core = new THREE.Mesh(cachedGeo('oct2', () => new THREE.OctahedronGeometry(0.2, 0)), eye);
+  core.scale.set(0.8, 2, 0.8); crystal.add(core);
+  const orbit = pivot(body, 0, 1.35, 0), orbiters = [];
+  for (let i = 0; i < 5; i++) {
+    const o = new THREE.Mesh(cachedGeo('oct3', () => new THREE.OctahedronGeometry(0.12, 0)), shard);
+    const a = i * Math.PI * 2 / 5; o.position.set(Math.cos(a) * 0.75, Math.sin(i * 2.1) * 0.4, Math.sin(a) * 0.75); o.scale.y = 1.8;
+    orbit.add(o); orbiters.push(o);
+  }
+  for (let i = 0; i < 6; i++) { // crystals growing out of the base
+    const a = i * 1.05 + 0.3, c = new THREE.Mesh(cachedGeo('oct3', () => new THREE.OctahedronGeometry(0.12, 0)), shard);
+    c.position.set(Math.cos(a) * 0.62, 0.3, Math.sin(a) * 0.62); c.scale.set(1, 2.5 + (i % 2), 1); c.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); body.add(c);
+  }
+  return { root, body, skin, eye, crystal, orbit, orbiters, shard };
+}
+
+// Dr. Okafor: lab coat, glasses, hair in a bun
+export function makeScientist() {
+  const root = new THREE.Group();
+  const coat = S(0xe8eaec, 0.75, 0, { bumpMap: bumpTex(), bumpScale: 0.3 });
+  const trousers = S(0x2c3440, 0.85, 0), shoes = S(0x1a1612, 0.5, 0);
+  const skinM = S(0x6b4430, 0.55, 0), hair = S(0x14100e, 0.7, 0), frame = S(0x222222, 0.3, 0.6);
+  const shirt = S(0x5d7f9e, 0.8, 0), badge = new THREE.MeshBasicMaterial({ color: 0x55ccff });
+  for (const s of [-1, 1]) {
+    limb(root, [s * 0.1, 0.9, 0], [s * 0.1, 0.06, 0.02], 0.07, 0.055, trousers);
+    root.add(box(0.11, 0.07, 0.24, shoes, s * 0.1, 0.035, 0.05));
+  }
+  const torso = pivot(root, 0, 0.9, 0);
+  const lower = cyl(0.2, 0.25, 0.45, coat, 0, 0.0, 0, 14); torso.add(lower);    // coat skirt
+  torso.add(cyl(0.2, 0.19, 0.55, coat, 0, 0.48, 0, 14));                         // chest
+  torso.add(box(0.12, 0.4, 0.02, shirt, 0, 0.5, 0.18));
+  for (const s of [-1, 1]) { const lp = box(0.07, 0.3, 0.02, coat, s * 0.07, 0.6, 0.19); lp.rotation.z = s * 0.25; torso.add(lp); }
+  torso.add(box(0.06, 0.035, 0.01, badge, 0.11, 0.6, 0.2));
+  const head = pivot(torso, 0, 0.9, 0);
+  limb(torso, [0, 0.72, 0], [0, 0.86, 0], 0.05, 0.05, skinM);
+  const hd = sph(0.12, skinM, 0, 0.06, 0.01, 16, 12); hd.scale.set(0.9, 1.1, 1); head.add(hd);
+  const hr = sph(0.125, hair, 0, 0.1, -0.015, 16, 12); hr.scale.set(0.95, 1, 1); head.add(hr);
+  head.add(sph(0.07, hair, 0, 0.14, -0.12, 10, 8));                                // bun
+  head.add(sph(0.022, skinM, 0, 0.04, 0.12, 8, 6));                                // nose
+  for (const s of [-1, 1]) { head.add(torus(0.032, 0.005, frame, s * 0.045, 0.08, 0.115)); head.add(sph(0.012, hair, s * 0.045, 0.08, 0.105, 6, 4)); }
+  head.add(box(0.03, 0.005, 0.005, frame, 0, 0.085, 0.118));
+  const arms = {};
+  for (const s of [-1, 1]) {
+    const sh = pivot(torso, s * 0.24, 0.68, 0);
+    limb(sh, [0, 0, 0], [0, -0.3, 0], 0.06, 0.055, coat);
+    const el = pivot(sh, 0, -0.3, 0);
+    limb(el, [0, 0, 0], [0, -0.26, 0.02], 0.05, 0.045, coat);
+    el.add(sph(0.045, skinM, 0, -0.31, 0.02, 8, 6));
+    sh.rotation.z = s * 0.1;
+    arms[s] = { sh, el };
+  }
+  // a tablet in her left hand
+  arms[-1].el.rotation.x = -1.2;
+  arms[-1].el.add(box(0.16, 0.22, 0.012, S(0x111111, 0.3, 0.5), 0.02, -0.33, 0.06));
+  return { root, head, torso, arms };
+}

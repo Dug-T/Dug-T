@@ -71,7 +71,8 @@ export class Voice {
     return true;
   }
 
-  isRadio(speaker) { const p = this.profile(speaker); return !!(p && p.radio); }
+  // Okafor only sounds like a radio when she's on the radio, not in person
+  isRadio(speaker) { const p = this.profile(speaker); return !!(p && p.radio && (!/OKAFOR/.test(speaker) || /radio/i.test(speaker))); }
   stop() { if (this.ok) speechSynthesis.cancel(); this.speaking = false; }
   // pausing speech can leave Chrome's engine stuck, so lines simply finish while paused
   pause() {}
