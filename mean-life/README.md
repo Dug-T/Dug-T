@@ -1,6 +1,6 @@
 # Mean Life
 
-An original first-person sci-fi shooter that runs in the browser. The full story, seven chapters, is playable now.
+An original first-person sci-fi shooter that runs in the browser. The full story, eight chapters, is playable now.
 
 You are Douglas, a maintenance tech at Halvorsen Deep Station.
 
@@ -11,6 +11,7 @@ You are Douglas, a maintenance tech at Halvorsen Deep Station.
 5. **Breakwater** (the surface platform): the shuttle surfaces at night in a storm. Cross the rain-lashed decks to the radio room and call for a rescue helicopter, then hold the helipad against the leviathan that followed you up from the deep. Throw explosive barrels into its open jaws with the G-TETHER until it sinks.
 6. **Landfall** (the mainland coast): the helicopter crashes in a forest clearing at dawn, and the rift has followed you to the surface, hanging over the Halvorsen relay station. Carry three power cells into the relay tower's sockets with the G-TETHER, then hold off the creatures while Dr. Okafor overloads the tower. The rift collapses, but one small tear stays open.
 7. **Threshold** (the other side): Douglas steps through the last tear into the world beyond the rift: floating islands over a bottomless abyss, under an alien sky with a ringed giant planet. Jump pads throw you across the gaps. Break the crystal anchors shielding each of the three resonance hearts, blow the hearts apart with explosive spore pods and gunfire, then race back to the tear before it closes.
+8. **Whiteout** (Halvard Peak Observatory): the trail leads north to a mountain observatory at night, in a blizzard. Director Marsh has turned its radio dish on the rift to tear it open again. Fight up the mountain road, keeping warm by the fires (the cold frosts your view and wears you down), melt the frozen gate with a fuel drum, and get past Marsh's cloaked stalkers (only your torch shows them clearly) and his turrets. Then destroy the three capacitor banks feeding the dish, and watch it topple off the mountain.
 
 The story plays in order: a new game always starts at Chapter 1, and finishing a chapter unlocks the next one, carrying your weapons, ammo and health over. Your progress is saved in the browser, so the title screen offers **Continue** to pick up at the furthest chapter you reached (or **New game** to start again). For testing, `?ch=N&dev=1` opens any chapter directly with a standard loadout.
 
@@ -42,6 +43,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 - **Chapter 5 map:** surfacing dock (shuttle in the moon pool) → deck A (containers, crane) → comms room (radio) → walkway gate → helipad (barrel store, Okafor's shelter). Outdoors, with open sky.
 - **Chapter 6 map:** crash clearing (burning helicopter) → forest track → coast road (stalled truck, power cell #1) → relay compound: generator shed (cell #2), the north-east corner (cell #3, guarded by crystals), the relay tower and its three sockets, and the control bunker.
 - **Chapter 7 map:** arrival island (the standing stones and the tear) → rock bridge → central island → jump pads to the north and east islands, and a rock bridge to the south island, each with a resonance heart. Falling off an edge drops you back on solid ground with some damage.
+- **Chapter 8 map:** landing pad → mountain road and the timber cabin (stove) → frozen compound gate (guard hut, fuel drums) → courtyard (Marsh's snowcat, a container) → the observatory: lobby, Marsh's office (terminal, keycard), east lab and machine hall → the dish platform on the edge of the drop, with its three capacitor banks.
 - **Weapons:** pipe wrench (melee), P-9 sidearm (12-round magazine), Breacher 12G shotgun (9 pellets, loads one shell at a time), K-7 SMG (fully automatic, 30-round magazine, found in Chapter 2).
 - **G-TETHER field manipulator** (slot 5): found on a display plinth in Chapter 1's Research Lab B, and kept for the rest of the game.
   - Right click (or G, or the GRAB button) picks up a loose crate or barrel and holds it floating in front of you; from further away it pulls the object towards you. Press again to drop it.
@@ -89,6 +91,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 
 The version is shown on the title screen and in the pause menu (`VERSION` in `js/main.js`). Each new change goes up by 0.1.
 
+- **1.2**: Chapter 8, *Whiteout*: a snowbound radar station in a blizzard, with frost on the lens, the cold to stay out of, stalkers that only show in torchlight, and a mast to bring down.
 - **1.1**: the G-TETHER now picks up every crate, including the big ones that used to be fixed in place, and pulls pickups (medkits, armour, ammo) in to you.
 - **1.0**: Chapters 1 to 7, and everything before version numbers.
 
