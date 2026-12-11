@@ -17,7 +17,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '1.4';
+export const VERSION = '1.5';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -952,7 +952,7 @@ function startGame() {
   if (!story.lastCheckpoint) saveCheckpoint();
 }
 $('resumeBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); pause(false); });
-$('restartBtn').addEventListener('click', () => { if (game.mp) { if (chapter.leave) chapter.leave(game); setTimeout(() => { location.href = '?mp=1'; }, 400); } else location.reload(); });
+$('restartBtn').addEventListener('click', () => { if (game.mp) { if (chapter.leave) chapter.leave(game); setTimeout(() => { location.href = chapter.menuUrl ? chapter.menuUrl() : '?mp=1'; }, 400); } else location.reload(); });
 $('retryBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); respawn(); });
 $('againBtn').addEventListener('click', () => location.reload());
 $('nextBtn').addEventListener('click', () => {

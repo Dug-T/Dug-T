@@ -19,11 +19,16 @@ Open `mean-life/index.html` from any web server (GitHub Pages works). Nothing ne
 
 ## Multiplayer
 
-Press **MULTIPLAYER** on the title screen (or open `?mp=1`) for team deathmatch, 6 v 6, on Pressure Point: an orange base and a blue base, a central atrium around a glowing core, and long corridors to the north and south.
+Press **MULTIPLAYER** on the title screen (or open `?mp=1`) for team deathmatch, 6 v 6, on one of four maps. Each map has an orange base in the west and a blue base in the east, and is the same on both sides.
 
-- **Host a game:** pick a name, a kill limit (25, 50 or 75) and a time limit (5, 10 or 15 minutes), and choose whether bots fill the empty places. Your browser runs the match, so keep the tab open while people play.
+- **Pressure Point** (indoors): a central atrium around a glowing core, side rooms, and long corridors to the north and south.
+- **Reclamation** (indoors): a treatment hall split by a channel of toxic sludge, crossed on catwalks, with pipe galleries to the north (over a sludge pit) and south.
+- **Landfall Ridge** (outdoors, at dawn): a forest clearing with groves of pines to fight around, log piles and sandbags, and a road past a ruined relay hut in the middle.
+- **Whiteout Yard** (outdoors, at night, in the snow): a freight yard of warehouses and shipping containers under the aurora, with a guard post in the middle.
+
+- **Host a game:** pick a name, a map, a kill limit (25, 50 or 75) and a time limit (5, 10 or 15 minutes), and choose whether bots fill the empty places. Your browser runs the match, so keep the tab open while people play.
 - **Join a game:** games being hosted are listed in the game browser, with how many people are in each. Press JOIN, or type a game's code. New players go to the team with fewer people and take a bot's place.
-- **In a match:** everyone has the wrench, sidearm, shotgun and SMG. You respawn in your base 4 seconds after dying, and health comes back if you stay out of the fight for a few seconds. Ammo crates in the side rooms refill. Tab (or tapping the score) shows the scoreboard. Teammates have their names over their heads. The first team to reach the kill limit wins, or the team ahead when time runs out. The next match starts a few seconds later.
+- **In a match:** everyone has the wrench, sidearm, shotgun and SMG. You respawn in your base 4 seconds after dying, and health comes back if you stay out of the fight for a few seconds. Ammo crates in the side rooms refill. Tab (or clicking or tapping the score) shows the scoreboard; its CLOSE button (or a tap anywhere on it) closes it again. Teammates have their names over their heads. The first team to reach the kill limit wins, or the team ahead when time runs out. The next match starts a few seconds later.
 - **How it connects:** there is no game server. Games are listed through a free public MQTT message service (HiveMQ's public broker, or EMQX's or Mosquitto's if that one can't be reached). Players connect straight to the host's browser with WebRTC when their networks allow it, and through the message service when they don't (more lag, but it still works). The public service can be read by anyone, so the menu warns not to put anything private in names. For testing, `?mp=1&broker=ws://localhost:8883` uses a local broker instead, and `&nortc=1` turns off direct connections.
 
 ## Controls
@@ -101,6 +106,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 
 The version is shown on the title screen and in the pause menu (`VERSION` in `js/main.js`). Each new change goes up by 0.1.
 
+- **1.5**: three new multiplayer maps: Reclamation (indoors, with a sludge channel and catwalks), and two outdoor maps, Landfall Ridge (a forest at dawn) and Whiteout Yard (a snowy freight yard at night). Choose the map when you host; joining a game loads its map. The scoreboard has a CLOSE button.
 - **1.4**: multiplayer. Team deathmatch, 6 v 6, on a new arena, Pressure Point. Host a game from your browser, or pick one from the list of games being hosted. Bots fill any empty places.
 - **1.3**: more story and humour, and new effects. Every chapter has three notes to find and read (E), counted on the chapter's end screen. The station's PA makes (unhelpful) announcements, wall screens run the station news ticker, and Douglas has a lot more to say for himself. Explosions send a shockwave ripple across the screen, and dead creatures dissolve back into the rift.
 - **1.2**: Chapter 8, *Whiteout*: a snowbound radar station in a blizzard, with frost on the lens, the cold to stay out of, stalkers that only show in torchlight, and a mast to bring down.
@@ -119,8 +125,9 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - `js/physics.js`: box collision and ray casting
 - `js/fx.js`: particles, bullet holes, splats and flash lights
 - `js/post.js`: post-processing (bloom, grading, vignette, film grain, lens frost, explosion shockwaves)
-- `js/mp/arena.js`: multiplayer: the Pressure Point map, the game browser and hosting menus, the match (run by the host: health, kills, score, respawns, bots) and its HUD
+- `js/mp/arena.js`: multiplayer: the maps, the game browser and hosting menus, the match (run by the host: health, kills, score, respawns, bots) and its HUD
 - `js/mp/net.js` and `js/mp/mqtt.js`: finding games and connecting players (a small MQTT client for the public broker, and WebRTC links between browsers)
+- `js/mp/outdoor.js`: the outdoor maps' sky, light, tree line, boulders, lamp posts and snow
 - `js/mp/avatar.js`: other players as you see them (team-coloured troopers, smoothed between updates) and bullet tracers
 - `js/extras.js`: the notes to find in each chapter, the wall news screens, the PA announcements and Douglas's idle chatter
 - `js/audio.js`: synthesised sound effects and ambient loops
