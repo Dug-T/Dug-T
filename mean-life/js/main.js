@@ -17,7 +17,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '1.3';
+export const VERSION = '1.4';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -46,9 +46,13 @@ function readSave() { try { const s = JSON.parse(localStorage.getItem('ml_save')
 const save = readSave();
 const asked = Math.max(1, Math.min(CHAPTERS.length, parseInt(params.get('ch')) || 1));
 const devMode = params.has('dev');
-const chNum = devMode || asked === 1 || (save && asked <= save.ch) ? asked : 1;
-if (chNum !== asked || (params.has('ch') && chNum === 1 && !devMode)) history.replaceState(null, '', location.pathname);
-const chapter = (await import(`./chapters/ch${chNum}.js`)).default;
+// ?mp=1 opens multiplayer (js/mp/arena.js) instead of a story chapter
+const mpMode = params.has('mp');
+const chNum = mpMode ? 0 : devMode || asked === 1 || (save && asked <= save.ch) ? asked : 1;
+if (!mpMode && (chNum !== asked || (params.has('ch') && chNum === 1 && !devMode))) history.replaceState(null, '', location.pathname);
+const chapter = (await import(mpMode ? './mp/arena.js' : `./chapters/ch${chNum}.js`)).default;
+// multiplayer: full damage, no healing on your own (the host does that), no second chances
+const MPDIFF = { label: 'Multiplayer', dmg: 1, ehp: 1, heal: 30, regen: 0, regenRate: 0, regenWait: 99, cpHp: 100, aim: 1, grace: 0, saves: 0, extras: false };
 const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.body.classList.add('touch');
 // Phones where the page can't turn to landscape by itself (Facebook's and Instagram's in-app browsers can't
@@ -193,7 +197,7 @@ const player = {
 
 const game = {
   scene, camera, vmScene, T, physics, level, fx, sound, player,
-  chapter, isTouch, hemi, flags: { dark: false }, diff: DIFFS[diffKey], lastHurt: -99, savesLeft: DIFFS[diffKey].saves,
+  chapter, isTouch, hemi, flags: { dark: false }, diff: mpMode ? MPDIFF : DIFFS[diffKey], lastHurt: -99, savesLeft: mpMode ? 0 : DIFFS[diffKey].saves,
   enemies: [], extraTargets: [], orbs: [], openers: [], time: 0, state: 'title', shake: 0, vmFlash: 0,
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
@@ -238,9 +242,17 @@ game.alertNear = (pos, radius) => {
 };
 
 let hurtFlash = 0, pickupFlash = 0;
+// the hurt feedback on its own: red flash, shake, sound, and which way it came from
+game.hurtFx = (amount, fx_, fz_) => {
+  hurtFlash = Math.min(1, hurtFlash + 0.35 + amount / 40);
+  game.shake = Math.max(game.shake, 0.25);
+  sound.play('hurt');
+  if (fx_ !== undefined && fx_ !== null) showDamageDir(fx_, fz_);
+};
 game.damagePlayer = (amount, fx_, fz_) => {
   const P = player;
   if (!P.alive || game.state !== 'play') return;
+  if (chapter.damagePlayer) { chapter.damagePlayer(game, amount, fx_, fz_); return; }
   if (game.time - game.lastHurt < game.diff.grace) return;
   amount *= game.diff.dmg;
   game.lastHurt = game.time;
@@ -387,10 +399,10 @@ const canvas = $('gl');
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked && game.state === 'reading' && !isTouch) { extras.close(); pause(true); }
-  if (!locked && game.state === 'play' && !isTouch) pause(true);
+  if (!locked && (game.state === 'play' || (game.mp && game.state === 'dead')) && !isTouch) pause(true);
 });
 function lock() { if (!isTouch && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } } }
-canvas.addEventListener('click', () => { if (game.state === 'play' && !locked) lock(); });
+canvas.addEventListener('click', () => { if ((game.state === 'play' || game.state === 'dead') && !locked && !game.menuOpen) lock(); });
 
 // touch controls
 if (isTouch) {
@@ -452,6 +464,7 @@ function readInput() {
   input.alt = pressed.has('Mouse2') || pressed.has('KeyG') || pressed.has('T_grab');
   if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
   if (pressed.has('T_swap')) weapons.cycle(1);
+  if (game.menuOpen) { input.fwd = input.strafe = 0; input.fire = input.jump = input.use = input.alt = input.reload = false; input.lookDX = input.lookDY = 0; }
 }
 
 function toggleTorch() {
@@ -806,6 +819,7 @@ function killPlayer() {
   game.stats.deaths++;
   sound.play('hurt');
   game.state = 'dead';
+  if (chapter.onDeath) { chapter.onDeath(game); return; }
   setTimeout(() => { $('dead').classList.add('show'); if (document.pointerLockElement) document.exitPointerLock(); }, 1600);
 }
 
@@ -836,8 +850,26 @@ function respawn() {
   lock();
 }
 
+game.killPlayer = () => { if (player.alive) killPlayer(); };
+// multiplayer respawn: full health and a fresh loadout at a spawn point
+game.respawnAt = (x, z, yaw) => {
+  const P = player;
+  Object.assign(P, { health: 100, armor: 0, yaw, pitch: 0, alive: true, roll: 0, eye: 1.62, crouch: false, h: 1.75 });
+  P.pos.set(x, 0, z); P.vel.set(0, 0, 0);
+  weapons.cur = null; weapons.pending = null; weapons.reloading = false;
+  if (chapter.loadout) chapter.loadout(game);
+  hurtFlash = 0;
+  if (game.state === 'dead') game.state = 'play';
+};
+
 // ---------- menus ----------
 function pause(on) {
+  if (game.mp) {
+    // in multiplayer the match carries on behind the menu
+    if (on && !game.menuOpen && (game.state === 'play' || game.state === 'dead')) { game.menuOpen = true; $('pause').classList.add('show'); input.fire = false; }
+    else if (!on && game.menuOpen) { game.menuOpen = false; $('pause').classList.remove('show'); lock(); }
+    return;
+  }
   if (on && game.state === 'play') { game.state = 'paused'; $('pause').classList.add('show'); input.fire = false; voice.pause(); }
   else if (!on && game.state === 'paused') { game.state = 'play'; $('pause').classList.remove('show'); voice.resume(); lock(); }
 }
@@ -905,7 +937,9 @@ $('fsBtn').addEventListener('click', () => (isFull() ? exitFullscreen() : enterF
 if (isTouch && !canFullscreen && !navigator.standalone) document.body.classList.add('iosTip');
 addEventListener('orientationchange', () => setTimeout(resize, 300));
 
-$('startBtn').addEventListener('click', () => {
+game.startGame = startGame;
+$('startBtn').addEventListener('click', () => startGame());
+function startGame() {
   if (chNum === 1 && !devMode) localStorage.removeItem('ml_save'); // a new game
   if (isTouch) enterFullscreen();
   sound.init(); sound.loop('hum', true); voice.prime();
@@ -916,9 +950,9 @@ $('startBtn').addEventListener('click', () => {
   loadout();
   chapter.start(game);
   if (!story.lastCheckpoint) saveCheckpoint();
-});
+}
 $('resumeBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); pause(false); });
-$('restartBtn').addEventListener('click', () => location.reload());
+$('restartBtn').addEventListener('click', () => { if (game.mp) { if (chapter.leave) chapter.leave(game); setTimeout(() => { location.href = '?mp=1'; }, 400); } else location.reload(); });
 $('retryBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); respawn(); });
 $('againBtn').addEventListener('click', () => location.reload());
 $('nextBtn').addEventListener('click', () => {
@@ -1010,7 +1044,7 @@ function frame(now) {
     runTimers();
     chapter.update(game, dt);
     updateLights(dt);
-    if (game.state === 'play') extras.update(dt);
+    if (game.state === 'play' && !game.mp) extras.update(dt);
     extras.screens(dt);
     if (game.state === 'play') zoneEvents();
     if (game.state === 'ending') {
@@ -1052,3 +1086,5 @@ requestAnimationFrame(frame);
 // for debugging in the console
 game.input = input;
 window.MEANLIFE = game;
+// multiplayer replaces the title screen with its own menu (the game browser)
+if (chapter.titleSetup) chapter.titleSetup(game);
