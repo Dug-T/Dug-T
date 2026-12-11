@@ -765,6 +765,7 @@ function updatePlayer(dt) {
   P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch));
 
   if (!P.alive) {
+    if (game.holdCam) return;   // (multiplayer: not dead, just not in the match yet)
     P.roll += (0.6 - P.roll) * dt * 3;
     P.eye += (0.25 - P.eye) * dt * 4;
     P.vel.x *= 0.9; P.vel.z *= 0.9; P.vel.y -= 20 * dt;
@@ -875,7 +876,8 @@ game.killPlayer = () => { if (player.alive) killPlayer(); };
 game.respawnAt = (x, z, yaw) => {
   const P = player;
   Object.assign(P, { health: 100, armor: 0, yaw, pitch: 0, alive: true, roll: 0, eye: 1.62, crouch: false, h: 1.75 });
-  P.pos.set(x, 0, z); P.vel.set(0, 0, 0);
+  P.pos.set(x, 0, z); P.vel.set(0, 0, 0); game.holdCam = false;
+  if (chapter.onSpawn) chapter.onSpawn(game);
   weapons.cur = null; weapons.pending = null; weapons.reloading = false;
   if (chapter.loadout) chapter.loadout(game);
   hurtFlash = 0;

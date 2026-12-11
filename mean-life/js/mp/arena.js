@@ -121,8 +121,8 @@ const MAPS = {
   // ---- indoor: two bases, a pillared atrium in the middle, and north and south corridors ----
   pressure: {
     name: 'Pressure Point', W: 40, H: 26, about: 'Indoors: two bases, a central atrium round a glowing core, and two long corridors.',
-    spawns: [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]],
-    vehicles: [['jeep', 6, 3], ['barbie', 6, 22], ['tank', 11, 12.5]],
+    spawns: [[2, 9], [2, 16], [1, 11], [1, 14], [3, 11], [3, 14], [2, 12], [2, 13]],
+    vehicles: [['jeep', 5, 10], ['barbie', 5, 15], ['tank', 16, 14.5]],
     layout(k) {
       const { cx2x, mats, T, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -168,8 +168,8 @@ const MAPS = {
   // ---- indoor: a sewage treatment hall split by a channel of toxic sludge, crossed by catwalks ----
   reclamation: {
     name: 'Reclamation', W: 40, H: 24, about: 'Indoors: a treatment hall split by a channel of toxic sludge. Cross it on the catwalks, and don\'t fall in.',
-    spawns: [[2, 9], [2, 14], [4, 10], [4, 13], [6, 9], [6, 14], [3, 11], [5, 12]],
-    vehicles: [['jeep', 9, 2.5], ['barbie', 9, 20.5], ['tank', 8, 11.5]],
+    spawns: [[2, 8], [2, 15], [1, 10], [1, 13], [3, 10], [3, 13], [2, 11], [2, 12]],
+    vehicles: [['jeep', 5, 9.5], ['barbie', 5, 14], ['tank', 14.5, 9.5]],
     layout(k) {
       const { cx2x, mats, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -487,7 +487,14 @@ export default {
     setTimeout(() => { document.getElementById('objective').style.display = 'none'; }, 7000);
     // a hidden tab gets no animation frames: keep the match (and the host's bots) running anyway
     setInterval(() => { if (document.hidden) this.tick(); }, 100);
-    if (!this.isHost) { G.player.alive = false; G.state = 'dead'; this.deadAt = this.clock; this.lastHost = performance.now(); }
+    if (!this.isHost) {
+      // waiting for the host to spawn me: stand in my own base (not the death camera on the floor)
+      G.player.alive = false; G.state = 'dead'; this.deadAt = this.clock; this.lastHost = performance.now();
+      const [sx, sy] = SPAWNS[0], t = this.myTeam || 0, P = G.player;
+      P.pos.set(c2(t === 0 ? sx : W - 1 - sx), 0, c2(sy)); P.vel.set(0, 0, 0);
+      Object.assign(P, { yaw: t === 0 ? -Math.PI / 2 : Math.PI / 2, pitch: 0, eye: 1.62, roll: 0 });
+      this.joining = true; G.holdCam = true;
+    }
   },
 
   lost(msg) {
@@ -944,7 +951,14 @@ export default {
     prev.fill(-1);
     const s = sz * W + sx, t = tz * W + tx;
     let h = 0, n = 0; q[n++] = s; prev[s] = s;
-    const ok = (i) => L.grid[i] !== 0 && !L.blocked[i] && (!L.hazard[i] || L.bridge[i]);   // (bots keep out of the sludge)
+    // (vehicles are in the way too)
+    const vb = this._vb ||= new Uint8Array(N); vb.fill(0);
+    if (this.veh) for (const v of this.veh.list) {
+      if (!v.alive || v.flying) continue;
+      const c = v.col;
+      for (let j = Math.floor(c.mn[2] / 2); j <= Math.floor(c.mx[2] / 2); j++) for (let i = Math.floor(c.mn[0] / 2); i <= Math.floor(c.mx[0] / 2); i++) if (i >= 0 && j >= 0 && i < W && j < H) vb[j * W + i] = 1;
+    }
+    const ok = (i) => L.grid[i] !== 0 && !L.blocked[i] && !vb[i] && (!L.hazard[i] || L.bridge[i]);   // (bots keep out of the sludge)
     while (h < n) {
       const c = q[h++]; if (c === t) break;
       const cx = c % W, cy = (c / W) | 0;
@@ -1080,7 +1094,7 @@ export default {
         this.score = m.sc; this.timeLeft = m.tm;
         for (const e of m.e) {
           const [id, x, y, z, yaw, pitch, w, fl, shots, hp] = e;
-          if (id === this.me) { if (G.player.alive) G.player.health = hp; continue; }
+          if (id === this.me) { if (G.player.alive && (fl & 1) && hp > 0) G.player.health = hp; continue; }
           const st = { pos: { x: x / 100, y: y / 100, z: z / 100 }, yaw: yaw / 100, pitch: pitch / 100, w, alive: !!(fl & 1), crouch: !!(fl & 2), rf: fl & 12, shots };
           this.avatarFrom(st, id);
         }
@@ -1137,6 +1151,7 @@ export default {
   },
 
   // ---------- the player's own death (called by main.js) ----------
+  onSpawn(G) { this.joining = false; },
   onDeath(G) { this.deadAt = this.clock; if (this.veh) this.veh.leaveLocal(null); },
   // vehicles: moving in a seat, the camera, getting in and out
   drive(G, dt, input) { return this.veh ? this.veh.drive(dt, input) : false; },
@@ -1200,7 +1215,7 @@ export default {
     if (!P.alive && this.deadAt !== undefined) {
       const left = Math.max(0, Math.ceil(4 - (this.clock - this.deadAt)));
       this.deathEl.style.display = 'block';
-      this.deathEl.innerHTML = (this.killedBy ? `Killed by <b>${esc(this.killedBy)}</b>` : 'You died') + `<div style="font-size:14px;color:#ccc;margin-top:6px">${this.state === 'ended' || left === 0 ? 'Respawning…' : 'Respawning in ' + left}</div>`;
+      this.deathEl.innerHTML = this.joining ? `Joining <b style="color:#${new THREE.Color(TEAM_COLORS[this.myTeam || 0]).getHexString()}">${TEAM_NAMES[this.myTeam || 0]}</b><div style="font-size:14px;color:#ccc;margin-top:6px">Getting you into the match…</div>` : (this.killedBy ? `Killed by <b>${esc(this.killedBy)}</b>` : 'You died') + `<div style="font-size:14px;color:#ccc;margin-top:6px">${this.state === 'ended' || left === 0 ? 'Respawning…' : 'Respawning in ' + left}</div>`;
     } else this.deathEl.style.display = 'none';
     const myTeam = this.myTeam ?? 0;
     const link = this.isHost ? `Hosting · code ${this.net.id} · ${this.net.peers.size} connected` : (this.net.isDirect(this.net.hostId) ? 'Connected directly to the host' : 'Connected through the message service');
