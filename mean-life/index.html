@@ -289,7 +289,7 @@
 // Every file is fetched under the current release's tag (main.js's ETag), so a browser that caches hard
 // (Facebook's and Instagram's in-app ones) never mixes a file from an old release with one from a new release.
 (function () {
-  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gravity.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/voice.js", "js/weapons.js"];
+  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gravity.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/voice.js", "js/weapons.js"];
   var b = document.body, msg = document.getElementById('loadMsg'), done = false, failed = false;
   b.classList.add('loading');
   function rotate() {   // the same rule js/main.js uses, until it takes over

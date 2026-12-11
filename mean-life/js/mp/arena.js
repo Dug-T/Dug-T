@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Net, BROKERS } from './net.js';
 import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST } from './avatar.js';
 import { outdoor } from './outdoor.js';
+import { Houses } from './houses.js';
 import { WDEFS, EXTRA } from '../weapons.js';
 import { Vehicles, VDEFS } from './vehicles.js';
 
@@ -210,6 +211,9 @@ const MAPS = {
     about: 'Outdoors at dawn: a forest clearing, groves of pines to fight round, and a road past a ruined relay hut.',
     spawns: [[2, 8], [2, 19], [4, 9], [4, 18], [6, 8], [6, 19], [4, 12], [4, 15]],
     vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5]],
+    // buildings you can go into (see houses.js): the relay hut in the middle, and a log cabin on each side
+    houses: [{ x: 20, y: 12, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
+      { x: 7, y: 23, w: 3, h: 3, kind: 'wood', doors: ['e1'], win: ['n1', 'w1', 's1'] }],
     layout(k) {
       const { mats, W } = k;
       k.carve(1, 1, 42, 26, 'ground');
@@ -219,7 +223,7 @@ const MAPS = {
       both(9, 6, 3, 4); both(9, 18, 3, 4);           // groves
       both(14, 11, 3, 6);                            // a long grove splitting each side's middle
       both(16, 2, 2, 3); both(16, 23, 2, 3);
-      solid(k, 20, 12, 4, 4); k.building(20, 12, 4, 4, 'concrete');   // the ruined relay hut
+      for (const x of [8, W - 9]) k.item('ammobox', x, 24);   // (something in each cabin)
       for (const x of [1, W - 3]) { solid(k, x, 12, 2, 4); k.building(x, 12, 2, 4, 'wood'); }   // base cabins
       k.start(22, 25, 0);
       scenery = outdoor(k, false);
@@ -248,13 +252,16 @@ const MAPS = {
     about: 'Outdoors at night: a snowy freight yard between warehouses and shipping containers, under the aurora.',
     spawns: [[2, 8], [2, 17], [4, 9], [4, 16], [6, 8], [6, 17], [4, 12], [5, 13]],
     vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13]],
+    // buildings you can go into: the guard post in the middle, and two warehouses on each side
+    houses: [{ x: 19, y: 11, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
+      { x: 8, y: 3, w: 6, h: 5, kind: 'concrete', doors: ['e2', 's4'], win: ['n1', 'n4', 'w2', 'e0', 's1'] },
+      { x: 8, y: 18, w: 6, h: 5, kind: 'concrete', doors: ['e2', 'n4'], win: ['s1', 's4', 'w2', 'e4', 'n1'] }],
     layout(k) {
       const { W } = k;
       k.carve(1, 1, 40, 24, 'snow');
       const both = (x, y, w, h, kind) => { for (const xx of [x, W - x - w]) { solid(k, xx, y, w, h); if (kind) k.building(xx, y, w, h, kind); } };
       both(1, 1, 4, 4); both(1, 21, 4, 4);                       // the tree line at the corners
-      both(8, 3, 6, 5, 'concrete'); both(8, 18, 6, 5, 'concrete');  // warehouses
-      solid(k, 19, 11, 4, 4); k.building(19, 11, 4, 4, 'concrete');  // the guard post in the middle
+      for (const [x, y] of [[10, 5], [10, 20]]) { k.item('ammobox', x, y); k.item('ammobox', W - 1 - x, y); }   // (in the warehouses)
       both(1, 11, 2, 3, 'concrete');                             // base huts
       k.start(21, 22, 0);
       scenery = outdoor(k, true);
@@ -292,6 +299,7 @@ function scatter(k) {
   for (let cy = 1; cy < H - 1; cy++) for (let cx = 8; cx < Math.floor(mid); cx++) {
     if (!ok(cx, cy) || !ok(W - 1 - cx, cy)) continue;
     if (parked.some(([x, y]) => Math.abs(x - cx) <= 2.5 && Math.abs(y - cy) <= 1.5)) continue;
+    if (inHouse(cx, cy, 1) || inHouse(W - 1 - cx, cy, 1)) continue;
     // not hard against a wall (so pickups are easy to see and reach)
     let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (ok(cx + a, cy + b)) n++;
     if (n >= 3) cells.push([cx, cy, rnd()]);
@@ -306,6 +314,18 @@ function scatter(k) {
   const shuffled = [...cells].sort((a, b) => a[2] - b[2]);
   for (let i = 0; i < 9; i++) place('ammobox', shuffled, 3);
 }
+// the map's buildings, with the other side's copies (in cells)
+function mapHouses() {
+  const out = [], flip = { e: 'w', w: 'e', n: 'n', s: 's' };
+  for (const h of MAP.houses || []) {
+    out.push(h);
+    if (h.mid) continue;
+    const f = (k) => flip[k[0]] + (k[0] === 'n' || k[0] === 's' ? h.w - 1 - +k.slice(1) : +k.slice(1));
+    out.push({ ...h, x: W - h.x - h.w, doors: (h.doors || []).map(f), win: (h.win || []).map(f) });
+  }
+  return out;
+}
+const inHouse = (cx, cy, m = 0) => mapHouses().some(h => cx >= h.x - m && cx < h.x + h.w + m && cy >= h.y - m && cy < h.y + h.h + m);
 const params0 = new URLSearchParams(location.search);
 const MAP_KEY = MAPS[params0.get('map')] ? params0.get('map') : 'pressure';
 const MAP = MAPS[MAP_KEY];
@@ -474,6 +494,14 @@ export default {
     if (outside) for (let i = 0; i < 2; i++) specs.push({ type: 'kami', x: W, z: H, yaw: 0 });   // (vehicles and rockets are outdoors only)
     this.veh = new Vehicles(this.G, this, specs, { outdoor: outside });
     for (const v of this.veh.list) if (v.def.rocket) { if (this.isHost) this.veh.respawn(v); else v.alive = false; }
+    // buildings (made once: a new match just mends them)
+    if (!this.houses) {
+      const G = this.G;
+      this.houses = new Houses(G, this, mapHouses());
+      G.hitHouse = (p, dmg, src) => this.houses.damage(p, dmg, src);
+      G.blastWorld = (x, y, z, R, dmg) => this.houses.blast(x, y, z, R, dmg);
+      G.ramWorld = (x, z, r, dmg) => this.houses.ram(x, z, r, dmg);
+    } else this.houses.reset();
   },
 
   begin() {
@@ -581,12 +609,14 @@ export default {
     if (m.t === 've') { this.vehEnter(E, m.v | 0); return; }
     if (m.t === 'vx') { this.vehExit(E); return; }
     if (m.t === 'vh') { if (E.alive) this.vehDamage(E.id, m.v | 0, Math.min(400, +m.d || 0)); return; }
+    if (m.t === 'wd') { if (E.alive) this.houses.fromClient(m.h); return; }
+    if (m.t === 'du') { this.houses.doorAct(E, m.i | 0, String(m.a)); return; }
     if (m.t === 'kz') { if (E.alive && E.veh) this.kamiBlast(E, +m.x || 0, +m.y || 0, +m.z || 0); return; }
     if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie); return; }
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
   },
-  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, name: this.gameName, mk: MAP_KEY }; },
+  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, name: this.gameName, mk: MAP_KEY, hs: this.houses && this.houses.pieces.length ? this.houses.state() : undefined }; },
 
   // to every player in the match (not people still in the middle of joining)
   send(msg, reliable) { this.net.broadcast(msg, reliable, this.byPeer); },
@@ -773,6 +803,7 @@ export default {
       this.applyDamage(R.id, e.id, dmg);
       if (e.alive) { const n = d || 1; this.knock(e, (e.pos.x - x) / n * 12, (e.pos.z - z) / n * 12); }
     }
+    this.houses.blast(x, y, z, 9, 400);
     for (const o of this.veh.list) {
       if (o === V || !o.alive) continue;
       const d = Math.hypot(o.tp.x - x, o.tp.y + 1 - y, o.tp.z - z);
@@ -799,7 +830,7 @@ export default {
       const cx = 7 + Math.floor(Math.random() * (W - 14)), cy = 1 + Math.floor(Math.random() * (H - 2));
       let ok = true;
       for (let j = -1; j <= 1 && ok; j++) for (let k = -1; k <= 1 && ok; k++) { const n = L.idx(cx + k, cy + j); if (L.grid[n] !== 1 || L.blocked[n] || L.hazard[n]) ok = false; }
-      if (!ok) continue;
+      if (!ok || inHouse(cx, cy, 2)) continue;
       const x = c2(cx), z = c2(cy);
       if (avoid.some(p => Math.hypot(p.x - x, p.z - z) < 10)) continue;
       if (this.veh.list.some(v => !v.def.rocket && Math.hypot(v.tp.x - x, v.tp.z - z) < 5)) continue;
@@ -834,6 +865,7 @@ export default {
     this.score = [0, 0]; this.state = 'play'; this.endAt = this.clock + this.opts.time;
     for (const e of this.ents.values()) { this.vehClear(e); e.kills = 0; e.deaths = 0; e.alive = false; e.respawnAt = this.clock + (e.local ? 0 : 0.3 + Math.random() * 0.6); }
     if (this.veh) for (const v of this.veh.list) this.veh.respawn(v);
+    if (this.houses) this.houses.reset();
     document.getElementById('mpEnd')?.classList.remove('show');
     this.send({ t: 'rs' }, true);
     this.sendRoster();
@@ -856,6 +888,7 @@ export default {
     if (ai.seeT <= 0 && ai.blind > 0) { ai.seeT = 0.2; ai.target = null; }
     if (ai.seeT <= 0) {
       ai.seeT = 0.2 + Math.random() * 0.1;
+      if (this.houses) this.houses.botDoors(E);   // (bots open doors in their way)
       let best = null, bd = 38;
       for (const f of this.ents.values()) {
         if (!f.alive || f.team === E.team) continue;
@@ -964,6 +997,7 @@ export default {
       for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = cx + ax, ny = cy + ay; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
         const ni = ny * W + nx; if (prev[ni] !== -1 || (!ok(ni) && ni !== t)) continue;
+        if (this.houses && this.houses.blocks(c, ni)) continue;   // (a building's wall, or a locked door)
         prev[ni] = c; q[n++] = ni;
       }
     }
@@ -1045,6 +1079,7 @@ export default {
     }
     for (const a of this.avatars.values()) a.update(dt);
     this.veh.tick(dt);
+    if (this.houses) this.houses.tick(dt);
     // ammo crates come back
     for (const it of G.level.items) if (it.taken && G.time - it.takenAt > (WDEFS[it.type] ? 30 : 20)) { it.taken = false; it.mesh.visible = true; }
     this.updateHud();
@@ -1084,6 +1119,7 @@ export default {
         this.setupMatch();
         this.me = m.id; this.myTeam = m.team; this.opts = { limit: m.lim }; this.gameName = m.name;
         this.applyRoster(m.r); this.score = m.sc;
+        if (m.hs && this.houses) this.houses.message(m.hs);   // (what's been knocked down already)
         if (this._welcome) { this._welcome(true); this._welcome = null; }
         G.player.alive = false; G.state = 'dead';
         break;
@@ -1104,7 +1140,7 @@ export default {
       case 'k': this.score = m.sc; this.onKill(m); break;
       case 'sp': this.veh.leaveLocal(null); G.respawnAt(m.x, m.z, m.a); break;
       case 'end': this.showEnd(m); break;
-      case 'rs': document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
+      case 'rs': if (this.houses) this.houses.reset(); document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
       case 'sys': this.addFeed(m.m); break;
       case 'kb': if (G.player.alive) { G.player.vel.x += +m.x || 0; G.player.vel.z += +m.z || 0; G.player.vel.y += 3; } break;
       case 'pie': if (G.player.alive) this.pieFace(); break;
@@ -1113,6 +1149,7 @@ export default {
       case 'vout': this.veh.leaveLocal(typeof m.x === 'number' ? { x: m.x, y: m.y || 0, z: m.z } : null); break;
       case 'vb': { const v = this.veh.get(m.v); if (v && v.alive) { this.veh.wreck(v); v.alive = false; } break; }
       case 'bm': this.showBoom(m); break;
+      case 'wx': case 'ds': case 'hs': if (this.houses) this.houses.message(m); break;
     }
   },
   applyRoster(list) {
@@ -1155,8 +1192,8 @@ export default {
   // vehicles: moving in a seat, the camera, getting in and out
   drive(G, dt, input) { return this.veh ? this.veh.drive(dt, input) : false; },
   camera(G, cam) { return this.veh ? this.veh.camera(cam) : false; },
-  use(G) { return this.veh ? this.veh.use() : false; },
-  prompt(G) { return this.veh ? this.veh.prompt() : ''; },
+  use(G) { return (this.veh && this.veh.use()) || (!this.veh?.my && this.houses ? this.houses.use() : false); },
+  prompt(G) { return (this.veh ? this.veh.prompt() : '') || (!this.veh?.my && this.houses ? this.houses.prompt() : ''); },
   damagePlayer(G, amount) {
     // only falls reach here: creatures and other players are worked out by the host
     if (this.isHost) this.applyDamage(this.me, this.me, amount);
