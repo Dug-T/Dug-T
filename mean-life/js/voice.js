@@ -10,6 +10,7 @@ const PROFILES = [
   { match: /DOUGLAS/, gender: 'm', pitch: 0.92, rate: 1.02 },
   { match: /MARSH/, gender: 'm', pitch: 0.78, rate: 0.94, radio: true },
   { match: /STATION PA|PLATFORM PA/, gender: 'f', pitch: 1.0, rate: 0.94, alt: true },
+  { match: /^BOT /, gender: 'm', pitch: 1.35, rate: 1.12, alt: true },   // multiplayer bots' taunts
 ];
 
 export class Voice {

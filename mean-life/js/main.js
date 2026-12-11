@@ -7,7 +7,7 @@ import { Physics } from './physics.js';
 import { buildLevel, CELL, WALL_H, HQ } from './levelkit.js';
 import { FX } from './fx.js';
 import { Enemy } from './enemies.js';
-import { Weapons, WDEFS } from './weapons.js';
+import { Weapons, WDEFS, ORDER } from './weapons.js';
 import { Gravity } from './gravity.js';
 import { rayBox } from './physics.js';
 import { Voice } from './voice.js';
@@ -17,7 +17,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '1.5';
+export const VERSION = '1.6';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -456,11 +456,8 @@ function readInput() {
   input.use = pressed.has('KeyE') || pressed.has('T_use');
   input.reload = pressed.has('KeyR') || pressed.has('T_reload');
   if (pressed.has('KeyF') || pressed.has('T_light')) toggleTorch();
-  if (pressed.has('Digit1')) weapons.select('wrench');
-  if (pressed.has('Digit2')) weapons.select('pistol');
-  if (pressed.has('Digit3')) weapons.select('shotgun');
-  if (pressed.has('Digit4')) weapons.select('smg');
-  if (pressed.has('Digit5')) weapons.select('grav');
+  // a number key picks that slot's weapon (pressing it again moves on to the next one in the slot)
+  for (let n = 1; n <= 5; n++) if (pressed.has('Digit' + n)) weapons.selectSlot(n);
   input.alt = pressed.has('Mouse2') || pressed.has('KeyG') || pressed.has('T_grab');
   if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
   if (pressed.has('T_swap')) weapons.cycle(1);
@@ -536,7 +533,8 @@ function updateHud(dt) {
     if (d.melee || d.grav) { setText(hud.ammo, 'am', '∞'); setText(hud.reserve, 'ar2', ''); }
     else { setText(hud.ammo, 'am', P.mag[weapons.cur]); setText(hud.reserve, 'ar2', '/ ' + P.ammo[d.ammo]); }
   }
-  const slots = ['wrench', 'pistol', 'shotgun', 'smg', 'grav'].map((n, i) => `<span class="${P.has[n] ? 'own' : ''} ${weapons.cur === n ? 'cur' : ''}">${i + 1}</span>`).join('');
+  const curSlot = d ? d.slot : 0;
+  const slots = [1, 2, 3, 4, 5].map(n => `<span class="${ORDER.some(k => P.has[k] && WDEFS[k].slot === n) ? 'own' : ''} ${curSlot === n ? 'cur' : ''}">${n}</span>`).join('');
   if (lastHud.slots !== slots) { lastHud.slots = slots; hud.slots.innerHTML = slots; document.body.classList.toggle('hasGrav', !!P.has.grav); }
   hud.card.style.display = P.hasCard ? 'block' : 'none';
   hurtFlash = Math.max(0, hurtFlash - dt * 1.2);
@@ -623,6 +621,7 @@ function bark(key, text, cooldown = 15) {
   say(text, 'DOUGLAS');
 }
 game.bark = bark;
+game.voice = voice;
 game.talking = () => !!(msgQueue.length || speechPending || msgT > 0.5);
 // notes to read, wall screens, PA announcements and idle chatter (js/extras.js)
 const extras = createExtras(game, { box: $('noteBox'), title: $('noteTitle'), text: $('noteText'), count: $('noteCount') });
@@ -679,6 +678,24 @@ function updateItems(dt) {
       case 'grav': weapons.give('grav'); msg = 'Picked up: G-TETHER FIELD MANIPULATOR'; sound.play('gravGrab'); sound.play('weapon');
         setTimeout(() => showPickup(isTouch ? 'G-TETHER: GRAB button picks up crates and barrels, FIRE launches them' : 'G-TETHER: [RIGHT CLICK] grab / drop · [LEFT CLICK] launch or punt · [5] select'), 2300); break;
       case 'keycard': P.hasCard = true; msg = 'Picked up: SECURITY KEYCARD'; sound.play('keycard'); break;
+      // multiplayer: an ammo box tops up every gun you have
+      case 'ammobox': {
+        const got = [];
+        for (const [k, amt, cap] of [['pistol', 12, 150], ['smg', 30, 240], ['shotgun', 6, 48], ...['laser', 'confetti', 'flamer', 'rocket', 'pie'].map(k => [k, Math.ceil(WDEFS[k].give / 2), WDEFS[k].max])]) {
+          if (!P.has[k]) continue;
+          const a = WDEFS[k].ammo;
+          if ((P.ammo[a] || 0) < cap) { P.ammo[a] = Math.min(cap, (P.ammo[a] || 0) + amt); got.push(k); }
+        }
+        if (!got.length) ok = false; else { msg = '+AMMO'; sound.play('pickup'); }
+        break;
+      }
+      default:
+        if (WDEFS[it.type] && WDEFS[it.type].line !== undefined) {
+          const D = WDEFS[it.type], isNew = !P.has[it.type];
+          if (!isNew && (!D.give || (P.ammo[D.ammo] || 0) >= D.max)) { ok = false; break; }
+          weapons.give(it.type); msg = (isNew ? 'Picked up: ' : '+AMMO: ') + D.name; sound.play('weapon');
+          if (isNew) bark('got' + it.type, D.line, 0);
+        }
     }
     if (ok && chapter.pickup) chapter.pickup(game, it);
     if (!ok) continue;

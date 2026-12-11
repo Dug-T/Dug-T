@@ -28,7 +28,10 @@ Press **MULTIPLAYER** on the title screen (or open `?mp=1`) for team deathmatch,
 
 - **Host a game:** pick a name, a map, a kill limit (25, 50 or 75) and a time limit (5, 10 or 15 minutes), and choose whether bots fill the empty places. Your browser runs the match, so keep the tab open while people play.
 - **Join a game:** games being hosted are listed in the game browser, with how many people are in each. Press JOIN, or type a game's code. New players go to the team with fewer people and take a bot's place.
-- **In a match:** everyone has the wrench, sidearm, shotgun and SMG. You respawn in your base 4 seconds after dying, and health comes back if you stay out of the fight for a few seconds. Ammo crates in the side rooms refill. Tab (or clicking or tapping the score) shows the scoreboard; its CLOSE button (or a tap anywhere on it) closes it again. Teammates have their names over their heads. The first team to reach the kill limit wins, or the team ahead when time runs out. The next match starts a few seconds later.
+- **In a match:** everyone starts with the wrench, the sidearm and the SMG, and 30 rounds for each. Everything else is a pickup: weapons sit on glowing pads around the map (the best ones in the middle) and come back 30 seconds after someone takes them, and green ammo boxes are strewn everywhere, topping up every gun you carry. You respawn in your base 4 seconds after dying, and health comes back if you stay out of the fight for a few seconds. Tab (or clicking or tapping the score) shows the scoreboard; its CLOSE button (or a tap anywhere on it) closes it again. Teammates have their names over their heads. The first team to reach the kill limit wins, or the team ahead when time runs out. The next match starts a few seconds later.
+- **Weapons to pick up:** the HAMMERHEAD RPG (rockets that blow players off their feet, and you too if you stand too close), the PHOTON LANCE (a laser rifle), the BBQ-9000 (a flamethrower), the LUMBERJACK 3000 (a chainsaw), the shotgun, and some sillier ones: the SQUEAKY SLUGGER (a rubber baseball bat that sends people flying), the RUBBER CHICKEN (it squawks), the PIE-O-MATIC (a pie in the face does little damage but covers the screen in custard for a few seconds, and blinds bots) and the PARTY CANNON (a blast of confetti).
+- **Taunts:** bots talk rubbish. They gloat when they get a kill, complain when they die, and mutter to themselves now and then, in speech bubbles over their heads and in the kill feed. When a bot taunts you, it says it out loud.
+- **Voice chat:** press the 🎤 button (or V on a keyboard) to turn on your microphone, on a phone or a PC, and everyone in the match can hear you. Press it again to turn it off. The first time, the browser asks to use the microphone. Voice goes over the direct (WebRTC) connections: the host passes each player's voice on to everyone else, so it needs players to be connected directly, not through the message service.
 - **How it connects:** there is no game server. Games are listed through a free public MQTT message service (HiveMQ's public broker, or EMQX's or Mosquitto's if that one can't be reached). Players connect straight to the host's browser with WebRTC when their networks allow it, and through the message service when they don't (more lag, but it still works). The public service can be read by anyone, so the menu warns not to put anything private in names. For testing, `?mp=1&broker=ws://localhost:8883` uses a local broker instead, and `&nortc=1` turns off direct connections.
 
 ## Controls
@@ -43,7 +46,8 @@ Press **MULTIPLAYER** on the title screen (or open `?mp=1`) for team deathmatch,
 | R | reload |
 | F | flashlight |
 | E, right click or G | G-TETHER: grab / drop a crate or barrel, or pull in a pickup (E brings out the G-TETHER by itself) |
-| 1 2 3 4 5, mouse wheel, Q | switch weapon / last weapon |
+| 1 2 3 4 5, mouse wheel, Q | switch weapon / last weapon (pressing a number again cycles weapons that share it) |
+| V | multiplayer: microphone on / off |
 | Esc | pause (sensitivity and volume settings) |
 
 On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch. A GRAB button appears once you have the G-TETHER.
@@ -106,6 +110,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 
 The version is shown on the title screen and in the pause menu (`VERSION` in `js/main.js`). Each new change goes up by 0.1.
 
+- **1.6**: multiplayer weapons and pickups. Eight new weapons to pick up: a rocket launcher, a laser rifle, a flamethrower, a chainsaw, a rubber baseball bat, a rubber chicken, a pie launcher and a confetti cannon. Players now start with 30 rounds, and ammo boxes are strewn around every map. Bots taunt (out loud, when it's you they're taunting), and a microphone button turns on voice chat with the other players.
 - **1.5**: three new multiplayer maps: Reclamation (indoors, with a sludge channel and catwalks), and two outdoor maps, Landfall Ridge (a forest at dawn) and Whiteout Yard (a snowy freight yard at night). Choose the map when you host; joining a game loads its map. The scoreboard has a CLOSE button.
 - **1.4**: multiplayer. Team deathmatch, 6 v 6, on a new arena, Pressure Point. Host a game from your browser, or pick one from the list of games being hosted. Bots fill any empty places.
 - **1.3**: more story and humour, and new effects. Every chapter has three notes to find and read (E), counted on the chapter's end screen. The station's PA makes (unhelpful) announcements, wall screens run the station news ticker, and Douglas has a lot more to say for himself. Explosions send a shockwave ripple across the screen, and dead creatures dissolve back into the rift.
@@ -122,11 +127,12 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - `js/gravity.js`: loose props (falling, bouncing, sinking in the sea) and the G-TETHER's grab, pull, punt and launch
 - `js/weapons.js`: weapon stats, firing, reloading and the on-screen weapon models
 - `js/models.js`: weapon and creature models built from primitives
+- `js/arsenal.js`: the models for the multiplayer pickup weapons (rocket launcher, laser, flamethrower, chainsaw, bat, rubber chicken, pie launcher, confetti cannon), held and on their pickup pads
 - `js/physics.js`: box collision and ray casting
 - `js/fx.js`: particles, bullet holes, splats and flash lights
 - `js/post.js`: post-processing (bloom, grading, vignette, film grain, lens frost, explosion shockwaves)
 - `js/mp/arena.js`: multiplayer: the maps, the game browser and hosting menus, the match (run by the host: health, kills, score, respawns, bots) and its HUD
-- `js/mp/net.js` and `js/mp/mqtt.js`: finding games and connecting players (a small MQTT client for the public broker, and WebRTC links between browsers)
+- `js/mp/net.js` and `js/mp/mqtt.js`: finding games and connecting players (a small MQTT client for the public broker, WebRTC links between browsers, and voice chat over those links)
 - `js/mp/outdoor.js`: the outdoor maps' sky, light, tree line, boulders, lamp posts and snow
 - `js/mp/avatar.js`: other players as you see them (team-coloured troopers, smoothed between updates) and bullet tracers
 - `js/extras.js`: the notes to find in each chapter, the wall news screens, the PA announcements and Douglas's idle chatter
