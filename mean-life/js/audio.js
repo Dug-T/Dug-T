@@ -146,6 +146,14 @@ export class Sound {
       case 'pieFire': S({ type: 'sine', f0: 200, f1: 900, dur: 0.25, vol: 0.35 }); N({ dur: 0.1, type: 'bandpass', f0: 1000, q: 3, vol: 0.4 }); break;
       case 'pieLoad': N({ dur: 0.1, type: 'bandpass', f0: 700, q: 2, vol: 0.4 }); S({ f0: 500, f1: 300, dur: 0.12, vol: 0.15, delay: 0.3 }); break;
       case 'party': S({ type: 'sawtooth', f0: 520, f1: 470, dur: 0.45, vol: 0.25 }); S({ type: 'square', f0: 780, f1: 700, dur: 0.45, vol: 0.08 }); N({ dur: 0.25, f0: 4000, f1: 600, vol: 0.9 }); for (let i = 0; i < 5; i++) N({ dur: 0.03, type: 'highpass', f0: 3000, vol: 0.35, delay: 0.1 + i * 0.06 }); break;
+      // vehicles
+      case 'hornJeep': S({ type: 'square', f0: 392, dur: 0.16, vol: 0.12 }); S({ type: 'square', f0: 392, dur: 0.3, vol: 0.12, delay: 0.22 }); S({ type: 'square', f0: 494, dur: 0.16, vol: 0.06 }); S({ type: 'square', f0: 494, dur: 0.3, vol: 0.06, delay: 0.22 }); break;
+      case 'hornBarbie': [784, 988, 1175, 1568].forEach((f, i) => { S({ type: 'triangle', f0: f, dur: 0.18, vol: 0.2, delay: i * 0.1 }); S({ f0: f * 2, dur: 0.12, vol: 0.05, delay: i * 0.1 }); }); break;
+      case 'hornTank': S({ type: 'sawtooth', f0: 98, f1: 92, dur: 0.9, vol: 0.35, attack: 0.05 }); S({ type: 'sawtooth', f0: 147, f1: 139, dur: 0.9, vol: 0.18, attack: 0.05 }); break;
+      case 'tankFire': N({ dur: 1.4, f0: 2500, f1: 80, vol: 1.9 }); S({ f0: 85, f1: 28, dur: 0.9, vol: 1.3 }); N({ dur: 0.2, type: 'highpass', f0: 3500, vol: 0.5 }); break;
+      case 'sparkle': for (let i = 0; i < 6; i++) S({ type: 'sine', f0: 1800 + i * 380, f1: 2600 + i * 420, dur: 0.1, vol: 0.09, delay: i * 0.03 }); S({ type: 'triangle', f0: 900, f1: 1900, dur: 0.18, vol: 0.12 }); break;
+      case 'launch': N({ dur: 2.8, type: 'lowpass', f0: 400, f1: 1600, vol: 1.6, attack: 0.15 }); S({ type: 'sawtooth', f0: 50, f1: 110, dur: 2.5, vol: 0.4, attack: 0.2 }); N({ dur: 0.5, f0: 3000, f1: 400, vol: 1.0 }); break;
+      case 'whistle': S({ type: 'sine', f0: 2200, f1: 600, dur: 2.6, vol: 0.16, attack: 0.2 }); break;
       case 'chopper': for (let i = 0; i < 6; i++) N({ dur: 0.08, type: 'lowpass', f0: 300, vol: 0.5, delay: i * 0.11 }); break;
     }
   }
@@ -162,7 +170,7 @@ export class Sound {
     if (this.loops[name]) return;
     const gain = ctx.createGain(); gain.gain.value = 0.0001; gain.connect(this.master);
     const nodes = [];
-    const osc = (type, f, v, dest = gain) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const g = ctx.createGain(); g.gain.value = v; o.connect(g); g.connect(dest); o.start(); nodes.push(o); return o; };
+    const osc = (type, f, v, dest = gain) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.base = f; const g = ctx.createGain(); g.gain.value = v; o.connect(g); g.connect(dest); o.start(); nodes.push(o); return o; };
     let target = 0.1;
     if (name === 'hum') {
       osc('sine', 55, 0.5); osc('sine', 110.5, 0.25); osc('triangle', 220.7, 0.05);
@@ -192,6 +200,17 @@ export class Sound {
         if (type === 'bandpass') { const lfo = ctx.createOscillator(); lfo.frequency.value = 0.07 + Math.random() * 0.1; const lg = ctx.createGain(); lg.gain.value = f * 0.45; lfo.connect(lg); lg.connect(fl.frequency); lfo.start(); nodes.push(lfo); }
       }
       target = 0.3;
+    } else if (name === 'engine') { // a vehicle's engine (its pitch follows the speed: loopRate)
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; lp.connect(gain);
+      osc('sawtooth', 46, 0.5, lp); osc('square', 92.5, 0.15, lp); osc('sine', 23, 0.6, lp);
+      target = 0.12;
+    } else if (name === 'burn') { // a rocket motor
+      for (const [type, f, v] of [['lowpass', 500, 1.0], ['bandpass', 1400, 0.4]]) {
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; src.base = 1;
+        const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f;
+        const g = ctx.createGain(); g.gain.value = v; src.connect(fl); fl.connect(g); g.connect(gain); src.start(); nodes.push(src);
+      }
+      target = 0.45;
     } else if (name === 'gravHold') {
       osc('sine', 98, 0.5); osc('sine', 147.5, 0.3); osc('sawtooth', 49, 0.05);
       target = 0.08;
@@ -203,5 +222,15 @@ export class Sound {
     }
     gain.gain.setTargetAtTime(target, ctx.currentTime, 0.4);
     this.loops[name] = { gain, nodes };
+  }
+  // speed a loop up or down (k = 1 is its normal pitch)
+  loopRate(name, k) {
+    const L = this.loops[name]; if (!L || !this.ctx) return;
+    if (Math.abs((L.k || 1) - k) < 0.02) return;
+    L.k = k;
+    for (const n of L.nodes) {
+      if (n.frequency && n.base) n.frequency.setTargetAtTime(n.base * k, this.ctx.currentTime, 0.08);
+      else if (n.playbackRate && n.base) n.playbackRate.setTargetAtTime(k, this.ctx.currentTime, 0.08);
+    }
   }
 }

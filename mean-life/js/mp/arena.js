@@ -8,6 +8,7 @@ import { Net, BROKERS } from './net.js';
 import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST } from './avatar.js';
 import { outdoor } from './outdoor.js';
 import { WDEFS, EXTRA } from '../weapons.js';
+import { Vehicles, VDEFS } from './vehicles.js';
 
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Kev', 'Rosa', 'BREW-9', 'Mr. Wiggles', 'Rubber Chicken', 'Marsh (clone)', 'Night Guard', 'The Mop', 'Seagull', 'Clipboard'];
@@ -82,6 +83,13 @@ const CSS = `
 #mpMic.off::after { content: ''; position: absolute; width: 4px; height: 44px; background: #ff5a4a; transform: rotate(45deg); border-radius: 2px; }
 #mpMic .lbl { position: absolute; top: 100%; margin-top: 3px; font-size: 10px; letter-spacing: 1px; color: #ddd; white-space: nowrap; font-family: 'Russo One', sans-serif; text-shadow: 0 0 4px #000; }
 body.touch #mpMic { left: 16px; bottom: auto; top: 90px; width: 48px; height: 48px; font-size: 21px; }
+#mpVeh { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(0,0,0,.55); border-left: 3px solid var(--hud); padding: 6px 14px; color: #ddd; font-size: 13px; text-align: center; z-index: 5; pointer-events: none; display: none; white-space: nowrap; }
+#mpVeh.show { display: block; }
+#mpVeh b { font-family: 'Russo One', sans-serif; font-weight: normal; letter-spacing: 1px; color: #fff; }
+#mpVeh .hp { display: inline-block; width: 120px; height: 8px; background: rgba(255,255,255,.15); margin-left: 8px; vertical-align: middle; }
+#mpVeh .hp i { display: block; height: 100%; width: 100%; background: #7cff6a; }
+#mpVeh div { margin-top: 3px; color: #aaa; font-size: 12px; }
+body.touch #mpVeh { bottom: auto; top: 64px; font-size: 11px; }
 body.touch #mpNote { top: 34px; font-size: 11px; }
 body.touch #mpBar { top: 4px; font-size: 17px; } body.touch #mpFeed { top: 44px; font-size: 12px; }
 `;
@@ -114,6 +122,7 @@ const MAPS = {
   pressure: {
     name: 'Pressure Point', W: 40, H: 26, about: 'Indoors: two bases, a central atrium round a glowing core, and two long corridors.',
     spawns: [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]],
+    vehicles: [['jeep', 6, 3], ['barbie', 6, 22], ['tank', 11, 12.5]],
     layout(k) {
       const { cx2x, mats, T, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -160,6 +169,7 @@ const MAPS = {
   reclamation: {
     name: 'Reclamation', W: 40, H: 24, about: 'Indoors: a treatment hall split by a channel of toxic sludge. Cross it on the catwalks, and don\'t fall in.',
     spawns: [[2, 9], [2, 14], [4, 10], [4, 13], [6, 9], [6, 14], [3, 11], [5, 12]],
+    vehicles: [['jeep', 9, 2.5], ['barbie', 9, 20.5], ['tank', 8, 11.5]],
     layout(k) {
       const { cx2x, mats, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -201,6 +211,7 @@ const MAPS = {
     name: 'Landfall Ridge', W: 44, H: 28, outdoor: 'dawn', openAir: ['ground', 'road'], edge: 'forest', vmTint: 0xffd0b0,
     about: 'Outdoors at dawn: a forest clearing, groves of pines to fight round, and a road past a ruined relay hut.',
     spawns: [[2, 8], [2, 19], [4, 9], [4, 18], [6, 8], [6, 19], [4, 12], [4, 15]],
+    vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5]],
     layout(k) {
       const { mats, W } = k;
       k.carve(1, 1, 42, 26, 'ground');
@@ -238,6 +249,7 @@ const MAPS = {
     name: 'Whiteout Yard', W: 42, H: 26, outdoor: 'night', openAir: ['snow'], edge: 'forest', cliffTex: 'wallSnowCliff', vmTint: 0xc8d8ff,
     about: 'Outdoors at night: a snowy freight yard between warehouses and shipping containers, under the aurora.',
     spawns: [[2, 8], [2, 17], [4, 9], [4, 16], [6, 8], [6, 17], [4, 12], [5, 13]],
+    vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13]],
     layout(k) {
       const { W } = k;
       k.carve(1, 1, 40, 24, 'snow');
@@ -278,9 +290,10 @@ function scatter(k) {
   const ok = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && L.grid[L.idx(cx, cy)] === 1 && !L.blocked[L.idx(cx, cy)] && !L.hazard[L.idx(cx, cy)] && !L.bridge[L.idx(cx, cy)];
   const taken = L.items.map(it => [it.cx, it.cy]);
   const free = (cx, cy, r) => taken.every(([x, y]) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) >= r);
-  const cells = [];
+  const cells = [], parked = (MAP.vehicles || []).map(([, x, y]) => [x, y]);
   for (let cy = 1; cy < H - 1; cy++) for (let cx = 8; cx < Math.floor(mid); cx++) {
     if (!ok(cx, cy) || !ok(W - 1 - cx, cy)) continue;
+    if (parked.some(([x, y]) => Math.abs(x - cx) <= 2.5 && Math.abs(y - cy) <= 1.5)) continue;
     // not hard against a wall (so pickups are easy to see and reach)
     let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (ok(cx + a, cy + b)) n++;
     if (n >= 3) cells.push([cx, cy, rnd()]);
@@ -456,6 +469,12 @@ export default {
     this.ents = new Map(); this.avatars = new Map(); this.byPeer = new Map();
     this.score = [0, 0]; this.nextId = 1; this.clock = 0; this.snapT = 0; this.state = 'play';
     this.feed = []; this.tracers = new Tracers(this.G.scene);
+    // the vehicles: the map's (the same on both sides) and two kamikaze rockets that turn up anywhere
+    const specs = [];
+    for (const [type, cx, cy] of MAP.vehicles || []) for (const s of [1, -1]) specs.push({ type, x: c2(s > 0 ? cx : W - 1 - cx), z: c2(cy), yaw: -s * Math.PI / 2 });
+    for (let i = 0; i < 2; i++) specs.push({ type: 'kami', x: W, z: H, yaw: 0 });
+    this.veh = new Vehicles(this.G, this, specs, { outdoor: !!(MAP.openAir && MAP.openAir.length) });
+    for (const v of this.veh.list) if (v.def.rocket) { if (this.isHost) this.veh.respawn(v); else v.alive = false; }
   },
 
   begin() {
@@ -497,7 +516,7 @@ export default {
     return a;
   },
   dropAvatar(id) { const a = this.avatars.get(id); if (!a) return; a.dispose(); const i = this.G.extraTargets.indexOf(a); if (i >= 0) this.G.extraTargets.splice(i, 1); this.avatars.delete(id); },
-  removeEntity(id) { this.ents.delete(id); this.dropAvatar(id); },
+  removeEntity(id) { const e = this.ents.get(id); if (e) this.vehClear(e); this.ents.delete(id); this.dropAvatar(id); },
 
   teamCount(team, humansOnly) { let n = 0; for (const e of this.ents.values()) if (e.team === team && (!humansOnly || !e.bot)) n++; return n; },
   fillBots() {
@@ -549,8 +568,14 @@ export default {
     if (m.t === 'p') {
       if (!E.alive || typeof m.x !== 'number') return;
       E.pos.set(m.x, m.y, m.z); E.yaw = m.a; E.pitch = m.b; E.crouch = !!m.c; E.w = m.w | 0; E.shots = m.s | 0;
+      // driving: where the vehicle is
+      if (E.veh && E.veh.s === 0 && m.v) { const v = this.veh.get(E.veh.v); if (v) this.veh.setPose(v, m.v); }
       return;
     }
+    if (m.t === 've') { this.vehEnter(E, m.v | 0); return; }
+    if (m.t === 'vx') { this.vehExit(E); return; }
+    if (m.t === 'vh') { if (E.alive) this.vehDamage(E.id, m.v | 0, Math.min(400, +m.d || 0)); return; }
+    if (m.t === 'kz') { if (E.alive && E.veh) this.kamiBlast(E, +m.x || 0, +m.y || 0, +m.z || 0); return; }
     if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie); return; }
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
@@ -621,6 +646,8 @@ export default {
   applyDamage(aid, vid, dmg, head) {
     const A = this.ents.get(aid), V = this.ents.get(vid);
     if (!V || !V.alive || this.state !== 'play' || !(dmg > 0)) return;
+    // inside a tank (or riding a rocket) the vehicle takes the hits for you
+    if (V.veh && A !== V) { const vv = this.veh.get(V.veh.v); if (vv && (vv.def.armored || vv.def.rocket)) { this.vehDamage(aid, vv.id, dmg); return; } }
     if (A && A !== V && A.team === V.team) return;
     if (this.clock < V.protectT && A !== V) return;
     V.hp -= dmg; V.lastHurt = this.clock;
@@ -630,11 +657,12 @@ export default {
     if (A && A.local && A !== V) this.G.showHit(head);
     if (V.hp <= 0) this.kill(A, V);
   },
-  kill(A, V) {
+  kill(A, V, wv) {
+    this.vehClear(V);
     V.alive = false; V.hp = 0; V.deaths++; V.respawnAt = this.clock + 4;
     if (A && A !== V) { A.kills++; this.score[A.team]++; }
-    const w = A && A !== V ? A.w : -1;
-    const msg = { t: 'k', k: A && A !== V ? A.id : 0, v: V.id, w, sc: this.score };
+    const w = wv ?? (A && A !== V ? A.w : -1);
+    const msg = { t: 'k', k: A && (A !== V || wv !== undefined) ? A.id : 0, v: V.id, w, sc: this.score };
     this.send(msg, true);
     this.onKill(msg);
     this.renderBoard();
@@ -660,13 +688,146 @@ export default {
     E.pos.set(s.x, 0, s.z);
     if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.ai.blind = 0; E.ai.kbT = 0; E.w = WEAPON_LIST.indexOf(BOT_WEAPONS[Math.floor(Math.random() * BOT_WEAPONS.length)]); }
     if (E.bot && Math.random() < 0.08) setTimeout(() => this.taunt(E, pick(TAUNTS.spawn)), 600);
-    if (E.local) this.G.respawnAt(s.x, s.z, s.yaw);
+    if (E.local) { this.veh.leaveLocal(null); this.G.respawnAt(s.x, s.z, s.yaw); }
     else if (E.peer) this.net.send(E.peer, { t: 'sp', x: s.x, z: s.z, a: s.yaw }, true);
     const a = this.avatars.get(E.id); if (a) a.revive(s.x, 0, s.z, s.yaw);
   },
+  // ---------- vehicles (host) ----------
+  vehEnter(E, vid) {
+    const V = this.veh.get(vid);
+    if (!V || !V.alive || V.flying || !E.alive || E.veh || this.state !== 'play') return;
+    if (Math.hypot(E.pos.x - V.tp.x, E.pos.z - V.tp.z) > V.def.r + 4.5) return;
+    if (V.seats.some(id => { const o = id && this.ents.get(id); return o && o.team !== E.team; })) return;   // (the other team's)
+    let s = -1; for (let i = 0; i < V.def.seats; i++) if (!V.seats[i]) { s = i; break; }
+    if (s < 0) return;
+    V.seats[s] = E.id; E.veh = { v: V.id, s };
+    if (V.def.rocket) { V.flying = true; this.sysMsg(`🚀 ${E.name} is riding a kamikaze rocket!`); }
+    if (E.local) this.veh.enterLocal(V.id, s); else this.net.send(E.peer, { t: 'vin', v: V.id, s }, true);
+  },
+  vehExit(E) {
+    if (!E.veh) return;
+    const V = this.veh.get(E.veh.v);
+    if (V && V.def.rocket) return;   // (no getting off a rocket)
+    if (V) V.seats[E.veh.s] = 0;
+    E.veh = null;
+    const at = V ? this.veh.exitSpot(V) : { x: E.pos.x, y: E.pos.y, z: E.pos.z };
+    E.pos.set(at.x, at.y, at.z);
+    if (E.local) this.veh.leaveLocal(at); else if (E.peer) this.net.send(E.peer, { t: 'vout', x: at.x, y: at.y, z: at.z }, true);
+  },
+  // out of a vehicle without getting out (dying, leaving the game, a new match)
+  vehClear(E) {
+    if (!E.veh || !this.veh) return;
+    const V = this.veh.get(E.veh.v);
+    E.veh = null;
+    if (E.local) this.veh.leaveLocal(null); else if (E.peer) this.net.send(E.peer, { t: 'vout' }, true);
+    if (!V) return;
+    V.seats = V.seats.map(x => x === E.id ? 0 : x);
+    // a rocket with nobody steering it comes down on its own
+    if (V.def.rocket && V.flying && V.alive) { V.alive = false; V.flying = false; V.respawnAt = this.clock + 15; this.boom(V.tp.x, V.tp.y, V.tp.z, false); }
+  },
+  vehDamage(aid, vid, dmg) {
+    const V = this.veh.get(vid), A = this.ents.get(aid);
+    if (!V || !V.alive || this.state !== 'play' || !(dmg > 0)) return;
+    if (A && V.seats.some(id => { const o = this.ents.get(id); return o && o.team === A.team; })) return;   // (your own team's)
+    V.hp -= dmg;
+    if (A && A.local) this.G.showHit(false);
+    if (V.hp <= 0) this.wreck(V, A);
+  },
+  // a vehicle is destroyed: everyone in it dies, and it blows up
+  wreck(V, A) {
+    V.alive = false; V.hp = 0; V.respawnAt = this.clock + (V.def.rocket ? 15 : 30);
+    const { x, y, z } = V.tp;
+    if (V.def.rocket && V.flying && V.seats[0]) { const R = this.ents.get(V.seats[0]); if (R) { this.kamiBlast(R, x, y, z, A); return; } }
+    V.flying = false;
+    this.send({ t: 'vb', v: V.id }, true); this.veh.wreck(V);
+    for (const id of V.seats) {
+      const E = this.ents.get(id); if (!E) continue;
+      this.vehClear(E);
+      if (E.alive) this.kill(A && A.team !== E.team ? A : E, E, A && A.team !== E.team ? undefined : WEAPON_LIST.indexOf('vboom'));
+    }
+    V.seats = [0, 0];
+    for (const e of this.ents.values()) {
+      if (!e.alive) continue;
+      const d = Math.hypot(e.pos.x - x, e.pos.z - z);
+      if (d < 5) this.applyDamage(A ? A.id : 0, e.id, 70 * (1 - d / 5));
+    }
+  },
+  // a kamikaze rocket comes down: a huge blast, and the rider goes with it
+  kamiBlast(R, x, y, z, shooter) {
+    const V = R.veh ? this.veh.get(R.veh.v) : null;
+    if (!V || !V.def.rocket) return;
+    V.alive = false; V.flying = false; V.respawnAt = this.clock + 15 + Math.random() * 10; V.seats = [0, 0]; R.veh = null;
+    V.tp.set(x, y, z);
+    this.boom(x, y, z, true);
+    for (const e of this.ents.values()) {
+      if (!e.alive || e === R) continue;
+      const d = Math.hypot(e.pos.x - x, e.pos.y + 0.9 - y, e.pos.z - z);
+      if (d >= 9) continue;
+      const dmg = d < 3 ? 400 : 320 * (1 - (d - 3) / 6);
+      this.applyDamage(R.id, e.id, dmg);
+      if (e.alive) { const n = d || 1; this.knock(e, (e.pos.x - x) / n * 12, (e.pos.z - z) / n * 12); }
+    }
+    for (const o of this.veh.list) {
+      if (o === V || !o.alive) continue;
+      const d = Math.hypot(o.tp.x - x, o.tp.y + 1 - y, o.tp.z - z);
+      if (d < 9) this.vehDamage(R.id, o.id, (d < 3 ? 400 : 320 * (1 - (d - 3) / 6)) * 1.6);
+    }
+    if (R.alive) {
+      if (shooter && shooter !== R && shooter.team !== R.team) this.kill(shooter, R);
+      else this.kill(R, R, WEAPON_LIST.indexOf('kami'));
+    }
+  },
+  // an explosion everyone sees
+  boom(x, y, z, big) {
+    const m = { t: 'bm', x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, z: Math.round(z * 10) / 10, b: big ? 1 : 0 };
+    this.send(m, true); this.showBoom(m);
+  },
+  showBoom(m) {
+    if (m.b) this.veh.blastFx(m.x, m.y, m.z);
+    else { this.G.fx.explosion(m.x, m.y, m.z, 1.2); this.G.sound.play('explosion', m); }
+  },
+  // somewhere open for a kamikaze rocket to turn up, away from the bases and the other rockets
+  rocketSpot(avoid = []) {
+    const L = this.G.level;
+    for (let i = 0; i < 60; i++) {
+      const cx = 7 + Math.floor(Math.random() * (W - 14)), cy = 1 + Math.floor(Math.random() * (H - 2));
+      let ok = true;
+      for (let j = -1; j <= 1 && ok; j++) for (let k = -1; k <= 1 && ok; k++) { const n = L.idx(cx + k, cy + j); if (L.grid[n] !== 1 || L.blocked[n] || L.hazard[n]) ok = false; }
+      if (!ok) continue;
+      const x = c2(cx), z = c2(cy);
+      if (avoid.some(p => Math.hypot(p.x - x, p.z - z) < 10)) continue;
+      if (this.veh.list.some(v => !v.def.rocket && Math.hypot(v.tp.x - x, v.tp.z - z) < 5)) continue;
+      if (L.items.some(it => Math.hypot(it.x - x, it.z - z) < 1.5)) continue;
+      return { x, z };
+    }
+    return { x: W, z: H };
+  },
+  // asking to get in (id) or out (null)
+  vehRequest(id) {
+    if (this.isHost) { const me = this.ents.get(this.me); if (me) { if (id) this.vehEnter(me, id); else this.vehExit(me); } return; }
+    this.net.send(this.net.hostId, id ? { t: 've', v: id } : { t: 'vx' }, true);
+  },
+  kamiImpact(x, y, z) {
+    if (this.isHost) { const me = this.ents.get(this.me); if (me) this.kamiBlast(me, x, y, z); }
+    else this.net.send(this.net.hostId, { t: 'kz', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, z: Math.round(z * 100) / 100 }, true);
+  },
+  // the weapon a player in a vehicle is "holding" (for the kill feed and the shots others see)
+  vehWeapon(seat) {
+    if (!seat) return -1;
+    const v = seat.v.def ? seat.v : this.veh.get(seat.v); if (!v) return -1;
+    return WEAPON_LIST.indexOf(v.def.rocket ? 'kami' : seat.s === 0 ? 'roadkill' : v.def.gun);
+  },
+  // flags for someone in a vehicle: 4 riding, 8 out of sight
+  rideFlags(e) {
+    if (!e.veh) return 0;
+    const v = this.veh.get(e.veh.v);
+    return 4 | (v && (v.def.armored || v.def.rocket) ? 8 : 0);
+  },
+
   resetMatch() {
     this.score = [0, 0]; this.state = 'play'; this.endAt = this.clock + this.opts.time;
-    for (const e of this.ents.values()) { e.kills = 0; e.deaths = 0; e.alive = false; e.respawnAt = this.clock + (e.local ? 0 : 0.3 + Math.random() * 0.6); }
+    for (const e of this.ents.values()) { this.vehClear(e); e.kills = 0; e.deaths = 0; e.alive = false; e.respawnAt = this.clock + (e.local ? 0 : 0.3 + Math.random() * 0.6); }
+    if (this.veh) for (const v of this.veh.list) this.veh.respawn(v);
     document.getElementById('mpEnd')?.classList.remove('show');
     this.send({ t: 'rs' }, true);
     this.sendRoster();
@@ -814,7 +975,17 @@ export default {
     this.tracers.update(dt);
     if (this.isHost) {
       const me = this.ents.get(this.me);
-      if (me && me.alive) { me.pos.copy(P.pos); me.yaw = P.yaw; me.pitch = P.pitch; me.crouch = P.crouch; me.w = Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)); me.shots = G.stats.shots; }
+      if (me && me.alive) { me.pos.copy(P.pos); me.yaw = P.yaw; me.pitch = P.pitch; me.crouch = P.crouch; me.w = me.veh ? this.vehWeapon(me.veh) : Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)); me.shots = G.stats.shots; }
+      // vehicles: wrecks come back, rockets turn up; whoever's in one sits where their seat is
+      this.veh.hostUpdate(dt, this.clock);
+      for (const e of this.ents.values()) {
+        if (!e.veh) { e.rf = 0; continue; }
+        const v = this.veh.get(e.veh.v); if (!v) { e.veh = null; continue; }
+        if (!e.local) v.seatPos(e.veh.s, e.pos);
+        if (e.veh.s === 0) { e.yaw = v.yaw; e.crouch = !v.def.rocket; } else { v.aimYaw = e.yaw; v.aimPitch = e.pitch; }
+        if (!e.local) e.w = this.vehWeapon(e.veh);
+        e.rf = this.rideFlags(e);
+      }
       for (const e of this.ents.values()) {
         if (!e.alive && this.state === 'play' && this.clock >= e.respawnAt && (e.local || e.bot || e.peer)) this.spawn(e);
         if (e.bot) for (let t = dt; t > 1e-4; t -= 0.05) this.botThink(e, Math.min(0.05, t));
@@ -827,8 +998,8 @@ export default {
       if (this.snapT <= 0) {
         this.snapT = SNAP_EVERY;
         const r = (v) => Math.round(v * 100);
-        const e = [...this.ents.values()].map(x => [x.id, r(x.pos.x), r(x.pos.y), r(x.pos.z), r(x.yaw), r(x.pitch), x.w, (x.alive ? 1 : 0) | (x.crouch ? 2 : 0), x.shots, Math.ceil(x.hp)]);
-        this.send({ t: 's', tm: Math.max(0, Math.ceil(this.endAt - this.clock)), sc: this.score, e });
+        const e = [...this.ents.values()].map(x => [x.id, r(x.pos.x), r(x.pos.y), r(x.pos.z), r(x.yaw), r(x.pitch), x.w, (x.alive ? 1 : 0) | (x.crouch ? 2 : 0) | (x.rf || 0), x.shots, Math.ceil(x.hp)]);
+        this.send({ t: 's', tm: Math.max(0, Math.ceil(this.endAt - this.clock)), sc: this.score, e, v: this.veh.snap() });
       }
       this.idleT = (this.idleT ?? 25) - dt;
       if (this.idleT <= 0) { this.idleT = 30 + Math.random() * 40; const bots = [...this.ents.values()].filter(e => e.bot && e.alive); if (bots.length) this.taunt(pick(bots), pick(TAUNTS.idle)); }
@@ -838,12 +1009,16 @@ export default {
       if (this.listT <= 0) { this.listT = 20; this.net.updateListing(this.listing()); }
       // my hits on others
       for (const a of this.avatars.values()) if (a.hits > 0) { this.hitFrom(this.me, a.id, a.hits, a.headHit, a.kb && a.kb[0], a.kb && a.kb[1], a.pie); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; }
+      for (const v of this.veh.list) if (v.hits > 0) { this.vehDamage(this.me, v.id, v.hits); v.hits = 0; }
     } else {
       this.snapT -= dt;
       if (this.snapT <= 0 && P.alive) {
         this.snapT = SNAP_EVERY;
         const r = (v) => Math.round(v * 100) / 100;
-        this.net.send(this.net.hostId, { t: 'p', x: r(P.pos.x), y: r(P.pos.y), z: r(P.pos.z), a: r(P.yaw), b: r(P.pitch), c: P.crouch ? 1 : 0, w: Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)), s: G.stats.shots });
+        const my = this.veh.my, mv = my ? this.veh.get(my.v) : null;
+        const m = { t: 'p', x: r(P.pos.x), y: r(P.pos.y), z: r(P.pos.z), a: r(P.yaw), b: r(P.pitch), c: P.crouch ? 1 : 0, w: mv ? this.vehWeapon({ v: mv, s: my.s }) : Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)), s: G.stats.shots };
+        if (mv && my.s === 0) m.v = this.veh.pose(mv);
+        this.net.send(this.net.hostId, m);
       }
       for (const a of this.avatars.values()) if (a.hits > 0) {
         const m = { t: 'h', v: a.id, d: Math.round(a.hits * 10) / 10, hd: a.headHit ? 1 : 0 };
@@ -851,10 +1026,12 @@ export default {
         if (a.pie) m.pie = 1;
         this.net.send(this.net.hostId, m, true); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false;
       }
+      for (const v of this.veh.list) if (v.hits > 0) { this.net.send(this.net.hostId, { t: 'vh', v: v.id, d: Math.round(v.hits * 10) / 10 }, true); v.hits = 0; }
       this.lastHost = this.lastHost || performance.now();
       if (performance.now() - this.lastHost > 12000) this.lost('Lost the connection to the host.');
     }
     for (const a of this.avatars.values()) a.update(dt);
+    this.veh.tick(dt);
     // ammo crates come back
     for (const it of G.level.items) if (it.taken && G.time - it.takenAt > (WDEFS[it.type] ? 30 : 20)) { it.taken = false; it.mesh.visible = true; }
     this.updateHud();
@@ -866,8 +1043,13 @@ export default {
     if (!a) return;
     if (x.alive && !a.alive) a.revive(x.pos.x, x.pos.y, x.pos.z, x.yaw);
     if (!x.alive && a.alive) a.die();
+    a.riding = !!(x.rf & 4); a.hidden = !!(x.rf & 8);
     if (x.alive) a.set(x.pos.x, x.pos.y, x.pos.z, x.yaw, x.pitch, x.crouch, x.w);
-    if (a.shots >= 0 && x.shots > a.shots && x.alive) for (let i = 0; i < Math.min(2, x.shots - a.shots); i++) a.shoot(this.tracers);
+    const seat = a.riding ? this.veh.seatOf(id) : null;
+    if (a.shots >= 0 && x.shots > a.shots && x.alive) {
+      if (seat) { if (seat.s === 1) this.veh.gunFx(seat.v); }
+      else for (let i = 0; i < Math.min(2, x.shots - a.shots); i++) a.shoot(this.tracers);
+    }
     a.shots = x.shots;
   },
 
@@ -899,20 +1081,25 @@ export default {
         for (const e of m.e) {
           const [id, x, y, z, yaw, pitch, w, fl, shots, hp] = e;
           if (id === this.me) { if (G.player.alive) G.player.health = hp; continue; }
-          const st = { pos: { x: x / 100, y: y / 100, z: z / 100 }, yaw: yaw / 100, pitch: pitch / 100, w, alive: !!(fl & 1), crouch: !!(fl & 2), shots };
+          const st = { pos: { x: x / 100, y: y / 100, z: z / 100 }, yaw: yaw / 100, pitch: pitch / 100, w, alive: !!(fl & 1), crouch: !!(fl & 2), rf: fl & 12, shots };
           this.avatarFrom(st, id);
         }
+        if (m.v) this.veh.applySnap(m.v);
         break;
       }
       case 'hu': G.hurtFx(m.a, m.x ?? undefined, m.z ?? undefined); break;
       case 'k': this.score = m.sc; this.onKill(m); break;
-      case 'sp': G.respawnAt(m.x, m.z, m.a); break;
+      case 'sp': this.veh.leaveLocal(null); G.respawnAt(m.x, m.z, m.a); break;
       case 'end': this.showEnd(m); break;
       case 'rs': document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
       case 'sys': this.addFeed(m.m); break;
       case 'kb': if (G.player.alive) { G.player.vel.x += +m.x || 0; G.player.vel.z += +m.z || 0; G.player.vel.y += 3; } break;
       case 'pie': if (G.player.alive) this.pieFace(); break;
       case 'tt': this.showTaunt(m); break;
+      case 'vin': this.veh.enterLocal(m.v, m.s); break;
+      case 'vout': this.veh.leaveLocal(typeof m.x === 'number' ? { x: m.x, y: m.y || 0, z: m.z } : null); break;
+      case 'vb': { const v = this.veh.get(m.v); if (v && v.alive) { this.veh.wreck(v); v.alive = false; } break; }
+      case 'bm': this.showBoom(m); break;
     }
   },
   applyRoster(list) {
@@ -932,8 +1119,12 @@ export default {
     const K = this.info(m.k), V = this.info(m.v), G = this.G;
     if (!this.isHost) { if (K && K !== V) K.k++; if (V) V.d++; }
     const col = (x) => x ? `<span style="color:#${new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
-    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', chicken: '🐔', pie: '🥧', confetti: '🎉' }[WEAPON_LIST[m.w]] || '';
-    this.addFeed(K ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
+    const wk = WEAPON_LIST[m.w];
+    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', chicken: '🐔', pie: '🥧', confetti: '🎉',
+      vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥' }[wk] || '';
+    const self = K && m.k === m.v;
+    this.addFeed(K && !self ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}`
+      : self && (wk === 'kami' || wk === 'vboom') ? `${col(V)} <span style="color:#aaa">[${wn}]</span>` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
     if (m.v === this.me) {
       G.player.health = 0;
       if (G.player.alive) G.killPlayer();
@@ -946,7 +1137,12 @@ export default {
   },
 
   // ---------- the player's own death (called by main.js) ----------
-  onDeath(G) { this.deadAt = this.clock; },
+  onDeath(G) { this.deadAt = this.clock; if (this.veh) this.veh.leaveLocal(null); },
+  // vehicles: moving in a seat, the camera, getting in and out
+  drive(G, dt, input) { return this.veh ? this.veh.drive(dt, input) : false; },
+  camera(G, cam) { return this.veh ? this.veh.camera(cam) : false; },
+  use(G) { return this.veh ? this.veh.use() : false; },
+  prompt(G) { return this.veh ? this.veh.prompt() : ''; },
   damagePlayer(G, amount) {
     // only falls reach here: creatures and other players are worked out by the host
     if (this.isHost) this.applyDamage(this.me, this.me, amount);

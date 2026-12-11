@@ -300,7 +300,7 @@ export class Weapons {
     const m = this.models[this.cur];
     this.updateCasings(dt);
     this.updateBeams(dt);
-    if (g.state !== 'play') this.updateProj(dt);
+    if (g.state !== 'play' || g.seated) this.updateProj(dt);
     setCounter(this.models.smg, P.mag.smg);
     if (!d || !m) return;
     const hs = P.grounded ? Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5) : 0;
@@ -405,8 +405,10 @@ export class Weapons {
     this.g.fx.flash(o.x, o.y, o.z, 0xff70d0, 14, 0.1);
   }
   // live: fired by me (it does damage); otherwise it only shows someone else's shot
-  spawnProj(kind, pos, dir, live) {
-    const D = WDEFS[kind], mesh = kind === 'rocket' ? rocketMesh() : pieMesh();
+  // (D: the projectile's own numbers, for one that isn't a weapon of yours, like the tank's shell)
+  spawnProj(kind, pos, dir, live, D = WDEFS[kind]) {
+    const mesh = kind === 'pie' ? pieMesh() : rocketMesh();
+    if (kind === 'vshell') mesh.scale.setScalar(1.4);
     mesh.position.copy(pos); this.g.scene.add(mesh);
     this.proj.push({ kind, D, pos: pos.clone(), vel: dir.clone().multiplyScalar(D.speed), live, t: 0, mesh });
   }
@@ -435,7 +437,7 @@ export class Weapons {
       }
       p.pos.addScaledVector(dir, best);
       p.mesh.position.copy(p.pos);
-      if (p.kind === 'rocket') {
+      if (p.kind !== 'pie') {
         p.mesh.lookAt(p.pos.x + dir.x, p.pos.y + dir.y, p.pos.z + dir.z);
         g.fx.norm.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 0.55, 0.55, 0.55, 0.45, 0.12, 0.7, 1.0, -0.2, 1);
         g.fx.add.spawn(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0, 1, 0.6, 0.2, 1, 0.25, 0.05, 0.12);

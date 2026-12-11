@@ -6,7 +6,9 @@ import { WDEFS } from '../weapons.js';
 export const TEAM_COLORS = [0xff8a2a, 0x3a9bff];
 export const TEAM_NAMES = ['ORANGE', 'BLUE'];
 // (the order matters: players send each other the index)
-export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti'];
+// (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
+export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
+  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom'];
 const SOUND = { pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
 
 // what another player is holding: simple shapes, enough to tell the weapons apart
@@ -176,7 +178,7 @@ export class Avatar {
   }
 
   hitboxes() {
-    if (!this.alive || this.friendly) return [];
+    if (!this.alive || this.friendly || this.hidden) return [];
     const p = this.pos, h = this.crouch ? 1.2 : 1.75, hy = p.y + h - 0.3;
     this.hb ||= [{ mn: [0, 0, 0], mx: [0, 0, 0], part: 'body' }, { mn: [0, 0, 0], mx: [0, 0, 0], part: 'head' }];
     const [b, hd] = this.hb;
@@ -217,14 +219,16 @@ export class Avatar {
       }
       return;
     }
+    // in a tank or a rocket: out of sight (riding in a jeep: sat down, no gun out)
+    m.visible = !this.hidden; this.gun.visible = !this.riding;
     // smooth towards the latest state
-    const k = Math.min(1, dt * 14);
+    const k = Math.min(1, dt * (this.riding ? 12 : 14));
     const ox = this.pos.x, oz = this.pos.z;
     this.pos.lerp(this.target, k);
     let dy = this.tYaw - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     this.yaw += dy * Math.min(1, dt * 16); this.pitch += (this.tPitch - this.pitch) * Math.min(1, dt * 16);
     const sp = Math.hypot(this.pos.x - ox, this.pos.z - oz) / Math.max(dt, 1e-3);
-    this.speed = (this.speed || 0) + (sp - (this.speed || 0)) * Math.min(1, dt * 8);
+    this.speed = this.riding ? 0 : (this.speed || 0) + (sp - (this.speed || 0)) * Math.min(1, dt * 8);
     m.position.copy(this.pos); m.rotation.set(0, this.yaw, 0);
     // walk cycle
     this.walk += dt * Math.min(this.speed, 8) * 1.7;
