@@ -1,0 +1,685 @@
+// Multiplayer: team deathmatch, 6 v 6, on the "Pressure Point" arena.
+// Loaded in place of a story chapter when the page is opened with ?mp=1 (main.js runs the shared engine).
+// The host's browser runs the match: it keeps everyone's health and the score, runs bots to fill empty
+// places, and sends everyone a snapshot of the match 15 times a second. Each player moves themselves and
+// reports their own hits; the host checks and applies them. See net.js for how browsers find each other.
+import * as THREE from 'three';
+import { Net, BROKERS } from './net.js';
+import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST } from './avatar.js';
+
+const W = 40, H = 26;
+const c2 = (c) => c * 2 + 1;
+const TEAM_SIZE = 6;
+const BOT_NAMES = ['Gary', 'Pam', 'Kev', 'Rosa', 'BREW-9', 'Mr. Wiggles', 'Rubber Chicken', 'Marsh (clone)', 'Night Guard', 'The Mop', 'Seagull', 'Clipboard'];
+// spawn spots in the orange base (west); blue's are mirrored
+const SPAWNS = [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]];
+const SNAP_EVERY = 1 / 15;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cleanName = (s, def) => (String(s || '').replace(/[^\w .'\-!?]/g, '').trim().slice(0, 16) || def);
+
+const CSS = `
+#mpMenu { overflow-y: auto; justify-content: flex-start; padding: 4vh 0 20px; z-index: 30; background: radial-gradient(ellipse at 50% 30%, rgba(10,25,45,.75), rgba(0,0,0,.95) 70%); }
+#mpMenu .logo { font-size: 54px; }
+#mpMenu .wrap { width: min(760px, 94vw); display: grid; gap: 14px; margin-top: 10px; }
+#mpMenu .panel { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); padding: 12px 14px; text-align: left; }
+#mpMenu .panel h3 { margin: 0 0 8px; font-family: 'Russo One', sans-serif; font-size: 15px; letter-spacing: 2px; color: var(--hud); font-weight: normal; }
+#mpMenu input, #mpMenu select { background: #181a1d; color: #eee; border: 1px solid #555; padding: 6px 8px; font-family: inherit; font-size: 14px; }
+#mpMenu .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; color: #bbb; font-size: 14px; }
+#mpMenu .row label { display: flex; gap: 6px; align-items: center; }
+#mpStatus { color: #9ab; font-size: 13px; }
+#mpGames { width: 100%; border-collapse: collapse; font-size: 14px; }
+#mpGames td, #mpGames th { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.08); text-align: left; }
+#mpGames th { color: #888; font-weight: normal; font-size: 12px; letter-spacing: 1px; }
+#mpGames .empty { color: #888; text-align: center; padding: 18px; }
+#mpMenu .mini { font-family: 'Russo One', sans-serif; background: var(--hud); color: #000; border: 0; padding: 6px 14px; cursor: pointer; letter-spacing: 1px; }
+#mpMenu .mini:disabled { opacity: .4; cursor: default; }
+#mpMenu .small { color: #888; font-size: 12px; line-height: 1.5; }
+#mpBar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 0; font-family: 'Russo One', sans-serif; font-size: 22px; z-index: 5; cursor: pointer; }
+#mpBar span { padding: 4px 14px; background: rgba(0,0,0,.55); }
+#mpBar .o { color: #ff8a2a; border-bottom: 3px solid #ff8a2a; } #mpBar .b { color: #3a9bff; border-bottom: 3px solid #3a9bff; } #mpBar .t { color: #ddd; font-size: 17px; line-height: 26px; }
+#mpFeed { position: fixed; top: 64px; right: 16px; display: grid; gap: 4px; justify-items: end; font-size: 14px; z-index: 5; pointer-events: none; }
+#mpFeed div { background: rgba(0,0,0,.55); padding: 3px 10px; transition: opacity .6s; }
+#mpDeath { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); text-align: center; font-size: 20px; color: #fff; text-shadow: 0 0 8px #000; display: none; z-index: 5; }
+#mpDeath b { color: #ff5a4a; }
+#mpBoard, #mpEnd { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 92vw); background: rgba(8,10,12,.9); border: 1px solid rgba(255,255,255,.15); padding: 14px; display: none; z-index: 20; font-size: 14px; }
+#mpBoard.show, #mpEnd.show { display: block; }
+#mpBoard .cols, #mpEnd .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#mpBoard h4, #mpEnd h4 { margin: 0 0 6px; font-family: 'Russo One', sans-serif; font-weight: normal; letter-spacing: 2px; }
+.mpRow { display: grid; grid-template-columns: 1fr 34px 34px 18px; gap: 4px; padding: 3px 6px; }
+.mpRow.me { background: rgba(255,255,255,.12); } .mpRow .bot { color: #888; font-size: 11px; } .mpRow .k { text-align: right; }
+#mpEnd h2 { text-align: center; margin: 4px 0 12px; }
+#mpEnd .next { text-align: center; color: #aaa; margin-top: 10px; }
+#mpNote { position: fixed; top: 50px; left: 50%; transform: translateX(-50%); color: #ccc; font-size: 12px; text-shadow: 0 0 6px #000; z-index: 5; pointer-events: none; white-space: nowrap; }
+body.touch #mpNote { top: 34px; font-size: 11px; }
+body.touch #mpBar { top: 4px; font-size: 17px; } body.touch #mpFeed { top: 44px; font-size: 12px; }
+`;
+
+export default {
+  num: 0, title: 'MULTIPLAYER', W, H, mp: true,
+  winText: '', winNote: '',
+
+  // ---------- the arena: two bases, a pillared atrium in the middle, and north and south corridors ----------
+  layout(k) {
+    const { cx2x, mats, T } = k;
+    const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
+    both(1, 9, 6, 8, 'industrial');       // the bases
+    both(7, 12, 8, 2, 'industrial');      // middle lanes into the atrium
+    k.carve(15, 8, 10, 4, 'lab'); k.carve(15, 14, 10, 4, 'lab');   // the atrium, around a central pillar
+    k.carve(15, 12, 4, 2, 'lab'); k.carve(21, 12, 4, 2, 'lab');
+    both(3, 4, 2, 5, 'office'); both(3, 17, 2, 4, 'industrial');    // base side exits
+    k.carve(3, 2, 34, 3, 'office');       // north corridor
+    k.carve(3, 21, 34, 3, 'industrial');  // south corridor
+    both(19, 5, 2, 3, 'lab'); both(19, 18, 2, 3, 'lab');           // atrium to corridors (19-20 is its own mirror)
+    both(10, 5, 4, 3, 'office'); both(10, 18, 4, 3, 'industrial');  // side rooms
+    both(11, 8, 2, 4, 'office'); both(11, 14, 2, 4, 'industrial');  // side rooms to the middle lanes
+    k.start(20, 6, Math.PI);  // (the title camera)
+
+    // cover: crates and consoles, placed symmetrically
+    const cover = (cx, cy, w = 1.3, h = 1.1, d = 1.3, ox = 0, oz = 0) => {
+      for (const [x, s] of [[cx, 1], [W - 1 - cx, -1]]) {
+        k.solidBox(w, h, d, mats.crateMat, cx2x(x) + ox * s, 0, cx2x(cy) + oz);
+        k.block(x, cy);
+      }
+    };
+    cover(17, 9); cover(17, 16); cover(16, 12, 1.3, 1.1, 1.3, 0, 1);
+    cover(9, 12, 1.2, 1.0, 1.2, 0, 1); cover(8, 3); cover(14, 22); cover(26 - 20 + 6, 6, 1.3, 1.3, 1.3);
+    cover(4, 22, 1.2, 1.2, 1.2); cover(15, 3, 1.2, 0.9, 2.4);
+    k.solidBox(1.3, 1.1, 1.3, mats.crateMat, cx2x(19) + 1, 0, cx2x(3)); k.block(19, 3); k.block(20, 3);
+    k.solidBox(1.3, 1.1, 1.3, mats.crateMat, cx2x(19) + 1, 0, cx2x(22)); k.block(19, 22); k.block(20, 22);
+
+    // the central pillar: a glowing core in a glass column
+    const px = cx2x(19) + 1, pz = cx2x(12) + 1;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.6, 18), new THREE.MeshBasicMaterial({ color: 0x5fe8ff }));
+    core.position.set(px, 1.6, pz); k.add(core);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0x5fe8ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    glow.scale.set(6, 6, 1); glow.position.set(px, 1.6, pz); k.add(glow);
+    const cl = new THREE.PointLight(0x5fe8ff, 30, 14, 1.4); cl.position.set(px, 2, pz); k.scene.add(cl);
+
+    // lights: warm in the orange base, cool in the blue one
+    for (const [x, y, c] of [[3, 11, 0xffa060], [3, 15, 0xffa060], [36, 11, 0x80b8ff], [36, 15, 0x80b8ff]]) k.light(x, y, 26, c, 14);
+    for (const [x, y] of [[10, 12], [29, 12], [17, 10], [22, 10], [17, 15], [22, 15], [8, 3], [20, 3], [31, 3], [8, 22], [20, 22], [31, 22], [11, 6], [28, 6], [11, 19], [28, 19], [4, 6], [35, 6], [4, 19], [35, 19]]) k.light(x, y, 20, 0xffeed2, 14);
+    k.sign('ORANGE BASE', 6, 9, 'n', { bg: '#ff8a2a', fg: '#000' });
+    k.sign('BLUE BASE', 33, 9, 'n', { bg: '#3a9bff', fg: '#000' });
+    k.sign('NORTH CORRIDOR', 20, 2, 'n'); k.sign('PUMP LINE', 20, 23, 's');
+    // ammo crates in the side rooms (each player has their own; they come back after a while)
+    for (const [x, y, t] of [[12, 6, 'smgammo'], [27, 6, 'smgammo'], [12, 19, 'shells'], [27, 19, 'shells'], [20, 7, 'ammo'], [20, 18, 'ammo']]) k.item(t, x, y);
+    return {};
+  },
+
+  loadout(G) {
+    const P = G.player;
+    for (const w of ['wrench', 'pistol', 'shotgun', 'smg']) P.has[w] = true;
+    P.has.grav = false;
+    Object.assign(P.ammo, { pistol: 96, shells: 32, smg: 210 });
+    Object.assign(P.mag, { pistol: 12, shotgun: 6, smg: 30 });
+    P.health = 100; P.armor = 0;
+    G.weapons.select('smg', true);
+  },
+
+  // ---------- the menus: the game browser and hosting ----------
+  titleSetup(G) {
+    this.G = G; G.mp = this;
+    document.getElementById('title').classList.remove('show');
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    const menu = this.menu = document.createElement('div');
+    menu.className = 'screen show'; menu.id = 'mpMenu';
+    const savedName = localStorage.getItem('ml_name') || 'Douglas' + Math.floor(Math.random() * 90 + 10);
+    menu.innerHTML = `
+      <div class="logo">MEAN <span>LIFE</span></div>
+      <div class="tag">MULTIPLAYER · TEAM DEATHMATCH · 6 V 6</div>
+      <div class="wrap">
+        <div class="panel"><div class="row"><label>Your name <input id="mpName" maxlength="16" value="${esc(savedName)}"></label><span id="mpStatus">Connecting…</span></div></div>
+        <div class="panel"><h3>GAMES BEING HOSTED</h3>
+          <table id="mpGames"><thead><tr><th>GAME</th><th>HOST</th><th>PLAYERS</th><th>LINK</th><th></th></tr></thead><tbody><tr><td colspan="5" class="empty">Looking for games…</td></tr></tbody></table>
+          <div class="row" style="margin-top:8px"><label>Join with a code <input id="mpCode" size="10" placeholder="game code"></label><button class="mini" id="mpCodeBtn">JOIN</button></div>
+        </div>
+        <div class="panel"><h3>HOST A GAME</h3>
+          <div class="row">
+            <label>Name <input id="mpGameName" maxlength="24" value="${esc(savedName)}'s game"></label>
+            <label>Kills to win <select id="mpLimit"><option>25</option><option selected>50</option><option>75</option></select></label>
+            <label>Time <select id="mpTime"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option></select></label>
+            <label><input type="checkbox" id="mpBots" checked> Fill empty places with bots</label>
+            <button class="mini" id="mpHostBtn" disabled>HOST GAME</button>
+          </div>
+          <div class="small" style="margin-top:6px">Your browser runs the match, so keep this tab open while people are playing. The map is Pressure Point: two bases, a central atrium and two long corridors.</div>
+        </div>
+        <div class="small">Games are listed through a free public message service, which anyone can read, so don't put anything private in names. Players connect straight to the host's browser when their networks allow it, and through the message service otherwise.
+          <br><a href="./" style="color:var(--hud)">← Back to the story</a></div>
+      </div>`;
+    document.body.appendChild(menu);
+    const $ = (id) => document.getElementById(id);
+    $('mpName').addEventListener('input', () => { const gn = $('mpGameName'); if (!gn.dataset.edited) gn.value = cleanName($('mpName').value, 'Douglas') + '\'s game'; });
+    $('mpGameName').addEventListener('input', () => { $('mpGameName').dataset.edited = '1'; });
+    $('mpName').addEventListener('change', () => localStorage.setItem('ml_name', cleanName($('mpName').value, 'Douglas')));
+    $('mpHostBtn').addEventListener('click', () => this.hostGame());
+    $('mpCodeBtn').addEventListener('click', () => { const c = $('mpCode').value.trim().toLowerCase(); if (c) this.joinGame(c); });
+    menu.addEventListener('click', (e) => { const id = e.target.dataset && e.target.dataset.join; if (id) this.joinGame(id); });
+    // the pause menu's restart button leaves the match instead
+    const rb = $('restartBtn'); if (rb) rb.textContent = 'LEAVE MATCH';
+
+    const params = new URLSearchParams(location.search);
+    const brokers = params.get('broker') ? [params.get('broker')] : BROKERS;
+    this.net = new Net({ brokers, rtc: !params.has('nortc') });
+    this.net.connect((s) => { $('mpStatus').textContent = s; }).then((ok) => {
+      if (!ok) return;
+      $('mpHostBtn').disabled = false;
+      this.net.watchGames((list) => this.renderGames(list));
+      setTimeout(() => { if (!this.net.games.size) this.renderGames([]); }, 2500);
+      if (params.get('join')) this.joinGame(params.get('join'));
+    });
+    addEventListener('beforeunload', () => { try { this.net.leave(); } catch (e) { /* ignore */ } });
+  },
+
+  renderGames(list) {
+    const tb = document.querySelector('#mpGames tbody');
+    if (!tb) return;
+    if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No games right now. Host one, and send your friends to this page!</td></tr>'; return; }
+    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">code ${esc(g.id)} · first to ${+g.limit || 50}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
+  },
+
+  myName() { const n = cleanName(document.getElementById('mpName').value, 'Douglas'); localStorage.setItem('ml_name', n); return n; },
+
+  hostGame() {
+    const $ = (id) => document.getElementById(id);
+    this.isHost = true;
+    this.opts = { limit: +$('mpLimit').value || 50, time: (+$('mpTime').value || 10) * 60, bots: $('mpBots').checked };
+    this.gameName = cleanName($('mpGameName').value, 'Mean Life match').slice(0, 24);
+    this.net.stopWatching();
+    this.setupMatch();
+    // my own player
+    const me = this.addEntity({ name: this.myName(), team: 0, local: true });
+    this.me = me.id; this.myTeam = 0;
+    this.fillBots();
+    this.net.onPeerJoin = () => {};
+    this.net.onPeerLeave = (pid) => this.removePeer(pid);
+    this.net.onPeerMessage = (pid, s) => this.hostMessage(pid, s);
+    this.net.announce(this.listing());
+    this.begin();
+    this.resetMatch();
+  },
+
+  async joinGame(id) {
+    const st = document.getElementById('mpStatus');
+    st.textContent = 'Joining…';
+    this.net.stopWatching();
+    this.net.onPeerMessage = (pid, s) => { if (pid === this.net.hostId) this.clientMessage(s); };
+    this.net.onPeerLeave = (pid) => { if (pid === this.net.hostId) this.lost('The host has left the game.'); };
+    const r = await this.net.join(id);
+    if (!r.ok) { st.textContent = r.why || 'Couldn\'t join that game.'; this.net.watchGames((l) => this.renderGames(l)); return; }
+    this.welcomed = new Promise((res) => { this._welcome = res; });
+    const ask = () => this.net.send(id, { t: 'join', n: this.myName() }, true);
+    ask(); const again = setInterval(ask, 2000);
+    const ok = await Promise.race([this.welcomed, new Promise(res => setTimeout(() => res(false), 15000))]);
+    clearInterval(again);
+    if (!ok) { st.textContent = this.refused || 'The host didn\'t let us in. Try again.'; this.net.watchGames((l) => this.renderGames(l)); return; }
+    this.begin();
+  },
+
+  // shared setup once in a match
+  setupMatch() {
+    this.ents = new Map(); this.avatars = new Map(); this.byPeer = new Map();
+    this.score = [0, 0]; this.nextId = 1; this.clock = 0; this.snapT = 0; this.state = 'play';
+    this.feed = []; this.tracers = new Tracers(this.G.scene);
+  },
+
+  begin() {
+    const G = this.G;
+    if (!this.ents) this.setupMatch();
+    this.menu.classList.remove('show');
+    this.buildHud();
+    G.startGame();
+    G.setObjective(`Team deathmatch: first team to ${this.opts.limit} kills wins`);
+    setTimeout(() => { document.getElementById('objective').style.display = 'none'; }, 7000);
+    // a hidden tab gets no animation frames: keep the match (and the host's bots) running anyway
+    setInterval(() => { if (document.hidden) this.tick(); }, 100);
+    if (!this.isHost) { G.player.alive = false; G.state = 'dead'; this.deadAt = this.clock; this.lastHost = performance.now(); }
+  },
+
+  lost(msg) {
+    if (this.gone) return; this.gone = true;
+    this.G.say(msg + ' Returning to the game browser…');
+    setTimeout(() => { location.href = '?mp=1'; }, 3500);
+  },
+  leave() { try { this.net.leave(); } catch (e) { /* ignore */ } },
+
+  // ---------- entities (host) ----------
+  addEntity({ name, team, local = false, bot = false, peer = null }) {
+    const e = { id: this.nextId++, name, team, local, bot, peer, hp: 100, alive: false, kills: 0, deaths: 0,
+      pos: new THREE.Vector3(c2(20), 0, c2(12)), yaw: 0, pitch: 0, crouch: false, w: 3, shots: 0, lastHurt: -99, protectT: 0, respawnAt: 0 };
+    if (bot) Object.assign(e, { r: 0.33, h: 1.75, vel: new THREE.Vector3(), ai: { path: null, pathT: 0, seeT: 0, target: null, react: 0, fireT: 0, burst: 0, strafe: 1, strafeT: 0, goal: null } });
+    this.ents.set(e.id, e);
+    if (!local) this.ensureAvatar(e.id, name, team);
+    e.respawnAt = this.clock + (local ? 0 : 0.5 + Math.random());
+    return e;
+  },
+  ensureAvatar(id, name, team) {
+    let a = this.avatars.get(id);
+    if (a && (a.team !== team || a.name !== name)) { a.dispose(); this.G.extraTargets.splice(this.G.extraTargets.indexOf(a), 1); a = null; }
+    if (!a) { a = new Avatar(this.G, id, name, team); a.alive = false; a.mesh.visible = false; this.avatars.set(id, a); this.G.extraTargets.push(a); }
+    a.setTeamView(this.myTeam);
+    return a;
+  },
+  dropAvatar(id) { const a = this.avatars.get(id); if (!a) return; a.dispose(); const i = this.G.extraTargets.indexOf(a); if (i >= 0) this.G.extraTargets.splice(i, 1); this.avatars.delete(id); },
+  removeEntity(id) { this.ents.delete(id); this.dropAvatar(id); },
+
+  teamCount(team, humansOnly) { let n = 0; for (const e of this.ents.values()) if (e.team === team && (!humansOnly || !e.bot)) n++; return n; },
+  fillBots() {
+    if (!this.opts.bots) { for (const e of [...this.ents.values()]) if (e.bot) this.removeEntity(e.id); return; }
+    for (const team of [0, 1]) {
+      while (this.teamCount(team) > TEAM_SIZE) { const b = [...this.ents.values()].reverse().find(e => e.bot && e.team === team); if (!b) break; this.removeEntity(b.id); }
+      while (this.teamCount(team) < TEAM_SIZE) {
+        const used = new Set([...this.ents.values()].map(e => e.name));
+        const nm = 'BOT ' + (BOT_NAMES.find(n => !used.has('BOT ' + n)) || ('#' + this.nextId));
+        this.addEntity({ name: nm, team, bot: true });
+      }
+    }
+  },
+  listing() { const humans = [...this.ents.values()].filter(e => !e.bot).length; return { name: this.gameName, host: this.ents.get(this.me).name, humans, bots: this.opts.bots, limit: this.opts.limit, map: 'Pressure Point' }; },
+  roster() { return [...this.ents.values()].map(e => [e.id, e.name, e.team, e.bot ? 1 : 0, e.kills, e.deaths]); },
+  sendRoster() { this.send({ t: 'ro', r: this.roster(), sc: this.score }, true); this.renderBoard(); },
+
+  removePeer(pid) {
+    const id = this.byPeer.get(pid);
+    if (id === undefined) return;
+    this.byPeer.delete(pid);
+    const e = this.ents.get(id);
+    if (e) this.sysMsg(`${e.name} left the game`);
+    this.removeEntity(id);
+    this.fillBots(); this.sendRoster(); this.net.updateListing(this.listing());
+  },
+
+  hostMessage(pid, s) {
+    let m; try { m = JSON.parse(s); } catch (e) { return; }
+    const id = this.byPeer.get(pid), E = id !== undefined ? this.ents.get(id) : null;
+    if (m.t === 'join') {
+      if (E) { this.net.send(pid, this.welcomeFor(E), true); return; }
+      const humans = [...this.ents.values()].filter(e => !e.bot);
+      if (humans.length >= 12) { this.net.send(pid, { t: 'full' }, true); return; }
+      const team = this.teamCount(0, true) <= this.teamCount(1, true) ? 0 : 1;
+      // make room: a bot on that team steps out
+      const bot = [...this.ents.values()].reverse().find(e => e.bot && e.team === team);
+      if (bot) { this.removeEntity(bot.id); }
+      const e = this.addEntity({ name: cleanName(m.n, 'Player'), team, peer: pid });
+      this.byPeer.set(pid, e.id);
+      e.respawnAt = this.clock + 1;
+      this.fillBots();
+      this.net.send(pid, this.welcomeFor(e), true);
+      this.sendRoster(); this.net.updateListing(this.listing());
+      this.sysMsg(`${e.name} joined ${TEAM_NAMES[team]}`);
+      return;
+    }
+    if (!E) return;
+    if (m.t === 'p') {
+      if (!E.alive || typeof m.x !== 'number') return;
+      E.pos.set(m.x, m.y, m.z); E.yaw = m.a; E.pitch = m.b; E.crouch = !!m.c; E.w = m.w | 0; E.shots = m.s | 0;
+      return;
+    }
+    if (m.t === 'h') { if (E.alive) this.applyDamage(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd); return; }
+    if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
+    if (m.t === 'bye') this.removePeer(pid);
+  },
+  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, name: this.gameName }; },
+
+  // to every player in the match (not people still in the middle of joining)
+  send(msg, reliable) { this.net.broadcast(msg, reliable, this.byPeer); },
+
+  sysMsg(text) {
+    this.addFeed(text);
+    if (this.isHost) this.send({ t: 'sys', m: text }, true);
+  },
+
+  // ---------- damage, deaths and respawns (host) ----------
+  applyDamage(aid, vid, dmg, head) {
+    const A = this.ents.get(aid), V = this.ents.get(vid);
+    if (!V || !V.alive || this.state !== 'play' || !(dmg > 0)) return;
+    if (A && A !== V && A.team === V.team) return;
+    if (this.clock < V.protectT && A !== V) return;
+    V.hp -= dmg; V.lastHurt = this.clock;
+    const from = A && A !== V ? A.pos : null;
+    if (V.local) this.G.hurtFx(dmg, from ? from.x : undefined, from ? from.z : undefined);
+    else if (V.peer) this.net.send(V.peer, { t: 'hu', a: Math.round(dmg), x: from ? from.x : null, z: from ? from.z : null }, true);
+    if (A && A.local && A !== V) this.G.showHit(head);
+    if (V.hp <= 0) this.kill(A, V);
+  },
+  kill(A, V) {
+    V.alive = false; V.hp = 0; V.deaths++; V.respawnAt = this.clock + 4;
+    if (A && A !== V) { A.kills++; this.score[A.team]++; }
+    const w = A && A !== V ? A.w : -1;
+    const msg = { t: 'k', k: A && A !== V ? A.id : 0, v: V.id, w, sc: this.score };
+    this.send(msg, true);
+    this.onKill(msg);
+    this.renderBoard();
+    if (this.score[0] >= this.opts.limit || this.score[1] >= this.opts.limit) this.endMatch();
+  },
+  spawnPoint(team) {
+    const foes = [...this.ents.values()].filter(e => e.alive && e.team !== team);
+    let best = null, bestD = -1;
+    for (const [sx, sy] of SPAWNS) {
+      const cx = team === 0 ? sx : W - 1 - sx, x = c2(cx) + (Math.random() - 0.5) * 0.6, z = c2(sy) + (Math.random() - 0.5) * 0.6;
+      let d = 99; for (const f of foes) d = Math.min(d, Math.hypot(f.pos.x - x, f.pos.z - z));
+      d += Math.random() * 3;
+      if (d > bestD) { bestD = d; best = { x, z }; }
+    }
+    return { ...best, yaw: team === 0 ? -Math.PI / 2 : Math.PI / 2 };
+  },
+  spawn(E) {
+    const s = this.spawnPoint(E.team);
+    Object.assign(E, { alive: true, hp: 100, protectT: this.clock + 1.5, lastHurt: -99, yaw: s.yaw, pitch: 0 });
+    E.pos.set(s.x, 0, s.z);
+    if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.w = Math.random() < 0.25 ? 2 : Math.random() < 0.3 ? 1 : 3; }
+    if (E.local) this.G.respawnAt(s.x, s.z, s.yaw);
+    else if (E.peer) this.net.send(E.peer, { t: 'sp', x: s.x, z: s.z, a: s.yaw }, true);
+    const a = this.avatars.get(E.id); if (a) a.revive(s.x, 0, s.z, s.yaw);
+  },
+  resetMatch() {
+    this.score = [0, 0]; this.state = 'play'; this.endAt = this.clock + this.opts.time;
+    for (const e of this.ents.values()) { e.kills = 0; e.deaths = 0; e.alive = false; e.respawnAt = this.clock + (e.local ? 0 : 0.3 + Math.random() * 0.6); }
+    document.getElementById('mpEnd')?.classList.remove('show');
+    this.send({ t: 'rs' }, true);
+    this.sendRoster();
+  },
+  endMatch() {
+    if (this.state !== 'play') return;
+    this.state = 'ended';
+    const msg = { t: 'end', sc: this.score, r: this.roster() };
+    this.send(msg, true);
+    this.showEnd(msg);
+    setTimeout(() => this.resetMatch(), 14000);
+  },
+
+  // ---------- bots (host) ----------
+  botThink(E, dt) {
+    const G = this.G, ai = E.ai;
+    if (!E.alive) return;
+    // look for the nearest foe I can see (checked a few times a second)
+    ai.seeT -= dt;
+    if (ai.seeT <= 0) {
+      ai.seeT = 0.2 + Math.random() * 0.1;
+      let best = null, bd = 38;
+      for (const f of this.ents.values()) {
+        if (!f.alive || f.team === E.team) continue;
+        const d = Math.hypot(f.pos.x - E.pos.x, f.pos.z - E.pos.z);
+        if (d < bd && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, f.pos.x, f.pos.y + 1.2, f.pos.z)) { bd = d; best = f; }
+      }
+      if (best && best !== ai.target) ai.react = 0.35 + Math.random() * 0.35;
+      ai.target = best;
+      if (best) ai.goal = { x: best.pos.x, z: best.pos.z };
+    }
+    const T = ai.target && ai.target.alive ? ai.target : null;
+    let mx = 0, mz = 0, speed = 4.6;
+    if (T) {
+      const dx = T.pos.x - E.pos.x, dz = T.pos.z - E.pos.z, d = Math.hypot(dx, dz);
+      const want = Math.atan2(-dx, -dz);
+      let dy = want - E.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      E.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 5);
+      E.pitch = Math.atan2((T.pos.y + 1.2) - (E.pos.y + 1.55), d) * 0.9;
+      // strafe, and close in or back off a little
+      ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafeT = 0.8 + Math.random() * 1.4; ai.strafe = Math.random() < 0.5 ? -1 : 1; }
+      const fx = dx / d, fz = dz / d, sx = -fz * ai.strafe, sz = fx * ai.strafe;
+      const range = E.w === 2 ? 5 : 12, fwd = d > range + 4 ? 1 : d < range - 4 ? -0.6 : 0;
+      mx = fx * fwd + sx * 0.8; mz = fz * fwd + sz * 0.8; speed = 3.6;
+      // shoot
+      ai.react -= dt; ai.fireT -= dt;
+      if (ai.react <= 0 && ai.fireT <= 0 && Math.abs(dy) < 0.25) {
+        const wpn = WEAPON_LIST[E.w];
+        const rate = wpn === 'smg' ? 0.11 : wpn === 'pistol' ? 0.32 : 1.0;
+        ai.fireT = rate; ai.burst++;
+        if (wpn === 'smg' && ai.burst > 6 + Math.random() * 6) { ai.burst = 0; ai.fireT = 0.5 + Math.random() * 0.4; }
+        E.shots++;
+        const moving = T.local ? Math.hypot(G.player.vel.x, G.player.vel.z) > 3 : false;
+        let p = Math.max(0.12, Math.min(0.5, 0.52 - d * 0.013)) * (moving ? 0.75 : 1);
+        let dmg = wpn === 'smg' ? 6 : wpn === 'pistol' ? 9.6 : 0;
+        if (wpn === 'shotgun') { let n = 0; for (let i = 0; i < 9; i++) if (Math.random() < Math.max(0.05, 0.9 - d * 0.08)) n++; dmg = n * 6; p = 1; }
+        if (dmg > 0 && Math.random() < p && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, T.pos.x, T.pos.y + 1.2, T.pos.z)) this.applyDamage(E.id, T.id, Math.random() < 0.1 ? dmg * 2 : dmg);
+      }
+    } else {
+      ai.burst = 0;
+      // head for the last place a foe was seen, or somewhere on the other side of the map
+      if (!ai.goal || Math.hypot(ai.goal.x - E.pos.x, ai.goal.z - E.pos.z) < 1.5) {
+        const foes = [...this.ents.values()].filter(f => f.alive && f.team !== E.team);
+        const f = foes.length && Math.random() < 0.6 ? foes[Math.floor(Math.random() * foes.length)] : null;
+        ai.goal = f ? { x: f.pos.x, z: f.pos.z } : this.randomSpot(E.team);
+        ai.pathT = 0;
+      }
+      ai.pathT -= dt;
+      if (ai.pathT <= 0 || !ai.path) { ai.pathT = 0.8; ai.path = this.path(E.pos.x, E.pos.z, ai.goal.x, ai.goal.z); }
+      const nx = ai.path ? ai.path.x : ai.goal.x, nz = ai.path ? ai.path.z : ai.goal.z;
+      const dx = nx - E.pos.x, dz = nz - E.pos.z, d = Math.hypot(dx, dz) || 1;
+      mx = dx / d; mz = dz / d;
+      const want = Math.atan2(-mx, -mz);
+      let dy = want - E.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      E.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 6); E.pitch *= 0.9;
+      if (d < 0.6) ai.pathT = 0;
+    }
+    const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
+    E.vel.x += (mx * speed - E.vel.x) * Math.min(1, dt * 8);
+    E.vel.z += (mz * speed - E.vel.z) * Math.min(1, dt * 8);
+    const res = G.physics.move(E, E.vel.x * dt, 0, E.vel.z * dt);
+    if ((res.x || res.z) && !T) { ai.pathT = 0; if (Math.random() < 0.05) ai.goal = null; }
+  },
+  randomSpot(team) {
+    for (let i = 0; i < 30; i++) {
+      const cx = team === 0 ? 14 + Math.floor(Math.random() * 25) : 1 + Math.floor(Math.random() * 25), cy = 1 + Math.floor(Math.random() * 24);
+      const L = this.G.level, k = L.idx(cx, cy);
+      if (L.grid[k] === 1 && !L.blocked[k]) return { x: c2(cx), z: c2(cy) };
+    }
+    return { x: c2(20), z: c2(3) };
+  },
+  // the next waypoint from (x,z) towards (gx,gz): a breadth-first search over the grid
+  path(x, z, gx, gz) {
+    const L = this.G.level, sx = Math.floor(x / 2), sz = Math.floor(z / 2), tx = Math.floor(gx / 2), tz = Math.floor(gz / 2);
+    if (sx === tx && sz === tz) return null;
+    const N = W * H, prev = this._prev ||= new Int32Array(N), q = this._q ||= new Int32Array(N);
+    prev.fill(-1);
+    const s = sz * W + sx, t = tz * W + tx;
+    let h = 0, n = 0; q[n++] = s; prev[s] = s;
+    const ok = (i) => L.grid[i] !== 0 && !L.blocked[i];
+    while (h < n) {
+      const c = q[h++]; if (c === t) break;
+      const cx = c % W, cy = (c / W) | 0;
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + ax, ny = cy + ay; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = ny * W + nx; if (prev[ni] !== -1 || (!ok(ni) && ni !== t)) continue;
+        prev[ni] = c; q[n++] = ni;
+      }
+    }
+    if (prev[t] === -1) return null;
+    let c = t; while (prev[c] !== s && prev[c] !== c) c = prev[c];
+    // skip ahead while the way is straight and clear
+    return { x: c2(c % W), z: c2((c / W) | 0) };
+  },
+
+  // ---------- the game loop ----------
+  start(G) { /* the match is set up from the menu */ },
+
+  update(G, dt) { if (this.ents) this.tick(); },
+
+  tick() {
+    // the match runs on real time, however slowly the page is drawing (and while the tab is hidden)
+    const now = performance.now(), dt = Math.min(0.25, ((now - (this.lastTick || now)) / 1000) || 0);
+    this.lastTick = now;
+    if (dt <= 0) return;
+    const G = this.G, P = G.player;
+    this.clock += dt;
+    this.tracers.update(dt);
+    if (this.isHost) {
+      const me = this.ents.get(this.me);
+      if (me && me.alive) { me.pos.copy(P.pos); me.yaw = P.yaw; me.pitch = P.pitch; me.crouch = P.crouch; me.w = Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)); me.shots = G.stats.shots; }
+      for (const e of this.ents.values()) {
+        if (!e.alive && this.state === 'play' && this.clock >= e.respawnAt && (e.local || e.bot || e.peer)) this.spawn(e);
+        if (e.bot) for (let t = dt; t > 1e-4; t -= 0.05) this.botThink(e, Math.min(0.05, t));
+        if (e.alive && this.clock - e.lastHurt > 6 && e.hp < 100) e.hp = Math.min(100, e.hp + dt * 12);
+        if (!e.local) this.avatarFrom(e, e.id);
+      }
+      if (me) P.health = me.alive ? me.hp : 0;
+      if (this.state === 'play' && this.clock >= this.endAt) this.endMatch();
+      this.snapT -= dt;
+      if (this.snapT <= 0) {
+        this.snapT = SNAP_EVERY;
+        const r = (v) => Math.round(v * 100);
+        const e = [...this.ents.values()].map(x => [x.id, r(x.pos.x), r(x.pos.y), r(x.pos.z), r(x.yaw), r(x.pitch), x.w, (x.alive ? 1 : 0) | (x.crouch ? 2 : 0), x.shots, Math.ceil(x.hp)]);
+        this.send({ t: 's', tm: Math.max(0, Math.ceil(this.endAt - this.clock)), sc: this.score, e });
+      }
+      this.netT = (this.netT || 0) - dt;
+      if (this.netT <= 0) { this.netT = 2; this.net.checkTimeouts(); }
+      this.listT = (this.listT || 10) - dt;
+      if (this.listT <= 0) { this.listT = 20; this.net.updateListing(this.listing()); }
+      // my hits on others
+      for (const a of this.avatars.values()) if (a.hits > 0) { this.applyDamage(this.me, a.id, a.hits, a.headHit); a.hits = 0; a.headHit = false; }
+    } else {
+      this.snapT -= dt;
+      if (this.snapT <= 0 && P.alive) {
+        this.snapT = SNAP_EVERY;
+        const r = (v) => Math.round(v * 100) / 100;
+        this.net.send(this.net.hostId, { t: 'p', x: r(P.pos.x), y: r(P.pos.y), z: r(P.pos.z), a: r(P.yaw), b: r(P.pitch), c: P.crouch ? 1 : 0, w: Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)), s: G.stats.shots });
+      }
+      for (const a of this.avatars.values()) if (a.hits > 0) { this.net.send(this.net.hostId, { t: 'h', v: a.id, d: Math.round(a.hits * 10) / 10, hd: a.headHit ? 1 : 0 }, true); a.hits = 0; a.headHit = false; }
+      this.lastHost = this.lastHost || performance.now();
+      if (performance.now() - this.lastHost > 12000) this.lost('Lost the connection to the host.');
+    }
+    for (const a of this.avatars.values()) a.update(dt);
+    // ammo crates come back
+    for (const it of G.level.items) if (it.taken && G.time - it.takenAt > 25) { it.taken = false; it.mesh.visible = true; }
+    this.updateHud();
+  },
+
+  // move an avatar to an entity's state, and show its shots
+  avatarFrom(x, id) {
+    const a = this.avatars.get(id);
+    if (!a) return;
+    if (x.alive && !a.alive) a.revive(x.pos.x, x.pos.y, x.pos.z, x.yaw);
+    if (!x.alive && a.alive) a.die();
+    if (x.alive) a.set(x.pos.x, x.pos.y, x.pos.z, x.yaw, x.pitch, x.crouch, x.w);
+    if (a.shots >= 0 && x.shots > a.shots && x.alive) for (let i = 0; i < Math.min(2, x.shots - a.shots); i++) a.shoot(this.tracers);
+    a.shots = x.shots;
+  },
+
+  // ---------- client ----------
+  clientMessage(s) {
+    let m; try { m = JSON.parse(s); } catch (e) { return; }
+    this.lastHost = performance.now();
+    const G = this.G;
+    if (!this.ents && m.t !== 'wel' && m.t !== 'full') return;  // not in the match yet
+    switch (m.t) {
+      case 'wel':
+        if (this.ents) break;  // (a repeat)
+        this.setupMatch();
+        this.me = m.id; this.myTeam = m.team; this.opts = { limit: m.lim }; this.gameName = m.name;
+        this.applyRoster(m.r); this.score = m.sc;
+        if (this._welcome) { this._welcome(true); this._welcome = null; }
+        G.player.alive = false; G.state = 'dead';
+        break;
+      case 'full': this.refused = 'That game is full.'; if (this._welcome) { this._welcome(false); this._welcome = null; } break;
+      case 'ro': this.applyRoster(m.r); this.score = m.sc; this.renderBoard(); break;
+      case 's': {
+        this.score = m.sc; this.timeLeft = m.tm;
+        for (const e of m.e) {
+          const [id, x, y, z, yaw, pitch, w, fl, shots, hp] = e;
+          if (id === this.me) { if (G.player.alive) G.player.health = hp; continue; }
+          const st = { pos: { x: x / 100, y: y / 100, z: z / 100 }, yaw: yaw / 100, pitch: pitch / 100, w, alive: !!(fl & 1), crouch: !!(fl & 2), shots };
+          this.avatarFrom(st, id);
+        }
+        break;
+      }
+      case 'hu': G.hurtFx(m.a, m.x ?? undefined, m.z ?? undefined); break;
+      case 'k': this.score = m.sc; this.onKill(m); break;
+      case 'sp': G.respawnAt(m.x, m.z, m.a); break;
+      case 'end': this.showEnd(m); break;
+      case 'rs': document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
+      case 'sys': this.addFeed(m.m); break;
+    }
+  },
+  applyRoster(list) {
+    this.ros = new Map();
+    for (const [id, name, team, bot, k, d] of list) {
+      this.ros.set(id, { id, name, team, bot: !!bot, k, d });
+      if (id !== this.me) this.ensureAvatar(id, name, team);
+    }
+    for (const id of [...this.avatars.keys()]) if (!this.ros.has(id)) this.dropAvatar(id);
+  },
+  info(id) {
+    if (this.isHost) { const e = this.ents.get(id); return e ? { name: e.name, team: e.team, bot: e.bot, k: e.kills, d: e.deaths } : null; }
+    return this.ros ? this.ros.get(id) : null;
+  },
+
+  onKill(m) {
+    const K = this.info(m.k), V = this.info(m.v), G = this.G;
+    if (!this.isHost) { if (K && K !== V) K.k++; if (V) V.d++; }
+    const col = (x) => x ? `<span style="color:#${new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
+    const wn = { 0: '🔧', 1: 'P-9', 2: '12G', 3: 'K-7' }[m.w] || '';
+    this.addFeed(K ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
+    if (m.v === this.me) {
+      G.player.health = 0;
+      if (G.player.alive) G.killPlayer();
+      this.killedBy = K && m.k !== m.v ? K.name : null;
+    } else {
+      const a = this.avatars.get(m.v); if (a) a.die();
+      if (m.k === this.me) { G.sound.play('flesh'); this.addFeed(`You killed ${col(V)}`, true); }
+    }
+    this.renderBoard();
+  },
+
+  // ---------- the player's own death (called by main.js) ----------
+  onDeath(G) { this.deadAt = this.clock; },
+  damagePlayer(G, amount) {
+    // only falls reach here: creatures and other players are worked out by the host
+    if (this.isHost) this.applyDamage(this.me, this.me, amount);
+    else this.net.send(this.net.hostId, { t: 'self', d: amount }, true);
+  },
+
+  // ---------- HUD ----------
+  buildHud() {
+    const add = (id, html = '') => { const d = document.createElement('div'); d.id = id; d.innerHTML = html; document.body.appendChild(d); return d; };
+    this.bar = add('mpBar', '<span class="o">0</span><span class="t">10:00</span><span class="b">0</span>');
+    this.feedEl = add('mpFeed'); this.deathEl = add('mpDeath'); this.board = add('mpBoard'); this.endEl = add('mpEnd');
+    this.noteEl = add('mpNote');
+    this.bar.addEventListener('click', () => this.board.classList.toggle('show'));
+    addEventListener('keydown', (e) => { if (e.code === 'Tab') { e.preventDefault(); this.board.classList.add('show'); this.renderBoard(); } });
+    addEventListener('keyup', (e) => { if (e.code === 'Tab') this.board.classList.remove('show'); });
+    this.renderBoard();
+  },
+  addFeed(html, raw) {
+    if (!this.feedEl) return;
+    const d = document.createElement('div'); d.innerHTML = raw ? html : esc(html);
+    this.feedEl.prepend(d);
+    while (this.feedEl.children.length > 6) this.feedEl.lastChild.remove();
+    setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 700); }, 6000);
+  },
+  updateHud() {
+    if (!this.bar) return;
+    const tl = this.isHost ? Math.max(0, Math.ceil(this.endAt - this.clock)) : (this.timeLeft ?? 0);
+    const txt = `${this.score[0]}|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|${this.score[1]}`;
+    if (txt !== this._bar) { this._bar = txt; const [a, b, c] = txt.split('|'); this.bar.children[0].textContent = a; this.bar.children[1].textContent = b; this.bar.children[2].textContent = c; }
+    const P = this.G.player;
+    if (!P.alive && this.deadAt !== undefined) {
+      const left = Math.max(0, Math.ceil(4 - (this.clock - this.deadAt)));
+      this.deathEl.style.display = 'block';
+      this.deathEl.innerHTML = (this.killedBy ? `Killed by <b>${esc(this.killedBy)}</b>` : 'You died') + `<div style="font-size:14px;color:#ccc;margin-top:6px">${this.state === 'ended' || left === 0 ? 'Respawning…' : 'Respawning in ' + left}</div>`;
+    } else this.deathEl.style.display = 'none';
+    const myTeam = this.myTeam ?? 0;
+    const link = this.isHost ? `Hosting · code ${this.net.id} · ${this.net.peers.size} connected` : (this.net.isDirect(this.net.hostId) ? 'Connected directly to the host' : 'Connected through the message service');
+    const note = `You're on ${TEAM_NAMES[myTeam]} · ${link}` + (this.G.isTouch ? '' : ' · Tab: scores');
+    if (note !== this._note) { this._note = note; this.noteEl.textContent = note; this.noteEl.style.color = '#' + new THREE.Color(TEAM_COLORS[myTeam]).getHexString(); }
+  },
+  rows() {
+    if (this.isHost) return [...this.ents.values()].map(e => ({ id: e.id, name: e.name, team: e.team, bot: e.bot, k: e.kills, d: e.deaths }));
+    return this.ros ? [...this.ros.values()] : [];
+  },
+  boardHtml(rows) {
+    const col = (t) => '#' + new THREE.Color(TEAM_COLORS[t]).getHexString();
+    return '<div class="cols">' + [0, 1].map(t => `<div><h4 style="color:${col(t)}">${TEAM_NAMES[t]} · ${this.score[t]}</h4>
+      <div class="mpRow" style="color:#888;font-size:12px"><span>NAME</span><span class="k">K</span><span class="k">D</span><span></span></div>` +
+      rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${esc(r.name)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
+  },
+  renderBoard() { if (this.board) this.board.innerHTML = this.boardHtml(this.rows()); },
+  showEnd(m) {
+    if (!this.endEl) return;
+    this.state = 'ended';
+    const [a, b] = m.sc, w = a === b ? -1 : a > b ? 0 : 1;
+    if (!this.isHost && m.r) this.applyRoster(m.r);
+    const title = w < 0 ? 'A DRAW' : `${TEAM_NAMES[w]} WINS`;
+    this.endEl.innerHTML = `<h2 style="color:${w < 0 ? '#ddd' : '#' + new THREE.Color(TEAM_COLORS[w]).getHexString()}">${title}</h2>` + this.boardHtml(this.rows()) + '<div class="next">The next match starts in a few seconds…</div>';
+    this.endEl.classList.add('show');
+    setTimeout(() => { this.state = 'play'; }, 14000);
+  },
+};
