@@ -6,13 +6,10 @@
 import * as THREE from 'three';
 import { Net, BROKERS } from './net.js';
 import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST } from './avatar.js';
+import { outdoor } from './outdoor.js';
 
-const W = 40, H = 26;
-const c2 = (c) => c * 2 + 1;
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Kev', 'Rosa', 'BREW-9', 'Mr. Wiggles', 'Rubber Chicken', 'Marsh (clone)', 'Night Guard', 'The Mop', 'Seagull', 'Clipboard'];
-// spawn spots in the orange base (west); blue's are mirrored
-const SPAWNS = [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]];
 const SNAP_EVERY = 1 / 15;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cleanName = (s, def) => (String(s || '').replace(/[^\w .'\-!?]/g, '').trim().slice(0, 16) || def);
@@ -34,7 +31,7 @@ const CSS = `
 #mpMenu .mini { font-family: 'Russo One', sans-serif; background: var(--hud); color: #000; border: 0; padding: 6px 14px; cursor: pointer; letter-spacing: 1px; }
 #mpMenu .mini:disabled { opacity: .4; cursor: default; }
 #mpMenu .small { color: #888; font-size: 12px; line-height: 1.5; }
-#mpBar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 0; font-family: 'Russo One', sans-serif; font-size: 22px; z-index: 5; cursor: pointer; }
+#mpBar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 0; font-family: 'Russo One', sans-serif; font-size: 22px; z-index: 12; cursor: pointer; }
 #mpBar span { padding: 4px 14px; background: rgba(0,0,0,.55); }
 #mpBar .o { color: #ff8a2a; border-bottom: 3px solid #ff8a2a; } #mpBar .b { color: #3a9bff; border-bottom: 3px solid #3a9bff; } #mpBar .t { color: #ddd; font-size: 17px; line-height: 26px; }
 #mpFeed { position: fixed; top: 64px; right: 16px; display: grid; gap: 4px; justify-items: end; font-size: 14px; z-index: 5; pointer-events: none; }
@@ -48,63 +45,220 @@ const CSS = `
 .mpRow { display: grid; grid-template-columns: 1fr 34px 34px 18px; gap: 4px; padding: 3px 6px; }
 .mpRow.me { background: rgba(255,255,255,.12); } .mpRow .bot { color: #888; font-size: 11px; } .mpRow .k { text-align: right; }
 #mpEnd h2 { text-align: center; margin: 4px 0 12px; }
+#mpBoard { cursor: pointer; }
+#mpBoard .bhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; color: #999; font-size: 13px; letter-spacing: 1px; }
+#mpBoard .mpClose { font-family: 'Russo One', sans-serif; background: rgba(255,255,255,.1); color: #eee; border: 1px solid rgba(255,255,255,.3); padding: 8px 16px; font-size: 14px; letter-spacing: 1px; cursor: pointer; }
+#mpBoard .mpClose:hover { background: rgba(255,255,255,.2); }
 #mpEnd .next { text-align: center; color: #aaa; margin-top: 10px; }
 #mpNote { position: fixed; top: 50px; left: 50%; transform: translateX(-50%); color: #ccc; font-size: 12px; text-shadow: 0 0 6px #000; z-index: 5; pointer-events: none; white-space: nowrap; }
 body.touch #mpNote { top: 34px; font-size: 11px; }
 body.touch #mpBar { top: 4px; font-size: 17px; } body.touch #mpFeed { top: 44px; font-size: 12px; }
 `;
 
+const c2 = (c) => c * 2 + 1;
+
+// ---------- the maps: each is mirrored left to right, orange base in the west, blue in the east ----------
+// the map is picked when the page loads (?map=...), because the level is built before the menu shows
+let scenery = null;
+// a box of cover, and the same box on the other side
+const mirrorBox = (k, w, h, d, mat, cx, cy, ox = 0, oz = 0, cells = [[0, 0]]) => {
+  for (const s of [1, -1]) {
+    const x = s > 0 ? cx : k.W - 1 - cx;
+    k.solidBox(w, h, d, mat, c2(x) + ox * s, 0, c2(cy) + oz);
+    for (const [i, j] of cells) k.block(x + i * s, cy + j);
+  }
+};
+// make cells solid again (outdoors: they become trees, or a building with k.building)
+const solid = (k, x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { k.level.grid[j * k.W + i] = 0; k.level.theme[j * k.W + i] = null; } };
+const flag = (k, cx, cy, team) => {
+  const x = c2(cx), z = c2(cy), pole = new THREE.MeshStandardMaterial({ color: 0x8a9096, roughness: 0.4, metalness: 0.7 });
+  k.add(k.cyl(0.06, 0.08, 6, pole, x, 3, z, 8));
+  const f = k.box(0.05, 1.1, 1.8, new THREE.MeshLambertMaterial({ color: TEAM_COLORS[team], side: THREE.DoubleSide }), x, 5.3, z + (team ? -0.95 : 0.95));
+  k.add(f);
+  k.physics.add([x - 0.1, 0, z - 0.1], [x + 0.1, 6, z + 0.1], 'prop');
+};
+
+const MAPS = {
+  // ---- indoor: two bases, a pillared atrium in the middle, and north and south corridors ----
+  pressure: {
+    name: 'Pressure Point', W: 40, H: 26, about: 'Indoors: two bases, a central atrium round a glowing core, and two long corridors.',
+    spawns: [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]],
+    layout(k) {
+      const { cx2x, mats, T, W } = k;
+      const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
+      both(1, 9, 6, 8, 'industrial');       // the bases
+      both(7, 12, 8, 2, 'industrial');      // middle lanes into the atrium
+      k.carve(15, 8, 10, 4, 'lab'); k.carve(15, 14, 10, 4, 'lab');   // the atrium, around a central pillar
+      k.carve(15, 12, 4, 2, 'lab'); k.carve(21, 12, 4, 2, 'lab');
+      both(3, 4, 2, 5, 'office'); both(3, 17, 2, 4, 'industrial');    // base side exits
+      k.carve(3, 2, 34, 3, 'office');       // north corridor
+      k.carve(3, 21, 34, 3, 'industrial');  // south corridor
+      both(19, 5, 2, 3, 'lab'); both(19, 18, 2, 3, 'lab');           // atrium to corridors (19-20 is its own mirror)
+      both(10, 5, 4, 3, 'office'); both(10, 18, 4, 3, 'industrial');  // side rooms
+      both(11, 8, 2, 4, 'office'); both(11, 14, 2, 4, 'industrial');  // side rooms to the middle lanes
+      k.start(20, 6, Math.PI);  // (the title camera)
+
+      // cover: crates and consoles, placed symmetrically
+      const cover = (cx, cy, w = 1.3, h = 1.1, d = 1.3, ox = 0, oz = 0) => mirrorBox(k, w, h, d, mats.crateMat, cx, cy, ox, oz);
+      cover(17, 9); cover(17, 16); cover(16, 12, 1.3, 1.1, 1.3, 0, 1);
+      cover(9, 12, 1.2, 1.0, 1.2, 0, 1); cover(8, 3); cover(14, 22); cover(12, 6, 1.3, 1.3, 1.3);
+      cover(4, 22, 1.2, 1.2, 1.2); cover(15, 3, 1.2, 0.9, 2.4);
+      k.solidBox(1.3, 1.1, 1.3, mats.crateMat, cx2x(19) + 1, 0, cx2x(3)); k.block(19, 3); k.block(20, 3);
+      k.solidBox(1.3, 1.1, 1.3, mats.crateMat, cx2x(19) + 1, 0, cx2x(22)); k.block(19, 22); k.block(20, 22);
+
+      // the central pillar: a glowing core in a glass column
+      const px = cx2x(19) + 1, pz = cx2x(12) + 1;
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.6, 18), new THREE.MeshBasicMaterial({ color: 0x5fe8ff }));
+      core.position.set(px, 1.6, pz); k.add(core);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0x5fe8ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      glow.scale.set(6, 6, 1); glow.position.set(px, 1.6, pz); k.add(glow);
+      const cl = new THREE.PointLight(0x5fe8ff, 30, 14, 1.4); cl.position.set(px, 2, pz); k.scene.add(cl);
+
+      // lights: warm in the orange base, cool in the blue one
+      for (const [x, y, c] of [[3, 11, 0xffa060], [3, 15, 0xffa060], [36, 11, 0x80b8ff], [36, 15, 0x80b8ff]]) k.light(x, y, 26, c, 14);
+      for (const [x, y] of [[10, 12], [29, 12], [17, 10], [22, 10], [17, 15], [22, 15], [8, 3], [20, 3], [31, 3], [8, 22], [20, 22], [31, 22], [11, 6], [28, 6], [11, 19], [28, 19], [4, 6], [35, 6], [4, 19], [35, 19]]) k.light(x, y, 20, 0xffeed2, 14);
+      k.sign('ORANGE BASE', 6, 9, 'n', { bg: '#ff8a2a', fg: '#000' });
+      k.sign('BLUE BASE', 33, 9, 'n', { bg: '#3a9bff', fg: '#000' });
+      k.sign('NORTH CORRIDOR', 20, 2, 'n'); k.sign('PUMP LINE', 20, 23, 's');
+      // ammo crates in the side rooms (each player has their own; they come back after a while)
+      for (const [x, y, t] of [[12, 6, 'smgammo'], [27, 6, 'smgammo'], [12, 19, 'shells'], [27, 19, 'shells'], [20, 7, 'ammo'], [20, 18, 'ammo']]) k.item(t, x, y);
+    },
+  },
+
+  // ---- indoor: a sewage treatment hall split by a channel of toxic sludge, crossed by catwalks ----
+  reclamation: {
+    name: 'Reclamation', W: 40, H: 24, about: 'Indoors: a treatment hall split by a channel of toxic sludge. Cross it on the catwalks, and don\'t fall in.',
+    spawns: [[2, 9], [2, 14], [4, 10], [4, 13], [6, 9], [6, 14], [3, 11], [5, 12]],
+    layout(k) {
+      const { cx2x, mats, W } = k;
+      const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
+      both(1, 8, 6, 8, 'industrial');        // the bases
+      both(7, 11, 6, 2, 'industrial');       // lanes into the hall
+      k.carve(13, 6, 14, 12, 'industrial');  // the treatment hall
+      k.sludge(18, 6, 4, 12);                // ... and its channel
+      for (const cy of [8, 12, 15]) k.catwalk(18, 21, cy);
+      k.carve(3, 2, 34, 2, 'metal');         // north pipe gallery, with a sludge pit in the middle
+      k.sludge(18, 3, 4, 1); k.catwalk(18, 21, 2);
+      k.carve(3, 20, 34, 2, 'industrial');   // south gallery
+      both(3, 4, 2, 4, 'metal'); both(3, 16, 2, 4, 'industrial');      // bases to the galleries
+      both(15, 4, 2, 2, 'metal'); both(15, 18, 2, 2, 'industrial');    // galleries to the hall
+      both(8, 4, 4, 3, 'lab'); both(9, 7, 2, 4, 'lab');                 // control rooms off the galleries, down to the lanes
+      both(8, 17, 4, 3, 'lab'); both(9, 13, 2, 4, 'lab');
+      k.start(14, 12, -Math.PI / 2);
+
+      const cover = (cx, cy, w = 1.3, h = 1.1, d = 1.3, ox = 0, oz = 0) => mirrorBox(k, w, h, d, mats.crateMat, cx, cy, ox, oz);
+      cover(15, 8); cover(15, 15); cover(16, 11, 1.2, 1.2, 1.2, 0, 1); cover(14, 13, 1.2, 0.9, 1.2);
+      cover(10, 11, 1.2, 1.0, 1.2, 0, 1); cover(7, 2, 1.3, 1.1, 1.3); cover(12, 21, 1.2, 1.2, 1.2); cover(6, 21, 2.4, 0.9, 1.2, 0.5);
+      // settling tanks in the hall's corners
+      const tankM = new THREE.MeshStandardMaterial({ color: 0x5a6a5a, roughness: 0.5, metalness: 0.6 });
+      for (const [cx, cy] of [[13, 6], [26, 6], [13, 17], [26, 17]]) { k.add(k.cyl(0.85, 0.85, 2.6, tankM, cx2x(cx), 1.3, cx2x(cy), 16)); k.physics.add([cx2x(cx) - 0.85, 0, cx2x(cy) - 0.85], [cx2x(cx) + 0.85, 2.6, cx2x(cy) + 0.85], 'prop'); k.block(cx, cy); }
+      // pipes over the channel
+      for (const z of [cx2x(6) - 0.6, cx2x(17) + 0.6]) k.pipe(cx2x(13), cx2x(26), z, 2.9, 0.18);
+      // sickly green light over the sludge, and the bases' colours
+      for (const cy of [7, 10, 14, 17]) k.light(19, cy, 18, 0x9cff70, 12, 1);
+      for (const [x, y, c] of [[3, 10, 0xffa060], [3, 14, 0xffa060], [36, 10, 0x80b8ff], [36, 14, 0x80b8ff]]) k.light(x, y, 26, c, 14);
+      for (const [x, y] of [[9, 11], [30, 11], [14, 9], [25, 9], [14, 15], [25, 15], [7, 2], [32, 2], [20, 2], [7, 21], [32, 21], [20, 21], [9, 5], [30, 5], [9, 18], [30, 18], [3, 5], [36, 5], [3, 18], [36, 18]]) k.light(x, y, 20, 0xffeed2, 14);
+      k.sign('ORANGE BASE', 6, 8, 'n', { bg: '#ff8a2a', fg: '#000' });
+      k.sign('BLUE BASE', 33, 8, 'n', { bg: '#3a9bff', fg: '#000' });
+      k.sign('DANGER: TOXIC', 17, 6, 'n', { bg: '#c8ff50', fg: '#000' }); k.sign('DANGER: TOXIC', 22, 6, 'n', { bg: '#c8ff50', fg: '#000' });
+      for (const [x, y, t] of [[10, 5, 'smgammo'], [29, 5, 'smgammo'], [10, 18, 'shells'], [29, 18, 'shells'], [14, 11, 'ammo'], [25, 12, 'ammo']]) k.item(t, x, y);
+    },
+  },
+
+  // ---- outdoor: a forest ridge at dawn, a road through the middle past a ruined relay hut ----
+  ridge: {
+    name: 'Landfall Ridge', W: 44, H: 28, outdoor: 'dawn', openAir: ['ground', 'road'], edge: 'forest', vmTint: 0xffd0b0,
+    about: 'Outdoors at dawn: a forest clearing, groves of pines to fight round, and a road past a ruined relay hut.',
+    spawns: [[2, 8], [2, 19], [4, 9], [4, 18], [6, 8], [6, 19], [4, 12], [4, 15]],
+    layout(k) {
+      const { mats, W } = k;
+      k.carve(1, 1, 42, 26, 'ground');
+      k.carve(20, 1, 4, 26, 'road');
+      const both = (x, y, w, h) => { solid(k, x, y, w, h); solid(k, W - x - w, y, w, h); };
+      both(1, 1, 6, 5); both(1, 22, 5, 5);          // the tree line bulges in at the corners
+      both(9, 6, 3, 4); both(9, 18, 3, 4);           // groves
+      both(14, 11, 3, 6);                            // a long grove splitting each side's middle
+      both(16, 2, 2, 3); both(16, 23, 2, 3);
+      solid(k, 20, 12, 4, 4); k.building(20, 12, 4, 4, 'concrete');   // the ruined relay hut
+      for (const x of [1, W - 3]) { solid(k, x, 12, 2, 4); k.building(x, 12, 2, 4, 'wood'); }   // base cabins
+      k.start(22, 25, 0);
+      scenery = outdoor(k, false);
+      // cover: sandbags, log piles and a stalled car on the road
+      const sand = new THREE.MeshLambertMaterial({ color: 0x8f7d5a }), log = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
+      mirrorBox(k, 0.8, 0.95, 2.8, sand, 8, 13, 0, 1, [[0, 0], [0, 1]]);
+      mirrorBox(k, 2.8, 0.95, 0.8, sand, 13, 4, 0, 0, [[0, 0]]);
+      mirrorBox(k, 2.8, 0.95, 0.8, sand, 13, 23, 0, 0, [[0, 0]]);
+      mirrorBox(k, 1.2, 1.2, 1.2, mats.crateMat, 18, 9); mirrorBox(k, 1.2, 1.2, 1.2, mats.crateMat, 18, 18);
+      mirrorBox(k, 1.3, 1.0, 3.6, log, 12, 14, 0, 0, [[0, -1], [0, 0], [0, 1]]);
+      mirrorBox(k, 3.6, 0.9, 1.1, log, 9, 3, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
+      const carM = new THREE.MeshStandardMaterial({ color: 0x8a2a22, roughness: 0.35, metalness: 0.6 }), glassM = new THREE.MeshStandardMaterial({ color: 0x1a2a33, roughness: 0.05, metalness: 0.8 });
+      const cx = W, cz = c2(6);
+      k.solidBox(1.8, 0.95, 4.2, carM, cx, 0.15, cz); k.add(k.box(1.6, 0.55, 2.1, glassM, cx, 1.38, cz + 0.2));
+      for (let cy = 5; cy <= 7; cy++) { k.block(21, cy); k.block(22, cy); }
+      k.solidBox(3.6, 0.9, 0.6, new THREE.MeshLambertMaterial({ color: 0xb8b2a6 }), W, 0, c2(21)); k.block(21, 21); k.block(22, 21);
+      flag(k, 3, 10, 0); flag(k, W - 4, 10, 1);
+      for (const [x, y] of [[19, 3], [19, 24], [6, 10], [6, 17]]) { scenery.lamp(x, y); scenery.lamp(W - 1 - x, y); }
+      for (const [x, y, t] of [[10, 13, 'smgammo'], [33, 13, 'smgammo'], [12, 3, 'shells'], [31, 3, 'shells'], [12, 24, 'ammo'], [31, 24, 'ammo']]) k.item(t, x, y);
+    },
+  },
+
+  // ---- outdoor: a snowy freight yard at night, between warehouses and stacked containers ----
+  yard: {
+    name: 'Whiteout Yard', W: 42, H: 26, outdoor: 'night', openAir: ['snow'], edge: 'forest', cliffTex: 'wallSnowCliff', vmTint: 0xc8d8ff,
+    about: 'Outdoors at night: a snowy freight yard between warehouses and shipping containers, under the aurora.',
+    spawns: [[2, 8], [2, 17], [4, 9], [4, 16], [6, 8], [6, 17], [4, 12], [5, 13]],
+    layout(k) {
+      const { W } = k;
+      k.carve(1, 1, 40, 24, 'snow');
+      const both = (x, y, w, h, kind) => { for (const xx of [x, W - x - w]) { solid(k, xx, y, w, h); if (kind) k.building(xx, y, w, h, kind); } };
+      both(1, 1, 4, 4); both(1, 21, 4, 4);                       // the tree line at the corners
+      both(8, 3, 6, 5, 'concrete'); both(8, 18, 6, 5, 'concrete');  // warehouses
+      solid(k, 19, 11, 4, 4); k.building(19, 11, 4, 4, 'concrete');  // the guard post in the middle
+      both(1, 11, 2, 3, 'concrete');                             // base huts
+      k.start(21, 22, 0);
+      scenery = outdoor(k, true);
+      // shipping containers: long boxes in yard colours, some stacked
+      const cont = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.4 });
+      mirrorBox(k, 2.2, 2.5, 5.8, cont(0x8a2f24), 16, 6, 0, 0, [[0, -1], [0, 0], [0, 1]]);
+      mirrorBox(k, 5.8, 2.5, 2.2, cont(0x2f5a7a), 16, 19, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
+      mirrorBox(k, 5.8, 2.5, 2.2, cont(0x3f6a3a), 7, 10, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
+      mirrorBox(k, 5.8, 2.5, 2.2, cont(0x7a6a2a), 7, 15, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
+      // jersey barriers and pallets
+      const conc = new THREE.MeshLambertMaterial({ color: 0xa8aab0 });
+      mirrorBox(k, 0.6, 0.9, 2.6, conc, 12, 12, 0, 1, [[0, 0], [0, 1]]);
+      mirrorBox(k, 2.6, 0.9, 0.6, conc, 17, 2, 0, 0, [[0, 0]]); mirrorBox(k, 2.6, 0.9, 0.6, conc, 17, 23, 0, 0, [[0, 0]]);
+      mirrorBox(k, 1.2, 1.1, 1.2, k.mats.crateMat, 18, 9); mirrorBox(k, 1.2, 1.1, 1.2, k.mats.crateMat, 18, 16);
+      mirrorBox(k, 1.2, 1.1, 1.2, k.mats.crateMat, 14, 13);
+      // a container across the middle of the north and south lanes
+      k.solidBox(5.8, 2.5, 2.2, cont(0x5a3a6a), W, 0, c2(3)); for (let cx = 19; cx <= 22; cx++) k.block(cx, 3);
+      k.solidBox(5.8, 2.5, 2.2, cont(0x5a3a6a), W, 0, c2(22)); for (let cx = 19; cx <= 22; cx++) k.block(cx, 22);
+      flag(k, 3, 9, 0); flag(k, W - 4, 9, 1);
+      for (const [x, y, c] of [[3, 7, 0xffa060], [3, 18, 0xffa060]]) { scenery.lamp(x, y, c); scenery.lamp(W - 1 - x, y, 0x80b8ff); }
+      for (const [x, y] of [[14, 2], [14, 23], [18, 12], [11, 12]]) { scenery.lamp(x, y, 0xffc070); scenery.lamp(W - 1 - x, y, 0xffc070); }
+      for (const [x, y, t] of [[14, 8, 'smgammo'], [27, 8, 'smgammo'], [14, 17, 'shells'], [27, 17, 'shells'], [20, 9, 'ammo'], [21, 16, 'ammo']]) k.item(t, x, y);
+    },
+  },
+};
+const params0 = new URLSearchParams(location.search);
+const MAP_KEY = MAPS[params0.get('map')] ? params0.get('map') : 'pressure';
+const MAP = MAPS[MAP_KEY];
+const { W, H } = MAP;
+const SPAWNS = MAP.spawns;
+// a link back to this page in multiplayer (keeping the test settings), with extra settings
+const mpUrl = (extra = {}) => {
+  const p = new URLSearchParams({ mp: '1' });
+  for (const key of ['broker', 'nortc']) if (params0.has(key)) p.set(key, params0.get(key));
+  for (const [key, v] of Object.entries(extra)) p.set(key, v);
+  return '?' + p.toString();
+};
+
 export default {
   num: 0, title: 'MULTIPLAYER', W, H, mp: true,
+  openAir: MAP.openAir, edge: MAP.edge, cliffTex: MAP.cliffTex, vmTint: MAP.vmTint,
   winText: '', winNote: '',
 
-  // ---------- the arena: two bases, a pillared atrium in the middle, and north and south corridors ----------
-  layout(k) {
-    const { cx2x, mats, T } = k;
-    const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
-    both(1, 9, 6, 8, 'industrial');       // the bases
-    both(7, 12, 8, 2, 'industrial');      // middle lanes into the atrium
-    k.carve(15, 8, 10, 4, 'lab'); k.carve(15, 14, 10, 4, 'lab');   // the atrium, around a central pillar
-    k.carve(15, 12, 4, 2, 'lab'); k.carve(21, 12, 4, 2, 'lab');
-    both(3, 4, 2, 5, 'office'); both(3, 17, 2, 4, 'industrial');    // base side exits
-    k.carve(3, 2, 34, 3, 'office');       // north corridor
-    k.carve(3, 21, 34, 3, 'industrial');  // south corridor
-    both(19, 5, 2, 3, 'lab'); both(19, 18, 2, 3, 'lab');           // atrium to corridors (19-20 is its own mirror)
-    both(10, 5, 4, 3, 'office'); both(10, 18, 4, 3, 'industrial');  // side rooms
-    both(11, 8, 2, 4, 'office'); both(11, 14, 2, 4, 'industrial');  // side rooms to the middle lanes
-    k.start(20, 6, Math.PI);  // (the title camera)
-
-    // cover: crates and consoles, placed symmetrically
-    const cover = (cx, cy, w = 1.3, h = 1.1, d = 1.3, ox = 0, oz = 0) => {
-      for (const [x, s] of [[cx, 1], [W - 1 - cx, -1]]) {
-        k.solidBox(w, h, d, mats.crateMat, cx2x(x) + ox * s, 0, cx2x(cy) + oz);
-        k.block(x, cy);
-      }
-    };
-    cover(17, 9); cover(17, 16); cover(16, 12, 1.3, 1.1, 1.3, 0, 1);
-    cover(9, 12, 1.2, 1.0, 1.2, 0, 1); cover(8, 3); cover(14, 22); cover(26 - 20 + 6, 6, 1.3, 1.3, 1.3);
-    cover(4, 22, 1.2, 1.2, 1.2); cover(15, 3, 1.2, 0.9, 2.4);
-    k.solidBox(1.3, 1.1, 1.3, mats.crateMat, cx2x(19) + 1, 0, cx2x(3)); k.block(19, 3); k.block(20, 3);
-    k.solidBox(1.3, 1.1, 1.3, mats.crateMat, cx2x(19) + 1, 0, cx2x(22)); k.block(19, 22); k.block(20, 22);
-
-    // the central pillar: a glowing core in a glass column
-    const px = cx2x(19) + 1, pz = cx2x(12) + 1;
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.6, 18), new THREE.MeshBasicMaterial({ color: 0x5fe8ff }));
-    core.position.set(px, 1.6, pz); k.add(core);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0x5fe8ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    glow.scale.set(6, 6, 1); glow.position.set(px, 1.6, pz); k.add(glow);
-    const cl = new THREE.PointLight(0x5fe8ff, 30, 14, 1.4); cl.position.set(px, 2, pz); k.scene.add(cl);
-
-    // lights: warm in the orange base, cool in the blue one
-    for (const [x, y, c] of [[3, 11, 0xffa060], [3, 15, 0xffa060], [36, 11, 0x80b8ff], [36, 15, 0x80b8ff]]) k.light(x, y, 26, c, 14);
-    for (const [x, y] of [[10, 12], [29, 12], [17, 10], [22, 10], [17, 15], [22, 15], [8, 3], [20, 3], [31, 3], [8, 22], [20, 22], [31, 22], [11, 6], [28, 6], [11, 19], [28, 19], [4, 6], [35, 6], [4, 19], [35, 19]]) k.light(x, y, 20, 0xffeed2, 14);
-    k.sign('ORANGE BASE', 6, 9, 'n', { bg: '#ff8a2a', fg: '#000' });
-    k.sign('BLUE BASE', 33, 9, 'n', { bg: '#3a9bff', fg: '#000' });
-    k.sign('NORTH CORRIDOR', 20, 2, 'n'); k.sign('PUMP LINE', 20, 23, 's');
-    // ammo crates in the side rooms (each player has their own; they come back after a while)
-    for (const [x, y, t] of [[12, 6, 'smgammo'], [27, 6, 'smgammo'], [12, 19, 'shells'], [27, 19, 'shells'], [20, 7, 'ammo'], [20, 18, 'ammo']]) k.item(t, x, y);
-    return {};
-  },
+  // the map's own layout (and, outdoors, its sky and trees)
+  layout(k) { MAP.layout(k); return {}; },
 
   loadout(G) {
     const P = G.player;
@@ -138,10 +292,11 @@ export default {
             <label>Name <input id="mpGameName" maxlength="24" value="${esc(savedName)}'s game"></label>
             <label>Kills to win <select id="mpLimit"><option>25</option><option selected>50</option><option>75</option></select></label>
             <label>Time <select id="mpTime"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option></select></label>
+            <label>Map <select id="mpMap">${Object.entries(MAPS).map(([key, m]) => `<option value="${key}" ${key === MAP_KEY ? 'selected' : ''}>${m.name}${m.outdoor ? ' (outdoors)' : ''}</option>`).join('')}</select></label>
             <label><input type="checkbox" id="mpBots" checked> Fill empty places with bots</label>
             <button class="mini" id="mpHostBtn" disabled>HOST GAME</button>
           </div>
-          <div class="small" style="margin-top:6px">Your browser runs the match, so keep this tab open while people are playing. The map is Pressure Point: two bases, a central atrium and two long corridors.</div>
+          <div class="small" style="margin-top:6px"><span id="mpAbout">${esc(MAP.about)}</span><br>Your browser runs the match, so keep this tab open while people are playing.</div>
         </div>
         <div class="small">Games are listed through a free public message service, which anyone can read, so don't put anything private in names. Players connect straight to the host's browser when their networks allow it, and through the message service otherwise.
           <br><a href="./" style="color:var(--hud)">← Back to the story</a></div>
@@ -152,6 +307,7 @@ export default {
     $('mpGameName').addEventListener('input', () => { $('mpGameName').dataset.edited = '1'; });
     $('mpName').addEventListener('change', () => localStorage.setItem('ml_name', cleanName($('mpName').value, 'Douglas')));
     $('mpHostBtn').addEventListener('click', () => this.hostGame());
+    $('mpMap').addEventListener('change', () => { $('mpAbout').textContent = MAPS[$('mpMap').value].about; });
     $('mpCodeBtn').addEventListener('click', () => { const c = $('mpCode').value.trim().toLowerCase(); if (c) this.joinGame(c); });
     menu.addEventListener('click', (e) => { const id = e.target.dataset && e.target.dataset.join; if (id) this.joinGame(id); });
     // the pause menu's restart button leaves the match instead
@@ -166,6 +322,13 @@ export default {
       this.net.watchGames((list) => this.renderGames(list));
       setTimeout(() => { if (!this.net.games.size) this.renderGames([]); }, 2500);
       if (params.get('join')) this.joinGame(params.get('join'));
+      else if (params.has('host')) {
+        // (back after loading the map this game is to be played on)
+        if (params.get('gn')) { $('mpGameName').value = params.get('gn'); $('mpGameName').dataset.edited = '1'; }
+        for (const [id, key] of [['mpLimit', 'lim'], ['mpTime', 'time']]) if (params.get(key)) $(id).value = params.get(key);
+        $('mpBots').checked = params.get('bots') !== '0';
+        this.hostGame();
+      }
     });
     addEventListener('beforeunload', () => { try { this.net.leave(); } catch (e) { /* ignore */ } });
   },
@@ -174,13 +337,20 @@ export default {
     const tb = document.querySelector('#mpGames tbody');
     if (!tb) return;
     if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No games right now. Host one, and send your friends to this page!</td></tr>'; return; }
-    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">code ${esc(g.id)} · first to ${+g.limit || 50}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
+    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · first to ${+g.limit || 50} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
   },
 
   myName() { const n = cleanName(document.getElementById('mpName').value, 'Douglas'); localStorage.setItem('ml_name', n); return n; },
 
   hostGame() {
     const $ = (id) => document.getElementById(id);
+    const mk = $('mpMap').value;
+    if (mk !== MAP_KEY) {
+      // another map: load the page again with that map built, and host from there
+      this.myName(); this.net.leave();
+      location.href = mpUrl({ map: mk, host: 1, gn: $('mpGameName').value, lim: $('mpLimit').value, time: $('mpTime').value, bots: $('mpBots').checked ? 1 : 0 });
+      return;
+    }
     this.isHost = true;
     this.opts = { limit: +$('mpLimit').value || 50, time: (+$('mpTime').value || 10) * 60, bots: $('mpBots').checked };
     this.gameName = cleanName($('mpGameName').value, 'Mean Life match').slice(0, 24);
@@ -201,6 +371,14 @@ export default {
   async joinGame(id) {
     const st = document.getElementById('mpStatus');
     st.textContent = 'Joining…';
+    // the game is on another map: load the page again with that map built
+    const g = this.net.games.get(id), mk = g ? (g.mk || 'pressure') : MAP_KEY;
+    if (mk !== MAP_KEY) {
+      if (!MAPS[mk]) { st.textContent = 'That game is on a map this version doesn\'t have. Reload the page to update the game.'; return; }
+      this.myName(); this.net.leave();
+      location.href = mpUrl({ map: mk, join: id });
+      return;
+    }
     this.net.stopWatching();
     this.net.onPeerMessage = (pid, s) => { if (pid === this.net.hostId) this.clientMessage(s); };
     this.net.onPeerLeave = (pid) => { if (pid === this.net.hostId) this.lost('The host has left the game.'); };
@@ -238,15 +416,16 @@ export default {
   lost(msg) {
     if (this.gone) return; this.gone = true;
     this.G.say(msg + ' Returning to the game browser…');
-    setTimeout(() => { location.href = '?mp=1'; }, 3500);
+    setTimeout(() => { location.href = mpUrl({ map: MAP_KEY }); }, 3500);
   },
   leave() { try { this.net.leave(); } catch (e) { /* ignore */ } },
+  menuUrl() { return mpUrl({ map: MAP_KEY }); },
 
   // ---------- entities (host) ----------
   addEntity({ name, team, local = false, bot = false, peer = null }) {
     const e = { id: this.nextId++, name, team, local, bot, peer, hp: 100, alive: false, kills: 0, deaths: 0,
-      pos: new THREE.Vector3(c2(20), 0, c2(12)), yaw: 0, pitch: 0, crouch: false, w: 3, shots: 0, lastHurt: -99, protectT: 0, respawnAt: 0 };
-    if (bot) Object.assign(e, { r: 0.33, h: 1.75, vel: new THREE.Vector3(), ai: { path: null, pathT: 0, seeT: 0, target: null, react: 0, fireT: 0, burst: 0, strafe: 1, strafeT: 0, goal: null } });
+      pos: new THREE.Vector3(W, 0, H), yaw: 0, pitch: 0, crouch: false, w: 3, shots: 0, lastHurt: -99, protectT: 0, respawnAt: 0 };
+    if (bot) Object.assign(e, { r: 0.33, h: 1.75, step: 0.4, vel: new THREE.Vector3(), ai: { path: null, pathT: 0, seeT: 0, target: null, react: 0, fireT: 0, burst: 0, strafe: 1, strafeT: 0, goal: null } });
     this.ents.set(e.id, e);
     if (!local) this.ensureAvatar(e.id, name, team);
     e.respawnAt = this.clock + (local ? 0 : 0.5 + Math.random());
@@ -274,7 +453,7 @@ export default {
       }
     }
   },
-  listing() { const humans = [...this.ents.values()].filter(e => !e.bot).length; return { name: this.gameName, host: this.ents.get(this.me).name, humans, bots: this.opts.bots, limit: this.opts.limit, map: 'Pressure Point' }; },
+  listing() { const humans = [...this.ents.values()].filter(e => !e.bot).length; return { name: this.gameName, host: this.ents.get(this.me).name, humans, bots: this.opts.bots, limit: this.opts.limit, map: MAP.name, mk: MAP_KEY }; },
   roster() { return [...this.ents.values()].map(e => [e.id, e.name, e.team, e.bot ? 1 : 0, e.kills, e.deaths]); },
   sendRoster() { this.send({ t: 'ro', r: this.roster(), sc: this.score }, true); this.renderBoard(); },
 
@@ -318,7 +497,7 @@ export default {
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
   },
-  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, name: this.gameName }; },
+  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, name: this.gameName, mk: MAP_KEY }; },
 
   // to every player in the match (not people still in the middle of joining)
   send(msg, reliable) { this.net.broadcast(msg, reliable, this.byPeer); },
@@ -454,16 +633,19 @@ export default {
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
     E.vel.x += (mx * speed - E.vel.x) * Math.min(1, dt * 8);
     E.vel.z += (mz * speed - E.vel.z) * Math.min(1, dt * 8);
-    const res = G.physics.move(E, E.vel.x * dt, 0, E.vel.z * dt);
+    const res = G.physics.move(E, E.vel.x * dt, -4 * dt, E.vel.z * dt);   // (falling back down off catwalks)
+    // sludge burns bots too
+    const ci = G.level.idx(Math.floor(E.pos.x / 2), Math.floor(E.pos.z / 2));
+    if (G.level.hazard[ci] && E.pos.y < 0.1) this.applyDamage(E.id, E.id, dt * 11);
     if ((res.x || res.z) && !T) { ai.pathT = 0; if (Math.random() < 0.05) ai.goal = null; }
   },
   randomSpot(team) {
     for (let i = 0; i < 30; i++) {
-      const cx = team === 0 ? 14 + Math.floor(Math.random() * 25) : 1 + Math.floor(Math.random() * 25), cy = 1 + Math.floor(Math.random() * 24);
+      const span = Math.floor(W * 0.65), cx = team === 0 ? W - 1 - Math.floor(Math.random() * span) : Math.floor(Math.random() * span), cy = Math.floor(Math.random() * H);
       const L = this.G.level, k = L.idx(cx, cy);
-      if (L.grid[k] === 1 && !L.blocked[k]) return { x: c2(cx), z: c2(cy) };
+      if (L.grid[k] === 1 && !L.blocked[k] && (!L.hazard[k] || L.bridge[k])) return { x: c2(cx), z: c2(cy) };
     }
-    return { x: c2(20), z: c2(3) };
+    return { x: W, z: H };
   },
   // the next waypoint from (x,z) towards (gx,gz): a breadth-first search over the grid
   path(x, z, gx, gz) {
@@ -473,7 +655,7 @@ export default {
     prev.fill(-1);
     const s = sz * W + sx, t = tz * W + tx;
     let h = 0, n = 0; q[n++] = s; prev[s] = s;
-    const ok = (i) => L.grid[i] !== 0 && !L.blocked[i];
+    const ok = (i) => L.grid[i] !== 0 && !L.blocked[i] && (!L.hazard[i] || L.bridge[i]);   // (bots keep out of the sludge)
     while (h < n) {
       const c = q[h++]; if (c === t) break;
       const cx = c % W, cy = (c / W) | 0;
@@ -492,7 +674,7 @@ export default {
   // ---------- the game loop ----------
   start(G) { /* the match is set up from the menu */ },
 
-  update(G, dt) { if (this.ents) this.tick(); },
+  update(G, dt) { if (scenery) scenery.update(G, dt); if (this.ents) this.tick(); },
 
   tick() {
     // the match runs on real time, however slowly the page is drawing (and while the tab is hidden)
@@ -563,6 +745,12 @@ export default {
     switch (m.t) {
       case 'wel':
         if (this.ents) break;  // (a repeat)
+        if (m.mk && m.mk !== MAP_KEY && MAPS[m.mk]) {
+          // (joined with a code, and the game is on another map)
+          const hid = this.net.hostId; this.net.leave();
+          location.href = mpUrl({ map: m.mk, join: hid });
+          return;
+        }
         this.setupMatch();
         this.me = m.id; this.myTeam = m.team; this.opts = { limit: m.lim }; this.gameName = m.name;
         this.applyRoster(m.r); this.score = m.sc;
@@ -633,7 +821,9 @@ export default {
     this.bar = add('mpBar', '<span class="o">0</span><span class="t">10:00</span><span class="b">0</span>');
     this.feedEl = add('mpFeed'); this.deathEl = add('mpDeath'); this.board = add('mpBoard'); this.endEl = add('mpEnd');
     this.noteEl = add('mpNote');
-    this.bar.addEventListener('click', () => this.board.classList.toggle('show'));
+    this.bar.addEventListener('click', () => { this.renderBoard(); this.board.classList.toggle('show'); });
+    // a click (or tap) anywhere on the scoreboard, or on its close button, closes it
+    this.board.addEventListener('click', (e) => { e.stopPropagation(); this.board.classList.remove('show'); });
     addEventListener('keydown', (e) => { if (e.code === 'Tab') { e.preventDefault(); this.board.classList.add('show'); this.renderBoard(); } });
     addEventListener('keyup', (e) => { if (e.code === 'Tab') this.board.classList.remove('show'); });
     this.renderBoard();
@@ -671,7 +861,9 @@ export default {
       <div class="mpRow" style="color:#888;font-size:12px"><span>NAME</span><span class="k">K</span><span class="k">D</span><span></span></div>` +
       rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${esc(r.name)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
   },
-  renderBoard() { if (this.board) this.board.innerHTML = this.boardHtml(this.rows()); },
+  renderBoard() {
+    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(MAP.name)} · first to ${this.opts ? this.opts.limit : 50}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
+  },
   showEnd(m) {
     if (!this.endEl) return;
     this.state = 'ended';

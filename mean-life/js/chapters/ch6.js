@@ -20,8 +20,8 @@ const NOISE = `
     return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * n2(p); p = p * 2.03 + 1.7; a *= 0.5; } return v; }`;
 // dawn sky: warm horizon, a low sun, clouds lit from the side, tinted purple near the rift
-const skyVS = `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
-const skyFS = `uniform float time, riftK; uniform vec3 sunDir, riftDir, fogC; varying vec3 vD; ${NOISE}
+export const skyVS = `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
+export const skyFS = `uniform float time, riftK; uniform vec3 sunDir, riftDir, fogC; varying vec3 vD; ${NOISE}
   void main() {
     vec3 d = normalize(vD);
     float up = max(d.y, 0.0);
@@ -96,12 +96,12 @@ function mergeColored(parts) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   return g;
 }
-function pineGeometry() {
+export function pineGeometry() {
   const parts = [[new THREE.CylinderGeometry(0.16, 0.26, 2.6, 6).translate(0, 1.3, 0), 0x5a4030]];
   for (let i = 0; i < 4; i++) parts.push([new THREE.ConeGeometry(2.0 - i * 0.4, 2.6 - i * 0.3, 8).translate(0, 2.6 + i * 1.5, 0), [0x2a4a2c, 0x305234, 0x365a38, 0x3d633e][i]]);
   return mergeColored(parts);
 }
-function rockGeometry() {
+export function rockGeometry() {
   const g = new THREE.IcosahedronGeometry(1, 1);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = 0.75 + Math.sin(i * 12.9898) * 0.25; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.6, p.getZ(i) * k); }

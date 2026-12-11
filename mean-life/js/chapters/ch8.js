@@ -27,7 +27,7 @@ const NOISE = `
 // night sky over the mountains: stars, aurora curtains, the moon, two ranges of snowy peaks,
 // the blizzard haze, and the rift Marsh is tearing open above the dish
 const skyVS = `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
-const skyFS = `uniform float time, haze, rift, aurora; uniform vec3 moonDir, riftDir, fogC; varying vec3 vD; ${NOISE}
+export const skyFS = `uniform float time, haze, rift, aurora; uniform vec3 moonDir, riftDir, fogC; varying vec3 vD; ${NOISE}
   void main() {
     vec3 d = normalize(vD);
     float up = d.y, az = atan(d.z, d.x);
@@ -93,7 +93,7 @@ const beamFS = `uniform float time, k; varying vec2 vUv; ${NOISE}
     gl_FragColor = vec4(mix(vec3(0.6, 0.3, 1.0), vec3(1.0, 0.9, 1.0), smoothstep(0.4, 0.0, x)) * a * 1.6, a);
   }`;
 // blowing snow: flakes drifting with the wind around the camera
-const snowVS = `uniform float scale, k; uniform vec3 cam, off; attribute float seed; varying float vA;
+export const snowVS = `uniform float scale, k; uniform vec3 cam, off; attribute float seed; varying float vA;
   void main() {
     vec3 box = vec3(36.0, 18.0, 36.0);
     vec3 p = position + off * (0.75 + seed * 0.5) + vec3(sin(off.y * 0.4 + seed * 40.0) * 0.6, 0.0, cos(off.y * 0.33 + seed * 30.0) * 0.6);
@@ -104,7 +104,7 @@ const snowVS = `uniform float scale, k; uniform vec3 cam, off; attribute float s
     gl_PointSize = clamp((0.035 + seed * 0.05) * scale / max(dc, 0.1), 1.0, 10.0);
     gl_Position = projectionMatrix * mv;
   }`;
-const snowFS = `varying float vA; void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), (1.0 - r * 2.0) * vA); }`;
+export const snowFS = `varying float vA; void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), (1.0 - r * 2.0) * vA); }`;
 // glitter: ice crystals in the snow catching the light as you move
 const glitterVS = `uniform float scale, k; uniform vec3 cam; attribute float seed; varying float vA;
   void main() {
@@ -153,7 +153,7 @@ function mergeColored(parts) {
   return g;
 }
 // a pine heavy with snow
-function snowPine() {
+export function snowPine() {
   const parts = [[new THREE.CylinderGeometry(0.15, 0.24, 2.4, 6).translate(0, 1.2, 0), 0x4a3426]];
   for (let i = 0; i < 4; i++) {
     const r = 1.9 - i * 0.38, h = 2.4 - i * 0.28, y = 2.2 + i * 1.4;
