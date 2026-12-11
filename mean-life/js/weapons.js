@@ -1,9 +1,11 @@
 // The player's arsenal: view models, firing, reloading and switching.
 import * as THREE from 'three';
 import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, addHands, setCounter } from './models.js';
+import { MAKERS, rocketMesh, pieMesh } from './arsenal.js';
+import { rayBox } from './physics.js';
 
 export const WDEFS = {
-  wrench: { name: 'PIPE WRENCH', slot: 1, melee: true, rate: 0.48, dmg: 28, range: 2.1,
+  wrench: { name: 'PIPE WRENCH', slot: 1, melee: true, rate: 0.48, dmg: 28, range: 2.1, mp: 45,
     pos: [0.27, -0.3, -0.62], rot: [-0.25, 0.3, -0.55], scale: 0.75 },
   pistol: { name: 'P-9 SIDEARM', slot: 2, rate: 0.2, dmg: 16, mag: 12, ammo: 'pistol', spread: 0.01, pellets: 1, reload: 1.25, sound: 'pistol',
     pos: [0.17, -0.17, -0.46], rot: [0, 0.04, 0], scale: 0.9 },
@@ -13,8 +15,28 @@ export const WDEFS = {
     pos: [0.17, -0.18, -0.48], rot: [0, 0.03, 0], scale: 0.85 },
   grav: { name: 'G-TETHER', slot: 5, grav: true,
     pos: [0.18, -0.2, -0.46], rot: [0.12, 0.12, 0], scale: 0.8 },
+  // ---- the extra weapons (found in multiplayer) ----
+  // mp: damage to another player from one melee hit; give: ammo that comes with the weapon; max: the most you can carry
+  bat: { name: 'SQUEAKY SLUGGER', slot: 1, melee: true, rate: 0.55, dmg: 20, range: 2.4, mp: 25, knock: 11, hitSound: 'squeak',
+    line: 'A rubber bat. Non-lethal. Mostly.', pos: [0.27, -0.32, -0.62], rot: [-0.25, 0.3, -0.55], scale: 0.75 },
+  chicken: { name: 'RUBBER CHICKEN', slot: 1, melee: true, rate: 0.32, dmg: 15, range: 2.1, mp: 22, hitSound: 'squawk',
+    line: 'A rubber chicken. At last, a weapon worthy of me.', pos: [0.27, -0.3, -0.6], rot: [-0.2, 0.3, -0.5], scale: 0.8 },
+  chainsaw: { name: 'LUMBERJACK 3000', slot: 1, melee: true, saw: true, rate: 0.1, dmg: 9, range: 2.0, mp: 8, hitSound: 'flesh',
+    line: 'Groovy.', pos: [0.14, -0.22, -0.5], rot: [0.08, 0.12, 0.1], scale: 0.85 },
+  laser: { name: 'PHOTON LANCE', slot: 2, rate: 0.55, dmg: 60, mag: 8, ammo: 'cells', spread: 0.002, pellets: 1, reload: 1.8, sound: 'laser', beam: 0x55ccff,
+    give: 16, max: 48, kick: 0.6, shake: 0.15, pitchKick: 0.01, flashColor: 0x55ccff, line: 'Pew pew. Professionally.', pos: [0.17, -0.18, -0.48], rot: [0, 0.03, 0], scale: 0.85 },
+  confetti: { name: 'PARTY CANNON', slot: 3, rate: 1.0, dmg: 7, mag: 4, ammo: 'confetti', spread: 0.09, pellets: 12, reload: 1.6, sound: 'party', confetti: true,
+    give: 8, max: 24, kick: 1.1, shake: 0.4, pitchKick: 0.03, flashColor: 0xff70d0, line: 'Surprise!', pos: [0.17, -0.18, -0.5], rot: [0, 0.03, 0], scale: 0.8 },
+  flamer: { name: 'BBQ-9000', slot: 4, flame: true, rate: 0.06, dmg: 4, mag: 60, ammo: 'fuel', reload: 2.0, sound: 'flame', range: 8,
+    give: 60, max: 180, kick: 0.15, shake: 0.04, pitchKick: 0, line: 'Who wants a barbecue?', pos: [0.18, -0.19, -0.5], rot: [0, 0.03, 0], scale: 0.72 },
+  rocket: { name: 'HAMMERHEAD RPG', slot: 5, proj: 'rocket', rate: 1.0, dmg: 110, radius: 4.2, mag: 1, ammo: 'rockets', reload: 1.4, sound: 'rocket', speed: 24,
+    give: 3, max: 8, kick: 1.4, shake: 0.6, pitchKick: 0.03, line: 'Now this is a solution.', pos: [0.24, -0.2, -0.5], rot: [0, 0.04, 0], scale: 0.62 },
+  pie: { name: 'PIE-O-MATIC', slot: 5, proj: 'pie', rate: 0.7, dmg: 20, mag: 1, ammo: 'pies', reload: 0.8, sound: 'pieFire', speed: 17, drop: 7,
+    give: 5, max: 12, kick: 0.8, shake: 0.1, pitchKick: 0.015, line: 'Custard. The thinking man\'s ammunition.', pos: [0.17, -0.18, -0.46], rot: [0, 0.03, 0], scale: 0.85 },
 };
-export const ORDER = ['wrench', 'pistol', 'shotgun', 'smg', 'grav'];
+export const ORDER = ['wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'shotgun', 'confetti', 'smg', 'flamer', 'rocket', 'pie', 'grav'];
+export const EXTRA = ['bat', 'chicken', 'chainsaw', 'laser', 'confetti', 'flamer', 'rocket', 'pie'];
+const CONFETTI = [[1, 0.3, 0.3], [1, 0.7, 0.15], [1, 0.95, 0.3], [0.3, 1, 0.5], [0.3, 0.7, 1], [0.7, 0.35, 1]];
 
 export class Weapons {
   constructor(game) {
@@ -22,7 +44,17 @@ export class Weapons {
     this.holder = new THREE.Group();
     game.vmScene.add(this.holder);
     this.models = { wrench: makeWrench(), pistol: makePistol(), shotgun: makeShotgun(), smg: makeSMG(), grav: makeGravGun() };
-    for (const [k, m] of Object.entries(this.models)) { addHands(k, m); m.visible = false; this.holder.add(m); }
+    for (const [k, m] of Object.entries(this.models)) addHands(k, m);
+    for (const [k, make] of Object.entries(MAKERS)) this.models[k] = make();
+    for (const m of Object.values(this.models)) { m.visible = false; this.holder.add(m); }
+    // rockets and pies in flight, and laser beams (pools)
+    this.proj = [];
+    const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0, 0, -0.5);
+    this.beams = [];
+    for (let i = 0; i < 6; i++) {
+      const b = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0x55ccff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      b.visible = false; b.frustumCulled = false; game.scene.add(b); this.beams.push({ m: b, t: 0 });
+    }
     // spent casings flying out of the ejection port
     const brass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.3, metalness: 1 });
     const red = new THREE.MeshStandardMaterial({ color: 0xb3201a, roughness: 0.5 });
@@ -55,6 +87,8 @@ export class Weapons {
     if (name === 'pistol') { if (isNew) P.mag.pistol = 12; P.ammo.pistol = Math.min(150, P.ammo.pistol + (isNew ? 24 : 12)); }
     if (name === 'shotgun') { if (isNew) P.mag.shotgun = 6; P.ammo.shells = Math.min(48, P.ammo.shells + (isNew ? 12 : 6)); }
     if (name === 'smg') { if (isNew) P.mag.smg = 30; P.ammo.smg = Math.min(240, P.ammo.smg + (isNew ? 60 : 30)); }
+    const d = WDEFS[name];
+    if (d.give) { if (isNew) P.mag[name] = d.mag; P.ammo[d.ammo] = Math.min(d.max, (P.ammo[d.ammo] || 0) + d.give); }
     if (isNew) this.select(name, true);
     return isNew;
   }
@@ -75,6 +109,14 @@ export class Weapons {
     this.select(owned[i]);
   }
 
+  // a number key: the next weapon you have in that slot
+  selectSlot(n) {
+    const P = this.g.player, inSlot = ORDER.filter(k => WDEFS[k].slot === n && P.has[k]);
+    if (!inSlot.length) return;
+    const cur = this.pending || this.cur, i = inSlot.indexOf(cur);
+    this.select(inSlot[(i + 1) % inSlot.length]);
+  }
+
   showModel() {
     for (const [k, m] of Object.entries(this.models)) m.visible = k === this.cur;
     const m = this.models[this.cur];
@@ -86,12 +128,13 @@ export class Weapons {
     if (!d || d.melee || d.grav || this.reloading || this.switching) return;
     if (P.mag[this.cur] >= d.mag || P.ammo[d.ammo] <= 0) return;
     this.reloading = true; this.reloadT = 0;
-    this.g.sound.play(this.cur === 'shotgun' ? 'shell' : 'reload');
+    this.g.sound.play(this.cur === 'shotgun' ? 'shell' : this.cur === 'pie' ? 'pieLoad' : 'reload');
   }
 
   update(dt, input) {
     const g = this.g, P = g.player;
     this.cd -= dt;
+    this.updateProj(dt);
     // switching: lower (switching > 0) then raise (switching < 0)
     if (this.switching > 0) {
       this.switching -= dt;
@@ -106,7 +149,7 @@ export class Weapons {
     // reloading
     if (this.reloading) {
       this.reloadT += dt;
-      if ((this.cur === 'pistol' || this.cur === 'smg') && this.reloadT >= d.reload) {
+      if (this.cur !== 'shotgun' && this.reloadT >= d.reload) {
         const need = d.mag - P.mag[this.cur], take = Math.min(need, P.ammo[d.ammo]);
         P.mag[this.cur] += take; P.ammo[d.ammo] -= take; this.reloading = false;
       } else if (this.cur === 'shotgun' && this.reloadT >= d.reload) {
@@ -128,9 +171,12 @@ export class Weapons {
     // firing
     if (!input.fire) this.firedPress = false;
     if (input.fire && this.cd <= 0 && !this.switching && P.alive) {
-      if (d.melee) {
+      if (d.saw) {
+        this.cd = d.rate; this.meleeHit(); g.sound.play('saw'); g.stats.shots++; g.shake = Math.max(g.shake, 0.08);
+      } else if (d.melee) {
         this.swing = 1; this.cd = d.rate; this.meleeT = 0.12;
-        g.sound.play('swing');
+        g.sound.play(this.cur === 'chicken' ? 'squawk' : 'swing');
+        g.stats.shots++;
       } else if (this.reloading && this.cur === 'shotgun' && P.mag.shotgun > 0) {
         this.reloading = false; this.shoot(d);
       } else if (!this.reloading) {
@@ -149,16 +195,25 @@ export class Weapons {
   shoot(d) {
     const g = this.g, P = g.player;
     P.mag[this.cur]--;
-    this.cd = d.rate; this.kick = this.cur === 'smg' ? 0.5 : 1; this.flashT = 0.05; this.firedPress = true;
-    g.sound.play(d.sound);
+    this.cd = d.rate; this.kick = d.kick ?? (this.cur === 'smg' ? 0.5 : 1); this.flashT = d.flame || d.proj === 'pie' ? 0 : 0.05; this.firedPress = true;
+    if (!d.flame || Math.random() < 0.3) g.sound.play(d.sound);
     if (this.cur === 'shotgun') g.sound.play('pump');
     g.stats.shots++;
-    g.shake = Math.max(g.shake, this.cur === 'shotgun' ? 0.5 : this.cur === 'smg' ? 0.12 : 0.18);
+    g.shake = Math.max(g.shake, d.shake ?? (this.cur === 'shotgun' ? 0.5 : this.cur === 'smg' ? 0.12 : 0.18));
     g.alertNear(P.pos, 24);
     const cam = g.camera;
     cam.getWorldDirection(this._v);
     this._r.setFromMatrixColumn(cam.matrixWorld, 0);
     this._u.setFromMatrixColumn(cam.matrixWorld, 1);
+    // where the shot seems to come from: the gun's muzzle, roughly (the gun is drawn in its own little scene)
+    const muzzle = cam.position.clone().addScaledVector(this._v, 0.55).addScaledVector(this._r, 0.14).addScaledVector(this._u, -0.12);
+    if (d.flame) { this.flameFx(muzzle, this._v); this.flameHit(d, cam.position, this._v); this.kick = 0.15; return; }
+    if (d.proj) {
+      this.spawnProj(d.proj, cam.position.clone().addScaledVector(this._v, 0.6).addScaledVector(this._u, -0.08), this._v.clone(), true);
+      P.pitch += d.pitchKick; g.vmFlash = 0.05;
+      if (d.proj === 'rocket') g.fx.flash(muzzle.x, muzzle.y, muzzle.z, 0xffa050, 20, 0.1);
+      return;
+    }
     const moving = Math.hypot(P.vel.x, P.vel.z) / 5;
     const spread = d.spread * (1 + moving * 0.8 + (P.grounded ? 0 : 1)) * (P.crouch ? 0.6 : 1);
     let anyHit = false;
@@ -166,13 +221,15 @@ export class Weapons {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const dir = this._v.clone().addScaledVector(this._r, Math.cos(a) * r).addScaledVector(this._u, Math.sin(a) * r).normalize();
       if (g.fireBullet(cam.position, dir, d.dmg, 90, false)) anyHit = true;
+      if (d.beam) this.beam(muzzle, cam.position.clone().addScaledVector(dir, this.rayEnd(cam.position, dir, 90)), d.beam);
     }
+    if (d.confetti) this.confettiFx(muzzle, this._v);
     if (anyHit) g.stats.hits++;
-    g.fx.flash(cam.position.x, cam.position.y, cam.position.z, 0xffc070, this.cur === 'shotgun' ? 30 : 16, 0.07);
+    g.fx.flash(cam.position.x, cam.position.y, cam.position.z, d.flashColor || 0xffc070, this.cur === 'shotgun' ? 30 : 16, 0.07);
     g.vmFlash = 0.07;
     if (this.cur === 'shotgun') this.ejectT = 0.35; else this.eject();
     // pitch kick
-    P.pitch += this.cur === 'shotgun' ? 0.035 : this.cur === 'smg' ? 0.006 : 0.012;
+    P.pitch += d.pitchKick ?? (this.cur === 'shotgun' ? 0.035 : this.cur === 'smg' ? 0.006 : 0.012);
     if (this.cur === 'smg') P.yaw += (Math.random() - 0.5) * 0.006;
   }
 
@@ -203,11 +260,11 @@ export class Weapons {
   }
 
   meleeHit() {
-    const g = this.g, cam = g.camera;
+    const g = this.g, cam = g.camera, D = this.def || WDEFS.wrench;
     cam.getWorldDirection(this._v);
     // a swing sweeps an arc in front of you, so it also connects with creatures much shorter than you
     // (a gnasher's back is well below the crosshair when it is snapping at your legs)
-    const range = WDEFS.wrench.range, o = cam.position, fl = Math.hypot(this._v.x, this._v.z) || 1;
+    const range = D.range, o = cam.position, fl = Math.hypot(this._v.x, this._v.z) || 1;
     const fx = this._v.x / fl, fz = this._v.z / fl;
     let target = null, best = Infinity;
     for (const e of g.enemies.concat(g.extraTargets || [])) {
@@ -226,19 +283,24 @@ export class Weapons {
       const dx = target.pos.x - o.x, dz = target.pos.z - o.z, d = Math.hypot(dx, dz) || 1;
       const hb = target.hitboxes()[0];
       const hy = hb ? Math.min(o.y, (hb.mn[1] + hb.mx[1]) / 2) : o.y;
-      target.hurt(WDEFS.wrench.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 });
-      if (!target.alive && g.bark) { const L = ['Percussive maintenance.', 'Twenty years of training, finally paying off.', 'Consider yourself serviced.', 'Fixed it.']; g.bark('wrenchkill', L[Math.floor(Math.random() * L.length)], 30); }
-      g.sound.play('flesh', target.pos);
+      target.hurt(D.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 }, D.knock ? { kb: [dx / d * D.knock, dz / d * D.knock] } : undefined);
+      if (D.saw) g.fx.goo(target.pos.x - dx / d * 0.3, hy, target.pos.z - dz / d * 0.3, 0x8a1010, 6, -dx / d, -dz / d);
+      if (D.knock) { g.sound.play('bonk', target.pos); g.fx.sparks(target.pos.x, hy, target.pos.z, 8); }
+      if (!target.alive && g.bark && this.cur === 'wrench') { const L = ['Percussive maintenance.', 'Twenty years of training, finally paying off.', 'Consider yourself serviced.', 'Fixed it.']; g.bark('wrenchkill', L[Math.floor(Math.random() * L.length)], 30); }
+      g.sound.play(D.hitSound || 'flesh', target.pos);
       if (g.showHit) g.showHit(false);
       return;
     }
-    g.fireBullet(o, this._v.clone(), WDEFS.wrench.dmg, range, true);
+    if (D.saw && Math.random() > 0.3) return;
+    g.fireBullet(o, this._v.clone(), D.dmg, range, true);
   }
 
   animate(dt, input) {
     const g = this.g, P = g.player, d = this.def;
     const m = this.models[this.cur];
     this.updateCasings(dt);
+    this.updateBeams(dt);
+    if (g.state !== 'play') this.updateProj(dt);
     setCounter(this.models.smg, P.mag.smg);
     if (!d || !m) return;
     const hs = P.grounded ? Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5) : 0;
@@ -250,6 +312,13 @@ export class Weapons {
     this.kick *= Math.exp(-dt * 14);
     let px = d.pos[0] + bx + this.swayX, py = d.pos[1] + by + this.swayY, pz = d.pos[2] + this.kick * 0.07;
     let rx = d.rot[0] + this.kick * (this.cur === 'shotgun' ? 0.35 : 0.22), ry = d.rot[1], rz = d.rot[2];
+    if (d.saw && input.fire && P.alive) { px += (Math.random() - 0.5) * 0.008; py += (Math.random() - 0.5) * 0.008; }
+    if (d.saw && m.userData.chain) m.userData.chain.position.z = input.fire ? (g.time * 3) % 0.025 : 0;
+    if (m.userData.warhead) m.userData.warhead.visible = P.mag.rocket > 0 && !this.reloading;
+    if (m.userData.pie) m.userData.pie.visible = P.mag.pie > 0 && !(this.reloading && this.reloadT < d.reload * 0.6);
+    if (m.userData.pilot) m.userData.pilot.scale.setScalar(0.8 + Math.random() * 0.4 + (input.fire ? 0.6 : 0));
+    if (m.userData.glow) m.userData.glow.color.setHSL(0.55, 1, 0.55 + Math.sin(g.time * 6) * 0.1 + this.kick * 0.3);
+    if (m.userData.head) m.userData.head.rotation.x = Math.sin(g.time * 3) * 0.2 + this.swing * 1.2;
     if (d.melee && this.swing > 0) {
       this.swing = Math.max(0, this.swing - dt / d.rate);
       const s = Math.sin((1 - this.swing) * Math.PI);
@@ -280,5 +349,136 @@ export class Weapons {
       this.flash.rotation.z = Math.random() * 6;
       const s = this.cur === 'shotgun' ? 1.6 : 1; this.flash.scale.set(s, s, s);
     }
+  }
+
+  // ---------- beams, flames, confetti and projectiles (also used to show other players' shots) ----------
+  // how far a shot from o along d gets (walls and targets)
+  rayEnd(o, d, range) {
+    const g = this.g, oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z];
+    const wall = g.physics.raycast(oa, da, range, c => c.type === 'enemybody' || c.type === 'sea');
+    let best = wall ? wall.t : range;
+    for (const e of g.enemies.concat(g.extraTargets)) {
+      if (!e.alive || !e.spawned) continue;
+      for (const hb of e.hitboxes()) { const t = rayBox(oa, da, hb.mn, hb.mx, best); if (t !== null && t < best) best = t; }
+    }
+    return best;
+  }
+  beam(from, to, color) {
+    const b = this.beams.find(b => b.t <= 0) || this.beams[0];
+    b.m.position.copy(from); b.m.lookAt(to); b.m.rotateY(Math.PI);
+    b.m.scale.set(0.035, 0.035, from.distanceTo(to)); b.m.material.color.set(color); b.t = 0.18; b.m.visible = true;
+    this.g.fx.flash(to.x, to.y, to.z, color, 10, 0.12);
+    this.g.fx.sparks(to.x, to.y, to.z, 4);
+  }
+  updateBeams(dt) {
+    for (const b of this.beams) if (b.t > 0) { b.t -= dt; const k = Math.max(0, b.t / 0.18); b.m.material.opacity = k; b.m.scale.x = b.m.scale.y = 0.035 * (0.4 + k); if (b.t <= 0) b.m.visible = false; }
+  }
+  flameFx(o, d) {
+    const A = this.g.fx.add;
+    for (let i = 0; i < 4; i++) {
+      const s = 7 + Math.random() * 4, j = () => (Math.random() - 0.5) * 1.6;
+      A.spawn(o.x, o.y, o.z, d.x * s + j(), d.y * s + j() + 0.6, d.z * s + j(), 1, 0.45 + Math.random() * 0.35, 0.1, 1, 0.12, 0.9 + Math.random() * 0.6, 0.45 + Math.random() * 0.25, -1.5, 1.2);
+    }
+    if (Math.random() < 0.3) this.g.fx.norm.spawn(o.x + d.x * 3, o.y + d.y * 3 + 0.3, o.z + d.z * 3, d.x * 2, 1, d.z * 2, 0.15, 0.13, 0.12, 0.4, 0.4, 1.6, 1.2, -0.3, 1);
+    this.g.fx.flash(o.x + d.x * 2, o.y, o.z + d.z * 2, 0xff8030, 10, 0.1);
+  }
+  // the flamethrower burns anything in a narrow cone in front of you
+  flameHit(D, o, d) {
+    const g = this.g;
+    for (const e of g.enemies.concat(g.extraTargets)) {
+      if (!e.alive || !e.spawned || !e.hitboxes || !e.hitboxes().length) continue;
+      const tx = e.pos.x - o.x, ty = e.pos.y + 1.0 - o.y, tz = e.pos.z - o.z, dist = Math.hypot(tx, ty, tz);
+      if (dist > D.range) continue;
+      const along = tx * d.x + ty * d.y + tz * d.z;
+      if (along <= 0 || Math.sqrt(Math.max(0, dist * dist - along * along)) > 0.5 + along * 0.12) continue;
+      if (!g.los(o.x, o.y, o.z, e.pos.x, e.pos.y + 1.0, e.pos.z)) continue;
+      e.hurt(D.dmg, d.x, d.z, 'body', { x: e.pos.x, y: e.pos.y + 1.0, z: e.pos.z });
+      if (Math.random() < 0.2) g.sound.play('sizzle', e.pos);
+    }
+  }
+  confettiFx(o, d) {
+    const N = this.g.fx.norm;
+    for (let i = 0; i < 40; i++) {
+      const s = 4 + Math.random() * 9, j = () => (Math.random() - 0.5) * 3.5, c = CONFETTI[i % CONFETTI.length];
+      N.spawn(o.x, o.y, o.z, d.x * s + j(), d.y * s + j() + 1, d.z * s + j(), c[0], c[1], c[2], 1, 0.05, 0.05, 1.4 + Math.random() * 1.2, 2.5, 2.2);
+    }
+    this.g.fx.flash(o.x, o.y, o.z, 0xff70d0, 14, 0.1);
+  }
+  // live: fired by me (it does damage); otherwise it only shows someone else's shot
+  spawnProj(kind, pos, dir, live) {
+    const D = WDEFS[kind], mesh = kind === 'rocket' ? rocketMesh() : pieMesh();
+    mesh.position.copy(pos); this.g.scene.add(mesh);
+    this.proj.push({ kind, D, pos: pos.clone(), vel: dir.clone().multiplyScalar(D.speed), live, t: 0, mesh });
+  }
+  updateProj(dt) {
+    if (!this.proj.length || this._projFrame === this.g.time) return;
+    this._projFrame = this.g.time;
+    const g = this.g, P = g.player;
+    for (const p of [...this.proj]) {
+      p.t += dt;
+      if (p.D.drop) p.vel.y -= p.D.drop * dt;
+      const step = p.vel.length() * dt, dir = p.vel.clone().normalize(), o = [p.pos.x, p.pos.y, p.pos.z], da = [dir.x, dir.y, dir.z];
+      const wall = g.physics.raycast(o, da, step, c => c.type === 'enemybody' || c.type === 'sea' || c.type === 'trigger');
+      let best = wall ? wall.t : step, hitE = null;
+      for (const e of g.enemies.concat(g.extraTargets)) {
+        if (!e.alive || !e.spawned) continue;
+        for (const hb of e.hitboxes()) {
+          const t = rayBox(o, da, [hb.mn[0] - 0.12, hb.mn[1] - 0.12, hb.mn[2] - 0.12], [hb.mx[0] + 0.12, hb.mx[1] + 0.12, hb.mx[2] + 0.12], best);
+          if (t !== null && t < best) { best = t; hitE = e; }
+        }
+      }
+      // someone else's rocket or pie flying into me
+      let hitMe = false;
+      if (!p.live && P.alive) {
+        const t = rayBox(o, da, [P.pos.x - 0.4, P.pos.y, P.pos.z - 0.4], [P.pos.x + 0.4, P.pos.y + P.h, P.pos.z + 0.4], best);
+        if (t !== null && t < best) { best = t; hitMe = true; hitE = null; }
+      }
+      p.pos.addScaledVector(dir, best);
+      p.mesh.position.copy(p.pos);
+      if (p.kind === 'rocket') {
+        p.mesh.lookAt(p.pos.x + dir.x, p.pos.y + dir.y, p.pos.z + dir.z);
+        g.fx.norm.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 0.55, 0.55, 0.55, 0.45, 0.12, 0.7, 1.0, -0.2, 1);
+        g.fx.add.spawn(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0, 1, 0.6, 0.2, 1, 0.25, 0.05, 0.12);
+      } else p.mesh.rotation.y += dt * 8;
+      const ground = p.pos.y <= 0.05;
+      if (wall || hitE || hitMe || ground || p.t > 4 || p.pos.y > (g.physics.ceilY || 40) - 0.1) {
+        this.impact(p, hitE);
+        g.scene.remove(p.mesh);
+        this.proj.splice(this.proj.indexOf(p), 1);
+      }
+    }
+  }
+  impact(p, hitE) {
+    const g = this.g, P = g.player, { x, y, z } = p.pos;
+    if (p.kind === 'pie') {
+      g.fx.goo(x, y, z, 0xfff4d8, 16); g.fx.goo(x, y, z, 0xc98a3c, 5);
+      if (y < 0.4) g.fx.splat(x, z, 0xfff4d8, 1.1, 0.9);
+      g.sound.play('splat', { x, z });
+      if (p.live && hitE) { hitE.hurt(p.D.dmg, p.vel.x / p.D.speed, p.vel.z / p.D.speed, 'body', { x, y, z }, { pie: true, raw: true }); if (g.showHit) g.showHit(false); }
+      return;
+    }
+    // a rocket: explode
+    g.fx.explosion(x, y, z, 0.8);
+    g.sound.play('explosion', { x, z });
+    const pd = Math.hypot(P.pos.x - x, P.pos.y + 0.9 - y, P.pos.z - z), R = p.D.radius;
+    g.shake = Math.max(g.shake, 1.2 / (1 + pd * 0.25));
+    if (pd < R && P.alive) {
+      // the blast throws you (rocket jumps!), and your own rocket hurts you too
+      const k = 1 - pd / R, n = pd || 1;
+      P.vel.x += (P.pos.x - x) / n * 9 * k; P.vel.z += (P.pos.z - z) / n * 9 * k; P.vel.y += 6 * k;
+      if (p.live && g.los(x, y, z, P.pos.x, P.pos.y + 0.9, P.pos.z)) g.damagePlayer(p.D.dmg * k * 0.45, x, z);
+    }
+    if (!p.live) return;
+    let any = false;
+    for (const e of g.enemies.concat(g.extraTargets)) {
+      if (!e.alive || !e.spawned || !e.hitboxes || !e.hitboxes().length) continue;
+      const d = Math.hypot(e.pos.x - x, e.pos.y + 0.9 - y, e.pos.z - z);
+      if (d >= R || !g.los(x, y, z, e.pos.x, e.pos.y + 0.9, e.pos.z)) continue;
+      const k = 1 - d / R, n = d || 1;
+      e.hurt(p.D.dmg * k, (e.pos.x - x) / n, (e.pos.z - z) / n, 'body', null, { raw: true, kb: [(e.pos.x - x) / n * 8 * k, (e.pos.z - z) / n * 8 * k] });
+      any = true;
+    }
+    if (any && g.showHit) g.showHit(false);
+    for (const b of g.level.barrels) if (!b.exploded && Math.hypot(b.x - x, b.z - z) < R * 0.6) g.damageBarrel(b, 40);
   }
 }

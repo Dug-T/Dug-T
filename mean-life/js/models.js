@@ -9,8 +9,8 @@ function cachedGeo(key, make) { if (!geoCache.has(key)) geoCache.set(key, make()
 // every weapon material, so the game can dim reflections in dark areas
 export const weaponMaterials = new Set();
 const S = (color, roughness = 0.6, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
-const WM = (color, roughness, metalness, o) => { const m = S(color, roughness, metalness, o); weaponMaterials.add(m); return m; };
-const glowM = (color) => new THREE.MeshBasicMaterial({ color });
+export const WM = (color, roughness, metalness, o) => { const m = S(color, roughness, metalness, o); weaponMaterials.add(m); return m; };
+export const glowM = (color) => new THREE.MeshBasicMaterial({ color });
 
 // ---------- procedural textures ----------
 const texCache = new Map();
@@ -93,15 +93,15 @@ export function cone(r, h, m, x = 0, y = 0, z = 0, seg = 6) {
   const o = new THREE.Mesh(cachedGeo(`k${r},${h},${seg}`, () => new THREE.ConeGeometry(r, h, seg)), m);
   o.position.set(x, y, z); return o;
 }
-function torus(r, t, m, x = 0, y = 0, z = 0, arc = Math.PI * 2, seg = 16) {
+export function torus(r, t, m, x = 0, y = 0, z = 0, arc = Math.PI * 2, seg = 16) {
   const o = new THREE.Mesh(cachedGeo(`t${r},${t},${arc},${seg}`, () => new THREE.TorusGeometry(r, t, 6, seg, arc)), m);
   o.position.set(x, y, z); return o;
 }
 // along Z: a cylinder lying along the barrel axis
-function zcyl(r, len, m, x, y, z, seg = 14, r2 = r) { const o = cyl(r2, r, len, m, x, y, z, seg); o.rotation.x = Math.PI / 2; return o; }
+export function zcyl(r, len, m, x, y, z, seg = 14, r2 = r) { const o = cyl(r2, r, len, m, x, y, z, seg); o.rotation.x = Math.PI / 2; return o; }
 const _up = new V3(0, 1, 0);
 // tapered cylinder from point a to point b
-function limb(parent, a, b, ra, rb, m, seg = 10) {
+export function limb(parent, a, b, ra, rb, m, seg = 10) {
   const A = new V3(...a), B = new V3(...b), len = A.distanceTo(B);
   const o = cyl(rb, ra, len, m, 0, 0, 0, seg);
   o.position.copy(A).add(B).multiplyScalar(0.5);
@@ -131,7 +131,7 @@ function getHandMats() {
   return handMats;
 }
 // a fist closed around a grip running along local Y (forward is -Z); back of the hand faces +X
-function fist(parent, x, y, z, rx = 0, ry = 0, rz = 0, mirror = false) {
+export function fist(parent, x, y, z, rx = 0, ry = 0, rz = 0, mirror = false) {
   const M = getHandMats(), h = pivot(parent, x, y, z);
   h.rotation.set(rx, ry, rz);
   if (mirror) h.scale.x = -1;
@@ -147,7 +147,7 @@ function fist(parent, x, y, z, rx = 0, ry = 0, rz = 0, mirror = false) {
   h.add(box(0.06, 0.035, 0.07, M.glove, 0.012, -0.05, 0.02));       // heel of the palm
   return h;
 }
-function forearm(parent, wrist, elbow, mirror = false) {
+export function forearm(parent, wrist, elbow, mirror = false) {
   const M = getHandMats();
   const w = new V3(...wrist), e = new V3(...elbow), d = e.clone().sub(w).normalize();
   const c1 = w.clone().addScaledVector(d, 0.05), c2 = w.clone().addScaledVector(d, 0.075);

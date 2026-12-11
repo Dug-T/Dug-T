@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { makeSign } from './textures.js';
 import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, box, cyl, sph } from './models.js';
+import { MAKERS, pickupWeapon } from './arsenal.js';
 
 export const CELL = 2, WALL_H = 3.2, DOOR_H = 2.4;
 export const cx2x = (cx) => cx * CELL + CELL / 2;
@@ -397,6 +398,17 @@ function pickupModel(type, T) {
     m = new THREE.Group();
     m.add(box(0.36, 0.2, 0.24, L(0x8a1f17)));
     m.add(box(0.37, 0.05, 0.25, B(0xffd080), 0, 0.05, 0));
+  } else if (MAKERS[type]) {
+    // multiplayer weapon pickups, on a glowing pad so they stand out
+    m = new THREE.Group();
+    const w = pickupWeapon(type); w.scale.setScalar(1.7); w.rotation.z = ['bat', 'chicken'].includes(type) ? Math.PI / 2 : 0; m.add(w);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffc060, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6, transparent: true }));
+    s.scale.set(1.4, 1.4, 1); m.add(s);
+  } else if (type === 'ammobox') {
+    m = new THREE.Group();
+    m.add(box(0.5, 0.3, 0.34, L(0x3e5a2c)));
+    m.add(box(0.51, 0.06, 0.35, B(0xffd040), 0, 0.06, 0));
+    m.add(box(0.2, 0.02, 0.36, L(0xe8e8e8), 0, -0.05, 0));
   } else if (type === 'grav') { m = makeGravGun(); m.scale.setScalar(2.2); m.rotation.y = Math.PI / 2;
   } else if (type === 'keycard') {
     m = new THREE.Group();

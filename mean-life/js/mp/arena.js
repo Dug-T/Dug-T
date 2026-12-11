@@ -7,10 +7,35 @@ import * as THREE from 'three';
 import { Net, BROKERS } from './net.js';
 import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST } from './avatar.js';
 import { outdoor } from './outdoor.js';
+import { WDEFS, EXTRA } from '../weapons.js';
 
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Kev', 'Rosa', 'BREW-9', 'Mr. Wiggles', 'Rubber Chicken', 'Marsh (clone)', 'Night Guard', 'The Mop', 'Seagull', 'Clipboard'];
 const SNAP_EVERY = 1 / 15;
+// what bots say: when they get a kill (about the victim, {v}), when they die, when they respawn, when they get pied,
+// and now and then for no reason at all
+const TAUNTS = {
+  kill: ['Get rekt, {v}!', 'Sit down, {v}.', 'That one\'s going in my scrapbook.', 'Beep boop. You lose.', '{v}, have you tried not dying?', 'Ez.', 'Was that your best, {v}?',
+    'I\'d say sorry, but I\'m a bot.', 'Respawn and try again, {v}!', 'Another one for the robot uprising.', 'Skill issue, {v}.', 'My grandma aims better than you, and she\'s a toaster.',
+    'You were lagging. Permanently.', 'Ha! Bonk!', 'I run on a potato and I still beat you.', 'Delete your save, {v}.'],
+  die: ['I was lagging!', 'Hacks!', 'My battery was low.', 'Ow. Rude.', 'I\'ll be back. In four seconds.', 'Tell my motherboard I love her.', 'Ctrl+Z! CTRL+Z!', 'That was a warm-up.',
+    'I meant to do that.', 'Not the face!'],
+  spawn: ['Round two. Let\'s dance.', 'I\'m back, baby!', 'Who missed me?', 'Rebooted and angry.', 'Okay, now I\'m trying.'],
+  pie: ['MY EYES! IT\'S CUSTARD!', 'Is this... banana cream?', 'Who threw that?!', 'Delicious. But rude.'],
+  idle: ['Anyone seen my rubber chicken?', 'Is it snack time yet?', 'I can smell your fear. Also burgers.', 'Come out, come out, wherever you are!', 'I\'m not camping, I\'m guarding.',
+    'Which way is the enemy? Asking for a friend.', 'Who keeps leaving pies everywhere?'],
+};
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+// what bots carry (picked at random each time they spawn), and how they use it:
+// rate (seconds between shots), dmg, range (where they like to fight from), reach (the furthest they shoot), and hit chance
+const BOT_WEAPONS = ['pistol', 'shotgun', 'smg', 'smg', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'pistol', 'shotgun'];
+const BOT_USE = {
+  pistol: { rate: 0.32, dmg: 9.6, range: 12, reach: 38 }, smg: { rate: 0.11, dmg: 6, range: 12, reach: 38 }, shotgun: { rate: 1.0, range: 5, reach: 20 },
+  rocket: { rate: 1.6, dmg: 60, range: 14, reach: 38, p: 0.55 }, laser: { rate: 0.9, dmg: 30, range: 16, reach: 38, p: 1.2 },
+  flamer: { rate: 0.08, dmg: 2.5, range: 3.5, reach: 6.5, p: 0.85 }, chainsaw: { rate: 0.1, dmg: 6, range: 0.9, reach: 2.2, p: 0.9, melee: true },
+  bat: { rate: 0.6, dmg: 22, range: 0.9, reach: 2.3, p: 0.8, melee: true, knock: 10 },
+};
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cleanName = (s, def) => (String(s || '').replace(/[^\w .'\-!?]/g, '').trim().slice(0, 16) || def);
 
@@ -44,6 +69,7 @@ const CSS = `
 #mpBoard h4, #mpEnd h4 { margin: 0 0 6px; font-family: 'Russo One', sans-serif; font-weight: normal; letter-spacing: 2px; }
 .mpRow { display: grid; grid-template-columns: 1fr 34px 34px 18px; gap: 4px; padding: 3px 6px; }
 .mpRow.me { background: rgba(255,255,255,.12); } .mpRow .bot { color: #888; font-size: 11px; } .mpRow .k { text-align: right; }
+#mpPie { position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0; }
 #mpEnd h2 { text-align: center; margin: 4px 0 12px; }
 #mpBoard { cursor: pointer; }
 #mpBoard .bhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; color: #999; font-size: 13px; letter-spacing: 1px; }
@@ -51,6 +77,11 @@ const CSS = `
 #mpBoard .mpClose:hover { background: rgba(255,255,255,.2); }
 #mpEnd .next { text-align: center; color: #aaa; margin-top: 10px; }
 #mpNote { position: fixed; top: 50px; left: 50%; transform: translateX(-50%); color: #ccc; font-size: 12px; text-shadow: 0 0 6px #000; z-index: 5; pointer-events: none; white-space: nowrap; }
+#mpMic { position: fixed; left: 24px; bottom: 120px; width: 54px; height: 54px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.5); color: #fff; font-size: 24px; z-index: 13; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+#mpMic.on { background: rgba(220,40,40,.75); border-color: #ff8080; box-shadow: 0 0 14px rgba(255,60,60,.7); }
+#mpMic.off::after { content: ''; position: absolute; width: 4px; height: 44px; background: #ff5a4a; transform: rotate(45deg); border-radius: 2px; }
+#mpMic .lbl { position: absolute; top: 100%; margin-top: 3px; font-size: 10px; letter-spacing: 1px; color: #ddd; white-space: nowrap; font-family: 'Russo One', sans-serif; text-shadow: 0 0 4px #000; }
+body.touch #mpMic { left: 16px; bottom: auto; top: 90px; width: 48px; height: 48px; font-size: 21px; }
 body.touch #mpNote { top: 34px; font-size: 11px; }
 body.touch #mpBar { top: 4px; font-size: 17px; } body.touch #mpFeed { top: 44px; font-size: 12px; }
 `;
@@ -121,7 +152,7 @@ const MAPS = {
       k.sign('BLUE BASE', 33, 9, 'n', { bg: '#3a9bff', fg: '#000' });
       k.sign('NORTH CORRIDOR', 20, 2, 'n'); k.sign('PUMP LINE', 20, 23, 's');
       // ammo crates in the side rooms (each player has their own; they come back after a while)
-      for (const [x, y, t] of [[12, 6, 'smgammo'], [27, 6, 'smgammo'], [12, 19, 'shells'], [27, 19, 'shells'], [20, 7, 'ammo'], [20, 18, 'ammo']]) k.item(t, x, y);
+      for (const [x, y, t] of [[12, 6, 'ammobox'], [27, 6, 'ammobox'], [12, 19, 'ammobox'], [27, 19, 'ammobox'], [20, 7, 'ammobox'], [20, 18, 'ammobox']]) k.item(t, x, y);
     },
   },
 
@@ -161,7 +192,7 @@ const MAPS = {
       k.sign('ORANGE BASE', 6, 8, 'n', { bg: '#ff8a2a', fg: '#000' });
       k.sign('BLUE BASE', 33, 8, 'n', { bg: '#3a9bff', fg: '#000' });
       k.sign('DANGER: TOXIC', 17, 6, 'n', { bg: '#c8ff50', fg: '#000' }); k.sign('DANGER: TOXIC', 22, 6, 'n', { bg: '#c8ff50', fg: '#000' });
-      for (const [x, y, t] of [[10, 5, 'smgammo'], [29, 5, 'smgammo'], [10, 18, 'shells'], [29, 18, 'shells'], [14, 11, 'ammo'], [25, 12, 'ammo']]) k.item(t, x, y);
+      for (const [x, y, t] of [[10, 5, 'ammobox'], [29, 5, 'ammobox'], [10, 18, 'ammobox'], [29, 18, 'ammobox'], [14, 11, 'ammobox'], [25, 12, 'ammobox']]) k.item(t, x, y);
     },
   },
 
@@ -198,7 +229,7 @@ const MAPS = {
       k.solidBox(3.6, 0.9, 0.6, new THREE.MeshLambertMaterial({ color: 0xb8b2a6 }), W, 0, c2(21)); k.block(21, 21); k.block(22, 21);
       flag(k, 3, 10, 0); flag(k, W - 4, 10, 1);
       for (const [x, y] of [[19, 3], [19, 24], [6, 10], [6, 17]]) { scenery.lamp(x, y); scenery.lamp(W - 1 - x, y); }
-      for (const [x, y, t] of [[10, 13, 'smgammo'], [33, 13, 'smgammo'], [12, 3, 'shells'], [31, 3, 'shells'], [12, 24, 'ammo'], [31, 24, 'ammo']]) k.item(t, x, y);
+      for (const [x, y, t] of [[10, 13, 'ammobox'], [33, 13, 'ammobox'], [12, 3, 'ammobox'], [31, 3, 'ammobox'], [12, 24, 'ammobox'], [31, 24, 'ammobox']]) k.item(t, x, y);
     },
   },
 
@@ -235,10 +266,35 @@ const MAPS = {
       flag(k, 3, 9, 0); flag(k, W - 4, 9, 1);
       for (const [x, y, c] of [[3, 7, 0xffa060], [3, 18, 0xffa060]]) { scenery.lamp(x, y, c); scenery.lamp(W - 1 - x, y, 0x80b8ff); }
       for (const [x, y] of [[14, 2], [14, 23], [18, 12], [11, 12]]) { scenery.lamp(x, y, 0xffc070); scenery.lamp(W - 1 - x, y, 0xffc070); }
-      for (const [x, y, t] of [[14, 8, 'smgammo'], [27, 8, 'smgammo'], [14, 17, 'shells'], [27, 17, 'shells'], [20, 9, 'ammo'], [21, 16, 'ammo']]) k.item(t, x, y);
+      for (const [x, y, t] of [[14, 8, 'ammobox'], [27, 8, 'ammobox'], [14, 17, 'ammobox'], [27, 17, 'ammobox'], [20, 9, 'ammobox'], [21, 16, 'ammobox']]) k.item(t, x, y);
     },
   },
 };
+// weapons and ammo boxes, scattered over each half of the map (the same on both sides), away from the bases
+const PICKUP_WEAPONS = ['rocket', 'laser', 'flamer', 'shotgun', 'confetti', 'pie', 'chainsaw', 'bat', 'chicken'];  // most central first
+function scatter(k) {
+  const L = k.level, W = k.W, H = k.H, mid = (W - 1) / 2;
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ok = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && L.grid[L.idx(cx, cy)] === 1 && !L.blocked[L.idx(cx, cy)] && !L.hazard[L.idx(cx, cy)] && !L.bridge[L.idx(cx, cy)];
+  const taken = L.items.map(it => [it.cx, it.cy]);
+  const free = (cx, cy, r) => taken.every(([x, y]) => Math.max(Math.abs(x - cx), Math.abs(y - cy)) >= r);
+  const cells = [];
+  for (let cy = 1; cy < H - 1; cy++) for (let cx = 8; cx < Math.floor(mid); cx++) {
+    if (!ok(cx, cy) || !ok(W - 1 - cx, cy)) continue;
+    // not hard against a wall (so pickups are easy to see and reach)
+    let n = 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (ok(cx + a, cy + b)) n++;
+    if (n >= 3) cells.push([cx, cy, rnd()]);
+  }
+  const place = (type, list, r) => {
+    const c = list.find(([cx, cy]) => free(cx, cy, r));
+    if (!c) return;
+    for (const cx of [c[0], W - 1 - c[0]]) { k.item(type, cx, c[1]); taken.push([cx, c[1]]); }
+  };
+  const central = [...cells].sort((a, b) => Math.abs(a[0] - mid) - Math.abs(b[0] - mid) + (a[2] - b[2]) * 6);
+  for (const w of PICKUP_WEAPONS) place(w, central, 4);
+  const shuffled = [...cells].sort((a, b) => a[2] - b[2]);
+  for (let i = 0; i < 9; i++) place('ammobox', shuffled, 3);
+}
 const params0 = new URLSearchParams(location.search);
 const MAP_KEY = MAPS[params0.get('map')] ? params0.get('map') : 'pressure';
 const MAP = MAPS[MAP_KEY];
@@ -257,15 +313,17 @@ export default {
   openAir: MAP.openAir, edge: MAP.edge, cliffTex: MAP.cliffTex, vmTint: MAP.vmTint,
   winText: '', winNote: '',
 
-  // the map's own layout (and, outdoors, its sky and trees)
-  layout(k) { MAP.layout(k); return {}; },
+  // the map's own layout (and, outdoors, its sky and trees), then weapons and ammo strewn around it
+  layout(k) { MAP.layout(k); scatter(k); return {}; },
 
+  // everyone starts with the wrench, the pistol and the SMG, and 30 spare rounds for each:
+  // the rest of the weapons, and more ammo, are lying around the map
   loadout(G) {
     const P = G.player;
-    for (const w of ['wrench', 'pistol', 'shotgun', 'smg']) P.has[w] = true;
-    P.has.grav = false;
-    Object.assign(P.ammo, { pistol: 96, shells: 32, smg: 210 });
-    Object.assign(P.mag, { pistol: 12, shotgun: 6, smg: 30 });
+    for (const w of ['shotgun', 'grav', ...EXTRA]) P.has[w] = false;
+    for (const w of ['wrench', 'pistol', 'smg']) P.has[w] = true;
+    Object.assign(P.ammo, { pistol: 30, shells: 0, smg: 30, cells: 0, confetti: 0, fuel: 0, rockets: 0, pies: 0 });
+    Object.assign(P.mag, { pistol: 12, shotgun: 0, smg: 30 });
     P.health = 100; P.armor = 0;
     G.weapons.select('smg', true);
   },
@@ -493,7 +551,7 @@ export default {
       E.pos.set(m.x, m.y, m.z); E.yaw = m.a; E.pitch = m.b; E.crouch = !!m.c; E.w = m.w | 0; E.shots = m.s | 0;
       return;
     }
-    if (m.t === 'h') { if (E.alive) this.applyDamage(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd); return; }
+    if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie); return; }
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
   },
@@ -508,6 +566,58 @@ export default {
   },
 
   // ---------- damage, deaths and respawns (host) ----------
+  // a hit reported by a player (or by me): damage, and maybe a shove from the bat or a rocket, or a custard pie
+  hitFrom(aid, vid, dmg, head, kx, kz, pie) {
+    const A = this.ents.get(aid), V = this.ents.get(vid);
+    if (!V || !V.alive || (A && A !== V && A.team === V.team)) return;
+    this.applyDamage(aid, vid, dmg, head);
+    if (!V.alive) return;
+    const k = Math.hypot(+kx || 0, +kz || 0);
+    if (k > 0.1) { const s = Math.min(14, k) / k; this.knock(V, kx * s, kz * s); }
+    if (pie) this.pieOn(V);
+  },
+  knock(V, x, z) {
+    if (V.local) { this.G.player.vel.x += x; this.G.player.vel.z += z; this.G.player.vel.y += 3; }
+    else if (V.bot) { V.vel.x += x; V.vel.z += z; V.ai.kbT = 0.45; }
+    else if (V.peer) this.net.send(V.peer, { t: 'kb', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }, true);
+  },
+  pieOn(V) {
+    if (V.local) this.pieFace();
+    else if (V.bot) { V.ai.blind = 2.5; V.ai.target = null; if (Math.random() < 0.7) this.taunt(V, pick(TAUNTS.pie)); }
+    else if (V.peer) this.net.send(V.peer, { t: 'pie' }, true);
+  },
+  // a bot says something: everyone sees it over its head and in the feed; if it's about you, you hear it too
+  taunt(E, text, about) {
+    if (!E.alive && !text) return;
+    const msg = { t: 'tt', id: E.id, m: text, a: about ? about.id : 0 };
+    this.send(msg, true);
+    this.showTaunt(msg);
+  },
+  showTaunt(m) {
+    const who = this.info(m.id); if (!who) return;
+    const a = this.avatars.get(m.id); if (a) a.say(m.m);
+    const c = '#' + new THREE.Color(TEAM_COLORS[who.team]).getHexString();
+    this.addFeed(`<span style="color:${c}">${esc(who.name)}</span>: <i>"${esc(m.m)}"</i>`, true);
+    if (m.a && m.a === this.me && this.G.voice) this.G.voice.speak(m.m, who.name);
+  },
+  // a face full of custard: blobs over the screen that slide off
+  pieFace() {
+    const G = this.G;
+    G.sound.play('splat');
+    let el = document.getElementById('mpPie');
+    if (!el) { el = document.createElement('div'); el.id = 'mpPie'; document.body.appendChild(el); }
+    const blobs = [];
+    for (let i = 0; i < 9; i++) {
+      const x = 15 + Math.random() * 70, y = 10 + Math.random() * 70, r = 14 + Math.random() * 20;
+      blobs.push(`radial-gradient(circle at ${x}% ${y}%, rgba(255,246,222,.97) ${r * 0.7}%, rgba(240,220,170,.9) ${r * 0.85}%, transparent ${r}%)`);
+    }
+    blobs.push('radial-gradient(circle at 50% 50%, rgba(255,240,205,.85) 30%, transparent 60%)');
+    el.style.background = blobs.join(','); el.style.transition = 'none'; el.style.opacity = '1'; el.style.transform = 'translateY(0)';
+    void el.offsetWidth;
+    el.style.transition = 'opacity 2.8s ease-in 1.2s, transform 4s ease-in';
+    el.style.opacity = '0'; el.style.transform = 'translateY(12%)';
+    this.addFeed('🥧 You got pied!');
+  },
   applyDamage(aid, vid, dmg, head) {
     const A = this.ents.get(aid), V = this.ents.get(vid);
     if (!V || !V.alive || this.state !== 'play' || !(dmg > 0)) return;
@@ -528,6 +638,9 @@ export default {
     this.send(msg, true);
     this.onKill(msg);
     this.renderBoard();
+    // bots love to talk
+    if (A && A !== V && A.bot && Math.random() < 0.6) this.taunt(A, pick(TAUNTS.kill).replace('{v}', V.name.replace(/^BOT /, '')), V);
+    else if (V.bot && Math.random() < 0.35) this.taunt(V, pick(TAUNTS.die));
     if (this.score[0] >= this.opts.limit || this.score[1] >= this.opts.limit) this.endMatch();
   },
   spawnPoint(team) {
@@ -545,7 +658,8 @@ export default {
     const s = this.spawnPoint(E.team);
     Object.assign(E, { alive: true, hp: 100, protectT: this.clock + 1.5, lastHurt: -99, yaw: s.yaw, pitch: 0 });
     E.pos.set(s.x, 0, s.z);
-    if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.w = Math.random() < 0.25 ? 2 : Math.random() < 0.3 ? 1 : 3; }
+    if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.ai.blind = 0; E.ai.kbT = 0; E.w = WEAPON_LIST.indexOf(BOT_WEAPONS[Math.floor(Math.random() * BOT_WEAPONS.length)]); }
+    if (E.bot && Math.random() < 0.08) setTimeout(() => this.taunt(E, pick(TAUNTS.spawn)), 600);
     if (E.local) this.G.respawnAt(s.x, s.z, s.yaw);
     else if (E.peer) this.net.send(E.peer, { t: 'sp', x: s.x, z: s.z, a: s.yaw }, true);
     const a = this.avatars.get(E.id); if (a) a.revive(s.x, 0, s.z, s.yaw);
@@ -571,7 +685,8 @@ export default {
     const G = this.G, ai = E.ai;
     if (!E.alive) return;
     // look for the nearest foe I can see (checked a few times a second)
-    ai.seeT -= dt;
+    ai.seeT -= dt; ai.blind = Math.max(0, (ai.blind || 0) - dt); ai.kbT = Math.max(0, (ai.kbT || 0) - dt);
+    if (ai.seeT <= 0 && ai.blind > 0) { ai.seeT = 0.2; ai.target = null; }
     if (ai.seeT <= 0) {
       ai.seeT = 0.2 + Math.random() * 0.1;
       let best = null, bd = 38;
@@ -595,21 +710,32 @@ export default {
       // strafe, and close in or back off a little
       ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafeT = 0.8 + Math.random() * 1.4; ai.strafe = Math.random() < 0.5 ? -1 : 1; }
       const fx = dx / d, fz = dz / d, sx = -fz * ai.strafe, sz = fx * ai.strafe;
-      const range = E.w === 2 ? 5 : 12, fwd = d > range + 4 ? 1 : d < range - 4 ? -0.6 : 0;
-      mx = fx * fwd + sx * 0.8; mz = fz * fwd + sz * 0.8; speed = 3.6;
+      const wpn = WEAPON_LIST[E.w], U = BOT_USE[wpn] || BOT_USE.smg;
+      if (U.melee || wpn === 'flamer') {
+        // close in, weaving a little
+        const fwd = d > U.range + 0.3 ? 1 : 0;
+        mx = fx * fwd + sx * 0.3; mz = fz * fwd + sz * 0.3; speed = 4.6;
+      } else {
+        const range = U.range, fwd = d > range + 4 ? 1 : d < range - 4 ? -0.6 : 0;
+        mx = fx * fwd + sx * 0.8; mz = fz * fwd + sz * 0.8; speed = 3.6;
+      }
       // shoot
       ai.react -= dt; ai.fireT -= dt;
-      if (ai.react <= 0 && ai.fireT <= 0 && Math.abs(dy) < 0.25) {
-        const wpn = WEAPON_LIST[E.w];
-        const rate = wpn === 'smg' ? 0.11 : wpn === 'pistol' ? 0.32 : 1.0;
-        ai.fireT = rate; ai.burst++;
+      if (ai.react <= 0 && ai.fireT <= 0 && Math.abs(dy) < 0.25 && d <= U.reach) {
+        ai.fireT = U.rate; ai.burst++;
         if (wpn === 'smg' && ai.burst > 6 + Math.random() * 6) { ai.burst = 0; ai.fireT = 0.5 + Math.random() * 0.4; }
+        if (wpn === 'flamer' && ai.burst > 25) { ai.burst = 0; ai.fireT = 0.8; }
         E.shots++;
         const moving = T.local ? Math.hypot(G.player.vel.x, G.player.vel.z) > 3 : false;
-        let p = Math.max(0.12, Math.min(0.5, 0.52 - d * 0.013)) * (moving ? 0.75 : 1);
-        let dmg = wpn === 'smg' ? 6 : wpn === 'pistol' ? 9.6 : 0;
+        let p = Math.max(0.12, Math.min(0.5, 0.52 - d * 0.013)) * (moving ? 0.75 : 1) * (U.p && !U.melee && wpn !== 'flamer' && wpn !== 'rocket' ? U.p : 1);
+        if (U.melee || wpn === 'flamer' || wpn === 'rocket') p = U.p;
+        let dmg = U.dmg || 0;
         if (wpn === 'shotgun') { let n = 0; for (let i = 0; i < 9; i++) if (Math.random() < Math.max(0.05, 0.9 - d * 0.08)) n++; dmg = n * 6; p = 1; }
-        if (dmg > 0 && Math.random() < p && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, T.pos.x, T.pos.y + 1.2, T.pos.z)) this.applyDamage(E.id, T.id, Math.random() < 0.1 ? dmg * 2 : dmg);
+        if (wpn === 'rocket') dmg *= 0.6 + Math.random() * 0.4;
+        if (dmg > 0 && Math.random() < p && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, T.pos.x, T.pos.y + 1.2, T.pos.z)) {
+          this.applyDamage(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < 0.1 ? dmg * 2 : dmg);
+          if (U.knock && T.alive) this.knock(T, fx * U.knock, fz * U.knock);
+        }
       }
     } else {
       ai.burst = 0;
@@ -631,8 +757,10 @@ export default {
       if (d < 0.6) ai.pathT = 0;
     }
     const l = Math.hypot(mx, mz); if (l > 1) { mx /= l; mz /= l; }
-    E.vel.x += (mx * speed - E.vel.x) * Math.min(1, dt * 8);
-    E.vel.z += (mz * speed - E.vel.z) * Math.min(1, dt * 8);
+    // (just knocked flying: no steering for a moment)
+    const steer = ai.kbT > 0 ? dt * 1.5 : dt * 8;
+    E.vel.x += (mx * speed - E.vel.x) * Math.min(1, steer);
+    E.vel.z += (mz * speed - E.vel.z) * Math.min(1, steer);
     const res = G.physics.move(E, E.vel.x * dt, -4 * dt, E.vel.z * dt);   // (falling back down off catwalks)
     // sludge burns bots too
     const ci = G.level.idx(Math.floor(E.pos.x / 2), Math.floor(E.pos.z / 2));
@@ -702,12 +830,14 @@ export default {
         const e = [...this.ents.values()].map(x => [x.id, r(x.pos.x), r(x.pos.y), r(x.pos.z), r(x.yaw), r(x.pitch), x.w, (x.alive ? 1 : 0) | (x.crouch ? 2 : 0), x.shots, Math.ceil(x.hp)]);
         this.send({ t: 's', tm: Math.max(0, Math.ceil(this.endAt - this.clock)), sc: this.score, e });
       }
+      this.idleT = (this.idleT ?? 25) - dt;
+      if (this.idleT <= 0) { this.idleT = 30 + Math.random() * 40; const bots = [...this.ents.values()].filter(e => e.bot && e.alive); if (bots.length) this.taunt(pick(bots), pick(TAUNTS.idle)); }
       this.netT = (this.netT || 0) - dt;
       if (this.netT <= 0) { this.netT = 2; this.net.checkTimeouts(); }
       this.listT = (this.listT || 10) - dt;
       if (this.listT <= 0) { this.listT = 20; this.net.updateListing(this.listing()); }
       // my hits on others
-      for (const a of this.avatars.values()) if (a.hits > 0) { this.applyDamage(this.me, a.id, a.hits, a.headHit); a.hits = 0; a.headHit = false; }
+      for (const a of this.avatars.values()) if (a.hits > 0) { this.hitFrom(this.me, a.id, a.hits, a.headHit, a.kb && a.kb[0], a.kb && a.kb[1], a.pie); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; }
     } else {
       this.snapT -= dt;
       if (this.snapT <= 0 && P.alive) {
@@ -715,13 +845,18 @@ export default {
         const r = (v) => Math.round(v * 100) / 100;
         this.net.send(this.net.hostId, { t: 'p', x: r(P.pos.x), y: r(P.pos.y), z: r(P.pos.z), a: r(P.yaw), b: r(P.pitch), c: P.crouch ? 1 : 0, w: Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)), s: G.stats.shots });
       }
-      for (const a of this.avatars.values()) if (a.hits > 0) { this.net.send(this.net.hostId, { t: 'h', v: a.id, d: Math.round(a.hits * 10) / 10, hd: a.headHit ? 1 : 0 }, true); a.hits = 0; a.headHit = false; }
+      for (const a of this.avatars.values()) if (a.hits > 0) {
+        const m = { t: 'h', v: a.id, d: Math.round(a.hits * 10) / 10, hd: a.headHit ? 1 : 0 };
+        if (a.kb) { m.kx = Math.round(a.kb[0] * 10) / 10; m.kz = Math.round(a.kb[1] * 10) / 10; }
+        if (a.pie) m.pie = 1;
+        this.net.send(this.net.hostId, m, true); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false;
+      }
       this.lastHost = this.lastHost || performance.now();
       if (performance.now() - this.lastHost > 12000) this.lost('Lost the connection to the host.');
     }
     for (const a of this.avatars.values()) a.update(dt);
     // ammo crates come back
-    for (const it of G.level.items) if (it.taken && G.time - it.takenAt > 25) { it.taken = false; it.mesh.visible = true; }
+    for (const it of G.level.items) if (it.taken && G.time - it.takenAt > (WDEFS[it.type] ? 30 : 20)) { it.taken = false; it.mesh.visible = true; }
     this.updateHud();
   },
 
@@ -775,6 +910,9 @@ export default {
       case 'end': this.showEnd(m); break;
       case 'rs': document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
       case 'sys': this.addFeed(m.m); break;
+      case 'kb': if (G.player.alive) { G.player.vel.x += +m.x || 0; G.player.vel.z += +m.z || 0; G.player.vel.y += 3; } break;
+      case 'pie': if (G.player.alive) this.pieFace(); break;
+      case 'tt': this.showTaunt(m); break;
     }
   },
   applyRoster(list) {
@@ -794,7 +932,7 @@ export default {
     const K = this.info(m.k), V = this.info(m.v), G = this.G;
     if (!this.isHost) { if (K && K !== V) K.k++; if (V) V.d++; }
     const col = (x) => x ? `<span style="color:#${new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
-    const wn = { 0: '🔧', 1: 'P-9', 2: '12G', 3: 'K-7' }[m.w] || '';
+    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', chicken: '🐔', pie: '🥧', confetti: '🎉' }[WEAPON_LIST[m.w]] || '';
     this.addFeed(K ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
     if (m.v === this.me) {
       G.player.health = 0;
@@ -821,12 +959,34 @@ export default {
     this.bar = add('mpBar', '<span class="o">0</span><span class="t">10:00</span><span class="b">0</span>');
     this.feedEl = add('mpFeed'); this.deathEl = add('mpDeath'); this.board = add('mpBoard'); this.endEl = add('mpEnd');
     this.noteEl = add('mpNote');
+    // the microphone: tap or click to talk to the other players, again to stop (V on a keyboard)
+    const mic = this.micBtn = document.createElement('button');
+    mic.id = 'mpMic'; mic.className = 'off'; mic.title = 'Microphone (V)';
+    mic.innerHTML = '🎤<span class="lbl">MIC OFF</span>';
+    document.body.appendChild(mic);
+    const stop = (e) => e.stopPropagation();
+    for (const ev of ['pointerdown', 'touchstart', 'mousedown']) mic.addEventListener(ev, stop, { passive: true });
+    mic.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); this.toggleMic(); });
+    addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !/INPUT|TEXTAREA/.test(e.target.tagName)) this.toggleMic(); });
     this.bar.addEventListener('click', () => { this.renderBoard(); this.board.classList.toggle('show'); });
     // a click (or tap) anywhere on the scoreboard, or on its close button, closes it
     this.board.addEventListener('click', (e) => { e.stopPropagation(); this.board.classList.remove('show'); });
     addEventListener('keydown', (e) => { if (e.code === 'Tab') { e.preventDefault(); this.board.classList.add('show'); this.renderBoard(); } });
     addEventListener('keyup', (e) => { if (e.code === 'Tab') this.board.classList.remove('show'); });
     this.renderBoard();
+  },
+  async toggleMic() {
+    if (this._micBusy) return;
+    this._micBusy = true;
+    const on = !this.micOn;
+    const err = await this.net.setMic(on);
+    this._micBusy = false;
+    if (on && !this.net.mic) { this.addFeed('🎤 ' + (err || 'No microphone found.')); return; }
+    this.micOn = on;
+    this.micBtn.className = on ? 'on' : 'off';
+    this.micBtn.querySelector('.lbl').textContent = on ? 'MIC ON' : 'MIC OFF';
+    this.addFeed(on ? '🎤 Microphone on: everyone can hear you' : '🎤 Microphone off');
+    if (err) this.addFeed('🎤 ' + err);
   },
   addFeed(html, raw) {
     if (!this.feedEl) return;

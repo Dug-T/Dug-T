@@ -1,10 +1,34 @@
 // Other players (and bots) as you see them in multiplayer: a station security trooper in team colours,
 // smoothed between network updates, with hit boxes for bullets, a name tag for teammates and a fall when killed.
 import * as THREE from 'three';
+import { WDEFS } from '../weapons.js';
 
 export const TEAM_COLORS = [0xff8a2a, 0x3a9bff];
 export const TEAM_NAMES = ['ORANGE', 'BLUE'];
-export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg'];
+// (the order matters: players send each other the index)
+export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti'];
+const SOUND = { pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
+
+// what another player is holding: simple shapes, enough to tell the weapons apart
+const held = {};
+function heldModel(w) {
+  const M = (c, e) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.3, emissive: e || 0 });
+  const g = new THREE.Group();
+  const add = (geo, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.x = rx; g.add(o); return o; };
+  const B = (w_, h, d) => new THREE.BoxGeometry(w_, h, d), C = (r1, r2, h) => new THREE.CylinderGeometry(r1, r2, h, 10);
+  const dark = M(0x1a1c1f);
+  if (w === 'wrench') add(B(0.05, 0.05, 0.5), M(0xc4cad0), 0, 0, -0.2);
+  else if (w === 'rocket') { add(C(0.07, 0.07, 0.95), M(0x4e5a34), 0, 0.08, -0.15, Math.PI / 2); add(C(0.045, 0.01, 0.1), M(0xb3201a), 0, 0.08, -0.67, -Math.PI / 2); }
+  else if (w === 'laser') { add(B(0.07, 0.09, 0.6), M(0xe8ecef), 0, 0, -0.12); add(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7ff6ff }), 0, 0.01, -0.44); }
+  else if (w === 'flamer') { add(B(0.06, 0.06, 0.55), dark, 0, 0, -0.1); add(C(0.07, 0.07, 0.3), M(0xb3201a), 0, -0.1, -0.05, Math.PI / 2); }
+  else if (w === 'chainsaw') { add(B(0.12, 0.13, 0.22), M(0xe0661c), 0, 0, 0); add(B(0.02, 0.08, 0.55), M(0xc4cad0), 0, 0, -0.38); }
+  else if (w === 'bat') add(C(0.06, 0.025, 0.8), M(0xff5fa8), 0, 0.05, -0.3, Math.PI / 2 + 0.3);
+  else if (w === 'chicken') { add(new THREE.SphereGeometry(0.1, 10, 8), M(0xffd21f), 0, 0, -0.25); add(C(0.025, 0.02, 0.25), M(0xffd21f), 0, 0, -0.42, Math.PI / 2); add(new THREE.SphereGeometry(0.05, 8, 6), M(0xffd21f), 0, 0, -0.56); }
+  else if (w === 'pie') { add(B(0.08, 0.08, 0.35), M(0xb8bcc0), 0, 0, -0.08); add(C(0.11, 0.11, 0.06), M(0xfff4d8), 0, 0.02, -0.3, Math.PI / 2); }
+  else if (w === 'confetti') { add(C(0.1, 0.04, 0.55), M(0x8a2bd8), 0, 0.02, -0.2, -Math.PI / 2); add(C(0.11, 0.11, 0.04), M(0xffd700), 0, 0.02, -0.48, Math.PI / 2); }
+  else { add(B(0.07, 0.11, w === 'pistol' ? 0.25 : 0.52), dark, 0, 0, -0.06); add(B(0.05, 0.14, 0.07), dark, 0, -0.1, 0.06); }
+  return g;
+}
 
 const geo = {};
 const G = (k, f) => (geo[k] ||= f());
@@ -70,8 +94,7 @@ export class Avatar {
     head.add(bx(0.2, 0.06, 0.04, visorM[t], 0, 0.01, -0.125));
     // arms reaching forward to the gun
     const gun = this.gun = new THREE.Group(); gun.position.set(0.1, 0.42, -0.34); torso.add(gun);
-    gun.add(bx(0.07, 0.11, 0.52, gunM, 0, 0, -0.06));
-    gun.add(bx(0.05, 0.14, 0.07, gunM, 0, -0.1, 0.06));
+    this.held = {}; this.showWeapon(3);
     this.muzzle = new THREE.Vector3(0, 0.02, -0.34);
     seg(torso, new THREE.Vector3(-0.28, 0.6, 0), new THREE.Vector3(-0.12, 0.36, -0.28), 0.055, teamM[t]);
     seg(torso, new THREE.Vector3(0.28, 0.6, 0), new THREE.Vector3(0.14, 0.36, -0.12), 0.055, teamM[t]);
@@ -83,12 +106,41 @@ export class Avatar {
     this.game.scene.add(root);
   }
 
+  showWeapon(i) {
+    const w = WEAPON_LIST[i] || 'smg';
+    if (this.shownW === w) return;
+    this.shownW = w;
+    if (!this.held[w]) { this.held[w] = heldModel(w); this.gun.add(this.held[w]); }
+    for (const [k, m] of Object.entries(this.held)) m.visible = k === w;
+  }
+
+  // a speech bubble over the head for a few seconds
+  say(text) {
+    if (this.bubble) { this.mesh.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble.material.dispose(); }
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.font = 'bold 30px Arial, sans-serif';
+    const lines = []; let line = '';
+    for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > 440 && line) { lines.push(line); line = w; } else line = t; }
+    lines.push(line);
+    const h = 24 + lines.length * 36, top = 128 - h - 14;
+    g.fillStyle = 'rgba(255,255,255,0.93)'; g.strokeStyle = '#222'; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(16, top, 480, h, 18); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(236, top + h); g.lineTo(256, 126); g.lineTo(276, top + h); g.fill();
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((l, i) => g.fillText(l, 256, top + 30 + i * 36));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const s = this.bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+    s.scale.set(2.4, 0.6, 1); s.position.y = 2.75; s.renderOrder = 11; this.mesh.add(s);
+    this.bubbleT = 3.5;
+  }
+
   setTeamView(myTeam) { this.tag.visible = this.team === myTeam; this.friendly = this.team === myTeam; }
 
   // new state from the network (or from the host's own simulation)
   set(x, y, z, yaw, pitch, crouch, weapon) {
     if (!this.placed) { this.pos.set(x, y, z); this.placed = true; }
-    this.target.set(x, y, z); this.tYaw = yaw; this.tPitch = pitch; this.crouch = crouch; this.weapon = weapon;
+    this.target.set(x, y, z); this.tYaw = yaw; this.tPitch = pitch; this.crouch = crouch; this.weapon = weapon; this.showWeapon(weapon);
     if (this.pos.distanceTo(this.target) > 5) this.pos.copy(this.target);
   }
 
@@ -105,15 +157,21 @@ export class Avatar {
 
   // a shot: flash, sound and a tracer towards wherever it would hit
   shoot(tracers) {
-    const g = this.game, w = WEAPON_LIST[this.weapon] || 'smg';
-    if (w === 'wrench') { g.sound.play('swing', this.pos); return; }
-    this.flash.visible = true; this.flashT = 0.06;
+    const g = this.game, w = WEAPON_LIST[this.weapon] || 'smg', W = g.weapons, at = { x: this.pos.x, z: this.pos.z };
+    if (w === 'wrench' || w === 'bat') { g.sound.play('swing', at); return; }
+    if (w === 'chicken') { g.sound.play('squawk', at); return; }
+    if (w === 'chainsaw') { g.sound.play('saw', at); return; }
     const m = this.muzzle.clone(); this.gun.localToWorld(m);
-    g.sound.play({ pistol: 'pistol', shotgun: 'shotgun', smg: 'smg' }[w], { x: this.pos.x, z: this.pos.z });
-    g.fx.flash(m.x, m.y, m.z, 0xffc070, 8, 0.06);
-    const cp = Math.cos(this.pitch), d = [-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp];
+    const cp = Math.cos(this.pitch), d = [-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp], dv = new THREE.Vector3(...d);
+    if (w === 'flamer') { W.flameFx(m, dv); if (Math.random() < 0.3) g.sound.play('flame', at); return; }
+    g.sound.play(SOUND[w] || 'smg', at);
+    if (w === 'rocket' || w === 'pie') { W.spawnProj(w, m.clone().addScaledVector(dv, 0.3), dv, false); return; }
+    this.flash.visible = true; this.flashT = 0.06;
+    g.fx.flash(m.x, m.y, m.z, w === 'laser' ? 0x55ccff : 0xffc070, 8, 0.06);
+    if (w === 'confetti') { W.confettiFx(m, dv); return; }
     const hit = g.physics.raycast([m.x, m.y, m.z], d, 60, c => c.type === 'enemybody');
     const len = hit ? hit.t : 60;
+    if (w === 'laser') { W.beam(m, m.clone().addScaledVector(dv, len), WDEFS.laser.beam); return; }
     if (tracers) tracers.add(m, d, len);
   }
 
@@ -128,12 +186,15 @@ export class Avatar {
   }
 
   // hit by the local player's weapon: blood, and the damage is passed to the host (by the arena)
-  hurt(dmg, dx, dz, part, hp) {
+  // opt: raw (the damage as it is, e.g. a rocket's blast), kb (a shove [x, z]), pie (a face full of custard)
+  hurt(dmg, dx, dz, part, hp, opt = {}) {
     if (!this.alive) return;
-    const w = this.game.weapons.cur;
-    let d = w === 'wrench' ? 45 : dmg * 0.6;
-    if (part === 'head') d *= 2;
+    const D = WDEFS[this.game.weapons.cur] || {};
+    let d = opt.raw ? dmg : D.melee ? D.mp : dmg * 0.6;
+    if (part === 'head' && !opt.raw) d *= 2;
     this.hits += d; this.headHit = this.headHit || part === 'head';
+    if (opt.kb) { this.kb = this.kb || [0, 0]; this.kb[0] += opt.kb[0]; this.kb[1] += opt.kb[1]; }
+    if (opt.pie) this.pie = true;
     const q = hp || { x: this.pos.x, y: this.pos.y + 1.2, z: this.pos.z };
     this.game.fx.goo(q.x, q.y, q.z, 0x8a1010, part === 'head' ? 10 : 5, dx * 0.5, dz * 0.5);
   }
@@ -141,6 +202,8 @@ export class Avatar {
   update(dt) {
     const m = this.mesh;
     if (this.flashT !== undefined) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; }
+    if (this.bubble) { this.bubbleT -= dt; if (this.bubbleT <= 0) { this.mesh.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble = null; } }
+    if (this.shownW === 'chainsaw' && this.alive) this.gun.position.x = 0.1 + (Math.random() - 0.5) * 0.01;
     if (!this.alive) {
       this.deadT += dt;
       const k = Math.min(1, this.deadT / 0.6), e = 1 - (1 - k) * (1 - k);

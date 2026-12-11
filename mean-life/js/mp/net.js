@@ -25,16 +25,19 @@ export class Net {
     this.peers = new Map();   // id -> { id, pc, u, r, rtc, seen }
     this.onPeerMessage = null; this.onPeerJoin = null; this.onPeerLeave = null; this.onLost = null;
     this.hosting = null; this.hostId = null;
+    // voice: my microphone, and (on the host) every player's voice, passed on to everyone else
+    this.mic = null; this.micStream = null; this.voices = new Map();   // peer id -> { track, stream, audio }
   }
 
   async connect(onStatus = () => {}) {
-    for (const url of this.brokers) {
+    // a second, more patient round for slow phones and busy networks
+    for (const wait of [6000, 15000]) for (const url of this.brokers) {
       const host = url.replace(/^wss?:\/\//, '').split(/[:/]/)[0];
       onStatus('Connecting to ' + host + '…');
       const m = new MQTT(url);
       try {
         // if this browser drops out, its listing (if it was hosting) disappears from the lobby
-        await m.connect('ml-' + this.id, { topic: ROOT + 'games/' + this.id, payload: '', retain: true });
+        await m.connect('ml-' + this.id, { topic: ROOT + 'games/' + this.id, payload: '', retain: true }, wait);
         this.mq = m; this.broker = host;
         m.onMessage = (t, p) => this._mq(t, p);
         m.onClose = () => { if (this.onLost) this.onLost('Lost the connection to the lobby service'); };
@@ -126,9 +129,13 @@ export class Net {
 
   // ---- WebRTC: the host makes the offer; ICE candidates are gathered first, so it's one message each way ----
   _wire(p, ch) {
-    ch.onopen = () => { if (p.u && p.r && p.u.readyState === 'open' && p.r.readyState === 'open') p.rtc = true; };
+    ch.onopen = () => { if (p.u && p.r && p.u.readyState === 'open' && p.r.readyState === 'open') { p.rtc = true; this._syncAudio(p); } };
     ch.onclose = () => { p.rtc = false; };
-    ch.onmessage = (e) => { p.seen = performance.now(); if (this.onPeerMessage) this.onPeerMessage(p.id, e.data); };
+    ch.onmessage = (e) => {
+      p.seen = performance.now();
+      if (typeof e.data === 'string' && e.data.charCodeAt(0) === 1) { this._voiceSignal(p, JSON.parse(e.data.slice(1))); return; }
+      if (this.onPeerMessage) this.onPeerMessage(p.id, e.data);
+    };
   }
   _gathered(pc) {
     return new Promise((res) => {
@@ -140,7 +147,8 @@ export class Net {
   async _offer(p) {
     try {
       if (p.pc) p.pc.close();
-      const pc = p.pc = new RTCPeerConnection({ iceServers: ICE });
+      const pc = p.pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
+      this._voicePc(p, false);
       p.u = pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 }); this._wire(p, p.u);
       p.r = pc.createDataChannel('r', { ordered: true }); this._wire(p, p.r);
       await pc.setLocalDescription(await pc.createOffer());
@@ -151,13 +159,78 @@ export class Net {
   async _answer(p, sdp) {
     try {
       if (p.pc) p.pc.close();
-      const pc = p.pc = new RTCPeerConnection({ iceServers: ICE });
+      const pc = p.pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
+      this._voicePc(p, true);
       pc.ondatachannel = (e) => { if (e.channel.label === 'u') p.u = e.channel; else p.r = e.channel; this._wire(p, e.channel); };
       await pc.setRemoteDescription({ type: 'offer', sdp });
       await pc.setLocalDescription(await pc.createAnswer());
       await this._gathered(pc);
       this._post(p.id, { f: this.id, k: 'answer', sdp: pc.localDescription.sdp });
     } catch (e) { /* stay on the broker */ }
+  }
+
+  // ---- voice chat, over the direct links (it needs them: there's no voice through the message service) ----
+  // Audio is added to a link after it's up, so each side renegotiates over the link itself
+  // ("perfect negotiation": the player joining is the polite side when both offer at once).
+  _voicePc(p, polite) {
+    const pc = p.pc;
+    p.polite = polite; p.makingOffer = false; p.senders = new Map();   // source id -> RTCRtpSender
+    pc.onnegotiationneeded = async () => {
+      if (!p.rtc) return;
+      try { p.makingOffer = true; await pc.setLocalDescription(); this._vsend(p, { d: pc.localDescription }); } catch (e) { /* ignore */ } finally { p.makingOffer = false; }
+    };
+    pc.ontrack = (e) => {
+      const stream = e.streams[0] || new MediaStream([e.track]);
+      // (the host keeps each player's voice under their id, to pass it on to everyone else)
+      this._play(this.hosting ? p.id : stream.id, e.track, stream);
+      if (this.hosting) for (const q of this.peers.values()) this._syncAudio(q);
+    };
+  }
+  _vsend(p, m) { const ch = p.r; if (ch && ch.readyState === 'open') ch.send('\u0001' + JSON.stringify(m)); }
+  async _voiceSignal(p, m) {
+    const pc = p.pc; if (!pc || !m.d) return;
+    const offer = m.d.type === 'offer', collision = offer && (p.makingOffer || pc.signalingState !== 'stable');
+    if (collision && !p.polite) return;
+    try {
+      await pc.setRemoteDescription(m.d);
+      if (offer) { await pc.setLocalDescription(); this._vsend(p, { d: pc.localDescription }); }
+    } catch (e) { /* ignore */ }
+  }
+  _play(src, track, stream) {
+    let v = this.voices.get(src);
+    if (!v) { v = { audio: new Audio() }; v.audio.autoplay = true; this.voices.set(src, v); }
+    v.track = track; v.stream = stream; v.audio.srcObject = stream;
+    v.audio.play().catch(() => {});
+    track.addEventListener('ended', () => { if (this.voices.get(src) === v) { v.audio.srcObject = null; this.voices.delete(src); } });
+  }
+  // the audio a link should carry: my microphone, and on the host everyone else's voice (not the peer's own)
+  _syncAudio(p) {
+    if (!p.pc || !p.rtc) return;
+    const want = new Map();
+    if (this.mic) want.set('me', { track: this.mic, stream: this.micStream });
+    if (this.hosting) for (const [src, v] of this.voices) if (src !== p.id && v.track && v.track.readyState === 'live') want.set(src, { track: v.track, stream: v.relay ||= new MediaStream([v.track]) });
+    for (const [src, w] of want) {
+      const sn = p.senders.get(src);
+      if (!sn) { try { p.senders.set(src, p.pc.addTrack(w.track, w.stream)); } catch (e) { /* ignore */ } } else if (sn.track !== w.track) sn.replaceTrack(w.track).catch(() => {});
+    }
+    for (const [src, sn] of p.senders) if (!want.has(src) && sn.track) sn.replaceTrack(null).catch(() => {});
+  }
+  // turn my microphone on or off; returns '' or why it couldn't
+  async setMic(on) {
+    if (!on) {
+      if (this.mic) this.mic.stop();
+      this.mic = null; this.micStream = null;
+      for (const p of this.peers.values()) this._syncAudio(p);
+      return '';
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'This browser can\'t use a microphone here.';
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      this.micStream = st; this.mic = st.getAudioTracks()[0];
+    } catch (e) { return 'Microphone blocked. Allow it in your browser\'s settings.'; }
+    let direct = 0;
+    for (const p of this.peers.values()) { this._syncAudio(p); if (p.rtc) direct++; }
+    return this.peers.size && !direct ? 'Voice needs a direct connection, and you are linked through the message service.' : '';
   }
 
   // ---- joining a game ----
@@ -179,7 +252,12 @@ export class Net {
     const now = performance.now();
     for (const [id, p] of this.peers) if (now - p.seen > ms) { this.drop(id); if (this.onPeerLeave) this.onPeerLeave(id); }
   }
-  drop(id) { const p = this.peers.get(id); if (!p) return; try { p.pc && p.pc.close(); } catch (e) { /* ignore */ } this.peers.delete(id); }
+  drop(id) {
+    const p = this.peers.get(id); if (!p) return;
+    try { p.pc && p.pc.close(); } catch (e) { /* ignore */ }
+    this.peers.delete(id);
+    const v = this.voices.get(id); if (v) { v.audio.srcObject = null; this.voices.delete(id); for (const q of this.peers.values()) this._syncAudio(q); }
+  }
 
   leave() {
     for (const id of this.peers.keys()) { try { this._post(id, { f: this.id, k: 'bye' }); } catch (e) { /* ignore */ } this.drop(id); }

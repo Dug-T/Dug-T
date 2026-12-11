@@ -134,6 +134,18 @@ export class Sound {
       case 'levSlam': N({ dur: 1.4, f0: 1200, f1: 50, vol: 1.8 }); S({ f0: 60, f1: 22, dur: 1.2, vol: 1.3 }); break;
       case 'levPain': S({ type: 'sawtooth', f0: 220, f1: 70, dur: 1.2, vol: 0.6 }); N({ dur: 1, type: 'bandpass', f0: 800, f1: 200, q: 3, vol: 0.6 }); break;
       case 'levWarn': S({ type: 'sawtooth', f0: 50, f1: 90, dur: 1, vol: 0.4, attack: 0.5 }); break;
+      // the extra weapons
+      case 'rocket': N({ dur: 0.9, type: 'bandpass', f0: 600, f1: 2400, q: 1.2, vol: 0.9 }); N({ dur: 0.25, f0: 3000, f1: 300, vol: 0.9 }); S({ f0: 90, f1: 40, dur: 0.3, vol: 0.6 }); break;
+      case 'laser': S({ type: 'sawtooth', f0: 2400, f1: 180, dur: 0.28, vol: 0.22 }); S({ type: 'sine', f0: 1600, f1: 90, dur: 0.35, vol: 0.3 }); N({ dur: 0.12, type: 'highpass', f0: 4000, vol: 0.25 }); break;
+      case 'flame': N({ dur: 0.35, type: 'lowpass', f0: 900, f1: 500, vol: 0.55, attack: 0.04 }); N({ dur: 0.2, type: 'highpass', f0: 3000, vol: 0.12 }); break;
+      case 'saw': S({ type: 'sawtooth', f0: r(115, 130), f1: r(105, 125), dur: 0.13, vol: 0.22 }); N({ dur: 0.12, type: 'bandpass', f0: 1800, q: 2, vol: 0.25 }); break;
+      case 'squeak': S({ type: 'sine', f0: r(1300, 1600), f1: r(2200, 2800), dur: 0.12, vol: 0.4 }); S({ type: 'sine', f0: 2600, f1: 1400, dur: 0.14, vol: 0.35, delay: 0.1 }); break;
+      case 'bonk': S({ type: 'triangle', f0: 320, f1: 140, dur: 0.18, vol: 0.6 }); N({ dur: 0.06, type: 'bandpass', f0: 1200, q: 2, vol: 0.4 }); break;
+      case 'squawk': S({ type: 'sawtooth', f0: r(700, 900), f1: r(1500, 1900), dur: 0.12, vol: 0.28 }); S({ type: 'square', f0: 1700, f1: 600, dur: 0.25, vol: 0.18, delay: 0.1 }); N({ dur: 0.3, type: 'bandpass', f0: 2200, q: 6, vol: 0.25, delay: 0.05 }); break;
+      case 'splat': N({ dur: 0.3, type: 'lowpass', f0: 1400, f1: 200, vol: 0.9 }); S({ f0: 180, f1: 70, dur: 0.15, vol: 0.4 }); break;
+      case 'pieFire': S({ type: 'sine', f0: 200, f1: 900, dur: 0.25, vol: 0.35 }); N({ dur: 0.1, type: 'bandpass', f0: 1000, q: 3, vol: 0.4 }); break;
+      case 'pieLoad': N({ dur: 0.1, type: 'bandpass', f0: 700, q: 2, vol: 0.4 }); S({ f0: 500, f1: 300, dur: 0.12, vol: 0.15, delay: 0.3 }); break;
+      case 'party': S({ type: 'sawtooth', f0: 520, f1: 470, dur: 0.45, vol: 0.25 }); S({ type: 'square', f0: 780, f1: 700, dur: 0.45, vol: 0.08 }); N({ dur: 0.25, f0: 4000, f1: 600, vol: 0.9 }); for (let i = 0; i < 5; i++) N({ dur: 0.03, type: 'highpass', f0: 3000, vol: 0.35, delay: 0.1 + i * 0.06 }); break;
       case 'chopper': for (let i = 0; i < 6; i++) N({ dur: 0.08, type: 'lowpass', f0: 300, vol: 0.5, delay: i * 0.11 }); break;
     }
   }
