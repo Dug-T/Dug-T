@@ -481,6 +481,7 @@ export class Weapons {
       any = true;
     }
     if (any && g.showHit) g.showHit(false);
+    if (g.blastWorld) g.blastWorld(x, y, z, R, p.D.dmg);   // (multiplayer buildings)
     for (const b of g.level.barrels) if (!b.exploded && Math.hypot(b.x - x, b.z - z) < R * 0.6) g.damageBarrel(b, 40);
   }
 }

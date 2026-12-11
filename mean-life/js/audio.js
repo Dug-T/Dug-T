@@ -151,6 +151,13 @@ export class Sound {
       case 'hornBarbie': [784, 988, 1175, 1568].forEach((f, i) => { S({ type: 'triangle', f0: f, dur: 0.18, vol: 0.2, delay: i * 0.1 }); S({ f0: f * 2, dur: 0.12, vol: 0.05, delay: i * 0.1 }); }); break;
       case 'hornTank': S({ type: 'sawtooth', f0: 98, f1: 92, dur: 0.9, vol: 0.35, attack: 0.05 }); S({ type: 'sawtooth', f0: 147, f1: 139, dur: 0.9, vol: 0.18, attack: 0.05 }); break;
       case 'tankFire': N({ dur: 1.4, f0: 2500, f1: 80, vol: 1.9 }); S({ f0: 85, f1: 28, dur: 0.9, vol: 1.3 }); N({ dur: 0.2, type: 'highpass', f0: 3500, vol: 0.5 }); break;
+      // buildings (multiplayer): walls crumbling, glass, the door and its lock
+      case 'crumble': N({ dur: 1.1, f0: 900, f1: 70, vol: 1.3 }); S({ f0: 60, f1: 30, dur: 0.6, vol: 0.6 }); for (let i = 0; i < 5; i++) N({ dur: 0.05, type: 'bandpass', f0: r(500, 1500), q: 3, vol: r(0.2, 0.4), delay: 0.15 + i * r(0.06, 0.14) }); break;
+      case 'glass': N({ dur: 0.35, type: 'highpass', f0: 3500, f1: 6000, vol: 0.8 }); for (let i = 0; i < 7; i++) S({ type: 'sine', f0: r(2600, 5200), dur: 0.08, vol: 0.05, delay: i * r(0.03, 0.07) }); break;
+      case 'doorOpen': S({ type: 'sawtooth', f0: r(170, 200), f1: r(260, 300), dur: 0.45, vol: 0.05, attack: 0.1 }); N({ dur: 0.08, type: 'bandpass', f0: 900, q: 3, vol: 0.3 }); break;
+      case 'doorShut': N({ dur: 0.2, type: 'lowpass', f0: 600, f1: 150, vol: 0.9 }); S({ type: 'triangle', f0: 110, f1: 70, dur: 0.15, vol: 0.4 }); break;
+      case 'lock': N({ dur: 0.05, type: 'bandpass', f0: 2200, q: 5, vol: 0.6 }); S({ type: 'square', f0: 900, f1: 600, dur: 0.05, vol: 0.12, delay: 0.06 }); N({ dur: 0.07, type: 'bandpass', f0: 1300, q: 4, vol: 0.5, delay: 0.1 }); break;
+      case 'rattle': for (let i = 0; i < 4; i++) N({ dur: 0.05, type: 'bandpass', f0: r(1200, 1700), q: 4, vol: 0.45, delay: i * 0.09 }); break;
       case 'sparkle': for (let i = 0; i < 6; i++) S({ type: 'sine', f0: 1800 + i * 380, f1: 2600 + i * 420, dur: 0.1, vol: 0.09, delay: i * 0.03 }); S({ type: 'triangle', f0: 900, f1: 1900, dur: 0.18, vol: 0.12 }); break;
       case 'launch': N({ dur: 2.8, type: 'lowpass', f0: 400, f1: 1600, vol: 1.6, attack: 0.15 }); S({ type: 'sawtooth', f0: 50, f1: 110, dur: 2.5, vol: 0.4, attack: 0.2 }); N({ dur: 0.5, f0: 3000, f1: 400, vol: 1.0 }); break;
       case 'whistle': S({ type: 'sine', f0: 2200, f1: 600, dur: 2.6, vol: 0.16, attack: 0.2 }); break;

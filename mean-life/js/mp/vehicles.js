@@ -468,6 +468,8 @@ export class Vehicles {
     if (res.down) v.vy = 0;
     if (res.x || res.z) {
       if (before > 6) { G.sound.play('crate', v.tp); G.shake = Math.max(G.shake, Math.min(0.8, before * 0.04)); }
+      // driving into a building's wall: the tank goes through, the cars dent it (or break it, fast enough)
+      if (before > 3 && G.ramWorld) { const r = v.body.r + 0.5; G.ramWorld(v.tp.x - Math.sin(v.yaw) * Math.sign(v.spd || 1) * r, v.tp.z - Math.cos(v.yaw) * Math.sign(v.spd || 1) * r, 1.0, before * (D.armored ? 70 : 22)); }
       v.spd *= -0.2;
     }
     v.pos.copy(v.tp);
