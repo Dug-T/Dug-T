@@ -17,7 +17,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '1.6';
+export const VERSION = '1.7';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -202,7 +202,7 @@ const game = {
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
 };
-game.post = post; game.gfxHigh = () => gfx === 'high';
+game.post = post; game.gfxHigh = () => gfx === 'high'; game.sens = () => sens;
 // light shafts from one strong light per frame (the sun, a rift, lightning); chapters call this in update
 const _rv = new THREE.Vector3(), _rd = new THREE.Vector3();
 game.setRays = (x, y, z, strength, color) => {
@@ -320,13 +320,13 @@ game.blast = function (x, y, z, radius, dmg, exclude = null) {
 };
 
 // Returns true if an enemy was hit.
-game.fireBullet = (origin, dir, dmg, range, melee) => {
+game.fireBullet = (origin, dir, dmg, range, melee, opt) => {
   const o = [origin.x, origin.y, origin.z], d = [dir.x, dir.y, dir.z];
   const wall = physics.raycast(o, d, range, c => c.type === 'enemybody' || c.type === 'sea');
   let best = wall ? wall.t : range, hitE = null, part = null;
   for (const e of game.enemies.concat(game.extraTargets)) {
     if (!e.alive || !e.spawned) continue;
-    if (Math.hypot(e.pos.x - o[0], e.pos.z - o[2]) > best + 2) continue;
+    if (Math.hypot(e.pos.x - o[0], e.pos.z - o[2]) > best + 3) continue;
     for (const hb of e.hitboxes()) {
       const t = rayBox(o, d, hb.mn, hb.mx, best);
       if (t !== null && t < best) { best = t; hitE = e; part = hb.part; }
@@ -334,7 +334,7 @@ game.fireBullet = (origin, dir, dmg, range, melee) => {
   }
   const hx = o[0] + d[0] * best, hy = o[1] + d[1] * best, hz = o[2] + d[2] * best;
   if (hitE) {
-    hitE.hurt(dmg, d[0], d[2], part, { x: hx, y: hy, z: hz });
+    hitE.hurt(dmg, d[0], d[2], part, { x: hx, y: hy, z: hz }, opt);
     if (melee) sound.play('flesh', hitE.pos);
     showHitMarker(part === 'head');
     return true;
@@ -765,12 +765,15 @@ function updatePlayer(dt) {
   P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch));
 
   if (!P.alive) {
+    if (game.holdCam) return;   // (multiplayer: not dead, just not in the match yet)
     P.roll += (0.6 - P.roll) * dt * 3;
     P.eye += (0.25 - P.eye) * dt * 4;
     P.vel.x *= 0.9; P.vel.z *= 0.9; P.vel.y -= 20 * dt;
     physics.move(P, P.vel.x * dt, P.vel.y * dt, P.vel.z * dt);
     return;
   }
+  // in a vehicle (multiplayer): the chapter moves you
+  if (chapter.drive && chapter.drive(game, dt, input)) { if (input.use) useAction(); return; }
 
   if (input.crouch) { if (!P.crouch) { P.crouch = true; P.h = 1.15; } }
   else if (P.crouch && physics.free(P.pos.x, P.pos.y + 0.01, P.pos.z, P.r, 1.75)) { P.crouch = false; P.h = 1.75; }
@@ -816,6 +819,7 @@ function updateCamera(dt) {
   const hs = P.grounded ? Math.min(1, Math.hypot(P.vel.x, P.vel.z) / 5) : 0;
   camera.position.set(P.pos.x, P.pos.y + P.eye + Math.sin(P.bobT * 2) * 0.035 * hs, P.pos.z);
   camera.rotation.set(P.pitch + (Math.random() - 0.5) * sh, P.yaw + (Math.random() - 0.5) * sh, P.roll + Math.sin(P.bobT) * 0.006 * hs);
+  if (chapter.camera && P.alive) chapter.camera(game, camera, dt);
   sound.setListener(P.pos.x, P.pos.z, P.yaw);
 }
 
@@ -872,7 +876,8 @@ game.killPlayer = () => { if (player.alive) killPlayer(); };
 game.respawnAt = (x, z, yaw) => {
   const P = player;
   Object.assign(P, { health: 100, armor: 0, yaw, pitch: 0, alive: true, roll: 0, eye: 1.62, crouch: false, h: 1.75 });
-  P.pos.set(x, 0, z); P.vel.set(0, 0, 0);
+  P.pos.set(x, 0, z); P.vel.set(0, 0, 0); game.holdCam = false;
+  if (chapter.onSpawn) chapter.onSpawn(game);
   weapons.cur = null; weapons.pending = null; weapons.reloading = false;
   if (chapter.loadout) chapter.loadout(game);
   hurtFlash = 0;
@@ -1050,7 +1055,9 @@ function frame(now) {
   if (game.state === 'play' || game.state === 'dead' || game.state === 'ending') {
     game.time += dt;
     if (game.state !== 'ending') updatePlayer(dt);
-    if (game.state === 'play') weapons.update(dt, input); else weapons.animate(dt, input);
+    // (in a vehicle your own weapons are put away)
+    weapons.holder.visible = !game.seated;
+    if (game.state === 'play' && !game.seated) weapons.update(dt, input); else weapons.animate(dt, input);
     gravity.update(dt);
     updateFlow(false);
     for (const e of game.enemies) e.update(dt);
