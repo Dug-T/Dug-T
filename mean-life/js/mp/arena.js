@@ -121,8 +121,7 @@ const MAPS = {
   // ---- indoor: two bases, a pillared atrium in the middle, and north and south corridors ----
   pressure: {
     name: 'Pressure Point', W: 40, H: 26, about: 'Indoors: two bases, a central atrium round a glowing core, and two long corridors.',
-    spawns: [[2, 9], [2, 16], [1, 11], [1, 14], [3, 11], [3, 14], [2, 12], [2, 13]],
-    vehicles: [['jeep', 5, 10], ['barbie', 5, 15], ['tank', 16, 14.5]],
+    spawns: [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]],
     layout(k) {
       const { cx2x, mats, T, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -168,8 +167,7 @@ const MAPS = {
   // ---- indoor: a sewage treatment hall split by a channel of toxic sludge, crossed by catwalks ----
   reclamation: {
     name: 'Reclamation', W: 40, H: 24, about: 'Indoors: a treatment hall split by a channel of toxic sludge. Cross it on the catwalks, and don\'t fall in.',
-    spawns: [[2, 8], [2, 15], [1, 10], [1, 13], [3, 10], [3, 13], [2, 11], [2, 12]],
-    vehicles: [['jeep', 5, 9.5], ['barbie', 5, 14], ['tank', 14.5, 9.5]],
+    spawns: [[2, 9], [2, 14], [4, 10], [4, 13], [6, 9], [6, 14], [3, 11], [5, 12]],
     layout(k) {
       const { cx2x, mats, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -472,8 +470,9 @@ export default {
     // the vehicles: the map's (the same on both sides) and two kamikaze rockets that turn up anywhere
     const specs = [];
     for (const [type, cx, cy] of MAP.vehicles || []) for (const s of [1, -1]) specs.push({ type, x: c2(s > 0 ? cx : W - 1 - cx), z: c2(cy), yaw: -s * Math.PI / 2 });
-    for (let i = 0; i < 2; i++) specs.push({ type: 'kami', x: W, z: H, yaw: 0 });
-    this.veh = new Vehicles(this.G, this, specs, { outdoor: !!(MAP.openAir && MAP.openAir.length) });
+    const outside = !!(MAP.openAir && MAP.openAir.length);
+    if (outside) for (let i = 0; i < 2; i++) specs.push({ type: 'kami', x: W, z: H, yaw: 0 });   // (vehicles and rockets are outdoors only)
+    this.veh = new Vehicles(this.G, this, specs, { outdoor: outside });
     for (const v of this.veh.list) if (v.def.rocket) { if (this.isHost) this.veh.respawn(v); else v.alive = false; }
   },
 
