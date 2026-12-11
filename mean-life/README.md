@@ -114,6 +114,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
 The version is shown on the title screen and in the pause menu (`VERSION` in `js/main.js`). Each new change goes up by 0.1.
 
 - **1.7**: vehicles. Every multiplayer map has a jeep, a pink dream car and a tank on each side, each with a driver and a gunner (a machine gun, a sparkle blaster and a cannon). Run people over, blow vehicles up, and ride the kamikaze rockets that turn up around the map: up into the sky, then steer it down onto the other team. Also fixes joining a game: you now wait at your own base until the host spawns you, instead of watching a death camera sink into the floor.
+- **1.8**: loads reliably in Facebook's and Instagram's in-app browsers and on slow connections. Each release's files are fetched under their own tag, so a browser that caches hard can no longer mix old and new files (which left START dead and stopped landscape). The title turns to landscape straight away, shows "Loading the game… %" until it's ready, and offers TAP TO RETRY if loading fails. The fonts no longer hold the game up.
 - **1.6**: multiplayer weapons and pickups. Eight new weapons to pick up: a rocket launcher, a laser rifle, a flamethrower, a chainsaw, a rubber baseball bat, a rubber chicken, a pie launcher and a confetti cannon. Players now start with 30 rounds, and ammo boxes are strewn around every map. Bots taunt (out loud, when it's you they're taunting), and a microphone button turns on voice chat with the other players.
 - **1.5**: three new multiplayer maps: Reclamation (indoors, with a sludge channel and catwalks), and two outdoor maps, Landfall Ridge (a forest at dawn) and Whiteout Yard (a snowy freight yard at night). Choose the map when you host; joining a game loads its map. The scoreboard has a CLOSE button.
 - **1.4**: multiplayer. Team deathmatch, 6 v 6, on a new arena, Pressure Point. Host a game from your browser, or pick one from the list of games being hosted. Bots fill any empty places.
@@ -124,6 +125,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 
 ## Code layout
 
+- `index.html`: the page and its styles, plus the loader, which lists every `js/` module in `MODULES` so each loads under the live release's tag. Add new modules to that list.
 - `js/main.js`: game shell shared by every chapter: game loop, player movement, pickups, doors, hazards, checkpoints, HUD and menus. It loads the chapter named by `?ch=N`.
 - `js/chapters/ch1.js` to `ch8.js`: one file per chapter, holding the map layout (`layout(kit)`) and the story script (`start`, `use`, `prompt`, `zone`, `pickup`, `update`)
 - `js/levelkit.js`: the level builder chapters use: `carve`, `door`, `crate`, `barrel`, `prop` (loose crate), `sludge`, `catwalk`, `light`, `sign`, `item`, `spawn`, `zone`, `building`. It turns the grid into walls, floors and ceilings. Themes listed in a chapter's `openAir` are outdoors: no ceiling, railings at the edge of the sea (or a solid tree line when the chapter's `edge` is `'forest'`), tall walls on buildings, and rock cliffs
