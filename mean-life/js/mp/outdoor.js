@@ -87,9 +87,12 @@ export function outdoor(k, night) {
     const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('seed', new THREE.BufferAttribute(gd, 1));
     glitter = new THREE.ShaderMaterial({ uniforms: { scale: { value: scale }, k: { value: 1 }, cam: { value: new THREE.Vector3() } }, vertexShader: glitterVS, fragmentShader: glitterFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const gpts = new THREE.Points(gg, glitter); gpts.frustumCulled = false; scene.add(gpts);
+  }
+  {
+    // footprints: pressed into the snow at night, scuffed into the earth at dawn
     const printGeo = new THREE.PlaneGeometry(0.2, 0.34).rotateX(-Math.PI / 2);
     born = new THREE.InstancedBufferAttribute(new Float32Array(NP).fill(-1), 1); born.setUsage(THREE.DynamicDrawUsage); printGeo.setAttribute('born', born);
-    prints = new THREE.InstancedMesh(printGeo, new THREE.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: printVS, fragmentShader: printFS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), NP);
+    prints = new THREE.InstancedMesh(printGeo, new THREE.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: printVS, fragmentShader: night ? printFS : dirtPrintFS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), NP);
     mtx.makeTranslation(0, -50, 0); for (let i = 0; i < NP; i++) prints.setMatrixAt(i, mtx);
     prints.frustumCulled = false; scene.add(prints);
   }
@@ -172,7 +175,7 @@ export function outdoor(k, night) {
         for (const a of G.extraTargets) if (a.alive && a.mesh && a.mesh.visible && a.yaw !== undefined && !a.seated) step(G, a, a.pos.x, a.pos.y, a.pos.z, a.yaw);
         // breath fogging in the freezing air
         breathT -= dt;
-        if (breathT <= 0 && P.alive && !G.seated) {
+        if (night && breathT <= 0 && P.alive && !G.seated) {
           breathT = 2.4 + Math.random() * 0.8;
           const d = new THREE.Vector3(); G.camera.getWorldDirection(d);
           for (let i = 0; i < 5; i++) G.fx.norm.spawn(cam.x + d.x * 0.45, cam.y - 0.18, cam.z + d.z * 0.45, d.x * 0.5 + (Math.random() - 0.5) * 0.2, 0.15 + Math.random() * 0.1, d.z * 0.5 + (Math.random() - 0.5) * 0.2, 0.85, 0.9, 0.95, 0.14, 0.06, 0.4, 1.3, -0.05, 1.2);
@@ -221,3 +224,8 @@ function bladeGeometry(rnd) {
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
   return g;
 }
+
+// a boot print scuffed into the dirt (darker earth, fading over time like the snow ones)
+const dirtPrintFS = `varying float vA; varying vec2 vUv;
+  void main() { vec2 p = (vUv - 0.5) * 2.0; float d = length(p * vec2(1.0, 0.8)); float a = smoothstep(1.0, 0.5, d) * vA * 0.45;
+    gl_FragColor = vec4(vec3(0.16, 0.12, 0.08), a); }`;
