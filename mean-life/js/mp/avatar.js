@@ -1,6 +1,7 @@
 // Other players (and bots) as you see them in multiplayer: a station security trooper in team colours,
 // smoothed between network updates, with hit boxes for bullets, a name tag for teammates and a fall when killed.
 import * as THREE from 'three';
+import { parseLook, makeHat, applySuit, applyFinish } from '../supporters.js';
 import { WDEFS } from '../weapons.js';
 import { partBox, poseBoxes } from '../hitbox.js';
 
@@ -115,8 +116,9 @@ function nameTag(text, color) {
 }
 
 export class Avatar {
-  constructor(game, id, name, team, look) {
+  constructor(game, id, name, team, look, ck) {
     this.game = game; this.id = id; this.name = name; this.team = team; this.look = look || '';
+    this.ck = ck || ''; this.sup = this.look === 'alien' ? null : parseLook(this.ck);   // a supporter's hat, suit and weapon finish
     this.pos = new THREE.Vector3(); this.target = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.tYaw = 0; this.tPitch = 0; this.crouch = false;
     this.alive = true; this.spawned = true; this.walk = 0; this.deadT = 0; this.weapon = 3; this.shots = -1;
@@ -155,6 +157,11 @@ export class Avatar {
     head.add(sp(0.12, skin, 0, 0, 0));
     const helmet = this.helmet = sp(0.145, teamM[t], 0, 0.04, 0.01); helmet.scale.set(1, 0.85, 1.05); head.add(helmet);
     head.add(this.visor = bx(0.2, 0.06, 0.04, visorM[t], 0, 0.01, -0.125));
+    const S = this.sup;
+    if (S) {
+      if (S.h) { head.add(makeHat(S.h)); if (S.h === 5) helmet.visible = false; }
+      if (S.o) applySuit(dark, S.o);
+    }
     boxes.unshift(partBox(torso, [-0.255, 0, -0.16], [0.255, 0.64, 0.155], 'body'), partBox(torso, [-0.39, 0.57, -0.155], [0.39, 0.685, 0.155], 'body'),
       partBox(torso, [-0.185, 0.22, 0.13], [0.185, 0.615, 0.295], 'body'));   // chest, shoulders, backpack
     boxes.push(partBox(head, [-0.15, -0.125, -0.15], [0.15, 0.17, 0.17], 'head', true));
@@ -182,7 +189,7 @@ export class Avatar {
     // a muzzle flash, shown for a moment on each shot
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.T.glow, color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.6, 0.6, 1); this.flash.position.copy(this.muzzle); this.flash.visible = false; gun.add(this.flash);
-    this.tag = nameTag(this.name, this.look === 'alien' ? 0x7dff5a : TEAM_COLORS[t]); this.tag.position.y = 2.2; root.add(this.tag);
+    this.tag = nameTag(S ? '⭐' + this.name : this.name, this.look === 'alien' ? 0x7dff5a : S ? 0xffcf3a : TEAM_COLORS[t]); this.tag.position.y = 2.2; root.add(this.tag);
     this.game.scene.add(root);
   }
 
@@ -190,7 +197,7 @@ export class Avatar {
     const w = WEAPON_LIST[i] || 'smg';
     if (this.shownW === w) return;
     this.shownW = w;
-    if (!this.held[w]) { this.held[w] = heldModel(w); this.gun.add(this.held[w]); }
+    if (!this.held[w]) { this.held[w] = heldModel(w); if (this.sup && this.sup.w) applyFinish(this.held[w], this.sup.w, () => true); this.gun.add(this.held[w]); }
     for (const [k, m] of Object.entries(this.held)) m.visible = k === w;
   }
 

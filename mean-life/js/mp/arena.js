@@ -15,6 +15,7 @@ import { royaleMethods, DROP_Y } from './royale.js';
 import { invasionMethods } from './invasion.js';
 import { makeSign } from '../textures.js';
 import { LightPool } from './lightpool.js';
+import { myLook, parseLook } from '../supporters.js';
 
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Wee Jimmy', 'Senga', 'BREW-9', 'Mr. Wiggles', 'Big Tam', 'Morag', 'Rab C.', 'Jock', 'Seagull', 'Isla', 'Hamish', 'Fiona', 'Angus', 'Eilidh'];
@@ -562,9 +563,9 @@ const ARENA = {
     const savedName = localStorage.getItem('ml_name') || 'Douglas' + Math.floor(Math.random() * 90 + 10);
     menu.innerHTML = `
       <div class="logo">MEAN <span>LIFE</span></div>
-      <div class="tag">MULTIPLAYER · DEATHMATCH · CTF · KING OF THE HILL · BATTLE ROYALE</div>
+      <div class="tag">MULTIPLAYER · DEATHMATCH · CTF · KING OF THE HILL · BATTLE ROYALE · ALIEN INVASION</div>
       <div class="wrap">
-        <div class="panel"><div class="row"><label>Your name <input id="mpName" maxlength="16" value="${esc(savedName)}"></label><span id="mpStatus">Connecting…</span></div></div>
+        <div class="panel"><div class="row"><label>Your name <input id="mpName" maxlength="16" value="${esc(savedName)}"></label><span id="mpStatus">Connecting…</span>${G.openSupporter ? '<button class="mini supBtn" id="mpSupBtn">⭐ ' + (myLook() ? 'WARDROBE' : 'SUPPORTER PACK') + '</button>' : ''}</div></div>
         <div class="panel"><h3>GAMES BEING HOSTED</h3>
           <table id="mpGames"><thead><tr><th>GAME</th><th>HOST</th><th>PLAYERS</th><th>LINK</th><th></th></tr></thead><tbody><tr><td colspan="5" class="empty">Looking for games…</td></tr></tbody></table>
           <div class="row" style="margin-top:8px"><label>Join with a code <input id="mpCode" size="10" placeholder="game code"></label><button class="mini" id="mpCodeBtn">JOIN</button></div>
@@ -606,6 +607,7 @@ const ARENA = {
     $('mpMode').value = MODES[localStorage.getItem('ml_mode')] ? localStorage.getItem('ml_mode') : 'tdm';
     modeLimits();
     $('mpMode').addEventListener('change', modeLimits);
+    const sup = $('mpSupBtn'); if (sup) sup.addEventListener('click', () => G.openSupporter());
     $('mpCodeBtn').addEventListener('click', () => { const c = $('mpCode').value.trim().toLowerCase(); if (c) this.joinGame(c); });
     menu.addEventListener('click', (e) => { const id = e.target.dataset && e.target.dataset.join; if (id) this.joinGame(id); });
     // the pause menu's restart button leaves the match instead
@@ -660,7 +662,7 @@ const ARENA = {
     this.net.stopWatching();
     this.setupMatch();
     // my own player
-    const me = this.addEntity({ name: this.myName(), team: 0, local: true });
+    const me = this.addEntity({ name: this.myName(), team: 0, local: true, ck: myLook() });
     this.me = me.id; this.myTeam = 0;
     this.fillBots();
     if (this.G.toast) setTimeout(() => this.G.toast('You\'re hosting! Pause (Esc, or the menu button) and press INVITE FRIENDS to send your mates a link straight into this game.'), 2500);
@@ -700,7 +702,7 @@ const ARENA = {
     const r = await this.net.join(id);
     if (!r.ok) { st.textContent = r.why || 'Couldn\'t join that game.'; this.net.watchGames((l) => this.renderGames(l)); return; }
     this.welcomed = new Promise((res) => { this._welcome = res; });
-    const ask = () => this.net.send(id, { t: 'join', n: this.myName() }, true);
+    const ask = () => this.net.send(id, { t: 'join', n: this.myName(), ck: myLook() }, true);
     ask(); const again = setInterval(ask, 2000);
     const ok = await Promise.race([this.welcomed, new Promise(res => setTimeout(() => res(false), 15000))]);
     clearInterval(again);
@@ -762,20 +764,20 @@ const ARENA = {
   menuUrl() { return mpUrl({ map: MAP_KEY }); },
 
   // ---------- entities (host) ----------
-  addEntity({ name, team, local = false, bot = false, peer = null }) {
-    const e = { id: this.nextId++, name, team, local, bot, peer, hp: 100, alive: false, kills: 0, deaths: 0,
+  addEntity({ name, team, local = false, bot = false, peer = null, ck = '' }) {
+    const e = { id: this.nextId++, name, team, local, bot, peer, ck: typeof ck === 'string' ? ck.slice(0, 12) : '', hp: 100, alive: false, kills: 0, deaths: 0,
       pos: new THREE.Vector3(W, 0, H), yaw: 0, pitch: 0, crouch: false, w: 3, shots: 0, lastHurt: -99, protectT: 0, respawnAt: 0 };
     if (bot) Object.assign(e, { r: 0.33, h: 1.75, step: 0.4, vel: new THREE.Vector3(), ai: { path: null, pathT: 0, seeT: 0, target: null, react: 0, fireT: 0, burst: 0, strafe: 1, strafeT: 0, goal: null } });
     this.ents.set(e.id, e);
-    if (!local) this.ensureAvatar(e.id, name, team);
+    if (!local) this.ensureAvatar(e.id, name, team, e.ck);
     e.respawnAt = this.clock + (local ? 0 : 0.5 + Math.random());
     if (this.isBR() && this.brStart !== undefined && this.clock - this.brStart > 20) e.respawnAt = Infinity;   // (battle royale: wait for the next round)
     return e;
   },
-  ensureAvatar(id, name, team) {
+  ensureAvatar(id, name, team, ck = '') {
     let a = this.avatars.get(id);
-    if (a && (a.team !== team || a.name !== name)) { a.dispose(); this.G.extraTargets.splice(this.G.extraTargets.indexOf(a), 1); a = null; }
-    if (!a) { a = new Avatar(this.G, id, name, team, this.isInv() && team === 1 ? 'alien' : ''); a.alive = false; a.mesh.visible = false; this.avatars.set(id, a); this.G.extraTargets.push(a); }
+    if (a && (a.team !== team || a.name !== name || a.ck !== (ck || ''))) { a.dispose(); this.G.extraTargets.splice(this.G.extraTargets.indexOf(a), 1); a = null; }
+    if (!a) { a = new Avatar(this.G, id, name, team, this.isInv() && team === 1 ? 'alien' : '', ck); a.alive = false; a.mesh.visible = false; this.avatars.set(id, a); this.G.extraTargets.push(a); }
     a.setTeamView(this.ffa() ? -1 : this.myTeam);
     return a;
   },
@@ -796,7 +798,7 @@ const ARENA = {
     }
   },
   listing() { const humans = [...this.ents.values()].filter(e => !e.bot).length; return { name: this.gameName, host: this.ents.get(this.me).name, humans, bots: this.opts.bots, limit: this.opts.limit, map: MAP.name, mk: MAP_KEY, mo: this.mode() }; },
-  roster() { return [...this.ents.values()].map(e => [e.id, e.name, e.team, e.bot ? 1 : 0, e.kills, e.deaths]); },
+  roster() { return [...this.ents.values()].map(e => [e.id, e.name, e.team, e.bot ? 1 : 0, e.kills, e.deaths, e.ck || '']); },
   sendRoster() { this.send({ t: 'ro', r: this.roster(), sc: this.score }, true); this.renderBoard(); },
 
   removePeer(pid) {
@@ -820,7 +822,7 @@ const ARENA = {
       // make room: a bot on that team steps out
       const bot = [...this.ents.values()].reverse().find(e => e.bot && !e.alien && e.team === team);
       if (bot) { this.removeEntity(bot.id); }
-      const e = this.addEntity({ name: cleanName(m.n, 'Player'), team, peer: pid });
+      const e = this.addEntity({ name: cleanName(m.n, 'Player'), team, peer: pid, ck: m.ck });
       this.byPeer.set(pid, e.id);
       e.respawnAt = this.clock + 1;
       this.fillBots();
@@ -1451,9 +1453,9 @@ const ARENA = {
   },
   applyRoster(list) {
     this.ros = new Map();
-    for (const [id, name, team, bot, k, d] of list) {
-      this.ros.set(id, { id, name, team, bot: !!bot, k, d });
-      if (id !== this.me) this.ensureAvatar(id, name, team);
+    for (const [id, name, team, bot, k, d, ck] of list) {
+      this.ros.set(id, { id, name, team, bot: !!bot, k, d, ck: ck || '' });
+      if (id !== this.me) this.ensureAvatar(id, name, team, ck || '');
     }
     for (const id of [...this.avatars.keys()]) if (!this.ros.has(id)) this.dropAvatar(id);
   },
@@ -1564,16 +1566,18 @@ const ARENA = {
     if (note !== this._note) { this._note = note; this.noteEl.textContent = note; this.noteEl.style.color = '#' + new THREE.Color(TEAM_COLORS[myTeam]).getHexString(); }
   },
   rows() {
-    if (this.isHost) return [...this.ents.values()].map(e => ({ id: e.id, name: e.name, team: e.team, bot: e.bot, k: e.kills, d: e.deaths }));
+    if (this.isHost) return [...this.ents.values()].map(e => ({ id: e.id, name: e.name, team: e.team, bot: e.bot, k: e.kills, d: e.deaths, ck: e.ck }));
     return this.ros ? [...this.ros.values()] : [];
   },
+  // a name on the scoreboard: supporters' are gold, with a star
+  nameHtml(r) { return parseLook(r.ck) ? `<span style="color:#ffcf3a">⭐${esc(r.name)}</span>` : esc(r.name); },
   boardHtml(rows) {
     const col = (t) => '#' + new THREE.Color(TEAM_COLORS[t]).getHexString();
     if (this.isBR()) return this.brBoard(rows);
     if (this.isInv()) return this.invBoard(rows);
     return '<div class="cols">' + [0, 1].map(t => `<div><h4 style="color:${col(t)}">${TEAM_NAMES[t]} · ${this.score[t]}</h4>
       <div class="mpRow" style="color:#888;font-size:10px"><span>NAME</span><span class="k">K</span><span class="k">D</span><span></span></div>` +
-      rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${esc(r.name)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
+      rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${this.nameHtml(r)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
   },
   renderBoard() {
     if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(this.modeInfo().name)} · ${esc(MAP.name)} · ${this.isBR() ? 'last one standing' : this.isInv() ? 'survive ' + (this.opts.limit || 5) + ' waves' : 'first to ' + (this.opts ? this.opts.limit : 50) + ' ' + this.modeInfo().unit}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
