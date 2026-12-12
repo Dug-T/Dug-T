@@ -27,6 +27,45 @@ export const VGUNS = {
 const SHELL = { dmg: 150, radius: 5.5, speed: 45 };
 const KAMI_R = 9;
 
+// ---------- bumping into things ----------
+// A vehicle collides as a box that turns with it (its real shape), not as the square the rest of the
+// physics uses for players. Two boxes, each { x, z, c, s, w, l } (c, s: cos and sin of its yaw;
+// w, l: half its width and half its length): if they overlap, which way (and how far) pushes A out of B.
+function sat(A, B) {
+  let best = Infinity, bx = 0, bz = 0;
+  const dx = B.x - A.x, dz = B.z - A.z;
+  for (let i = 0; i < 4; i++) {
+    const ax = i === 0 ? A.c : i === 1 ? A.s : i === 2 ? B.c : B.s, az = i === 0 ? -A.s : i === 1 ? A.c : i === 2 ? -B.s : B.c;
+    const rA = A.w * Math.abs(A.c * ax - A.s * az) + A.l * Math.abs(A.s * ax + A.c * az);
+    const rB = B.w * Math.abs(B.c * ax - B.s * az) + B.l * Math.abs(B.s * ax + B.c * az);
+    const d = dx * ax + dz * az, o = rA + rB - Math.abs(d);
+    if (o <= 0) return null;
+    if (o < best) { best = o; const sg = d > 0 ? -1 : 1; bx = ax * sg; bz = az * sg; }
+  }
+  return [bx, bz, best];
+}
+const _A = { x: 0, z: 0, c: 1, s: 0, w: 1, l: 1 }, _B = { x: 0, z: 0, c: 1, s: 0, w: 1, l: 1 };
+
+// ---------- the looks: headlights (at night), tyre marks, burnt-out wrecks ----------
+const HEADLIGHTS = { jeep: [0.6, 1.02, -1.91], barbie: [0.6, 0.95, -1.93], tank: [0.6, 1.1, -2.6] };
+const GROUND_DUST = { snow: [0.93, 0.96, 1], ground: [0.45, 0.36, 0.26], road: [0.55, 0.55, 0.56] };
+const TRACK_TINT = { snow: 0x4c5466, ground: 0x1e1610, road: 0x18181a };
+const CHAR = new THREE.MeshStandardMaterial({ color: 0x1b1816, roughness: 0.95, metalness: 0.2 });
+const EMBER = new THREE.MeshStandardMaterial({ color: 0x2a1408, emissive: 0xff5a10, emissiveIntensity: 0.6, roughness: 0.9 });
+let beamGeo = null, poolGeo = null;
+function addHeadlights(g, type, T) {
+  const at = HEADLIGHTS[type]; if (!at) return null;
+  beamGeo ||= (() => { const c = new THREE.ConeGeometry(1.5, 10, 20, 1, true); c.translate(0, -5, 0); c.rotateX(Math.PI / 2); return c; })();
+  poolGeo ||= (() => { const pl = new THREE.PlaneGeometry(3.2, 6); pl.rotateX(-Math.PI / 2); return pl; })();
+  const beamM = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const poolM = new THREE.MeshBasicMaterial({ map: T.glow, color: 0xffe8b0, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lights = new THREE.Group(); lights.userData.fx = true;
+  for (const sx of [-1, 1]) { const b = new THREE.Mesh(beamGeo, beamM); b.position.set(sx * at[0], at[1], at[2]); b.rotation.x = -0.1; lights.add(b); }
+  const pool = new THREE.Mesh(poolGeo, poolM); pool.position.set(0, 0.04, at[2] - 4.2); lights.add(pool);
+  g.add(lights);
+  return lights;
+}
+
 // ---------- models ----------
 const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: o.r ?? 0.6, metalness: o.m ?? 0.2, emissive: o.e ?? 0, transparent: !!o.t, opacity: o.t ?? 1 });
 const MAT = {
@@ -205,6 +244,9 @@ class Vehicle {
       this.flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.G.T.glow, color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       this.flame.scale.set(1.6, 2.6, 1); this.flame.position.y = -0.5; this.flame.visible = false; m.rocket.children[0].add(this.flame);
     }
+    this.mesh.rotation.order = 'YXZ';   // (so it can rock on its springs)
+    this.pitchV = 0; this.rollV = 0; this.spdV = 0; this.trackD = 0;
+    if (V.night && !this.def.rocket) this.lights = addHeadlights(this.mesh, type, this.G.T);
     this.col = this.G.physics.add([0, 0, 0], [0, 0, 0], 'enemybody', this);
     this.body = { pos: this.tp, r: this.def.r, h: this.def.h, step: 0.5, self: this.col };
     this.place();
@@ -240,7 +282,7 @@ class Vehicle {
         r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.dir());
         r.position.copy(this.dir()).multiplyScalar(-1.6);
       } else { r.position.set(0, 0.25, 0); r.quaternion.identity(); }
-    } else this.mesh.rotation.set(0, this.yaw, 0);
+    } else this.mesh.rotation.set(this.pitchV, this.yaw, this.rollV);
   }
   hitboxes() {
     if (!this.alive || this.V.isMine(this) || this.V.friendly(this)) return [];
@@ -264,6 +306,47 @@ class Vehicle {
     this.G.fx.sparks(q.x, q.y, q.z, 4);
     if (Math.random() < 0.3) this.G.sound.play('clank', q);
   }
+  // exhaust, spray from the wheels, tyre marks, rocking on its springs, and smoke and fire when it's hurt
+  looks(dt, moved) {
+    const G = this.G, fx = G.fx, D = this.def, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const fwd = (moved / Math.max(dt, 1e-3)) * (this._fs ?? 1), sp = Math.abs(fwd);
+    const acc = (fwd - this.spdV) / Math.max(dt, 1e-3); this.spdV = fwd;
+    const yr = (this.yaw - (this._yw ?? this.yaw)) / Math.max(dt, 1e-3); this._yw = this.yaw;
+    // springs: the nose lifts when it speeds up and dips when it brakes; it leans out on the turns
+    const k = Math.min(1, dt * 6), soft = D.armored ? 0.35 : 1;
+    this.pitchV += (Math.max(-0.07, Math.min(0.07, acc * 0.006 * soft)) - this.pitchV) * k;
+    this.rollV += (Math.max(-0.08, Math.min(0.08, -yr * sp * 0.006 * soft)) - this.rollV) * k;
+    if (sp > 6 && !D.armored) this.pitchV += (Math.random() - 0.5) * 0.008;   // (bumpy ground)
+    const L = G.level, th = L.theme[L.idx(Math.floor(this.pos.x / 2), Math.floor(this.pos.z / 2))] || 'ground';
+    const back = D.hb[2] * 0.72, side = D.hb[0] - 0.25, onGround = this.pos.y < 0.15;
+    // exhaust
+    if (sp > 1 && Math.random() < dt * 10) {
+      const b = D.hb[2] + 0.1;
+      fx.norm.spawn(this.pos.x + s * b, this.pos.y + 0.6, this.pos.z + c * b, s * 0.5, 0.6, c * 0.5, 0.4, 0.4, 0.42, 0.35, 0.2, 0.8, 1.0, -0.3, 1);
+    }
+    // spray from the wheels (snow, dirt or road grit)
+    if (onGround && sp > 3) {
+      const col = GROUND_DUST[th] || GROUND_DUST.ground, n = Math.min(3, sp * dt * 2.2 + Math.random() * 0.6) | 0;
+      for (let i = 0; i < n; i++) {
+        const sx = Math.random() < 0.5 ? -1 : 1, wx = this.pos.x + c * sx * side + s * back, wz = this.pos.z - s * sx * side + c * back;
+        const kick = sp * 0.18;
+        fx.norm.spawn(wx, 0.15, wz, s * kick + (Math.random() - 0.5) * 1.5, 0.8 + Math.random() * 1.5, c * kick + (Math.random() - 0.5) * 1.5, col[0], col[1], col[2], 0.55, 0.15, 0.7 + sp * 0.03, 0.7 + Math.random() * 0.5, th === 'snow' ? 1.5 : 0.6, 1.4);
+      }
+    }
+    // tyre (or track) marks
+    if (onGround) {
+      this.trackD += moved;
+      if (this.trackD > 0.45) { this.trackD = 0; for (const sx of [-1, 1]) this.V.mark(this.pos.x + c * sx * side + s * back, this.pos.z - s * sx * side + c * back, this.yaw, D.armored ? 0.62 : 0.3, th); }
+    }
+    // hurt: smoke from the engine, then fire
+    const hpK = this.hp / D.hp;
+    if (hpK < 0.5) {
+      const ex = this.pos.x - s * D.hb[2] * 0.55, ez = this.pos.z - c * D.hb[2] * 0.55, ey = this.pos.y + D.hb[1] * 0.75;
+      if (Math.random() < dt * (hpK < 0.25 ? 16 : 7)) { const g = 0.12 + Math.random() * 0.12; fx.norm.spawn(ex, ey, ez, (Math.random() - 0.5) * 0.6, 1.3, (Math.random() - 0.5) * 0.6, g, g, g, 0.6, 0.3, 1.6, 1.8, -0.7, 1); }
+      if (hpK < 0.25 && Math.random() < dt * 22) fx.add.spawn(ex + (Math.random() - 0.5) * 0.6, ey, ez + (Math.random() - 0.5) * 0.6, 0, 1.6 + Math.random(), 0, 1, 0.45 + Math.random() * 0.3, 0.1, 1, 0.35, 0.08, 0.35 + Math.random() * 0.2, -1.5, 1);
+    }
+    if (this.lights) this.lights.visible = this.alive;
+  }
   frame(dt, local) {
     if (!local) {
       // smooth towards the latest state
@@ -277,15 +360,12 @@ class Vehicle {
     if (m.wheels && moved > 0) {
       const fwd = (this.pos.x - (this._lx ?? this.pos.x)) * -Math.sin(this.yaw) + (this.pos.z - (this._lz ?? this.pos.z)) * -Math.cos(this.yaw);
       for (const w of m.wheels) w.rotation.x -= (fwd >= 0 ? 1 : -1) * moved / 0.4;
+      this._fs = fwd >= 0 ? 1 : -1;
     }
     this._lx = this.pos.x; this._lz = this.pos.z;
     if (m.yaw) { m.yaw.rotation.y = this.aimYaw - this.yaw; m.pitch.rotation.x = Math.max(-0.35, Math.min(0.7, this.aimPitch)); }
     if (this.recoil > 0 && m.pitch) { this.recoil = Math.max(0, this.recoil - dt * 3); m.pitch.position.z = (this.type === 'tank' ? -0.85 : 0) + this.recoil * 0.3; }
-    // smoke from the exhaust when it's going
-    if (this.alive && !this.def.rocket && moved / Math.max(dt, 1e-3) > 1 && Math.random() < dt * 10) {
-      const c = Math.cos(this.yaw), s = Math.sin(this.yaw), back = this.def.hb[2] + 0.1;
-      this.G.fx.norm.spawn(this.pos.x + s * back, this.pos.y + 0.6, this.pos.z + c * back, s * 0.5, 0.6, c * 0.5, 0.4, 0.4, 0.42, 0.35, 0.2, 0.8, 1.0, -0.3, 1);
-    }
+    if (this.alive && !this.def.rocket) this.looks(dt, moved);
     if (this.def.rocket) {
       this.flame.visible = this.flying;
       if (this.flying) {
@@ -304,6 +384,15 @@ export class Vehicles {
   constructor(G, arena, specs, opts = {}) {
     this.G = G; this.A = arena; this.list = []; this.my = null; this.cd = 0; this.camOff = 0; this.camIdle = 0;
     this.top = opts.outdoor ? 32 : 20;   // how high a kamikaze rocket climbs
+    this.night = !!opts.night;
+    // tyre marks: a ring of little flat quads on the ground (the oldest are reused)
+    const tg = new THREE.PlaneGeometry(1, 0.46); tg.rotateX(-Math.PI / 2);
+    this.marks = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 700);
+    this.marks.frustumCulled = false; this.markI = 0;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < 700; i++) this.marks.setMatrixAt(i, zero);
+    this.marks.setColorAt(0, new THREE.Color(0xffffff)); G.scene.add(this.marks);
+    this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._col = new THREE.Color();
+    this.husks = [];
     this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
     specs.forEach((s, i) => this.list.push(new Vehicle(this, i + 1, s.type, s)));
     for (const v of this.list) G.extraTargets.push(v);
@@ -350,6 +439,154 @@ export class Vehicles {
   // ---- every frame: draw them, and move the one I'm in ----
   tick(dt) {
     for (const v of this.list) v.frame(dt, this.isMine(v) && this.my.s === 0);
+    this.huskTick(dt);
+    // driving fast: the view widens a little (and settles back when you slow down or get out)
+    const cam = this.G.camera, v = this.my && this.my.s === 0 ? this.mine() : null;
+    const want = v && !v.def.rocket ? 75 + Math.min(1, Math.abs(v.spd) / v.def.max) * 11 : 75;
+    if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * 3); if (Math.abs(cam.fov - want) < 0.06) cam.fov = want; cam.updateProjectionMatrix(); }
+  }
+
+  // a tyre mark on the ground
+  mark(x, z, yaw, w, theme) {
+    const i = this.markI = (this.markI + 1) % 700;
+    this._q.setFromAxisAngle(this._v.set(0, 1, 0), yaw);
+    this._m4.compose(this._w.set(x, this.G.physics.floorY + 0.02, z), this._q, this._v.set(w, 1, 1));
+    this.marks.setMatrixAt(i, this._m4); this.marks.setColorAt(i, this._col.set(TRACK_TINT[theme] || TRACK_TINT.ground));
+    this.marks.instanceMatrix.needsUpdate = true; this.marks.instanceColor.needsUpdate = true;
+  }
+  // what's left of a vehicle that blew up: a burnt shell that smoulders until the vehicle comes back
+  husk(v) {
+    if (v.def.rocket || (v._huskT && this.G.time - v._huskT < 2)) return;
+    v._huskT = this.G.time;
+    const h = v.mesh.clone(true); h.visible = true;
+    h.traverse(o => {
+      if (o.userData.fx || o.isSprite) { o.visible = false; return; }
+      if (o.isMesh) { if (o.material.transparent) o.visible = false; else o.material = Math.random() < 0.15 ? EMBER : CHAR; }
+    });
+    h.position.copy(v.pos); h.position.y -= 0.12;
+    h.rotation.set((Math.random() - 0.5) * 0.12, v.yaw + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.16, 'YXZ');
+    this.G.scene.add(h);
+    this.husks.push({ g: h, v, t: 0 });
+    this.G.fx.splat(v.pos.x, v.pos.z, 0x0e0b09, v.def.armored ? 4.5 : 3.6, 0.85);
+  }
+  huskTick(dt) {
+    const fx = this.G.fx;
+    for (const h of [...this.husks]) {
+      h.t += dt;
+      const p = h.g.position, gone = h.v.alive || h.t > 30;
+      if (gone) { h.sink = (h.sink || 0) + dt; p.y -= dt * 1.2; if (h.sink > 1.6) { this.G.scene.remove(h.g); this.husks.splice(this.husks.indexOf(h), 1); } continue; }
+      // a column of black smoke, and flames for the first few seconds
+      if (Math.random() < dt * (h.t < 10 ? 14 : 6)) { const g = 0.08 + Math.random() * 0.1; fx.norm.spawn(p.x + (Math.random() - 0.5) * 1.2, p.y + 1.4, p.z + (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.5, 1.6 + Math.random(), (Math.random() - 0.5) * 0.5, g, g, g, 0.7, 0.5, 2.6, 2.8, -0.5, 0.8); }
+      if (h.t < 8 && Math.random() < dt * 30) fx.add.spawn(p.x + (Math.random() - 0.5) * 1.6, p.y + 0.8 + Math.random() * 0.6, p.z + (Math.random() - 0.5) * 1.6, 0, 2 + Math.random() * 1.5, 0, 1, 0.4 + Math.random() * 0.35, 0.08, 1, 0.5, 0.1, 0.45, -1.5, 1);
+      if (h.t < 8 && Math.random() < dt * 4) fx.flash(p.x, p.y + 1.2, p.z, 0xff7a20, 10, 0.2);
+    }
+  }
+
+  // ---- moving a vehicle: it slides along walls instead of stopping dead, rolls through lamp posts and
+  // flag poles, and the tank rolls over sandbags and logs. Returns the contact that faced the move most
+  // squarely: { n: [x, z] (the push out), into (0 grazing .. 1 head on), x, z (where it touched) } or null.
+  moveVeh(v, dx, dz) {
+    const ph = this.G.physics, D = v.def, p = v.tp, A = _A, B = _B;
+    A.w = D.hb[0] * 0.95; A.l = D.hb[2] * 0.95;
+    const reach = Math.hypot(A.w, A.l) + 0.1, climb = D.armored ? 1.05 : 0.35;
+    const len = Math.hypot(dx, dz), mx = len ? dx / len : 0, mz = len ? dz / len : 0;
+    let hit = null;
+    const touch = (r) => {
+      const into = -(mx * r[0] + mz * r[1]);
+      if (!hit || into > hit.into) {
+        const ext = A.w * Math.abs(A.c * r[0] - A.s * r[1]) + A.l * Math.abs(A.s * r[0] + A.c * r[1]);
+        hit = { n: [r[0], r[1]], into, x: p.x - r[0] * (ext + 0.3), z: p.z - r[1] * (ext + 0.3) };
+      }
+    };
+    const steps = Math.max(1, Math.ceil(len / 0.25));
+    A.c = Math.cos(v.yaw); A.s = Math.sin(v.yaw);
+    for (let i = 0; i < steps; i++) {
+      p.x += dx / steps; p.z += dz / steps;
+      for (let it = 0; it < 3; it++) {
+        let pushed = false;
+        A.x = p.x; A.z = p.z;
+        for (const c of ph.colliders) {
+          if (!c.active || c === v.col || c.type === 'enemybody' || c.type === 'trigger') continue;
+          if (c.mn[0] > p.x + reach || c.mx[0] < p.x - reach || c.mn[2] > p.z + reach || c.mx[2] < p.z - reach) continue;
+          if (c.mx[1] <= p.y + climb || c.mn[1] >= p.y + D.h) continue;
+          const wx = (c.mx[0] - c.mn[0]) / 2, wz = (c.mx[2] - c.mn[2]) / 2;
+          if (wx < 0.15 && wz < 0.15) continue;   // (lamp posts and flag poles)
+          B.x = c.mn[0] + wx; B.z = c.mn[2] + wz; B.c = 1; B.s = 0; B.w = wx; B.l = wz;
+          const r = sat(A, B); if (!r) continue;
+          p.x += r[0] * r[2]; p.z += r[1] * r[2]; A.x = p.x; A.z = p.z; pushed = true; touch(r);
+        }
+        for (const o of this.list) {
+          if (o === v || !o.alive || o.flying) continue;
+          if (Math.abs(o.pos.x - p.x) > reach + 3 || Math.abs(o.pos.z - p.z) > reach + 3) continue;
+          B.x = o.pos.x; B.z = o.pos.z; B.c = Math.cos(o.yaw); B.s = Math.sin(o.yaw); B.w = o.def.hb[0]; B.l = o.def.hb[2];
+          const r = sat(A, B); if (!r) continue;
+          p.x += r[0] * r[2]; p.z += r[1] * r[2]; A.x = p.x; A.z = p.z; pushed = true; touch(r);
+        }
+        if (!pushed) break;
+      }
+    }
+    return hit;
+  }
+  // would it fit here (facing this way)? (for getting it unstuck)
+  fits(v, x, z, yaw) {
+    const ph = this.G.physics, D = v.def, A = _A, B = _B, L = this.G.level;
+    const ci = Math.floor(x / 2), cj = Math.floor(z / 2);
+    if (ci < 1 || cj < 1 || ci >= L.W - 1 || cj >= L.H - 1 || L.grid[L.idx(ci, cj)] !== 1 || L.hazard[L.idx(ci, cj)]) return false;
+    if (this.A.houses && this.A.houses.near(x, z, Math.hypot(D.hb[0], D.hb[2]))) return false;
+    return !this.overlaps(v, x, z, yaw, 0.3);
+  }
+  // does it overlap anything here? (pad: extra room round it)
+  overlaps(v, x, z, yaw, pad = 0) {
+    const ph = this.G.physics, D = v.def, A = _A, B = _B;
+    A.x = x; A.z = z; A.c = Math.cos(yaw); A.s = Math.sin(yaw); A.w = D.hb[0] * 0.95 + pad; A.l = D.hb[2] * 0.95 + pad;
+    const reach = Math.hypot(A.w, A.l) + 0.1, climb = D.armored ? 1.05 : 0.35, y = this.G.physics.floorY;
+    for (const c of ph.colliders) {
+      if (!c.active || c === v.col || c.type === 'enemybody' || c.type === 'trigger') continue;
+      if (c.mn[0] > x + reach || c.mx[0] < x - reach || c.mn[2] > z + reach || c.mx[2] < z - reach) continue;
+      if (c.mx[1] <= y + climb || c.mn[1] >= y + D.h) continue;
+      const wx = (c.mx[0] - c.mn[0]) / 2, wz = (c.mx[2] - c.mn[2]) / 2;
+      if (pad === 0 && wx < 0.15 && wz < 0.15) continue;
+      B.x = c.mn[0] + wx; B.z = c.mn[2] + wz; B.c = 1; B.s = 0; B.w = wx; B.l = wz;
+      if (sat(A, B)) return true;
+    }
+    for (const o of this.list) {
+      if (o === v || !o.alive || o.flying) continue;
+      B.x = o.pos.x; B.z = o.pos.z; B.c = Math.cos(o.yaw); B.s = Math.sin(o.yaw); B.w = o.def.hb[0]; B.l = o.def.hb[2];
+      if (sat(A, B)) return true;
+    }
+    return false;
+  }
+  // stuck: hop to the nearest place it fits, facing the way it was (or round to the side, or back)
+  unstick(v) {
+    for (let r = 1; r <= 14; r += 0.75) {
+      const n = Math.max(8, Math.round(r * 5));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, x = v.tp.x + Math.cos(a) * r, z = v.tp.z + Math.sin(a) * r;
+        for (const dy of [0, Math.PI / 2, -Math.PI / 2, Math.PI]) {
+          const yaw = v.yaw + dy;
+          if (!this.fits(v, x, z, yaw)) continue;
+          const fx = this.G.fx;
+          fx.dust(v.tp.x, 0.6, v.tp.z, 0, 1, 0);
+          v.tp.set(x, this.G.physics.floorY, z); v.pos.copy(v.tp); v.yaw = v.ty = yaw; v.spd = 0; v.vy = 0; v.place();
+          fx.dust(x, 0.6, z, 0, 1, 0); fx.flash(x, 1, z, 0xffffff, 8, 0.15);
+          this.G.sound.play('gravDrop', v.pos);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  // a hard knock: sparks and dust where it hit
+  bumpFx(v, hit) {
+    const fx = this.G.fx, y = v.tp.y + 0.7;
+    fx.sparks(hit.x, y, hit.z, 10, hit.n[0], 0.3, hit.n[1]);
+    fx.dust(hit.x, y, hit.z, hit.n[0], 0.2, hit.n[1]);
+  }
+  // up and down: it falls to the ground
+  dropVeh(v, dt) {
+    const fy = this.G.physics.floorY;
+    v.vy -= 20 * dt; v.tp.y += v.vy * dt;
+    if (v.tp.y <= fy) { v.tp.y = fy; v.vy = 0; }
   }
 
   // ---- the host: wrecks come back, empty vehicles roll to a stop, sludge eats them, rockets turn up ----
@@ -362,10 +599,9 @@ export class Vehicles {
       }
       if (!v.seats[0] && !v.def.rocket) {
         v.spd *= Math.max(0, 1 - dt * 2); if (Math.abs(v.spd) < 0.1) v.spd = 0;
-        v.vy -= 20 * dt;
-        const res = G.physics.move(v.body, -Math.sin(v.yaw) * v.spd * dt, v.vy * dt, -Math.cos(v.yaw) * v.spd * dt);
-        if (res.down) v.vy = 0;
-        if (res.x || res.z) v.spd = 0;
+        const hit = this.moveVeh(v, -Math.sin(v.yaw) * v.spd * dt, -Math.cos(v.yaw) * v.spd * dt);
+        this.dropVeh(v, dt);
+        if (hit && hit.into > 0.3) v.spd = 0;
         v.ty = v.yaw;
       }
       const ci = L.idx(Math.floor(v.tp.x / 2), Math.floor(v.tp.z / 2));
@@ -436,7 +672,8 @@ export class Vehicles {
     if (D.rocket) keys = T ? 'Drag to steer on the way down' : 'Mouse (or WASD) to steer on the way down';
     else if (this.my.s === 0) keys = T ? 'Joystick: drive · JUMP: horn · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · E: get out';
     else keys = `${VGUNS[D.gun].name} · ` + (T ? 'FIRE: shoot · USE: get out' : 'Click: shoot · E: get out');
-    this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>`;
+    this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${T ? 'RELOAD' : 'R'} to get free</div>` : '');
+    this._stuckShown = false; this._stk = null;
     this.hint.classList.add('show'); this._hp = -1;
   }
 
@@ -461,17 +698,30 @@ export class Vehicles {
       v.spd += Math.max(-a, Math.min(a, target - v.spd));
     } else { v.spd *= Math.max(0, 1 - dt * 1.4); if (Math.abs(v.spd) < 0.15) v.spd = 0; }
     const sf = D.pivotTurn ? (Math.abs(v.spd) < 0.5 ? 1 : Math.sign(v.spd)) : Math.max(-1, Math.min(1, v.spd / 4));
-    v.yaw += -st * D.turn * dt * sf; v.ty = v.yaw;
-    v.vy -= 20 * dt;
+    // turning: not if it would swing the nose (or tail) into something (unless it's already wedged)
+    const ny = v.yaw - st * D.turn * dt * sf;
+    if (st && ny !== v.yaw && this.overlaps(v, v.tp.x, v.tp.z, ny) && !this.overlaps(v, v.tp.x, v.tp.z, v.yaw)) { /* blocked */ } else v.yaw = ny;
+    v.ty = v.yaw;
     const before = Math.abs(v.spd);
-    const res = G.physics.move(v.body, -Math.sin(v.yaw) * v.spd * dt, v.vy * dt, -Math.cos(v.yaw) * v.spd * dt);
-    if (res.down) v.vy = 0;
-    if (res.x || res.z) {
-      if (before > 6) { G.sound.play('crate', v.tp); G.shake = Math.max(G.shake, Math.min(0.8, before * 0.04)); }
+    const hit = this.moveVeh(v, -Math.sin(v.yaw) * v.spd * dt, -Math.cos(v.yaw) * v.spd * dt);
+    this.dropVeh(v, dt);
+    if (hit && hit.into > 0.05) {
+      const hard = hit.into * before;   // (how hard it hit)
+      if (hard > 5 && (this._bumpT || 0) <= 0) { G.sound.play('crate', v.tp); G.shake = Math.max(G.shake, Math.min(0.8, hard * 0.05)); this._bumpT = 0.4; this.bumpFx(v, hit); }
       // driving into a building's wall: the tank goes through, the cars dent it (or break it, fast enough)
-      if (before > 3 && G.ramWorld) { const r = v.body.r + 0.5; G.ramWorld(v.tp.x - Math.sin(v.yaw) * Math.sign(v.spd || 1) * r, v.tp.z - Math.cos(v.yaw) * Math.sign(v.spd || 1) * r, 1.0, before * (D.armored ? 70 : 22)); }
-      v.spd *= -0.2;
+      if (hard > 3 && G.ramWorld) G.ramWorld(hit.x, hit.z, 0.9, hard * (D.armored ? 70 : 22));
+      // head on: it stops (with a little bounce); at an angle it slides along, losing some speed
+      if (hit.into > 0.75) v.spd *= -0.15;
+      else v.spd *= Math.max(0, 1 - hit.into * dt * 9);
     }
+    this._bumpT = (this._bumpT || 0) - dt;
+    // stuck? (trying to go, and getting nowhere): offer a way out
+    const k = this._stk ||= { t: 0, x: v.tp.x, z: v.tp.z };
+    if (Math.hypot(v.tp.x - k.x, v.tp.z - k.z) > 0.8) { k.t = 0; k.x = v.tp.x; k.z = v.tp.z; }
+    else if (thr || st) k.t += dt;
+    const stuck = k.t > 2;
+    if (stuck !== !!this._stuckShown) { this._stuckShown = stuck; const e = this.hint.querySelector('.stuck'); if (e) e.style.display = stuck ? 'block' : 'none'; }
+    if (input.reload && k.t > 0.8 && this.unstick(v)) { k.t = 0; k.x = v.tp.x; k.z = v.tp.z; }
     v.pos.copy(v.tp);
     if (input.jump && !this._horn) G.sound.play(D.horn, v.pos);
     this._horn = input.jump;
@@ -640,6 +890,7 @@ export class Vehicles {
     G.sound.play('explosion', p);
     G.shake = Math.max(G.shake, 1.5 / (1 + G.player.pos.distanceTo(p) * 0.15));
     for (let i = 0; i < 12; i++) G.fx.norm.spawn(p.x, p.y + 1, p.z, (Math.random() - 0.5) * 8, 4 + Math.random() * 6, (Math.random() - 0.5) * 8, 0.15, 0.15, 0.15, 1, 0.3, 0.5, 1.5, 9, 0.5);
+    this.husk(v);
     if (this.isMine(v)) this.leaveLocal(null);
   }
   blastFx(x, y, z) {

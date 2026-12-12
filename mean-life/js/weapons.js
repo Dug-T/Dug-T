@@ -459,8 +459,9 @@ export class Weapons {
       if (p.live && hitE) { hitE.hurt(p.D.dmg, p.vel.x / p.D.speed, p.vel.z / p.D.speed, 'body', { x, y, z }, { pie: true, raw: true }); if (g.showHit) g.showHit(false); }
       return;
     }
-    // a rocket: explode
+    // a rocket: explode (and scorch the ground)
     g.fx.explosion(x, y, z, 0.8);
+    if (y < 0.8) g.fx.splat(x, z, 0x100c0a, (p.D.radius || 4) * 0.45, 0.8);
     g.sound.play('explosion', { x, z });
     const pd = Math.hypot(P.pos.x - x, P.pos.y + 0.9 - y, P.pos.z - z), R = p.D.radius;
     g.shake = Math.max(g.shake, 1.2 / (1 + pd * 0.25));

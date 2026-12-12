@@ -258,6 +258,20 @@ export class Houses {
     p.base ||= p.mat.color.clone();
     p.mat.color.copy(p.base).multiplyScalar(k);
   }
+  // a bullet hole, stuck to the piece (so it goes when the piece goes)
+  hole(p, at) {
+    if (!p || !p.mesh || p.broken || p.kind === 'glass' || p.kind === 'door' || !p.mesh.parent) return;
+    this.holeGeo ||= new THREE.CircleGeometry(0.035, 7);
+    this.holeMat ||= new THREE.MeshBasicMaterial({ color: 0x1c1a18, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    p.holes ||= [];
+    let h = p.holes.length >= 14 ? p.holes.shift() : null;
+    if (!h) { h = new THREE.Mesh(this.holeGeo, this.holeMat); p.mesh.add(h); }
+    p.holes.push(h);
+    const m = p.mesh.position, s = 0.7 + Math.random() * 0.6;
+    h.position.set(at.x - m.x + at.nx * 0.01, at.y - m.y + at.ny * 0.01, at.z - m.z + at.nz * 0.01);
+    h.lookAt(h.position.x + at.nx + m.x, h.position.y + at.ny + m.y, h.position.z + at.nz + m.z);
+    h.scale.set(s, s, s); h.visible = true;
+  }
   // an explosion: everything near it takes damage (walls get the worst of it)
   blast(x, y, z, R, dmg) {
     const src = { x, y, z };
@@ -406,6 +420,7 @@ export class Houses {
   reset() {
     for (const p of this.pieces) {
       p.broken = false; p.hp = p.max; p.seen = 0; p.mesh.visible = true; p.col.active = true;
+      if (p.holes) for (const h of p.holes) h.visible = false;
       if (p.base) p.mat.color.copy(p.base);
     }
     for (const D of this.doors) { D.state = 1; D.ang = 0; D.pivot.visible = true; D.piece.col.active = true; D.lampM.color.set(0x40ff70); }
