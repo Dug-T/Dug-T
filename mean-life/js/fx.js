@@ -206,6 +206,11 @@ export class FX {
     t.m.position.copy(from); t.m.lookAt(from.x - t.d.x, from.y - t.d.y, from.z - t.d.z);
     t.m.material.color.set(color); t.m.visible = true; t.m.scale.set(1, 1, 0.01);
   }
+  // a soft cloud of mist (a headshot)
+  mist(x, y, z, color, n = 8) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < n; i++) this.norm.spawn(x, y, z, R(1.2), R(0.8) + 0.3, R(1.2), c.r, c.g, c.b, 0.5, 0.12, 0.6, 0.5 + Math.random() * 0.3, 1, 3);
+  }
   // chips of wall flying off where a bullet lands, falling to the floor
   chips(x, y, z, nx, ny, nz, n = 4) {
     for (let i = 0; i < n; i++) {

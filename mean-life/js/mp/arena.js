@@ -12,7 +12,7 @@ import { WDEFS, EXTRA } from '../weapons.js';
 import { Vehicles, VDEFS } from './vehicles.js';
 
 const TEAM_SIZE = 6;
-const BOT_NAMES = ['Gary', 'Pam', 'Kev', 'Rosa', 'BREW-9', 'Mr. Wiggles', 'Rubber Chicken', 'Marsh (clone)', 'Night Guard', 'The Mop', 'Seagull', 'Clipboard'];
+const BOT_NAMES = ['Gary', 'Pam', 'Wee Jimmy', 'Senga', 'BREW-9', 'Mr. Wiggles', 'Big Tam', 'Morag', 'Rab C.', 'Jock', 'Seagull', 'Isla'];
 const SNAP_EVERY = 1 / 15;
 // what bots say: when they get a kill (about the victim, {v}), when they die, when they respawn, when they get pied,
 // and now and then for no reason at all
@@ -27,6 +27,23 @@ const TAUNTS = {
   idle: ['Anyone seen my rubber chicken?', 'Is it snack time yet?', 'I can smell your fear. Also burgers.', 'Come out, come out, wherever you are!', 'I\'m not camping, I\'m guarding.',
     'Which way is the enemy? Asking for a friend.', 'Who keeps leaving pies everywhere?'],
 };
+// ...and the bots' Scottish side, which comes out more often than not
+const SCOTS = {
+  kill: ['Awa\' an\' bile yer heid, {v}!', 'Ya dancer! Get it up ye, {v}!', 'That\'s you telt, {v}.', '{v}, ye\'re aboot as much use as a chocolate teapot.',
+    'Pure dead brilliant, that.', 'Haud yer wheesht and respawn, {v}.', 'Did ye leave yer aim in Greggs, {v}?', 'Ye\'ve been well and truly skelped, {v}!',
+    'Gie\'s a break, {v}, that was too easy.', 'My granny shoots better than you, {v}, and she\'s ninety-three and blind in one eye.', 'Get tae, {v}!',
+    'Absolute scenes!', 'Away ye go, {v}. Shoo!', 'That\'s a square go and ye lost it, {v}.', 'Somebody phone {v}\'s maw.', 'Och, {v}, ye big numpty!',
+    'I\'ve seen better shooting at a fairground in Largs, {v}.'],
+  die: ['Ah, ya wee scunner!', 'Ma heid\'s mince!', 'That\'s no\' fair, I wisnae ready!', 'Jings, crivvens, help ma boab!', 'Och, away an\' raffle yersel\'!',
+    'I\'m pure ragin\'!', 'Ye jammy wee so-and-so!', 'I\'ll be back. Efter a fish supper.', 'Ah, ma good jaiket!', 'Somebody tell ma maw I wis brave. Ish.'],
+  spawn: ['Right. Nae mair Mr Nice Bot.', 'Ah\'m back, ya beauty!', 'Who\'s for a square go?', 'Gonnae no\' dae that again? Ta.', 'Fuelled by Irn-Bru and spite.',
+    'Haw! Did ye miss me?', 'Let\'s get tore in!'],
+  pie: ['Ma een! Ma een! It\'s custard!', 'Is that a tattie scone? No, it\'s a PIE!', 'Ye\'ve gone an\' ruined ma tea!', 'Whit\'s this? A wee steak bake?', 'Pure honkin\'!'],
+  idle: ['It\'s baltic oot here.', 'Anybody got a tablet? The sweetie kind, no\' the computer.', 'Is it no\' time for a wee cuppa?', 'Ah could murder a deep-fried Mars bar.',
+    'Whaur\'s the enemy? Ah\'m no\' lookin\' very hard.', 'Ah\'m no\' campin\', ah\'m haein\' a wee seat.', 'Bonnie day for it. Well. Dreich, but bonnie.',
+    'Mind and keep yer heid doon, folks.', 'Whit\'s fur ye\'ll no\' go by ye.', 'Who\'s nicked ma bagpipes?', 'If ye see a haggis, dinnae let it get away.'],
+};
+for (const k in SCOTS) TAUNTS[k] = TAUNTS[k].concat(SCOTS[k], SCOTS[k]);   // (twice: Scots lines come up about two times in three)
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // what bots carry (picked at random each time they spawn), and how they use it:

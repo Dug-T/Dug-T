@@ -38,10 +38,10 @@ function heldModel(w) {
 
 const geo = {};
 const G = (k, f) => (geo[k] ||= f());
-const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.7, metalness: 0.3 });
-const skin = new THREE.MeshStandardMaterial({ color: 0xc8987a, roughness: 0.8 });
+const darkM = new THREE.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.7, metalness: 0.3 });
+const skinM = new THREE.MeshStandardMaterial({ color: 0xc8987a, roughness: 0.8 });
 const gunM = new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.45, metalness: 0.6 });
-const teamM = TEAM_COLORS.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.15 }));
+const teamMs = TEAM_COLORS.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.15 }));
 const visorM = TEAM_COLORS.map(c => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.6) }));
 
 function bx(w, h, d, m, x, y, z) { const o = new THREE.Mesh(G(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y, z); o.castShadow = true; return o; }
@@ -80,6 +80,10 @@ export class Avatar {
 
   build() {
     const t = this.team, root = this.mesh = new THREE.Group();
+    // this player's own copies of the body materials: a rim of team colour round the edges, and a red flash when hit
+    this.fxU = { rimC: { value: new THREE.Color(TEAM_COLORS[t]) }, hitK: { value: 0 } };
+    const own = (m) => { const c = m.clone(); bodyFx(c, this.fxU); return c; };
+    const dark = own(darkM), skin = own(skinM), teamM = []; teamM[t] = own(teamMs[t]);
     const hips = this.hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
     const boxes = this.parts = [];
     this.legs = [-1, 1].map(s => {
@@ -225,9 +229,10 @@ export class Avatar {
   hurt(dmg, dx, dz, part, hp, opt = {}) {
     if (!this.alive) return;
     const D = WDEFS[this.game.weapons.cur] || {};
-    let d = opt.raw ? dmg : D.melee ? D.mp : dmg * 0.6;
-    if (part === 'head' && !opt.raw) d *= 2;
+    let d = opt.raw ? dmg : D.melee ? D.mp : dmg;
+    if (part === 'head' && !opt.raw) d *= D.melee ? 2 : 3.5;
     this.hits += d; this.headHit = this.headHit || part === 'head';
+    this.fxU.hitK.value = part === 'head' ? 1.3 : 0.9;
     // a shotgun or chainsaw hit on the head or a limb: if it kills, that part comes off
     const cp = opt.cutPart || part, ci = CUT_PARTS.indexOf(cp);
     if (ci > 0 && CUT_WEAPONS.includes(this.game.weapons.cur)) this.cut = ci;
@@ -235,10 +240,12 @@ export class Avatar {
     if (opt.pie) this.pie = true;
     const q = hp || { x: this.pos.x, y: this.pos.y + 1.2, z: this.pos.z };
     this.game.fx.goo(q.x, q.y, q.z, 0x8a1010, part === 'head' ? 10 : 5, dx * 0.5, dz * 0.5);
+    if (part === 'head') this.game.fx.mist(q.x, q.y, q.z, 0xa01818, this.game.goreOn ? 10 : 5);
   }
 
   update(dt) {
     const m = this.mesh;
+    if (this.fxU.hitK.value > 0) this.fxU.hitK.value = Math.max(0, this.fxU.hitK.value - dt * 7);
     if (this.flashT !== undefined) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; }
     if (this.bubble) { this.bubbleT -= dt; if (this.bubbleT <= 0) { this.mesh.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble = null; } }
     if (this.shownW === 'chainsaw' && this.alive) this.gun.position.x = 0.1 + (Math.random() - 0.5) * 0.01;
@@ -296,4 +303,16 @@ export class Tracers {
     it.t = 0.09; it.m.visible = true;
   }
   update(dt) { for (const it of this.items) if (it.t > 0) { it.t -= dt; it.m.material.opacity = Math.max(0, it.t / 0.09) * 0.7; if (it.t <= 0) it.m.visible = false; } }
+}
+
+// the shader step for a player's body: a soft rim of team colour (easier to pick out against the scenery) and a hit flash
+function bodyFx(m, U) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.rimC = U.rimC; sh.uniforms.hitK = U.hitK;
+    sh.fragmentShader = 'uniform vec3 rimC; uniform float hitK;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `{
+      float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);
+      gl_FragColor.rgb += rimC * fr * 0.45 + vec3(1.0, 0.18, 0.12) * hitK * (0.25 + fr * 0.8); }
+      #include <dithering_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'mlbody';
 }
