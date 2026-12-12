@@ -48,6 +48,19 @@ Press **MULTIPLAYER** on the title screen (or open `?mp=1`) for 6 v 6 matches on
 - **Voice chat:** press the 🎤 button (or V on a keyboard) to turn on your microphone, on a phone or a PC, and everyone in the match can hear you. Press it again to turn it off. The first time, the browser asks to use the microphone. Voice goes over the direct (WebRTC) connections: the host passes each player's voice on to everyone else, so it needs players to be connected directly, not through the message service.
 - **How it connects:** there is no game server. Games are listed through a free public MQTT message service (HiveMQ's public broker, or EMQX's or Mosquitto's if that one can't be reached). Players connect straight to the host's browser with WebRTC when their networks allow it, and through the message service when they don't (more lag, but it still works). The public service can be read by anyone, so the menu warns not to put anything private in names. For testing, `?mp=1&broker=ws://localhost:8883` uses a local broker instead, and `&nortc=1` turns off direct connections.
 
+## On CrazyGames
+
+The same game can go on [CrazyGames](https://www.crazygames.com), which shows ads in it and shares the money from them. Run `mean-life/tools/crazygames-build.sh` to make `mean-life-crazygames.zip`, and upload that on the CrazyGames developer portal. On the site:
+
+- The game tells CrazyGames when it's loading and when you're playing, and uses the site's mute.
+- **Break ads** show at natural pauses: retrying after a death, between chapters, leaving a match and between multiplayer matches. There's never more than one every 2½ minutes, and none in the first minute. The game is muted while one plays.
+- **Reward ad:** in the story, when you die, *Watch an ad · carry on from here* brings you back where you fell with full health (not after a fall).
+- Wins and finished chapters set off the site's little celebration (happy time).
+- **INVITE FRIENDS** in a multiplayer game makes a CrazyGames link; a friend who opens it goes straight into your game.
+- There's no tip jar, no share-the-website or install button, and no full screen toggle (the site has its own). Gore starts off, even for adults; switch it on in the pause menu.
+
+To try it without uploading, open the game with `?portal=crazygames` (it stays on for that tab). Off the site the SDK doesn't load, so there are no ads, but nothing breaks.
+
 ## Controls
 
 | Desktop | Action |
@@ -162,6 +175,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - **3.6**: Alien Invasion: a new co-op mode on a new map, the wee Scottish town of Kilbrannoch with its shops, roads and townsfolk. A mothership arrives and beams aliens down in waves; UFOs shoot and abduct townsfolk and players, who get probed aboard. Protect the town. New: the alien zapper, alien players and bots, the mothership and UFOs, townsfolk, and sandstone and harled buildings with shop signs and awnings.
 - **3.7**: A new link preview picture for Facebook and other sites: the alien mothership and a UFO over Kilbrannoch, with every mode listed (story, team battles, capture the flag, battle royale and the new Alien Invasion) and small pictures of the story, battle royale and team battles. The preview's description lists the new modes too.
 - **3.8**: Faster graphics on Kilbrannoch (Alien Invasion) and the other outdoor maps. Kilbrannoch had 29 lamps each lighting every pixel (12 street lamps and a light in every house), which made the frame rate dip. Now a few real lights follow you round the lamps nearest you and fade across as you move, so it looks the same but runs about twice as fast. Houses whose roofs come down no longer cause a stutter. Everywhere: the torch's shadows are only drawn while the torch is on.
+- **3.9**: Ready for CrazyGames. A build script makes a zip to upload there. On the site the game uses the CrazyGames SDK: it reports loading and play, shows break ads at natural pauses (no more than one every 2½ minutes), offers a reward ad to carry on from where you died in the story, celebrates wins, and makes CrazyGames invite links for multiplayer. The tip jar, share and install buttons are left out there. Nothing changes on GitHub Pages.
 - **3.2**: in a vehicle the SWAP button (Q, or LB/RB on a controller) now moves you between the driver's seat and the gun instead of changing weapons. The kamikaze rocket no longer blows up a couple of seconds after it tips over: it used to hit the invisible walls that keep players inside the map, which reach high into the sky. It now tips into a gentle glide you can level off and steer for up to 25 seconds, and turns back by itself if it drifts off the edge of the map. And there's a tip jar: a TIP JAR button wanders round the top of the title screen (and sits in the pause menu), like in the other games, and opens Ko-fi.
 - **2.4**: game controller support, made for the Nacon MG-X Pro and working with any pad the browser sees (Xbox layout). Move, look, fire, jump, crouch, sprint, reload, use, weapons, torch, the G-TETHER, driving (with the triggers), pause and scores; every menu can be used with the pad; the touch buttons hide while you use it; prompts show its buttons; and it rumbles.
 - **1.6**: multiplayer weapons and pickups. Eight new weapons to pick up: a rocket launcher, a laser rifle, a flamethrower, a chainsaw, a rubber baseball bat, a rubber chicken, a pie launcher and a confetti cannon. Players now start with 30 rounds, and ammo boxes are strewn around every map. Bots taunt (out loud, when it's you they're taunting), and a microphone button turns on voice chat with the other players.
@@ -193,6 +207,8 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - `js/mp/royale.js`: battle royale: the drop, the parachutes, the storm and the safe circle, and who's left
 - `js/mp/invasion.js`: alien invasion: the townsfolk, the mothership, the waves of aliens, the UFOs and their tractor beams
 - `js/mp/lightpool.js`: on the outdoor maps, a few real lights that follow the camera round the map's many lamps
+- `js/portal.js`: games sites (CrazyGames): its SDK, break and reward ads, invite links; does nothing anywhere else
+- `tools/crazygames-build.sh`: makes the zip to upload to CrazyGames
 - `js/mp/arena.js`: multiplayer: the maps, the game browser and hosting menus, the match (run by the host: health, kills, score, respawns, bots) and its HUD
 - `js/mp/net.js` and `js/mp/mqtt.js`: finding games and connecting players (a small MQTT client for the public broker, WebRTC links between browsers, and voice chat over those links)
 - `js/mp/outdoor.js`: the outdoor maps' sky, light, tree line, boulders, lamp posts and snow
