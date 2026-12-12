@@ -678,6 +678,11 @@ const ARENA = {
     if (!code || !this.ents) return null;
     return 'https://dug-t.github.io/Dug-T/mean-life/?mp=1&map=' + encodeURIComponent(MAP_KEY) + '&join=' + encodeURIComponent(code);
   },
+  // the same, for a games site's own invite links
+  inviteParams() {
+    const code = this.isHost ? this.net.id : this.net.hostId;
+    return code && this.ents ? { join: code, map: MAP_KEY } : null;
+  },
   async joinGame(id) {
     const st = document.getElementById('mpStatus');
     st.textContent = 'Joining…';
@@ -1584,6 +1589,10 @@ const ARENA = {
     this.endEl.innerHTML = `<h2 style="color:${tc}">${title}</h2>` + (m.iv ? `<div style="text-align:center;color:#ccc;margin:-4px 0 8px">🧑 ${m.iv[1]} townsfolk saved · 🛸 ${m.iv[2]} abducted · 💀 ${m.iv[3]} zapped · 👽 ${m.iv[4]} aliens zapped</div>` : '') + this.boardHtml(this.rows()) + '<div class="next">The next match starts in a few seconds…</div>';
     this.endEl.classList.add('show');
     setTimeout(() => { this.state = 'play'; }, 14000);
+    // on a games site: a little celebration for a win, and the break between matches is a good moment for an ad
+    const G = this.G, won = m.iv ? m.iv[0] : this.isBR() ? m.wn === this.me : w >= 0 && w === this.myTeam;
+    if (won) G.portal.happy();
+    setTimeout(() => G.portal.midgame(), 2500);
   },
 };
 Object.assign(ARENA, modeMethods({ c2, W, H, MAP, esc }), royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }), invasionMethods({ c2, W, H, inHouse }));

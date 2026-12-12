@@ -14,6 +14,7 @@ import { rayHitbox } from './hitbox.js';
 import { Gore } from './gore.js';
 import { Pads, PadMenu, BTN, setDeadZone } from './gamepad.js';
 import { initTipJar } from './tipjar.js';
+import { portal, PORTAL } from './portal.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
@@ -21,7 +22,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.8';
+export const VERSION = '3.9';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -206,6 +207,7 @@ const game = {
   stats: { kills: 0, shots: 0, hits: 0, start: 0, deaths: 0 },
   flow: new Int16Array(W * H).fill(-1),
 };
+game.portal = portal;
 game.post = post; game.gfxHigh = () => gfx === 'high'; game.sens = () => sens;
 // gore (heads and limbs coming off): only for adults, by the age check, and they can turn it off
 game.gore = new Gore(game);
@@ -966,7 +968,21 @@ function killPlayer() {
   sound.play('hurt');
   game.state = 'dead';
   if (chapter.onDeath) { chapter.onDeath(game); return; }
+  // on a games site: watch an ad to carry on from here (not after a fall, which would only happen again)
+  $('dead').classList.toggle('reward', portal.canReward() && P.pos.y > -1.5);
   setTimeout(() => { $('dead').classList.add('show'); if (document.pointerLockElement) document.exitPointerLock(); }, 1600);
+}
+
+// back on your feet where you fell, with full health and a few seconds' grace (the reward ad's prize)
+function reviveHere() {
+  const P = player;
+  Object.assign(P, { health: 100, alive: true, roll: 0, eye: 1.62, crouch: false, h: 1.75 });
+  P.vel.set(0, 0, 0);
+  game.lastHurt = game.time + 3;
+  hurtFlash = 0;
+  $('dead').classList.remove('show');
+  game.state = 'play';
+  lock();
 }
 
 function respawn() {
@@ -1086,7 +1102,9 @@ $('fsBtn').addEventListener('click', () => (isFull() ? exitFullscreen() : enterF
 const GAME_URL = 'https://dug-t.github.io/Dug-T/mean-life/';
 function toast(text) { const el = $('shareToast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3500); }
 async function shareGame() {
-  const inv = game.inviteLink ? game.inviteLink() : null;
+  let inv = game.inviteLink ? game.inviteLink() : null;
+  // on a games site the link has to go to the game there
+  if (PORTAL) { const p = game.mp && game.mp.inviteParams ? game.mp.inviteParams() : null; inv = p ? await portal.inviteLink(p) : null; if (!inv) { toast('Start or join a game first, then invite your friends into it.'); return; } }
   const url = inv || GAME_URL;
   const text = inv ? 'Come and fight on my side in Mean Life! Tap the link to jump straight into my game (free, runs in the browser, no download).'
     : 'Mean Life: a free shooter that runs in your browser. Story mode, online battles, battle royale and a new alien invasion to fight off with your mates. No download!';
@@ -1096,7 +1114,7 @@ async function shareGame() {
 }
 for (const id of ['shareTitleBtn', 'sharePauseBtn']) $(id).addEventListener('click', shareGame);
 game.toast = toast;
-initTipJar();
+if (!PORTAL) initTipJar();
 // ---------- install as an app (home-screen icon, full screen, plays offline) ----------
 {
   const btn = $('installBtn'), ua = navigator.userAgent;
@@ -1139,10 +1157,24 @@ function startGame() {
   if (!story.lastCheckpoint) saveCheckpoint();
 }
 $('resumeBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); pause(false); });
-$('restartBtn').addEventListener('click', () => { if (game.mp) { if (chapter.leave) chapter.leave(game); setTimeout(() => { location.href = chapter.menuUrl ? chapter.menuUrl() : '?mp=1'; }, 400); } else location.reload(); });
-$('retryBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); respawn(); });
-$('againBtn').addEventListener('click', () => location.reload());
-$('nextBtn').addEventListener('click', () => {
+// a button that's a natural break: on a games site there may be an ad first (only one click counts meanwhile)
+const onBreak = (id, fn) => $(id).addEventListener('click', async (e) => {
+  const b = e.currentTarget; if (b.dataset.busy) return; b.dataset.busy = '1';
+  try { await portal.midgame(); } finally { delete b.dataset.busy; }
+  fn();
+});
+onBreak('restartBtn', () => { if (game.mp) { if (chapter.leave) chapter.leave(game); setTimeout(() => { location.href = chapter.menuUrl ? chapter.menuUrl() : '?mp=1'; }, 400); } else location.reload(); });
+$('retryBtn').addEventListener('click', () => { if (isTouch) enterFullscreen(); });
+onBreak('retryBtn', () => respawn());
+$('reviveBtn').addEventListener('click', async (e) => {
+  const b = e.currentTarget; if (b.dataset.busy) return; b.dataset.busy = '1';
+  if (isTouch) enterFullscreen();
+  const ok = await portal.rewarded(); delete b.dataset.busy;
+  if (ok && game.state === 'dead' && !player.alive) reviveHere();
+  else if (!ok) { $('dead').classList.remove('reward'); toast('No ad right now. Retry from the checkpoint instead.'); }
+});
+onBreak('againBtn', () => location.reload());
+onBreak('nextBtn', () => {
   const P = player;
   if (chNum >= CHAPTERS.length) { localStorage.removeItem('ml_save'); location.href = location.pathname; return; }
   const prev = readSave();
@@ -1198,7 +1230,7 @@ if (!localStorage.getItem('ml_age')) {
     if (born.getMonth() !== +m) { $('ageMsg').textContent = 'That date doesn\'t exist. Please check it.'; return; }
     let age = now.getFullYear() - y; if (now < new Date(now.getFullYear(), +m, d)) age--;
     if (age >= 18) {
-      localStorage.setItem('ml_age', 'adult'); localStorage.setItem('ml_gore', '1');
+      localStorage.setItem('ml_age', 'adult'); localStorage.setItem('ml_gore', PORTAL ? '0' : '1');   // (on a games site gore starts off: switch it on in the pause menu)
       goreSetting(); document.body.classList.remove('ageCheck');
     } else {
       localStorage.setItem('ml_age', 'minor'); goreSetting();
@@ -1228,6 +1260,7 @@ function showWin() {
   else if (!next) localStorage.removeItem('ml_save');
   localStorage.setItem('ml_done_' + chNum, '1');
   $('win').classList.add('show');
+  portal.happy();
   voice.stop();
   sound.loop('alarm', false);
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1312,6 +1345,7 @@ function frame(now) {
     extras.screens(dt);
     if (input.use || pressed.has('Escape') || pressed.has('Space') || pressed.has('Enter')) extras.close();
   }
+  portal.setPlaying(game.state === 'play' || (!!game.mp && game.state === 'dead'));
   updateCamera(dt);
   input.lookDX = 0; input.lookDY = 0;
   pressed.clear();
@@ -1330,3 +1364,20 @@ window.MEANLIFE = game;
 if (chapter.titleSetup) chapter.titleSetup(game);
 // all loaded: show the buttons (index.html shows a loading message until now)
 if (window.ML_LOADED) window.ML_LOADED();
+portal.loadingStop();
+// on a games site: mute while an ad plays (or when the site's mute is on), and come in through a friend's invite
+portal.onMute((m) => { sound.setVolume(m ? 0 : vol); voice.volume = m ? 0 : Math.min(1, vol * 1.2); });
+if (PORTAL) {
+  const join = (code, map) => {
+    if (!code || new URLSearchParams(location.search).get('join') === code) return;
+    location.href = '?mp=1' + (map ? '&map=' + encodeURIComponent(map) : '') + '&join=' + encodeURIComponent(code);
+  };
+  portal.ready.then(() => {
+    const code = portal.inviteParam('join');
+    let seen = null; try { seen = sessionStorage.getItem('ml_cgjoin'); sessionStorage.setItem('ml_cgjoin', code || ''); } catch (e) { /* ignore */ }
+    if (code && seen !== code) join(code, portal.inviteParam('map'));
+  });
+  portal.onJoin((p) => p && join(p.join, p.map));
+  for (const el of document.querySelectorAll('.fsRow')) el.remove();
+  if (!game.mp) $('sharePauseBtn').style.display = 'none';
+}

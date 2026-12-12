@@ -10,10 +10,32 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Mean Life">
 <script>
+  // Games sites: on CrazyGames (or with ?portal=crazygames, to try it) load its SDK straight away and tell it we're
+  // loading. js/portal.js does the rest. The CrazyGames build (tools/crazygames-build.sh) sets ML_PORTAL here.
+  (function () {
+    var p = window.ML_PORTAL || (/crazygames/i.test(location.hostname) ? 'crazygames' : null);
+    try { if (/[?&]portal=crazygames/.test(location.search)) sessionStorage.setItem('ml_portal', 'crazygames'); if (!p) p = sessionStorage.getItem('ml_portal'); } catch (e) {}
+    window.ML_PORTAL = p || null;
+    if (p !== 'crazygames') return;
+    document.documentElement.classList.add('portal');
+    window.ML_CG = new Promise(function (res) {
+      var t = setTimeout(function () { res(null); }, 8000), s = document.createElement('script');
+      var fail = function () { clearTimeout(t); res(null); };
+      s.src = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
+      s.onerror = fail;
+      s.onload = function () {
+        try {
+          var S = window.CrazyGames.SDK;
+          S.init().then(function () { clearTimeout(t); try { S.game.loadingStart(); } catch (e) {} res(S); }, fail);
+        } catch (e) { fail(); }
+      };
+      document.head.appendChild(s);
+    });
+  })();
   // catch the browser's "you can install this" moment early, before the game's own scripts load
   window.__installEvt = null;
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installEvt = e; document.dispatchEvent(new Event('ml-installable')); });
-  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  if (!window.ML_PORTAL && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -235,6 +257,10 @@
   body.rotated .opts { gap: 6px 14px; margin-top: 6px; font-size: 14px; }
   body.rotated #pause .btn { margin-top: 10px; }
   #fbTip { display: none; color: var(--hud2); }
+  /* on a games site: no tip jar, no links away from the site, no install or full screen (the site has its own) */
+  .portal .tipjar, .portal .tjSay, .portal #shareTitleBtn, .portal #installBtn, .portal #installHelp, .portal .fsRow, .portal #fbTip, .portal #iosTip { display: none !important; }
+  #reviveBtn { display: none; background: #7be36a; }
+  #dead.reward #reviveBtn { display: inline-block; }
   #loadMsg { display: none; margin-top: 10px; color: var(--hud2); font-size: 15px; }
   body.loading #loadMsg { display: block; }
   body.loading #startBtn, body.loading #contBtn, body.loading #newBtn, body.loading #mpBtn, body.loading #voiceRow, body.loading #diffRow { display: none !important; }
@@ -351,7 +377,7 @@
     <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, shadows, glossy floors)</option><option value="low">Low (faster)</option></select>
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
     <label for="rotSel">Landscape when phone is upright</label><select id="rotSel"><option value="auto">On (turn the game sideways)</option><option value="off">Off</option></select>
-    <label>Full screen</label><span><button class="btn alt" id="fsBtn" style="margin:0">TOGGLE</button></span>
+    <label class="fsRow">Full screen</label><span class="fsRow"><button class="btn alt" id="fsBtn" style="margin:0">TOGGLE</button></span>
     <label for="goreOn">Gore (heads and limbs come off)</label><span><input type="checkbox" id="goreOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
@@ -372,6 +398,7 @@
 <div class="screen" id="dead">
   <h2>YOU DIED</h2>
   <div class="tag">THE STATION CLAIMS ANOTHER</div>
+  <button class="btn" id="reviveBtn">📺 WATCH AN AD · CARRY ON FROM HERE</button>
   <button class="btn" id="retryBtn">RETRY FROM CHECKPOINT</button>
 </div>
 
@@ -390,7 +417,7 @@
 // Every file is fetched under the current release's tag (main.js's ETag), so a browser that caches hard
 // (Facebook's and Instagram's in-app ones) never mixes a file from an old release with one from a new release.
 (function () {
-  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/invasion.js", "js/mp/lightpool.js", "js/mp/modes.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/royale.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/tipjar.js", "js/voice.js", "js/weapons.js"];
+  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/invasion.js", "js/mp/lightpool.js", "js/mp/modes.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/royale.js", "js/mp/vehicles.js", "js/physics.js", "js/portal.js", "js/post.js", "js/textures.js", "js/tipjar.js", "js/voice.js", "js/weapons.js"];
   var b = document.body, msg = document.getElementById('loadMsg'), done = false, failed = false;
   b.classList.add('loading');
   function rotate() {   // the same rule js/main.js uses, until it takes over
