@@ -83,7 +83,9 @@ const CSS = `
 #mpMic.on { background: rgba(220,40,40,.75); border-color: #ff8080; box-shadow: 0 0 14px rgba(255,60,60,.7); }
 #mpMic.off::after { content: ''; position: absolute; width: 4px; height: 44px; background: #ff5a4a; transform: rotate(45deg); border-radius: 2px; }
 #mpMic .lbl { position: absolute; top: 100%; margin-top: 3px; font-size: 10px; letter-spacing: 1px; color: #ddd; white-space: nowrap; font-family: 'Russo One', sans-serif; text-shadow: 0 0 4px #000; }
-body.touch #mpMic { left: 16px; bottom: auto; top: 90px; width: 48px; height: 48px; font-size: 21px; }
+body.touch #mpMic { left: 16px; bottom: auto; top: 90px; width: 34px; height: 34px; font-size: 15px; opacity: .85; }
+body.touch #mpMic.off::after { height: 30px; width: 3px; }
+body.touch #mpMic .lbl { font-size: 8px; }
 #mpVeh { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(0,0,0,.55); border-left: 3px solid var(--hud); padding: 6px 14px; color: #ddd; font-size: 13px; text-align: center; z-index: 5; pointer-events: none; display: none; white-space: nowrap; }
 #mpVeh.show { display: block; }
 #mpVeh b { font-family: 'Russo One', sans-serif; font-weight: normal; letter-spacing: 1px; color: #fff; }
