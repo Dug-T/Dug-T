@@ -12,6 +12,8 @@ import { WDEFS, EXTRA } from '../weapons.js';
 import { Vehicles, VDEFS } from './vehicles.js';
 import { MODES, modeMethods } from './modes.js';
 import { royaleMethods, DROP_Y } from './royale.js';
+import { invasionMethods } from './invasion.js';
+import { makeSign } from '../textures.js';
 
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Wee Jimmy', 'Senga', 'BREW-9', 'Mr. Wiggles', 'Big Tam', 'Morag', 'Rab C.', 'Jock', 'Seagull', 'Isla', 'Hamish', 'Fiona', 'Angus', 'Eilidh'];
@@ -58,6 +60,7 @@ const BOT_USE = {
   bat: { rate: 0.6, dmg: 22, range: 0.9, reach: 2.3, p: 0.8, melee: true, knock: 10 },
   sniper: { rate: 1.7, dmg: 45, range: 24, reach: 60, p: 1.1 }, minigun: { rate: 0.06, dmg: 3.2, range: 12, reach: 34 },
   haggis: { rate: 1.6, dmg: 50, range: 12, reach: 22, p: 0.5 },
+  zapper: { rate: 0.75, dmg: 10, range: 11, reach: 30, p: 1.0 },
 };
 // how good the bots are (the host picks): reaction time, turning speed, chance to hit, damage,
 // how far they see, how long they wait between shots and how often a shot is a headshot
@@ -373,6 +376,105 @@ const MAPS = {
       for (const [x, y] of [[23, 20], [22, 32], [10, 38], [25, 3]]) k.item('ammobox', W - 1 - x, y);
     },
   },
+
+  // ---- outdoor: a wee Scottish town at sundown, for the alien invasion ----
+  town: {
+    name: 'Kilbrannoch', W: 48, H: 40, outdoor: 'dawn', openAir: ['ground', 'road', 'pave'], edge: 'forest', vmTint: 0xffd0b0,
+    about: 'Outdoors at sundown: a wee Scottish town, with a main street of shops, a kirk, cottages and back gardens. Made for the alien invasion.',
+    spawns: [[20, 18], [20, 19], [19, 17], [19, 20], [21, 18], [21, 19], [23, 15], [24, 23]],
+    ctf: [9, 38], hill: [48, 38], hillR: 7,
+    vehicles: [['jeep', 9, 17.7], ['barbie', 14, 20.3]],
+    // the shops on the main street (each with its name over the door), the kirk, and cottages round the edge
+    houses: [
+      { x: 7, y: 12, w: 4, h: 4, kind: 'harl', mid: true, doors: ['s1'], win: ['s2', 's3', 'n1', 'w1'], shop: ['MORAG\'S CHIPPY', 'Deep-fried everything', '#1d4f8a'] },
+      { x: 12, y: 12, w: 4, h: 4, kind: 'sandstone', mid: true, doors: ['s1'], win: ['s2', 's3', 'n2', 'e1'], shop: ['McTAVISH\'S BUTCHERS', 'Prize-winning haggis', '#7a1e1e'] },
+      { x: 17, y: 12, w: 4, h: 4, kind: 'sandstone', mid: true, doors: ['s2'], win: ['s0', 's1', 'n1', 'w2'], shop: ['BONNIE BAKES', 'Scotch pies · tablet · rolls', '#b0602a'] },
+      { x: 27, y: 12, w: 4, h: 4, kind: 'harl', mid: true, doors: ['s1'], win: ['s2', 's3', 'n2', 'e2'], shop: ['JINGS NEWSAGENTS', 'Papers · sweeties · lottery', '#1d6a3a'] },
+      { x: 32, y: 12, w: 4, h: 4, kind: 'sandstone', mid: true, doors: ['s2'], win: ['s0', 's1', 'n1', 'w1'], shop: ['CRIVVENS HARDWARE', 'Nails · paint · everything else', '#3a3a3a'] },
+      { x: 37, y: 12, w: 4, h: 4, kind: 'sandstone', mid: true, doors: ['s1'], win: ['s2', 's3', 'n2', 'e1'], shop: ['DRAM FINE WHISKY', 'Over 200 malts', '#4a2a10'] },
+      { x: 7, y: 22, w: 4, h: 4, kind: 'sandstone', mid: true, doors: ['n1'], win: ['n2', 'n3', 's1', 'w2'], shop: ['OCH AYE OPTICIANS', 'Eye tests while you wait', '#2a4a7a'] },
+      { x: 12, y: 22, w: 4, h: 4, kind: 'harl', mid: true, doors: ['n2'], win: ['n0', 'n1', 's2', 'e1'], shop: ['THE WEE CAFE', 'Square sausage served all day', '#a03a5a'] },
+      { x: 17, y: 22, w: 4, h: 4, kind: 'sandstone', mid: true, doors: ['n1'], win: ['n2', 'n3', 's1', 'e2'], shop: ['TARTAN TAT GIFTS', 'Kilts · shortbread · fridge magnets', '#1d4f3a'] },
+      { x: 27, y: 22, w: 5, h: 4, kind: 'sandstone', mid: true, doors: ['n2'], win: ['n0', 'n1', 'n3', 'n4', 's2'], shop: ['THE THISTLE BAR', 'Real ale · live fiddle music', '#2a1a3a'] },
+      { x: 36, y: 22, w: 5, h: 4, kind: 'harl', mid: true, doors: ['n2'], win: ['n0', 'n1', 'n3', 'n4', 's2'], shop: ['THE KILTED KIPPER', 'Fresh fish daily', '#1a5a6a'] },
+      { x: 9, y: 27, w: 6, h: 5, kind: 'sandstone', mid: true, doors: ['n2'], win: ['w1', 'w3', 'e1', 'e3', 's2', 's3'], shop: ['ST NINIAN\'S KIRK', 'All welcome · even visitors from space', '#2a2a32'], kirk: true },
+      { x: 28, y: 28, w: 4, h: 3, kind: 'harl', mid: true, doors: ['n1'], win: ['n2', 's1', 'e1'] },
+      { x: 35, y: 28, w: 4, h: 3, kind: 'harl', mid: true, doors: ['n2'], win: ['n0', 's2', 'w1'] },
+      { x: 9, y: 1, w: 4, h: 3, kind: 'harl', mid: true, doors: ['s1'], win: ['s2', 'n1'] },
+      { x: 30, y: 1, w: 4, h: 3, kind: 'wood', mid: true, doors: ['s2'], win: ['s0', 'n2'] },
+      { x: 16, y: 36, w: 4, h: 3, kind: 'harl', mid: true, doors: ['n1'], win: ['n2', 's1'] },
+    ],
+    layout(k) {
+      const { mats } = k;
+      k.carve(1, 1, 46, 38, 'ground');
+      k.carve(1, 16, 46, 1, 'pave'); k.carve(1, 21, 46, 1, 'pave');       // pavements along the main street...
+      k.carve(21, 1, 1, 38, 'pave'); k.carve(26, 1, 1, 38, 'pave');       // ... and the high street
+      k.carve(32, 22, 4, 5, 'pave');                                      // the wee square
+      k.carve(1, 17, 46, 4, 'road'); k.carve(22, 1, 4, 38, 'road');       // Main Street and the High Street
+      k.carve(1, 5, 46, 2, 'road'); k.carve(1, 33, 46, 2, 'road');        // back lanes
+      k.carve(5, 1, 2, 38, 'road'); k.carve(41, 1, 2, 38, 'road');
+      // trees: back gardens, the park, the corners
+      for (const [x, y, w, h] of [[8, 8, 2, 2], [13, 9, 2, 2], [18, 8, 2, 3], [28, 8, 2, 2], [33, 9, 3, 2], [38, 8, 2, 2], [1, 1, 3, 3], [44, 1, 3, 3], [1, 36, 3, 3], [44, 36, 3, 3],
+        [1, 9, 3, 5], [44, 24, 3, 5], [18, 28, 2, 2], [36, 36, 3, 2], [8, 36, 3, 2]]) solid(k, x, y, w, h);
+      k.start(23, 36, 0);
+      scenery = outdoor(k, false);
+      const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+      // ---- shop signs and awnings ----
+      for (const h of MAPS.town.houses) {
+        if (!h.shop) continue;
+        const [name, sub, bg] = h.shop, side = h.doors[0][0], w = h.w * 2 - 0.6;
+        const tex = makeSign(name, { bg, fg: '#f4d98a', sub, stripe: false, w: 768, h: 128 });
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 6), new THREE.MeshLambertMaterial({ map: tex, emissive: 0x332a18, emissiveMap: tex }));
+        const out = side === 's' ? 1 : -1, zf = side === 's' ? (h.y + h.h) * 2 : h.y * 2, cx = (h.x + h.w / 2) * 2;
+        sign.position.set(cx, h.kirk ? 2.6 : 2.62, zf + out * 0.2); sign.rotation.y = side === 's' ? 0 : Math.PI; k.add(sign);
+        if (h.kirk) continue;
+        // a striped awning over the windows
+        const c = document.createElement('canvas'); c.width = 128; c.height = 16; const g = c.getContext('2d');
+        for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f2efe6' : bg; g.fillRect(i * 16, 0, 16, 16); }
+        const at = new THREE.CanvasTexture(c); at.colorSpace = THREE.SRGBColorSpace; at.wrapS = THREE.RepeatWrapping; at.repeat.set(w / 2.4, 1);
+        const aw = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.1), new THREE.MeshLambertMaterial({ map: at, side: THREE.DoubleSide }));
+        aw.position.set(cx, 2.08, zf + out * 0.55); aw.rotation.set(side === 's' ? -Math.PI / 2 + 0.45 : Math.PI / 2 - 0.45, 0, 0); k.add(aw);
+        k.item('ammobox', h.x + 1, h.y + (side === 's' ? 1 : 2));
+      }
+      // ---- the kirk's steeple ----
+      const sand = M(0xb89a6a, { roughness: 0.9 }), slate = M(0x3a3f48, { roughness: 0.7, flatShading: true });
+      k.add(k.box(2.2, 4.5, 2.2, sand, 21, 5.25, 60)); k.add(k.cyl(0.01, 1.7, 4.5, slate, 21, 9.75, 60, 4));
+      k.add(k.cyl(0.04, 0.04, 1.2, M(0xd4a83a, { metalness: 0.9, roughness: 0.3 }), 21, 12.5, 60, 6));
+      k.add(k.box(0.5, 0.25, 0.08, M(0xd4a83a, { metalness: 0.9, roughness: 0.3 }), 21, 12.9, 60));
+      // ---- the square: a statue (with a traffic cone on its head, naturally) and benches ----
+      const bronze = M(0x4a7a62, { metalness: 0.7, roughness: 0.45 }), stone = M(0x8a8a86, { roughness: 0.9 });
+      const sx = 68, sz = 49;
+      k.solidBox(2.2, 1.4, 2.2, stone, sx, 0, sz); k.block(33, 24); k.block(34, 24);
+      k.add(k.cyl(0.35, 0.42, 1.6, bronze, sx, 2.2, sz, 10)); k.add(k.box(0.9, 0.3, 0.45, bronze, sx, 2.85, sz));
+      k.add(k.sph ? k.sph(0.26, bronze, sx, 3.3, sz) : k.box(0.45, 0.45, 0.45, bronze, sx, 3.3, sz));
+      k.add(k.cyl(0.08, 0.08, 1.0, bronze, sx + 0.55, 3.2, sz, 6)).rotation.z = -0.6;
+      k.add(k.cyl(0.02, 0.22, 0.55, M(0xff6a1a), sx, 3.75, sz, 12)); k.add(k.cyl(0.13, 0.16, 0.1, M(0xf2f2f2), sx, 3.72, sz, 12));
+      const wood = M(0x6a4a2a);
+      for (const [x, z, r] of [[65, 46, 0], [71, 46, 0], [65, 52.5, Math.PI], [71, 52.5, Math.PI]]) { const b = k.solidBox(1.6, 0.45, 0.5, wood, x, 0, z); b.rotation.y = r; }
+      // ---- street furniture: a red phone box, a post box, Belisha beacons and a zebra crossing, lamps ----
+      const red = M(0xc0201a, { roughness: 0.4 });
+      k.solidBox(1.0, 2.5, 1.0, red, 43, 0, 29); k.add(k.box(0.8, 0.25, 0.04, M(0xf2f2f2, { emissive: 0x888888 }), 43, 2.3, 28.47)); k.block(21, 14);
+      k.solidBox(0.5, 1.1, 0.5, red, 53, 0, 45); k.block(26, 22);
+      const white = new THREE.MeshBasicMaterial({ color: 0xe8e8e0 });
+      for (let z = 34.4; z < 42; z += 1.1) k.add(k.box(3, 0.02, 0.55, white, 38, 0.012, z));
+      for (const z of [33, 43]) { k.add(k.cyl(0.05, 0.05, 2.4, M(0x222222), 40.5, 1.2, z, 6)); k.add(k.sph ? k.sph(0.2, new THREE.MeshBasicMaterial({ color: 0xffa020 }), 40.5, 2.5, z) : k.box(0.35, 0.35, 0.35, new THREE.MeshBasicMaterial({ color: 0xffa020 }), 40.5, 2.5, z)); }
+      // the white lines down the middle of the roads
+      for (let x = 3; x < 92; x += 3) if (x < 42 || x > 54) k.add(k.box(1.5, 0.02, 0.14, white, x, 0.011, 38));
+      for (let z = 3; z < 78; z += 3) if (z < 32 || z > 44) k.add(k.box(0.14, 0.02, 1.5, white, 48, 0.011, z));
+      // parked cars in the back lanes
+      const glassM = M(0x1a2a33, { roughness: 0.05, metalness: 0.8 });
+      for (const [x, z, c, along] of [[13.2, 23, 0x2a5aa0, false], [84.9, 55, 0xe8e8e8, false], [28, 13, 0x8a2a22, true], [70, 67, 0x3a6a3a, true]]) {
+        const [w, d] = along ? [4.0, 1.8] : [1.8, 4.0];
+        k.solidBox(w, 0.95, d, M(c, { roughness: 0.35, metalness: 0.6 }), x, 0.15, z); k.add(k.box(along ? 2.0 : 1.6, 0.55, along ? 1.6 : 2.0, glassM, x, 1.38, z));
+        for (let i = Math.floor((x - w / 2) / 2); i <= Math.floor((x + w / 2 - 0.01) / 2); i++) for (let j = Math.floor((z - d / 2) / 2); j <= Math.floor((z + d / 2 - 0.01) / 2); j++) k.block(i, j);
+      }
+      // a welcome sign on the way into town
+      const ws = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshLambertMaterial({ map: makeSign('WELCOME TO KILBRANNOCH', { bg: '#1d3f6a', fg: '#ffffff', sub: 'Twinned wi\' Mars · Please drive carefully', stripe: false }), side: THREE.DoubleSide }));
+      ws.position.set(5, 1.6, 31.3); k.add(ws); for (const x of [3.4, 6.6]) k.add(k.cyl(0.05, 0.05, 2.1, M(0x555555), x, 1.05, 31.3, 6));
+      for (const [x, y] of [[9, 16], [19, 16], [29, 16], [39, 16], [9, 21], [19, 21], [29, 21], [39, 21], [21, 9], [26, 9], [21, 29], [26, 29]]) scenery.lamp(x, y);
+      flag(k, 2, 15, 0); flag(k, 45, 15, 1);
+    },
+  },
 };
 // weapons and ammo boxes, scattered over each half of the map (the same on both sides), away from the bases
 const PICKUP_WEAPONS = ['rocket', 'minigun', 'laser', 'sniper', 'flamer', 'haggis', 'shotgun', 'confetti', 'pie', 'chainsaw', 'bat', 'chicken'];  // most central first
@@ -535,7 +637,7 @@ const ARENA = {
     const tb = document.querySelector('#mpGames tbody');
     if (!tb) return;
     if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No games right now. Host one, and send your friends to this page!</td></tr>'; return; }
-    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc((MODES[g.mo] || MODES.tdm).name)} · ${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · ${g.mo === 'br' ? 'last one standing' : 'first to ' + (+g.limit || 50)} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
+    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc((MODES[g.mo] || MODES.tdm).name)} · ${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · ${g.mo === 'br' ? 'last one standing' : g.mo === 'inv' ? (+g.limit || 5) + ' waves' : 'first to ' + (+g.limit || 50)} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
   },
 
   myName() { const n = cleanName(document.getElementById('mpName').value, 'Douglas'); localStorage.setItem('ml_name', n); return n; },
@@ -665,7 +767,7 @@ const ARENA = {
   ensureAvatar(id, name, team) {
     let a = this.avatars.get(id);
     if (a && (a.team !== team || a.name !== name)) { a.dispose(); this.G.extraTargets.splice(this.G.extraTargets.indexOf(a), 1); a = null; }
-    if (!a) { a = new Avatar(this.G, id, name, team); a.alive = false; a.mesh.visible = false; this.avatars.set(id, a); this.G.extraTargets.push(a); }
+    if (!a) { a = new Avatar(this.G, id, name, team, this.isInv() && team === 1 ? 'alien' : ''); a.alive = false; a.mesh.visible = false; this.avatars.set(id, a); this.G.extraTargets.push(a); }
     a.setTeamView(this.ffa() ? -1 : this.myTeam);
     return a;
   },
@@ -674,10 +776,10 @@ const ARENA = {
 
   teamCount(team, humansOnly) { let n = 0; for (const e of this.ents.values()) if (e.team === team && (!humansOnly || !e.bot)) n++; return n; },
   fillBots() {
-    if (!this.opts.bots) { for (const e of [...this.ents.values()]) if (e.bot) this.removeEntity(e.id); return; }
-    for (const team of [0, 1]) {
-      const TEAM_SIZE = this.isBR() ? 8 : 6;
-      while (this.teamCount(team) > TEAM_SIZE) { const b = [...this.ents.values()].reverse().find(e => e.bot && e.team === team); if (!b) break; this.removeEntity(b.id); }
+    if (!this.opts.bots) { for (const e of [...this.ents.values()]) if (e.bot && !e.alien) this.removeEntity(e.id); return; }
+    for (const team of this.isInv() ? [0] : [0, 1]) {
+      const TEAM_SIZE = this.isBR() ? 8 : this.isInv() ? 4 : 6;
+      while (this.teamCount(team) > TEAM_SIZE) { const b = [...this.ents.values()].reverse().find(e => e.bot && !e.alien && e.team === team); if (!b) break; this.removeEntity(b.id); }
       while (this.teamCount(team) < TEAM_SIZE) {
         const used = new Set([...this.ents.values()].map(e => e.name));
         const nm = 'BOT ' + (BOT_NAMES.find(n => !used.has('BOT ' + n)) || ('#' + this.nextId));
@@ -706,9 +808,9 @@ const ARENA = {
       if (E) { this.net.send(pid, this.welcomeFor(E), true); return; }
       const humans = [...this.ents.values()].filter(e => !e.bot);
       if (humans.length >= 12) { this.net.send(pid, { t: 'full' }, true); return; }
-      const team = this.teamCount(0, true) <= this.teamCount(1, true) ? 0 : 1;
+      const team = this.isInv() || this.teamCount(0, true) <= this.teamCount(1, true) ? 0 : 1;
       // make room: a bot on that team steps out
-      const bot = [...this.ents.values()].reverse().find(e => e.bot && e.team === team);
+      const bot = [...this.ents.values()].reverse().find(e => e.bot && !e.alien && e.team === team);
       if (bot) { this.removeEntity(bot.id); }
       const e = this.addEntity({ name: cleanName(m.n, 'Player'), team, peer: pid });
       this.byPeer.set(pid, e.id);
@@ -716,7 +818,7 @@ const ARENA = {
       this.fillBots();
       this.net.send(pid, this.welcomeFor(e), true);
       this.sendRoster(); this.net.updateListing(this.listing());
-      this.sysMsg(`${e.name} joined ${TEAM_NAMES[team]}`);
+      this.sysMsg(this.isInv() ? `${e.name} has come to defend Kilbrannoch` : `${e.name} joined ${TEAM_NAMES[team]}`);
       return;
     }
     if (!E) return;
@@ -736,6 +838,7 @@ const ARENA = {
     if (m.t === 'kz') { if (E.alive && E.veh) this.kamiBlast(E, +m.x || 0, +m.y || 0, +m.z || 0); return; }
     if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie, m.cp | 0, !!m.jt); return; }
     if (m.t === 'jo') { this.jetOff(E); return; }
+    if (m.t === 'uh') { if (E.alive) this.ufoDamage(E.id, m.u | 0, Math.min(300, +m.d || 0)); return; }
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
   },
@@ -774,6 +877,7 @@ const ARENA = {
   // a bot says something: everyone sees it over its head and in the feed; if it's about you, you hear it too
   taunt(E, text, about) {
     if (!E.alive && !text) return;
+    if (E.alien) { text = this.alienTalk(); about = null; }
     const msg = { t: 'tt', id: E.id, m: text, a: about ? about.id : 0 };
     this.send(msg, true);
     this.showTaunt(msg);
@@ -819,8 +923,8 @@ const ARENA = {
   },
   kill(A, V, wv, cut) {
     this.vehClear(V); this.modeDeath(V);
-    V.alive = false; V.hp = 0; V.deaths++; V.respawnAt = this.isBR() ? Infinity : this.clock + 4; V.chute = false;
-    if (A && A !== V) { A.kills++; if (this.mode() === 'tdm') this.score[A.team]++; }
+    V.alive = false; V.hp = 0; V.deaths++; V.respawnAt = this.isBR() || V.alien ? Infinity : this.clock + 4; V.chute = false; V.beamed = 0;
+    if (A && A !== V) { A.kills++; if (this.mode() === 'tdm') this.score[A.team]++; if (this.isInv() && V.alien && !A.alien) this.score[0]++; }
     const w = wv ?? (A && A !== V ? A.w : -1);
     const msg = { t: 'k', k: A && (A !== V || wv !== undefined) ? A.id : 0, v: V.id, w, sc: this.score };
     // killed with a shotgun or a chainsaw: a head, an arm or a leg comes off (bots' shots don't pick a part, so pick one)
@@ -845,11 +949,12 @@ const ARENA = {
     return { ...best, yaw: team === 0 ? -Math.PI / 2 : Math.PI / 2 };
   },
   spawn(E) {
-    const s = this.isBR() ? this.brSpawn(E) : this.spawnPoint(E.team);
+    const s = this.isBR() ? this.brSpawn(E) : E.alien ? this.invAlienSpawn() : this.spawnPoint(E.team);
     Object.assign(E, { alive: true, hp: 100, protectT: this.clock + 1.5, lastHurt: -99, yaw: s.yaw, pitch: 0, stormAcc: 0 });
     E.pos.set(s.x, s.y || 0, s.z);
     if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.ai.blind = 0; E.ai.kbT = 0; if (!this.isBR()) E.w = WEAPON_LIST.indexOf(BOT_WEAPONS[Math.floor(Math.random() * BOT_WEAPONS.length)]); }
-    if (E.bot && Math.random() < 0.08) setTimeout(() => this.taunt(E, pick(TAUNTS.spawn)), 600);
+    if (E.alien) { E.hp = 70; E.w = WEAPON_LIST.indexOf('zapper'); E.beamed = 0; }
+    if (E.bot && Math.random() < (E.alien ? 0.25 : 0.08)) setTimeout(() => this.taunt(E, pick(TAUNTS.spawn)), 600);
     if (E.local) { this.veh.leaveLocal(null); this.G.respawnAt(s.x, s.z, s.yaw); if (s.y) this.chuteIn(s.y); }
     else if (E.peer) this.net.send(E.peer, s.y ? { t: 'sp', x: s.x, z: s.z, a: s.yaw, y: s.y, c: 1 } : { t: 'sp', x: s.x, z: s.z, a: s.yaw }, true);
     const a = this.avatars.get(E.id); if (a) a.revive(s.x, s.y || 0, s.z, s.yaw);
@@ -1012,6 +1117,7 @@ const ARENA = {
     if (this.houses) this.houses.reset();
     if (this.flags) this.modeReset();
     if (this.isBR()) { this.brReset(); for (const e of this.ents.values()) e.respawnAt = this.clock + 0.5 + Math.random() * 1.5; }
+    if (this.isInv() && this.invV) this.invReset();
     document.getElementById('mpEnd')?.classList.remove('show');
     this.send({ t: 'rs' }, true);
     this.sendRoster();
@@ -1021,6 +1127,7 @@ const ARENA = {
     this.state = 'ended';
     const msg = { t: 'end', sc: this.score, r: this.roster() };
     if (this.isBR()) { const w = this.brWinnerNow(); msg.wn = w ? w.id : 0; msg.wname = w ? w.name : ''; }
+    if (this.isInv()) { const S = this.inv; if (!S.result) { S.result = this.folkSafe() > 0 ? 'win' : 'lose'; S.ph = 3; S.t = 0; } msg.iv = [S.result === 'win' ? 1 : 0, this.folkSafe(), S.abducted, S.zapped, this.score[0], S.wave]; }
     this.send(msg, true);
     this.showEnd(msg);
     setTimeout(() => this.resetMatch(), 14000);
@@ -1029,7 +1136,7 @@ const ARENA = {
   // ---------- bots (host) ----------
   botThink(E, dt) {
     const G = this.G, ai = E.ai, S = BOT_SKILL[this.opts && this.opts.skill] || BOT_SKILL.easy;
-    if (!E.alive) return;
+    if (!E.alive || E.beamed) return;
     // look for the nearest foe I can see (checked a few times a second)
     ai.seeT -= dt; ai.blind = Math.max(0, (ai.blind || 0) - dt); ai.kbT = Math.max(0, (ai.kbT || 0) - dt);
     if (ai.seeT <= 0 && ai.blind > 0) { ai.seeT = 0.2; ai.target = null; }
@@ -1037,7 +1144,7 @@ const ARENA = {
       ai.seeT = 0.2 + Math.random() * 0.1;
       if (this.houses) this.houses.botDoors(E);   // (bots open doors in their way)
       let best = null, bd = S.sight;
-      for (const f of this.ents.values()) {
+      for (const f of E.alien && this.inv ? [...this.ents.values(), ...this.invTargets()] : this.ents.values()) {
         if (!f.alive || !this.foe(f, E) || (f.chute && !E.chute && f.pos.y > 20)) continue;
         const d = Math.hypot(f.pos.x - E.pos.x, f.pos.z - E.pos.z);
         if (d < bd && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, f.pos.x, f.pos.y + 1.2, f.pos.z)) { bd = d; best = f; }
@@ -1092,7 +1199,8 @@ const ARENA = {
         dmg *= S.dmg;
         if (wpn === 'rocket' || wpn === 'haggis') dmg *= 0.6 + Math.random() * 0.4;
         if (dmg > 0 && Math.random() < p && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, T.pos.x, T.pos.y + 1.2, T.pos.z)) {
-          this.hitFrom(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < S.head ? dmg * 2 : dmg, false, 0, 0, false, 0, T.jet && Math.random() < 0.15);
+          if (T.folk) this.folkHurt(T, dmg, E);
+          else this.hitFrom(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < S.head ? dmg * 2 : dmg, false, 0, 0, false, 0, T.jet && Math.random() < 0.15);
           if (U.knock && T.alive) this.knock(T, fx * U.knock, fz * U.knock);
         }
       }
@@ -1200,7 +1308,7 @@ const ARENA = {
       for (const e of this.ents.values()) {
         if (!e.alive && this.state === 'play' && this.clock >= e.respawnAt && (e.local || e.bot || e.peer)) this.spawn(e);
         if (e.bot) for (let t = dt; t > 1e-4; t -= 0.05) this.botThink(e, Math.min(0.05, t));
-        if (e.alive && this.clock - e.lastHurt > 6 && e.hp < 100) e.hp = Math.min(100, e.hp + dt * 12);
+        if (e.alive && this.clock - e.lastHurt > 6 && e.hp < (e.alien ? 70 : 100)) e.hp = Math.min(e.alien ? 70 : 100, e.hp + dt * 12);
         if (!e.local) this.avatarFrom(e, e.id);
       }
       if (me) P.health = me.alive ? me.hp : 0;
@@ -1314,7 +1422,7 @@ const ARENA = {
       case 'k': this.score = m.sc; this.onKill(m); break;
       case 'sp': this.veh.leaveLocal(null); this.lostJet(); G.respawnAt(m.x, m.z, m.a); if (m.c) this.chuteIn(m.y || DROP_Y); break;
       case 'end': this.showEnd(m); break;
-      case 'rs': this.lostJet(); G.chute = false; if (this.houses) this.houses.reset(); document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
+      case 'rs': this.lostJet(); G.chute = false; this.myBeam = 0; G.beamLift = null; if (this.houses) this.houses.reset(); document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
       case 'sys': this.addFeed(m.m); break;
       case 'ob': this.showObj(m); break;
       case 'jg': this.gotJet(); break;
@@ -1322,6 +1430,9 @@ const ARENA = {
       case 'kb': if (G.player.alive) { G.player.vel.x += +m.x || 0; G.player.vel.z += +m.z || 0; G.player.vel.y += 3; } break;
       case 'pie': if (G.player.alive) this.pieFace(); break;
       case 'tt': this.showTaunt(m); break;
+      case 'ab': this.myBeam = m.u | 0; if (this.myBeam) { G.sound.play('abduct'); this.banner('🛸 TRACTOR BEAM! SHOOT THE UFO!', '#ff8a5a'); } break;
+      case 'uz': this.showUfoShot(m); break;
+      case 'iv': this.invMsg(m); break;
       case 'vin': this.veh.enterLocal(m.v, m.s); break;
       case 'vout': this.veh.leaveLocal(typeof m.x === 'number' ? { x: m.x, y: m.y || 0, z: m.z } : null); break;
       case 'vb': { const v = this.veh.get(m.v); if (v && v.alive) { this.veh.wreck(v); v.alive = false; } break; }
@@ -1345,17 +1456,19 @@ const ARENA = {
   onKill(m) {
     const K = this.info(m.k), V = this.info(m.v), G = this.G;
     if (!this.isHost) { if (K && K !== V) K.k++; if (V) V.d++; }
-    const col = (x) => x ? `<span style="color:#${new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
+    const col = (x) => x ? `<span style="color:${this.isInv() && x.team === 1 ? '#7dff5a' : '#' + new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
     const wk = WEAPON_LIST[m.w];
     const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', chicken: '🐔', pie: '🥧', confetti: '🎉',
-      vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥', jetboom: '🎒💥', sniper: 'LONG TAM', minigun: 'BESSIE', haggis: '🐑 HAGGIS', storm: '🌀 STORM' }[wk] || '';
+      vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥', jetboom: '🎒💥', sniper: 'LONG TAM', minigun: 'BESSIE', haggis: '🐑 HAGGIS', storm: '🌀 STORM', zapper: '👽 ZAP', ufo: '🛸 UFO', probe: '🛸 PROBED' }[wk] || '';
     const self = K && m.k === m.v;
-    this.addFeed(K && !self ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}`
+    if (!K && (wk === 'ufo' || wk === 'probe')) this.addFeed(`${col(V)} <span style="color:#9dff7a">${wk === 'probe' ? 'was abducted and probed! 🛸' : 'was zapped by a UFO 🛸'}</span>`, true);
+    else this.addFeed(K && !self ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}`
       : self && (wk === 'kami' || wk === 'vboom' || wk === 'jetboom' || wk === 'storm') ? `${col(V)} <span style="color:#aaa">[${wn}]</span>` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
     if (m.v === this.me) {
       G.player.health = 0;
       if (G.player.alive) G.killPlayer();
-      this.killedBy = K && m.k !== m.v ? K.name : null;
+      this.killedBy = K && m.k !== m.v ? K.name : null; this.deathWhy = wk;
+      if (wk === 'probe') this.showProbe(); this.myBeam = 0; G.beamLift = null;
     } else {
       const a = this.avatars.get(m.v); if (a) a.die(m.cp | 0);
       if (m.k === this.me) { G.sound.play('flesh'); this.addFeed(`You killed ${col(V)}`, true); }
@@ -1365,7 +1478,7 @@ const ARENA = {
 
   // ---------- the player's own death (called by main.js) ----------
   onSpawn(G) { this.joining = false; },
-  onDeath(G) { this.deadAt = this.clock; G.chute = false; if (this.veh) this.veh.leaveLocal(null); },
+  onDeath(G) { this.deadAt = this.clock; G.chute = false; G.beamLift = null; this.myBeam = 0; if (this.veh) this.veh.leaveLocal(null); },
   // vehicles: moving in a seat, the camera, getting in and out
   drive(G, dt, input) { return this.veh ? this.veh.drive(dt, input) : false; },
   camera(G, cam) { return this.veh ? this.veh.camera(cam) : false; },
@@ -1423,7 +1536,8 @@ const ARENA = {
     if (!this.bar) return;
     const tl = this.isHost ? Math.max(0, Math.ceil(this.endAt - this.clock)) : (this.timeLeft ?? 0);
     const myK = this.isHost ? (this.ents.get(this.me) || {}).kills : (this.ros && this.ros.get(this.me) || {}).k;
-    const txt = this.isBR() ? `👤 ${this.brLeft || 0} left|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|☠ ${myK || 0}` : `${this.score[0]}|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|${this.score[1]}`;
+    const io = this.invV && this.invV.st;
+    const txt = this.isInv() ? `🧑 ${io ? io.n : 14} safe|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|WAVE ${io ? Math.max(1, io.w) : 1}/${this.opts.limit || 5}` : this.isBR() ? `👤 ${this.brLeft || 0} left|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|☠ ${myK || 0}` : `${this.score[0]}|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|${this.score[1]}`;
     if (txt !== this._bar) { this._bar = txt; const [a, b, c] = txt.split('|'); this.bar.children[0].textContent = a; this.bar.children[1].textContent = b; this.bar.children[2].textContent = c; }
     const P = this.G.player;
     if (!P.alive && this.deadAt !== undefined) {
@@ -1432,11 +1546,12 @@ const ARENA = {
       const sub = (t) => `<div style="font-size:14px;color:#ccc;margin-top:6px">${t}</div>`;
       if (this.isBR()) this.deathEl.innerHTML = this.joining || !this.killedBy && this.deadAt === undefined ? 'Waiting for the next drop' + sub(`${this.brLeft || 0} still fighting this round`)
         : (this.killedBy ? `Killed by <b>${esc(this.killedBy)}</b>` : 'You\'re out!') + sub(this.state === 'ended' ? 'The next drop is on its way…' : `${this.brLeft || 0} left · you'll drop in again next round`);
+      else if (this.isInv() && !this.joining && (this.deathWhy === 'probe' || this.deathWhy === 'ufo')) this.deathEl.innerHTML = (this.deathWhy === 'probe' ? '🛸 <b>Abducted and probed!</b>' : 'Zapped by a <b>UFO</b>') + `<div style="font-size:14px;color:#ccc;margin-top:6px">${this.state === 'ended' || left === 0 ? 'Respawning…' : (this.deathWhy === 'probe' ? 'They\'re sending you back down in ' : 'Respawning in ') + left}</div>`;
       else this.deathEl.innerHTML = this.joining ? `Joining <b style="color:#${new THREE.Color(TEAM_COLORS[this.myTeam || 0]).getHexString()}">${TEAM_NAMES[this.myTeam || 0]}</b><div style="font-size:14px;color:#ccc;margin-top:6px">Getting you into the match…</div>` : (this.killedBy ? `Killed by <b>${esc(this.killedBy)}</b>` : 'You died') + `<div style="font-size:14px;color:#ccc;margin-top:6px">${this.state === 'ended' || left === 0 ? 'Respawning…' : 'Respawning in ' + left}</div>`;
     } else this.deathEl.style.display = 'none';
     const myTeam = this.myTeam ?? 0;
     const link = this.isHost ? `Hosting · code ${this.net.id} · ${this.net.peers.size} connected` : (this.net.isDirect(this.net.hostId) ? 'Connected directly to the host' : 'Connected through the message service');
-    const note = `You're on ${TEAM_NAMES[myTeam]} · ${link}` + (this.G.isTouch ? '' : ' · Tab: scores');
+    const note = (this.isInv() ? 'Defending Kilbrannoch' : `You're on ${TEAM_NAMES[myTeam]}`) + ` · ${link}` + (this.G.isTouch ? '' : ' · Tab: scores');
     if (note !== this._note) { this._note = note; this.noteEl.textContent = note; this.noteEl.style.color = '#' + new THREE.Color(TEAM_COLORS[myTeam]).getHexString(); }
   },
   rows() {
@@ -1446,12 +1561,13 @@ const ARENA = {
   boardHtml(rows) {
     const col = (t) => '#' + new THREE.Color(TEAM_COLORS[t]).getHexString();
     if (this.isBR()) return this.brBoard(rows);
+    if (this.isInv()) return this.invBoard(rows);
     return '<div class="cols">' + [0, 1].map(t => `<div><h4 style="color:${col(t)}">${TEAM_NAMES[t]} · ${this.score[t]}</h4>
       <div class="mpRow" style="color:#888;font-size:10px"><span>NAME</span><span class="k">K</span><span class="k">D</span><span></span></div>` +
       rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${esc(r.name)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
   },
   renderBoard() {
-    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(this.modeInfo().name)} · ${esc(MAP.name)} · ${this.isBR() ? 'last one standing' : 'first to ' + (this.opts ? this.opts.limit : 50) + ' ' + this.modeInfo().unit}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
+    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(this.modeInfo().name)} · ${esc(MAP.name)} · ${this.isBR() ? 'last one standing' : this.isInv() ? 'survive ' + (this.opts.limit || 5) + ' waves' : 'first to ' + (this.opts ? this.opts.limit : 50) + ' ' + this.modeInfo().unit}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
   },
   showEnd(m) {
     if (!this.endEl) return;
@@ -1459,11 +1575,12 @@ const ARENA = {
     const [a, b] = m.sc, w = a === b ? -1 : a > b ? 0 : 1;
     if (!this.isHost && m.r) this.applyRoster(m.r);
     let title = w < 0 ? 'A DRAW' : `${TEAM_NAMES[w]} WINS`, tc = w < 0 ? '#ddd' : '#' + new THREE.Color(TEAM_COLORS[w]).getHexString();
+    if (m.iv) { title = m.iv[0] ? 'KILBRANNOCH IS SAVED!' : 'THE TOWN HAS FALLEN'; tc = m.iv[0] ? '#ffd66b' : '#ff6a5a'; if (m.iv[0]) this.fireworks(0); }
     if (this.isBR()) { title = m.wn === this.me ? 'WINNER WINNER, HAGGIS DINNER!' : m.wn ? `${esc(m.wname)} WINS` : 'NOBODY SURVIVED'; tc = m.wn === this.me ? '#ffd66b' : '#c9a0ff'; if (m.wn === this.me) this.fireworks(this.myTeam ?? 0); }
-    this.endEl.innerHTML = `<h2 style="color:${tc}">${title}</h2>` + this.boardHtml(this.rows()) + '<div class="next">The next match starts in a few seconds…</div>';
+    this.endEl.innerHTML = `<h2 style="color:${tc}">${title}</h2>` + (m.iv ? `<div style="text-align:center;color:#ccc;margin:-4px 0 8px">🧑 ${m.iv[1]} townsfolk saved · 🛸 ${m.iv[2]} abducted · 💀 ${m.iv[3]} zapped · 👽 ${m.iv[4]} aliens zapped</div>` : '') + this.boardHtml(this.rows()) + '<div class="next">The next match starts in a few seconds…</div>';
     this.endEl.classList.add('show');
     setTimeout(() => { this.state = 'play'; }, 14000);
   },
 };
-Object.assign(ARENA, modeMethods({ c2, W, H, MAP, esc }), royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }));
+Object.assign(ARENA, modeMethods({ c2, W, H, MAP, esc }), royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }), invasionMethods({ c2, W, H, inHouse }));
 export default ARENA;

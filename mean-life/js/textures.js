@@ -450,5 +450,43 @@ export function makeTextures() {
     g.setLineDash([18, 12]); g.lineWidth = 4; g.beginPath(); g.arc(128, 128, 96, 0, 7); g.stroke();
     g.setLineDash([]); g.strokeStyle = 'rgba(255,200,40,0.8)'; g.lineWidth = 3; g.beginPath(); g.arc(128, 128, 70, 0, 7); g.stroke();
   }, { repeat: false });
+  // ---- the multiplayer town (added last, so the textures above come out the same as ever) ----
+  // honey-coloured sandstone in coursed blocks, a little sooty
+  T.wallSandstone = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#b89a6a'; g.fillRect(0, 0, w, h);
+    const rowH = 41;
+    for (let y = 0, r = 0; y < h; y += rowH, r++) {
+      let x = -(r % 2) * 60;
+      while (x < w) {
+        const bw = 90 + rnd() * 60, v = rnd() * 30 - 15;
+        g.fillStyle = `rgb(${184 + v | 0},${152 + v | 0},${104 + v * 0.8 | 0})`; g.fillRect(x + 2, y + 2, bw - 4, rowH - 4);
+        for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '90,70,40' : '230,210,170'},${0.15 + rnd() * 0.2})`; g.fillRect(x + rnd() * bw, y + rnd() * rowH, 2, 2); }
+        x += bw;
+      }
+      g.fillStyle = 'rgba(70,55,35,0.55)'; g.fillRect(0, y, w, 2);
+    }
+    stains(g, w, h, 10, 'rgba(50,40,30,0.2)', 50);
+    grimeBottom(g, w, h, 0.5);
+    grain(g, w, h, 14);
+  });
+  // whitewashed harling (pebbledash) with a dark painted base course
+  T.wallHarl = make(256, 410, (g, w, h) => {
+    g.fillStyle = '#e8e4d8'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5000; i++) { const v = 200 + rnd() * 55 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 14},0.6)`; g.fillRect(rnd() * w, rnd() * h, 1.5, 1.5); }
+    stains(g, w, h, 8, 'rgba(120,120,100,0.15)', 50);
+    g.fillStyle = '#3a3c40'; g.fillRect(0, h * 0.9, w, h * 0.1);
+    grain(g, w, h, 10);
+  });
+  // pavement: big grey flagstones
+  T.floorPave = make(256, 256, (g, w, h) => {
+    g.fillStyle = '#8c8a86'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 64) {
+      const v = rnd() * 24 - 12; g.fillStyle = `rgb(${142 + v | 0},${140 + v | 0},${135 + v | 0})`; g.fillRect(x + 2, y + 2, 60, 60);
+      for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '70,70,70' : '190,190,185'},0.3)`; g.fillRect(x + rnd() * 64, y + rnd() * 64, 1.5, 1.5); }
+    }
+    stains(g, w, h, 6, 'rgba(40,40,40,0.25)', 30);
+    grain(g, w, h, 12);
+  });
+
   return T;
 }

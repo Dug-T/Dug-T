@@ -12,8 +12,8 @@ export const CUT_WEAPONS = ['shotgun', 'chainsaw'];
 // (the order matters: players send each other the index)
 // (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
 export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
-  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm'];
-const SOUND = { sniper: 'sniper', minigun: 'turret', haggis: 'thunk', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
+  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm', 'zapper', 'ufo', 'probe'];
+const SOUND = { zapper: 'zap', sniper: 'sniper', minigun: 'turret', haggis: 'thunk', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
 
 // what another player is holding: simple shapes, enough to tell the weapons apart
 const held = {};
@@ -34,6 +34,7 @@ function heldModel(w) {
   else if (w === 'sniper') { add(B(0.06, 0.09, 0.5), dark, 0, 0, -0.05); add(C(0.016, 0.016, 0.6), dark, 0, 0.02, -0.55, Math.PI / 2); add(C(0.03, 0.03, 0.25), dark, 0, 0.1, -0.05, Math.PI / 2); add(B(0.05, 0.1, 0.22), M(0x6b3f1f), 0, -0.03, 0.25); }
   else if (w === 'minigun') { add(C(0.07, 0.07, 0.25), dark, 0, 0, 0, Math.PI / 2); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(C(0.014, 0.014, 0.5), dark, Math.cos(a) * 0.04, Math.sin(a) * 0.04, -0.37, Math.PI / 2); } add(C(0.08, 0.08, 0.12), M(0x4e5a34), 0, -0.1, 0.05, Math.PI / 2); }
   else if (w === 'haggis') { add(C(0.06, 0.06, 0.45), M(0x1d4fa0), 0, 0.03, -0.18, Math.PI / 2); add(C(0.061, 0.061, 0.08), M(0xc0282a), 0, 0.03, -0.1, Math.PI / 2); add(C(0.061, 0.061, 0.08), M(0x1a7a3a), 0, 0.03, -0.3, Math.PI / 2); }
+  else if (w === 'zapper') { add(B(0.06, 0.08, 0.3), M(0xb8c2cc), 0, 0, -0.05); add(new THREE.TorusGeometry(0.05, 0.015, 6, 12), M(0x8a6ac8), 0, 0.01, -0.22); add(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7dff5a }), 0, 0.01, -0.3); }
   else if (w === 'confetti') { add(C(0.1, 0.04, 0.55), M(0x8a2bd8), 0, 0.02, -0.2, -Math.PI / 2); add(C(0.11, 0.11, 0.04), M(0xffd700), 0, 0.02, -0.48, Math.PI / 2); }
   else { add(B(0.07, 0.11, w === 'pistol' ? 0.25 : 0.52), dark, 0, 0, -0.06); add(B(0.05, 0.14, 0.07), dark, 0, -0.1, 0.06); }
   return g;
@@ -81,6 +82,8 @@ export function chuteModel(team) {
 }
 
 const geo = {};
+// the teleport beam an alien comes down (from high up to the ground)
+const TP_GEO = new THREE.CylinderGeometry(0.8, 0.8, 60, 16, 1, true).translate(0, 30, 0);
 const G = (k, f) => (geo[k] ||= f());
 const darkM = new THREE.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.7, metalness: 0.3 });
 const skinM = new THREE.MeshStandardMaterial({ color: 0xc8987a, roughness: 0.8 });
@@ -112,13 +115,14 @@ function nameTag(text, color) {
 }
 
 export class Avatar {
-  constructor(game, id, name, team) {
-    this.game = game; this.id = id; this.name = name; this.team = team;
+  constructor(game, id, name, team, look) {
+    this.game = game; this.id = id; this.name = name; this.team = team; this.look = look || '';
     this.pos = new THREE.Vector3(); this.target = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.tYaw = 0; this.tPitch = 0; this.crouch = false;
     this.alive = true; this.spawned = true; this.walk = 0; this.deadT = 0; this.weapon = 3; this.shots = -1;
     this.kind = 'player'; this.def = { h: 1.75 };
     this.build();
+    if (this.look === 'alien') this.alienize();
     this.hits = 0; // damage dealt to this avatar this frame, sent once
   }
 
@@ -128,6 +132,7 @@ export class Avatar {
     this.fxU = { rimC: { value: new THREE.Color(TEAM_COLORS[t]) }, hitK: { value: 0 } };
     const own = (m) => { const c = m.clone(); bodyFx(c, this.fxU); return c; };
     const dark = own(darkM), skin = own(skinM), teamM = []; teamM[t] = own(teamMs[t]);
+    this.mDark = dark; this.mSkin = skin; this.mTeam = teamM[t];
     const hips = this.hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
     const boxes = this.parts = [];
     this.legs = [-1, 1].map(s => {
@@ -148,8 +153,8 @@ export class Avatar {
     for (const s of [-1, 1]) torso.add(bx(0.16, 0.1, 0.3, teamM[t], s * 0.3, 0.63, 0)); // shoulder pads
     const head = this.head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
     head.add(sp(0.12, skin, 0, 0, 0));
-    const helmet = sp(0.145, teamM[t], 0, 0.04, 0.01); helmet.scale.set(1, 0.85, 1.05); head.add(helmet);
-    head.add(bx(0.2, 0.06, 0.04, visorM[t], 0, 0.01, -0.125));
+    const helmet = this.helmet = sp(0.145, teamM[t], 0, 0.04, 0.01); helmet.scale.set(1, 0.85, 1.05); head.add(helmet);
+    head.add(this.visor = bx(0.2, 0.06, 0.04, visorM[t], 0, 0.01, -0.125));
     boxes.unshift(partBox(torso, [-0.255, 0, -0.16], [0.255, 0.64, 0.155], 'body'), partBox(torso, [-0.39, 0.57, -0.155], [0.39, 0.685, 0.155], 'body'),
       partBox(torso, [-0.185, 0.22, 0.13], [0.185, 0.615, 0.295], 'body'));   // chest, shoulders, backpack
     boxes.push(partBox(head, [-0.15, -0.125, -0.15], [0.15, 0.17, 0.17], 'head', true));
@@ -177,7 +182,7 @@ export class Avatar {
     // a muzzle flash, shown for a moment on each shot
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.T.glow, color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.6, 0.6, 1); this.flash.position.copy(this.muzzle); this.flash.visible = false; gun.add(this.flash);
-    this.tag = nameTag(this.name, TEAM_COLORS[t]); this.tag.position.y = 2.2; root.add(this.tag);
+    this.tag = nameTag(this.name, this.look === 'alien' ? 0x7dff5a : TEAM_COLORS[t]); this.tag.position.y = 2.2; root.add(this.tag);
     this.game.scene.add(root);
   }
 
@@ -187,6 +192,21 @@ export class Avatar {
     this.shownW = w;
     if (!this.held[w]) { this.held[w] = heldModel(w); this.gun.add(this.held[w]); }
     for (const [k, m] of Object.entries(this.held)) m.visible = k === w;
+  }
+
+  // an invader from space (alien invasion): green skin, a big bald head with black eyes and an antenna, a silver-violet suit
+  alienize() {
+    this.def = { h: 1.75, blood: 0x3fd23a };
+    this.fxU.rimC.value.set(0x66ff66);
+    this.mSkin.color.set(0x86d86e); this.mSkin.emissive.set(0x0c2a06);
+    this.mTeam.color.set(0x76669a); this.mTeam.metalness = 0.65; this.mTeam.roughness = 0.3;
+    this.mDark.color.set(0x2b2540);
+    this.helmet.visible = false; this.visor.visible = false;
+    const skull = this.head.children[0]; skull.scale.set(1.45, 1.75, 1.45); skull.position.y = 0.07;
+    const eyeM = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.05, metalness: 0.6 });
+    for (const s of [-1, 1]) { const e = sp(0.05, eyeM, s * 0.075, 0.06, -0.145); e.scale.set(1.5, 0.8, 0.5); e.rotation.z = s * 0.45; this.head.add(e); }
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5), this.mDark); ant.position.set(0, 0.34, 0); this.head.add(ant);
+    this.head.add(sp(0.03, new THREE.MeshBasicMaterial({ color: 0x9dff6a }), 0, 0.43, 0));
   }
 
   // a speech bubble over the head for a few seconds
@@ -223,7 +243,7 @@ export class Avatar {
     // (the snapshot that says it died can come in just before the message saying how)
     if (!this.alive) { if (cut && this.deadT < 0.6 && !this.cuts.length) this.sever(CUT_PARTS[cut] || cut); return; }
     this.alive = false; this.deadT = 0; this.fallDir = Math.random() < 0.5 ? 1 : -1;
-    this.game.fx.goo(this.pos.x, this.pos.y + 1.1, this.pos.z, 0x8a1010, 14, 0, 0);
+    this.game.fx.goo(this.pos.x, this.pos.y + 1.1, this.pos.z, this.look === 'alien' ? 0x3fd23a : 0x8a1010, 14, 0, 0);
     if (cut) this.sever(CUT_PARTS[cut] || cut);
   }
   // a shotgun or a chainsaw took a part off
@@ -244,7 +264,14 @@ export class Avatar {
     if (this.cuts.length) this.game.gore.heal(this.cuts);
     this.alive = true; this.mesh.visible = true; this.pos.set(x, y, z); this.target.set(x, y, z); this.yaw = this.tYaw = yaw;
     this.mesh.rotation.set(0, yaw, 0); this.mesh.position.copy(this.pos);
-    this.game.fx.flash(x, 1.2, z, TEAM_COLORS[this.team], 12, 0.4);
+    this.game.fx.flash(x, 1.2, z, this.look === 'alien' ? 0x7dff5a : TEAM_COLORS[this.team], 12, 0.4);
+    // an alien arrives down a beam from the mothership
+    if (this.look === 'alien') {
+      if (!this.tpBeam) { this.tpBeam = new THREE.Mesh(TP_GEO, new THREE.MeshBasicMaterial({ color: 0x7dff5a, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); this.game.scene.add(this.tpBeam); }
+      this.tpBeam.position.set(x, y, z); this.tpBeam.visible = true; this.tpT = 1.5;
+      this.game.sound.play('teleport', { x, z });
+      for (let i = 0; i < 30; i++) this.game.fx.add.spawn(x + (Math.random() - 0.5) * 1.4, y + Math.random() * 2.2, z + (Math.random() - 0.5) * 1.4, 0, 0.6 + Math.random(), 0, 0.5, 1, 0.4, 1, 0.12, 0.03, 1.0);
+    }
   }
 
   // a shot: flash, sound and a tracer towards wherever it would hit
@@ -259,12 +286,12 @@ export class Avatar {
     g.sound.play(SOUND[w] || 'smg', at);
     if (w === 'rocket' || w === 'pie' || w === 'haggis') { W.spawnProj(w, m.clone().addScaledVector(dv, 0.3), dv, false); return; }
     this.flash.visible = true; this.flashT = 0.06;
-    g.fx.flash(m.x, m.y, m.z, w === 'laser' ? 0x55ccff : 0xffc070, 8, 0.06);
+    g.fx.flash(m.x, m.y, m.z, w === 'laser' ? 0x55ccff : w === 'zapper' ? 0x7dff5a : 0xffc070, 8, 0.06);
     if (w === 'confetti') { W.confettiFx(m, dv); return; }
     const reach = w === 'sniper' ? 200 : 60, hit = g.physics.raycast([m.x, m.y, m.z], d, reach, c => c.type === 'enemybody');
     const len = hit ? hit.t : reach;
     if (w === 'sniper') g.fx.sniperTrail(m, dv, len);
-    if (w === 'laser') { W.beam(m, m.clone().addScaledVector(dv, len), WDEFS.laser.beam); return; }
+    if (w === 'laser' || w === 'zapper') { W.beam(m, m.clone().addScaledVector(dv, len), w === 'zapper' ? 0x7dff5a : WDEFS.laser.beam); return; }
     if (tracers) tracers.add(m, d, len);
   }
 
@@ -293,8 +320,9 @@ export class Avatar {
     if (opt.kb) { this.kb = this.kb || [0, 0]; this.kb[0] += opt.kb[0]; this.kb[1] += opt.kb[1]; }
     if (opt.pie) this.pie = true;
     const q = hp || { x: this.pos.x, y: this.pos.y + 1.2, z: this.pos.z };
-    if (part !== 'jet') this.game.fx.goo(q.x, q.y, q.z, 0x8a1010, part === 'head' ? 10 : 5, dx * 0.5, dz * 0.5);
-    if (part === 'head') this.game.fx.mist(q.x, q.y, q.z, 0xa01818, this.game.goreOn ? 10 : 5);
+    const bc = this.look === 'alien' ? 0x3fd23a : 0x8a1010;
+    if (part !== 'jet') this.game.fx.goo(q.x, q.y, q.z, bc, part === 'head' ? 10 : 5, dx * 0.5, dz * 0.5);
+    if (part === 'head') this.game.fx.mist(q.x, q.y, q.z, this.look === 'alien' ? 0x55e040 : 0xa01818, this.game.goreOn ? 10 : 5);
   }
 
   update(dt) {
@@ -302,6 +330,12 @@ export class Avatar {
     if (this.fxU.hitK.value > 0) this.fxU.hitK.value = Math.max(0, this.fxU.hitK.value - dt * 7);
     if (this.flashT !== undefined) { this.flashT -= dt; if (this.flashT <= 0) this.flash.visible = false; }
     if (this.bubble) { this.bubbleT -= dt; if (this.bubbleT <= 0) { this.mesh.remove(this.bubble); this.bubble.material.map.dispose(); this.bubble = null; } }
+    if (this.tpT > 0) {
+      this.tpT -= dt; const k = Math.max(0, this.tpT / 1.5);
+      this.tpBeam.material.opacity = 0.55 * k; this.tpBeam.scale.set(0.3 + k * 0.9, 1, 0.3 + k * 0.9);
+      if (this.alive) this.mesh.scale.set(1, Math.min(1, 0.2 + (1 - k) * 2.5), 1);
+      if (this.tpT <= 0) { this.tpBeam.visible = false; this.mesh.scale.set(1, 1, 1); }
+    }
     if (this.shownW === 'chainsaw' && this.alive) this.gun.position.x = 0.1 + (Math.random() - 0.5) * 0.01;
     if (!this.alive) {
       this.deadT += dt;
@@ -350,7 +384,7 @@ export class Avatar {
     this.head.rotation.x = this.pitch * 0.4;
   }
 
-  dispose() { this.game.scene.remove(this.mesh); }
+  dispose() { this.game.scene.remove(this.mesh); if (this.tpBeam) this.game.scene.remove(this.tpBeam); }
 }
 
 // bullet tracers: thin bright streaks that fade in a moment

@@ -244,9 +244,9 @@ export function buildLevel(scene, T, physics, chapter) {
   };
 
   // ---------- walls, floors, ceilings ----------
-  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig, ground: T.wallCliff, road: T.wallCliff, alien: T.wallAlien, snow: T.wallSnowCliff };
-  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck, ground: T.floorGround, road: T.floorRoad, alien: T.floorAlien, snow: T.floorSnow };
-  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal, ground: T.ceilMetal, road: T.ceilMetal, alien: T.ceilMetal, snow: T.ceilMetal };
+  const wallTex = { office: T.wallOffice, lab: T.wallLab, industrial: T.wallIndustrial, lift: T.wallLift, metal: T.wallMetal, deck: T.wallRig, ground: T.wallCliff, road: T.wallCliff, pave: T.wallCliff, alien: T.wallAlien, snow: T.wallSnowCliff };
+  const floorTex = { office: T.floorOffice, lab: T.floorLab, industrial: T.floorIndustrial, lift: T.floorMetal, metal: T.floorMetal, deck: T.floorDeck, ground: T.floorGround, road: T.floorRoad, pave: T.floorPave, alien: T.floorAlien, snow: T.floorSnow };
+  const ceilTex = { office: T.ceilTile, lab: T.ceilTile, industrial: T.ceilMetal, lift: T.ceilMetal, metal: T.ceilMetal, deck: T.ceilMetal, ground: T.ceilMetal, road: T.ceilMetal, pave: T.ceilMetal, alien: T.ceilMetal, snow: T.ceilMetal };
   const mat = {};
   const wallG = {}, floorG = {}, ceilG = {};
   const get = (o, k) => (o[k] ||= new Geo());
@@ -289,7 +289,7 @@ export function buildLevel(scene, T, physics, chapter) {
     }
   }
   const surf = (map, bump) => new THREE.MeshLambertMaterial(HQ ? { map, vertexColors: true, bumpMap: map, bumpScale: bump } : { map, vertexColors: true });
-  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0], alien: [0.55, 0.1], snow: [0.62, 0] };
+  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0], pave: [0.7, 0], alien: [0.55, 0.1], snow: [0.62, 0] };
   const floorMat = (k) => HQ
     ? new THREE.MeshStandardMaterial({ map: floorTex[k], vertexColors: true, roughness: GLOSS[k][0], metalness: GLOSS[k][1], bumpMap: floorTex[k], bumpScale: 0.5, envMapIntensity: 0.35 })
     : surf(floorTex[k], 0.5);

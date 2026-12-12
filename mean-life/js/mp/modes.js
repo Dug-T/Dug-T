@@ -17,6 +17,8 @@ export const MODES = {
     about: 'Grab the other team\'s flag from their base and bring it to your own. Your flag has to be at home to score.' },
   br: { name: 'Battle Royale', unit: 'last one standing', limits: [1], def: 1, map: 'glen',
     about: 'Everyone for themselves, one life each. Parachute into Glen Mòr with a pistol, loot weapons, and stay inside the shrinking circle. Last one standing wins.' },
+  inv: { name: 'Alien Invasion', unit: 'waves', limits: [3, 5, 8], def: 5, map: 'town', coop: true,
+    about: 'Everyone together against the aliens. A mothership comes over the wee town of Kilbrannoch and beams aliens down, and UFOs try to abduct the townsfolk. Keep them safe and survive every wave.' },
   koth: { name: 'King of the Hill', unit: 'points', limits: [60, 120, 180], def: 120,
     about: 'Hold the glowing ring in the middle of the map: a point every second while only your team is in it.' },
 };
@@ -96,7 +98,8 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
     hillR() { return MAP.hillR || HILL_R; },
     objectiveText() {
       const m = this.mode(), L = this.opts.limit;
-      return m === 'br' ? 'Battle royale: one life each. Loot weapons, stay out of the storm, be the last one standing'
+      return m === 'inv' ? `Alien invasion: protect the townsfolk of Kilbrannoch. Shoot the aliens, and shoot any UFO beaming someone up. Survive ${L} waves`
+        : m === 'br' ? 'Battle royale: one life each. Loot weapons, stay out of the storm, be the last one standing'
         : m === 'ctf' ? `Capture the flag: bring the enemy flag back to your own. First to ${L} captures wins`
         : m === 'koth' ? `King of the hill: hold the ring in the middle. First to ${L} points wins`
         : `Team deathmatch: first team to ${L} kills wins`;
@@ -114,6 +117,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       this.jets = []; this.jetSeq = 1; this.jetT = 4;
       const fx = this.mfx = { mats: [], jets: new Map() };
       if (mode === 'br') this.brSetup();
+      if (mode === 'inv') this.invSetup();
       if (mode === 'ctf') {
         fx.flags = [0, 1].map(t => {
           const h = this.flagHome(t), stand = new THREE.Group();
@@ -179,11 +183,12 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       for (let i = this.jets.length - 1; i >= 0; i--) {
         const p = this.jets[i];
         for (const e of this.ents.values()) {
-          if (!e.alive || e.jet || e.veh || e.pos.y > 2.5 || Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 1.4) continue;
+          if (!e.alive || e.jet || e.veh || e.alien || e.pos.y > 2.5 || Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 1.4) continue;
           this.jets.splice(i, 1); this.jetT = Math.max(this.jetT, 18); this.jetGive(e); break;
         }
       }
       if (mode === 'br') this.brTick(dt);
+      if (mode === 'inv') this.invTick(dt);
       if (this.state !== 'play') return;
       if (mode === 'ctf') {
         for (const t of [0, 1]) {
@@ -229,11 +234,13 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       if (this.mode() === 'ctf') return this.flags.flatMap(f => [f.s, f.c, r(f.x), r(f.y), r(f.z)]);
       if (this.mode() === 'koth') return [this.hill.o];
       if (this.mode() === 'br') return this.brSnap();
+      if (this.mode() === 'inv') return this.invSnap();
       return undefined;
     },
     jetSnap() { return this.jets.map(p => [p.id, Math.round(p.x * 10), Math.round(p.z * 10)]); },
     objApply(o) {
       if (!o || !this.flags) return;
+      if (this.mode() === 'inv') { this.invApply(o); return; }
       if (this.mode() === 'ctf') for (const t of [0, 1]) { const i = t * 5; Object.assign(this.flags[t], { s: o[i], c: o[i + 1], x: o[i + 2] / 10, y: o[i + 3] / 10, z: o[i + 4] / 10 }); }
       if (this.mode() === 'koth') this.hill.o = o[0];
       if (this.mode() === 'br') this.brApply(o);
@@ -371,6 +378,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
         txt = '⛰ Hill: ' + (o === 2 ? '<b>CONTESTED</b>' : o >= 0 ? `<b style="color:${col(o)}">${TEAM_NAMES[o]}${o === my ? ' (you)' : ''}</b>` : 'nobody');
       }
       if (mode === 'br') txt = this.brView(dt);
+      if (mode === 'inv') txt = this.invView(dt);
       if (txt !== this._objTxt) { this._objTxt = txt; this.objEl.innerHTML = txt; }
     },
     showObj(m) {
@@ -424,6 +432,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
         if (!ai.hillOff || Math.random() < 0.004) { const a = Math.random() * 6.28, r = Math.random() * (this.hillR() - 1.5); ai.hillOff = { x: Math.cos(a) * r, z: Math.sin(a) * r }; }
         return { x: h.x + ai.hillOff.x, z: h.z + ai.hillOff.z };
       }
+      if (mode === 'inv') return this.invBotGoal(E);
       if (mode === 'br') {
         // battle royale: stay in the circle, wandering about it looking for trouble
         const z = this.zone; if (!z || z.x === undefined) return null;

@@ -162,6 +162,11 @@ export class Sound {
       case 'rattle': for (let i = 0; i < 4; i++) N({ dur: 0.05, type: 'bandpass', f0: r(1200, 1700), q: 4, vol: 0.45, delay: i * 0.09 }); break;
       case 'sparkle': for (let i = 0; i < 6; i++) S({ type: 'sine', f0: 1800 + i * 380, f1: 2600 + i * 420, dur: 0.1, vol: 0.09, delay: i * 0.03 }); S({ type: 'triangle', f0: 900, f1: 1900, dur: 0.18, vol: 0.12 }); break;
       case 'launch': N({ dur: 2.8, type: 'lowpass', f0: 400, f1: 1600, vol: 1.6, attack: 0.15 }); S({ type: 'sawtooth', f0: 50, f1: 110, dur: 2.5, vol: 0.4, attack: 0.2 }); N({ dur: 0.5, f0: 3000, f1: 400, vol: 1.0 }); break;
+      case 'zap': S({ type: 'sawtooth', f0: r(1700, 2000), f1: 300, dur: 0.22, vol: 0.18 }); S({ type: 'sine', f0: 900, f1: 2400, dur: 0.15, vol: 0.2 }); N({ dur: 0.1, type: 'bandpass', f0: 3000, q: 3, vol: 0.2 }); break;
+      case 'teleport': for (let i = 0; i < 5; i++) S({ type: 'sine', f0: 300 + i * 220, f1: 1400 + i * 300, dur: 0.5, vol: 0.08, delay: i * 0.07, attack: 0.05 }); N({ dur: 0.7, type: 'bandpass', f0: 800, f1: 5000, q: 4, vol: 0.3, attack: 0.1 }); break;
+      case 'ufoShot': S({ type: 'square', f0: 1200, f1: 180, dur: 0.3, vol: 0.12 }); S({ type: 'sine', f0: 2400, f1: 400, dur: 0.25, vol: 0.18 }); break;
+      case 'abduct': S({ type: 'sine', f0: 200, f1: 1600, dur: 1.4, vol: 0.25, attack: 0.2 }); S({ type: 'triangle', f0: 205, f1: 1640, dur: 1.4, vol: 0.12, attack: 0.2 }); break;
+      case 'arrive': S({ type: 'sawtooth', f0: 40, f1: 60, dur: 4, vol: 0.5, attack: 1 }); S({ type: 'sine', f0: 80, f1: 41, dur: 4, vol: 0.6, attack: 1 }); S({ type: 'sine', f0: 523, dur: 0.6, vol: 0.12, delay: 1.0 }); S({ type: 'sine', f0: 587, dur: 0.6, vol: 0.12, delay: 1.6 }); S({ type: 'sine', f0: 466, dur: 0.6, vol: 0.12, delay: 2.2 }); S({ type: 'sine', f0: 233, dur: 0.6, vol: 0.12, delay: 2.8 }); S({ type: 'sine', f0: 349, dur: 1.2, vol: 0.14, delay: 3.4 }); break;
       case 'whistle': S({ type: 'sine', f0: 2200, f1: 600, dur: 2.6, vol: 0.16, attack: 0.2 }); break;
       case 'chopper': for (let i = 0; i < 6; i++) N({ dur: 0.08, type: 'lowpass', f0: 300, vol: 0.5, delay: i * 0.11 }); break;
     }
@@ -228,6 +233,15 @@ export class Sound {
       }
       osc('sawtooth', 38, 0.2);
       target = 0.3;
+    } else if (name === 'mothership') { // a huge saucer overhead: a deep, slowly wobbling drone
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; lp.connect(gain);
+      const a1 = osc('sawtooth', 36, 0.5, lp); osc('sine', 54.3, 0.6, lp); osc('sine', 72.6, 0.25, lp);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.35; const lg = ctx.createGain(); lg.gain.value = 3; lfo.connect(lg); lg.connect(a1.frequency); lfo.start(); nodes.push(lfo);
+      target = 0.22;
+    } else if (name === 'tractor') { // a tractor beam: a warbling hum
+      const o = osc('sine', 330, 0.5); osc('triangle', 495, 0.15);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 7; const lg = ctx.createGain(); lg.gain.value = 60; lfo.connect(lg); lg.connect(o.frequency); lfo.start(); nodes.push(lfo);
+      target = 0.12;
     } else if (name === 'gravHold') {
       osc('sine', 98, 0.5); osc('sine', 147.5, 0.3); osc('sawtooth', 49, 0.05);
       target = 0.08;

@@ -13,6 +13,8 @@ const HP = { wall: 340, post: 180, lintel: 150, sill: 200, head: 170, glass: 1, 
 const STYLE = {
   wood: { tex: 'wallWood', roof: 0x4a3426, door: 0x6a4428, chip: [0.45, 0.3, 0.18] },
   concrete: { tex: 'wallConcrete', roof: 0x6e7076, door: 0x5b6470, chip: [0.6, 0.6, 0.62] },
+  sandstone: { tex: 'wallSandstone', roof: 0x3d4148, door: 0x1f3d2a, chip: [0.72, 0.6, 0.42] },
+  harl: { tex: 'wallHarl', roof: 0x4a4e56, door: 0x7a1e1e, chip: [0.9, 0.88, 0.84] },
 };
 const SIDES = { n: { axis: 'x', inward: 1 }, s: { axis: 'x', inward: -1 }, w: { axis: 'z', inward: 1 }, e: { axis: 'z', inward: -1 } };
 
@@ -35,7 +37,7 @@ export class Houses {
     this.group = new THREE.Group(); G.scene.add(this.group);
     this.chunkGeo = new THREE.BoxGeometry(1, 1, 1);
     this.chunks = [];
-    for (const t of ['wallWood', 'wallConcrete']) { const tx = G.T[t]; if (tx && tx.wrapS !== THREE.RepeatWrapping) { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; } }
+    for (const t of ['wallWood', 'wallConcrete', 'wallSandstone', 'wallHarl']) { const tx = G.T[t]; if (tx && tx.wrapS !== THREE.RepeatWrapping) { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; } }
     for (const s of specs) this.build(s);
   }
 
