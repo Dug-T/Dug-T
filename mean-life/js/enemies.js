@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { makeGnasher, makeWarden, makeTurret, makeBloater, makeAnchor } from './models.js';
 import { CELL } from './levelkit.js';
+import { partBox, poseBoxes } from './hitbox.js';
 
 const KINDS = {
   gnasher: { hp: 35, speed: 4.4, r: 0.38, h: 0.8, sight: 26, blood: 0xc8d23a, eyeY: 0.6 },
@@ -12,6 +13,34 @@ const KINDS = {
 };
 const MAKERS = { gnasher: makeGnasher, warden: makeWarden, turret: makeTurret, bloater: makeBloater, anchor: makeAnchor };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+// the boxes bullets are tested against, each in the space of the part it covers (see hitbox.js)
+function makeParts(kind, m) {
+  if (kind === 'warden') {
+    const P = [partBox(m.torso, [-0.31, 0.03, -0.2], [0.31, 0.81, 0.2], 'body', true), partBox(m.torso, [-0.26, 0.48, -0.21], [0.26, 0.78, 0.09], 'body'),
+      partBox(m.torso, [-0.31, 0.54, -0.38], [0.31, 0.9, 0.06], 'body', true), partBox(m.body, [-0.22, 0.94, -0.145], [0.22, 1.16, 0.145], 'body'),
+      partBox(m.head, [-0.18, -0.17, -0.21], [0.18, 0.17, 0.25], 'head', true)];
+    for (const s of [-1, 1]) {
+      const side = s > 0 ? 'L' : 'R';   // it faces +z, so its left is +x
+      P.push(partBox(m.legs[s].hip, [-0.1, -0.52, -0.1], [0.1, 0.1, 0.13], 'leg' + side), partBox(m.legs[s].knee, [-0.08, -0.48, -0.08], [0.08, 0.08, 0.1], 'leg' + side),
+        partBox(m.legs[s].knee, [-0.08, -0.54, -0.07], [0.08, -0.46, 0.24], 'leg' + side));
+      P.push(partBox(m.arms[s].sh, [-0.15, -0.09, -0.13], [0.15, 0.13, 0.13], 'arm' + side, true), partBox(m.arms[s].sh, [-0.075, -0.56, -0.075], [0.075, 0, 0.075], 'arm' + side),
+        partBox(m.arms[s].el, [-0.06, -0.72, -0.05], [0.06, 0.06, 0.08], 'arm' + side));
+    }
+    return P;
+  }
+  if (kind === 'gnasher') {
+    const P = [partBox(m.body, [-0.42, 0.19, -0.53], [0.42, 0.81, 0.53], 'body', true), partBox(m.body, [-0.1, 0.45, -1.0], [0.1, 0.64, -0.45], 'body'),
+      partBox(m.head, [-0.25, -0.08, -0.14], [0.25, 0.22, 0.36], 'head', true), partBox(m.jaw, [-0.22, -0.13, -0.05], [0.22, 0.04, 0.34], 'head')];
+    m.legs.forEach((hip, i) => {
+      const front = i < 2;   // the front legs' feet point forward, the back legs' back
+      P.push(partBox(hip, [-0.1, -0.3, -0.09], [0.1, 0.1, 0.09], 'leg' + i),
+        partBox(hip.children.find(c => c.children.length), [-0.05, -0.24, front ? -0.04 : -0.1], [0.05, 0.04, front ? 0.15 : 0.04], 'leg' + i));
+    });
+    return P;
+  }
+  return null;
+}
 
 export class Enemy {
   constructor(game, kind, x, z, group, yaw) {
@@ -25,7 +54,7 @@ export class Enemy {
     this.vel = new THREE.Vector3();
     this.r = this.def.r; this.h = this.def.h; this.step = 0.4;
     this.boxes = [{ mn: [0, 0, 0], mx: [0, 0, 0], part: 'body' }];
-    if (kind === 'warden') this.boxes.push({ mn: [0, 0, 0], mx: [0, 0, 0], part: 'head' });
+    this.parts = makeParts(kind, this.model); this.cuts = []; this.cutSet = new Set(); this.live = this.parts;
     if (kind === 'turret' || kind === 'anchor') {
       // solid to walk into; bullets ignore this collider and use the hitbox instead
       const r = kind === 'anchor' ? 0.6 : 0.35, h = kind === 'anchor' ? 2.2 : 1.25;
@@ -47,6 +76,8 @@ export class Enemy {
     this.mesh.visible = this.spawned;
     this.model.body.rotation.set(0, 0, 0); this.model.body.position.set(0, 0, 0); this.model.body.scale.set(1, 1, 1);
     this.model.skin.emissive?.setHex(0);
+    if (this.cuts.length) this.game.gore.heal(this.cuts);
+    this.cutSet.clear(); this.live = this.parts; this.cutShot = null;
     if (this.kind === 'bloater') this.pos.y = 1.2;
     if (this.kind === 'turret') { this.model.head.rotation.set(0, 0, 0); this.model.laser.visible = false; this.model.eye.color.setHex(0xff2a1a); }
     if (this.kind === 'anchor') { this.model.crystal.visible = this.model.orbit.visible = true; this.model.crystal.scale.set(1, 1, 1); }
@@ -68,6 +99,11 @@ export class Enemy {
 
   hitboxes() {
     const p = this.pos;
+    // gnashers and wardens: a box on each part of the body that moves with it
+    if (this.parts) {
+      if (this.hbAt !== this.game.time) { this.hbAt = this.game.time; poseBoxes(this.mesh, this.live); }
+      return this.live;
+    }
     if (this.kind === 'anchor') {
       const b = this.boxes[0];
       b.mn[0] = p.x - 0.55; b.mn[1] = 0.2; b.mn[2] = p.z - 0.55;
@@ -100,10 +136,18 @@ export class Enemy {
     this.game.sound.play({ gnasher: 'gnasherAlert', warden: 'wardenAlert', turret: 'turretAlert', bloater: 'bloaterAlert', anchor: 'rift' }[this.kind], this.pos);
   }
 
-  hurt(dmg, dx, dz, part, hitPoint) {
+  hurt(dmg, dx, dz, part, hitPoint, opt) {
     if (!this.alive || !this.spawned) return;
     if (part === 'head') dmg *= 2;
     this.hp -= dmg;
+    // a shotgun blast or a chainsaw on the head or a limb: a killing blow takes it off; so does enough of one blast on an arm
+    const cp = opt && opt.cut ? opt.cutPart || part : null;
+    if (cp && cp !== 'body' && this.parts && this.game.gore && this.game.gore.on) {
+      if (this.hp <= 0) { this.hp = 0; this.die(dx, dz); this.cutOff(cp, dx, dz); return; }
+      if (opt.shot !== this.cutShot) { this.cutShot = opt.shot; this.cutAcc = {}; }
+      this.cutAcc[cp] = (this.cutAcc[cp] || 0) + dmg;
+      if (cp.startsWith('arm') && this.cutAcc[cp] >= this.def.hp * 0.3) this.cutOff(cp, dx, dz);
+    }
     this.hurtFlash = 0.12;
     const g = this.game;
     const hp = hitPoint || { x: this.pos.x, y: this.pos.y + this.h * 0.6, z: this.pos.z };
@@ -148,6 +192,23 @@ export class Enemy {
     g.fx.goo(this.pos.x, this.pos.y + 0.6, this.pos.z, this.def.blood, 22, dx, dz);
     g.fx.splat(this.pos.x, this.pos.z, this.def.blood, this.kind === 'gnasher' ? 1.4 : 2.0, 0.8);
     this.model.skin.emissive?.setHex(0);
+  }
+
+  // take a part off (gore): it flies, the stump bleeds, and its hit boxes go with it
+  cutOff(part, dx, dz) {
+    if (this.cutSet.has(part)) return;
+    const m = this.model, gore = this.game.gore, w = this.kind === 'warden';
+    const o = { dir: [dx, dz], floor: this.pos.y, blood: this.def.blood };
+    let obj = null, at = null, r = 0.08;
+    if (part === 'head') { obj = m.head; at = w ? new THREE.Vector3(0, 0.76, 0.08) : new THREE.Vector3(0, 0.55, 0.36); r = w ? 0.1 : 0.15; o.power = 4; }
+    else if (w && part.startsWith('arm')) { obj = m.arms[part === 'armL' ? 1 : -1].sh; r = 0.08; }
+    else if (w && part.startsWith('leg')) { obj = m.legs[part === 'legL' ? 1 : -1].hip; r = 0.1; o.power = 2.2; }
+    else if (part.startsWith('leg')) { obj = m.legs[+part[3]]; r = 0.07; o.power = 2.6; }
+    if (!obj) return;
+    const rec = gore.sever(obj, { ...o, at: at || obj.position.clone(), r, size: part === 'head' ? 0.16 : 0.1 });
+    if (!rec) return;
+    this.cuts.push(rec); this.cutSet.add(part);
+    this.live = this.parts.filter(b => !this.cutSet.has(b.part));
   }
 
   // Next point to walk to: straight at the player if in sight, otherwise down the flow field.

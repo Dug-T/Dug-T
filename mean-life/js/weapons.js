@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, addHands, setCounter } from './models.js';
 import { MAKERS, rocketMesh, pieMesh } from './arsenal.js';
 import { rayBox } from './physics.js';
+import { rayHitbox, aimedPart } from './hitbox.js';
 
 export const WDEFS = {
   wrench: { name: 'PIPE WRENCH', slot: 1, melee: true, rate: 0.48, dmg: 28, range: 2.1, mp: 45,
@@ -220,7 +221,7 @@ export class Weapons {
     for (let i = 0; i < d.pellets; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const dir = this._v.clone().addScaledVector(this._r, Math.cos(a) * r).addScaledVector(this._u, Math.sin(a) * r).normalize();
-      if (g.fireBullet(cam.position, dir, d.dmg, 90, false)) anyHit = true;
+      if (g.fireBullet(cam.position, dir, d.dmg, 90, false, this.cur === 'shotgun' ? { cut: true, shot: g.stats.shots } : undefined)) anyHit = true;
       if (d.beam) this.beam(muzzle, cam.position.clone().addScaledVector(dir, this.rayEnd(cam.position, dir, 90)), d.beam);
     }
     if (d.confetti) this.confettiFx(muzzle, this._v);
@@ -283,7 +284,10 @@ export class Weapons {
       const dx = target.pos.x - o.x, dz = target.pos.z - o.z, d = Math.hypot(dx, dz) || 1;
       const hb = target.hitboxes()[0];
       const hy = hb ? Math.min(o.y, (hb.mn[1] + hb.mx[1]) / 2) : o.y;
-      target.hurt(D.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 }, D.knock ? { kb: [dx / d * D.knock, dz / d * D.knock] } : undefined);
+      const opt = D.knock ? { kb: [dx / d * D.knock, dz / d * D.knock] } : {};
+      // the chainsaw cuts whatever it's aimed at: the head, an arm, a leg
+      if (D.saw) { opt.cut = true; opt.shot = 'saw'; opt.cutPart = aimedPart(target.hitboxes(), o, this._v); }
+      target.hurt(D.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 }, opt);
       if (D.saw) g.fx.goo(target.pos.x - dx / d * 0.3, hy, target.pos.z - dz / d * 0.3, 0x8a1010, 6, -dx / d, -dz / d);
       if (D.knock) { g.sound.play('bonk', target.pos); g.fx.sparks(target.pos.x, hy, target.pos.z, 8); }
       if (!target.alive && g.bark && this.cur === 'wrench') { const L = ['Percussive maintenance.', 'Twenty years of training, finally paying off.', 'Consider yourself serviced.', 'Fixed it.']; g.bark('wrenchkill', L[Math.floor(Math.random() * L.length)], 30); }
@@ -359,7 +363,7 @@ export class Weapons {
     let best = wall ? wall.t : range;
     for (const e of g.enemies.concat(g.extraTargets)) {
       if (!e.alive || !e.spawned) continue;
-      for (const hb of e.hitboxes()) { const t = rayBox(oa, da, hb.mn, hb.mx, best); if (t !== null && t < best) best = t; }
+      for (const hb of e.hitboxes()) { const t = rayHitbox(oa, da, hb, best); if (t !== null && t < best) best = t; }
     }
     return best;
   }
