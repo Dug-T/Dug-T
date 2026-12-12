@@ -87,7 +87,7 @@ export function royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }) {
     brBoard(rows) {
       const alive = (r) => r.id === this.me ? this.G.player.alive : this.isHost ? !!(this.ents.get(r.id) || {}).alive : !!(this.avatars.get(r.id) || {}).alive;
       return '<div class="mpRow" style="color:#888;font-size:10px"><span>NAME</span><span class="k">K</span><span class="k"></span><span></span></div>' +
-        rows.sort((a, b) => b.k - a.k).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}" style="${alive(r) ? '' : 'opacity:.45'}"><span>${alive(r) ? '' : '☠ '}${esc(r.name)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k"></span><span></span></div>`).join('');
+        rows.sort((a, b) => b.k - a.k).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}" style="${alive(r) ? '' : 'opacity:.45'}"><span>${alive(r) ? '' : '☠ '}${this.nameHtml(r)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k"></span><span></span></div>`).join('');
     },
     // ---------- the host, every tick ----------
     brTick(dt) {

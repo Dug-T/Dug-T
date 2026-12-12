@@ -15,6 +15,7 @@ import { Gore } from './gore.js';
 import { Pads, PadMenu, BTN, setDeadZone } from './gamepad.js';
 import { initTipJar } from './tipjar.js';
 import { portal, PORTAL } from './portal.js';
+import { initSupporters, applyFinish, choice as supChoice, isSupporter } from './supporters.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
@@ -22,7 +23,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.9';
+export const VERSION = '4.0';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -1357,6 +1358,13 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// the supporter pack (hats, suits, weapon finishes): its screen, and your weapon finish on your own guns
+initSupporters(game, { portal: PORTAL, toast });
+game.applyMyFinish = () => {
+  const w = isSupporter() ? supChoice().w : 0;
+  for (const m of Object.values(weapons.models)) applyFinish(m, w, (mat) => weaponMaterials.has(mat));
+};
+game.applyMyFinish();
 // for debugging in the console
 game.input = input;
 window.MEANLIFE = game;
