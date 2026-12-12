@@ -14,6 +14,7 @@ import { MODES, modeMethods } from './modes.js';
 import { royaleMethods, DROP_Y } from './royale.js';
 import { invasionMethods } from './invasion.js';
 import { makeSign } from '../textures.js';
+import { LightPool } from './lightpool.js';
 
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Wee Jimmy', 'Senga', 'BREW-9', 'Mr. Wiggles', 'Big Tam', 'Morag', 'Rab C.', 'Jock', 'Seagull', 'Isla', 'Hamish', 'Fiona', 'Angus', 'Eilidh'];
@@ -731,6 +732,8 @@ const ARENA = {
     this.buildHud();
     G.startGame();
     this.modeSetup();
+    // outdoors, lots of lamps: a few real lights follow the camera round them (see lightpool.js)
+    if (MAP.openAir && MAP.openAir.length && !this.lightPool) this.lightPool = new LightPool(G, G.gfxHigh() && !G.isTouch ? 8 : 5);
     G.setObjective(this.objectiveText());
     setTimeout(() => { document.getElementById('objective').style.display = 'none'; }, 7000);
     // a hidden tab gets no animation frames: keep the match (and the host's bots) running anyway
@@ -1360,6 +1363,7 @@ const ARENA = {
     for (const a of this.avatars.values()) a.update(dt);
     this.veh.tick(dt);
     this.modeView(dt);
+    if (this.lightPool) this.lightPool.update(dt);
     if (this.houses) this.houses.tick(dt);
     // ammo crates come back
     for (const it of G.level.items) if (it.taken && G.time - it.takenAt > (WDEFS[it.type] ? 30 : 20)) { it.taken = false; it.mesh.visible = true; }

@@ -14,7 +14,7 @@ export class Gravity {
     this.cd = 0; this.open = 0; this.glowT = 0;
     // a soft orange light and halo around whatever is held
     this.light = new THREE.PointLight(0xffa050, 0, 5, 2);
-    game.scene.add(this.light);
+    this.light.userData.dynamic = true; game.scene.add(this.light);
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: game.T.glow, color: 0xffa050, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     this.halo.scale.set(2, 2, 1);
     game.scene.add(this.halo);
