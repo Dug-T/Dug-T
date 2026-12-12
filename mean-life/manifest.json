@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Mean Life",
   "short_name": "Mean Life",
-  "description": "A free first-person shooter: a story campaign and online team battles with friends.",
+  "description": "A free first-person shooter: a story campaign, online team battles, battle royale and a co-op alien invasion with friends.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

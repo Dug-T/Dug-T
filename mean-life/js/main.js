@@ -21,7 +21,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.6';
+export const VERSION = '3.7';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -1087,7 +1087,7 @@ async function shareGame() {
   const inv = game.inviteLink ? game.inviteLink() : null;
   const url = inv || GAME_URL;
   const text = inv ? 'Come and fight on my side in Mean Life! Tap the link to jump straight into my game (free, runs in the browser, no download).'
-    : 'Mean Life: a free shooter that runs in your browser. Story mode plus online battles with jeeps, tanks and custard pies. No download!';
+    : 'Mean Life: a free shooter that runs in your browser. Story mode, online battles, battle royale and a new alien invasion to fight off with your mates. No download!';
   if (navigator.share) { try { await navigator.share({ title: 'Mean Life', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text + ' ' + url); toast(inv ? 'Invite link copied: paste it to your friends to bring them into this game.' : 'Link copied: paste it anywhere to share the game.'); }
   catch (e) { prompt('Copy this link and send it to your friends:', url); }
