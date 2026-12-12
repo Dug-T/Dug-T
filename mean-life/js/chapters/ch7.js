@@ -366,6 +366,11 @@ export default {
       // keep bridges and their ends clear
       if ((cy === 23 || cy === 24) && cx >= 11 && cx <= 19) continue;
       if (cx >= 23 && cx <= 27 && cy >= 28 && cy <= 36) continue;
+      // ... and the jump pads, and the way they throw you (a spire there blocks the jump)
+      if (PADS.some(([ax, ay, bx, by]) => {
+        const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, u = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / L2));
+        return Math.hypot(cx - ax - u * dx, cy - ay - u * dy) < 2.5;
+      })) continue;
       const x = cx2x(cx), z = cx2x(cy), h = 2 + rnd() * 3.5;
       spires.push([x, z, h]);
       physics.add([x - 0.45, 0, z - 0.45], [x + 0.45, h, z + 0.45], 'prop'); k.block(cx, cy);
