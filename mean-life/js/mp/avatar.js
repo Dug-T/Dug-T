@@ -2,9 +2,13 @@
 // smoothed between network updates, with hit boxes for bullets, a name tag for teammates and a fall when killed.
 import * as THREE from 'three';
 import { WDEFS } from '../weapons.js';
+import { partBox, poseBoxes } from '../hitbox.js';
 
 export const TEAM_COLORS = [0xff8a2a, 0x3a9bff];
 export const TEAM_NAMES = ['ORANGE', 'BLUE'];
+// the parts a shotgun or a chainsaw can take off (their number goes over the network)
+export const CUT_PARTS = ['', 'head', 'armL', 'armR', 'legL', 'legR'];
+export const CUT_WEAPONS = ['shotgun', 'chainsaw'];
 // (the order matters: players send each other the index)
 // (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
 export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
@@ -77,12 +81,16 @@ export class Avatar {
   build() {
     const t = this.team, root = this.mesh = new THREE.Group();
     const hips = this.hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
+    const boxes = this.parts = [];
     this.legs = [-1, 1].map(s => {
       const hip = new THREE.Group(); hip.position.set(s * 0.12, 0, 0); hips.add(hip);
       hip.add(bx(0.17, 0.48, 0.19, dark, 0, -0.24, 0));
       const knee = new THREE.Group(); knee.position.y = -0.48; hip.add(knee);
       knee.add(bx(0.15, 0.44, 0.17, teamM[t], 0, -0.22, 0));
       knee.add(bx(0.17, 0.1, 0.3, dark, 0, -0.43, -0.05));
+      const part = s < 0 ? 'legL' : 'legR';
+      boxes.push(partBox(hip, [-0.09, -0.49, -0.1], [0.09, 0.02, 0.1], part), partBox(knee, [-0.08, -0.44, -0.09], [0.08, 0.02, 0.09], part),
+        partBox(knee, [-0.09, -0.49, -0.21], [0.09, -0.37, 0.1], part));   // thigh, shin, boot
       return { hip, knee };
     });
     const torso = this.torso = new THREE.Group(); hips.add(torso);
@@ -94,13 +102,23 @@ export class Avatar {
     head.add(sp(0.12, skin, 0, 0, 0));
     const helmet = sp(0.145, teamM[t], 0, 0.04, 0.01); helmet.scale.set(1, 0.85, 1.05); head.add(helmet);
     head.add(bx(0.2, 0.06, 0.04, visorM[t], 0, 0.01, -0.125));
+    boxes.unshift(partBox(torso, [-0.255, 0, -0.16], [0.255, 0.64, 0.155], 'body'), partBox(torso, [-0.39, 0.57, -0.155], [0.39, 0.685, 0.155], 'body'),
+      partBox(torso, [-0.185, 0.22, 0.13], [0.185, 0.615, 0.295], 'body'));   // chest, shoulders, backpack
+    boxes.push(partBox(head, [-0.15, -0.125, -0.15], [0.15, 0.17, 0.17], 'head', true));
     // arms reaching forward to the gun
     const gun = this.gun = new THREE.Group(); gun.position.set(0.1, 0.42, -0.34); torso.add(gun);
     this.held = {}; this.showWeapon(3);
     this.muzzle = new THREE.Vector3(0, 0.02, -0.34);
-    seg(torso, new THREE.Vector3(-0.28, 0.6, 0), new THREE.Vector3(-0.12, 0.36, -0.28), 0.055, teamM[t]);
-    seg(torso, new THREE.Vector3(0.28, 0.6, 0), new THREE.Vector3(0.14, 0.36, -0.12), 0.055, teamM[t]);
-    torso.add(sp(0.05, dark, -0.06, 0.4, -0.42)); torso.add(sp(0.05, dark, 0.12, 0.34, -0.12));
+    // each arm is its own group, so it can come off
+    this.arms = [[-1, [-0.12, 0.36, -0.28], [-0.06, 0.4, -0.42], 0.17], [1, [0.14, 0.36, -0.12], [0.12, 0.34, -0.12], 0.08]].map(([s, b, h, ext]) => {
+      const arm = new THREE.Group(); torso.add(arm);
+      const a = new THREE.Vector3(s * 0.28, 0.6, 0), bb = new THREE.Vector3(...b), len = a.distanceTo(bb);
+      const upper = seg(arm, a, bb, 0.055, teamM[t]);
+      arm.add(sp(0.05, dark, ...h));
+      boxes.push(partBox(upper, [-0.065, -len / 2 - 0.03, -0.065], [0.065, len / 2 + ext, 0.065], s < 0 ? 'armL' : 'armR'));
+      return arm;
+    });
+    this.cuts = [];
     // a muzzle flash, shown for a moment on each shot
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.T.glow, color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.set(0.6, 0.6, 1); this.flash.position.copy(this.muzzle); this.flash.visible = false; gun.add(this.flash);
@@ -146,12 +164,29 @@ export class Avatar {
     if (this.pos.distanceTo(this.target) > 5) this.pos.copy(this.target);
   }
 
-  die() {
-    if (!this.alive) return;
+  die(cut) {
+    // (the snapshot that says it died can come in just before the message saying how)
+    if (!this.alive) { if (cut && this.deadT < 0.6 && !this.cuts.length) this.sever(CUT_PARTS[cut] || cut); return; }
     this.alive = false; this.deadT = 0; this.fallDir = Math.random() < 0.5 ? 1 : -1;
     this.game.fx.goo(this.pos.x, this.pos.y + 1.1, this.pos.z, 0x8a1010, 14, 0, 0);
+    if (cut) this.sever(CUT_PARTS[cut] || cut);
+  }
+  // a shotgun or a chainsaw took a part off
+  sever(part) {
+    const gore = this.game.gore; if (!gore || !gore.on) return;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dir = [s + (Math.random() - 0.5), c + (Math.random() - 0.5)];   // flies off backwards
+    const o = { dir, floor: this.pos.y };
+    let r = null;
+    if (part === 'head') r = gore.sever(this.head, { ...o, at: new THREE.Vector3(0, 0.62, 0), r: 0.075, power: 3.8 });
+    else if (part === 'armL' || part === 'armR') {
+      const i = part === 'armL' ? 0 : 1;
+      r = gore.sever(this.arms[i], { ...o, at: new THREE.Vector3(i ? 0.28 : -0.28, 0.6, 0), r: 0.06 });
+      if (i) { const g = gore.sever(this.gun, { ...o, stump: false, power: 1.5 }); if (g) this.cuts.push(g); }
+    } else if (part === 'legL' || part === 'legR') r = gore.sever(this.legs[part === 'legL' ? 0 : 1].hip, { ...o, at: new THREE.Vector3(part === 'legL' ? -0.12 : 0.12, -0.02, 0), r: 0.085, power: 2.2 });
+    if (r) this.cuts.push(r);
   }
   revive(x, y, z, yaw) {
+    if (this.cuts.length) this.game.gore.heal(this.cuts);
     this.alive = true; this.mesh.visible = true; this.pos.set(x, y, z); this.target.set(x, y, z); this.yaw = this.tYaw = yaw;
     this.mesh.rotation.set(0, yaw, 0); this.mesh.position.copy(this.pos);
     this.game.fx.flash(x, 1.2, z, TEAM_COLORS[this.team], 12, 0.4);
@@ -177,14 +212,12 @@ export class Avatar {
     if (tracers) tracers.add(m, d, len);
   }
 
+  // a box on each part of the body (head, chest, each arm, each thigh and shin) that moves with it:
+  // crouching, leaning to look up or down and walking all move them, just as you see them
   hitboxes() {
     if (!this.alive || this.friendly || this.hidden) return [];
-    const p = this.pos, h = this.crouch ? 1.2 : 1.75, hy = p.y + h - 0.3;
-    this.hb ||= [{ mn: [0, 0, 0], mx: [0, 0, 0], part: 'body' }, { mn: [0, 0, 0], mx: [0, 0, 0], part: 'head' }];
-    const [b, hd] = this.hb;
-    b.mn[0] = p.x - 0.3; b.mn[1] = p.y; b.mn[2] = p.z - 0.3; b.mx[0] = p.x + 0.3; b.mx[1] = hy - 0.02; b.mx[2] = p.z + 0.3;
-    hd.mn[0] = p.x - 0.17; hd.mn[1] = hy; hd.mn[2] = p.z - 0.17; hd.mx[0] = p.x + 0.17; hd.mx[1] = hy + 0.34; hd.mx[2] = p.z + 0.17;
-    return this.hb;
+    if (this.hbAt !== this.game.time) { this.hbAt = this.game.time; poseBoxes(this.mesh, this.parts); }
+    return this.parts;
   }
 
   // hit by the local player's weapon: blood, and the damage is passed to the host (by the arena)
@@ -195,6 +228,9 @@ export class Avatar {
     let d = opt.raw ? dmg : D.melee ? D.mp : dmg * 0.6;
     if (part === 'head' && !opt.raw) d *= 2;
     this.hits += d; this.headHit = this.headHit || part === 'head';
+    // a shotgun or chainsaw hit on the head or a limb: if it kills, that part comes off
+    const cp = opt.cutPart || part, ci = CUT_PARTS.indexOf(cp);
+    if (ci > 0 && CUT_WEAPONS.includes(this.game.weapons.cur)) this.cut = ci;
     if (opt.kb) { this.kb = this.kb || [0, 0]; this.kb[0] += opt.kb[0]; this.kb[1] += opt.kb[1]; }
     if (opt.pie) this.pie = true;
     const q = hp || { x: this.pos.x, y: this.pos.y + 1.2, z: this.pos.z };

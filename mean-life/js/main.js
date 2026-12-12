@@ -10,6 +10,8 @@ import { Enemy } from './enemies.js';
 import { Weapons, WDEFS, ORDER } from './weapons.js';
 import { Gravity } from './gravity.js';
 import { rayBox } from './physics.js';
+import { rayHitbox } from './hitbox.js';
+import { Gore } from './gore.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
@@ -17,7 +19,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.2';
+export const VERSION = '2.3';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -203,6 +205,9 @@ const game = {
   flow: new Int16Array(W * H).fill(-1),
 };
 game.post = post; game.gfxHigh = () => gfx === 'high'; game.sens = () => sens;
+// gore (heads and limbs coming off): only for adults, by the age check, and they can turn it off
+game.gore = new Gore(game);
+game.goreOn = localStorage.getItem('ml_age') === 'adult' && localStorage.getItem('ml_gore') !== '0';
 // light shafts from one strong light per frame (the sun, a rift, lightning); chapters call this in update
 const _rv = new THREE.Vector3(), _rd = new THREE.Vector3();
 game.setRays = (x, y, z, strength, color) => {
@@ -328,7 +333,7 @@ game.fireBullet = (origin, dir, dmg, range, melee, opt) => {
     if (!e.alive || !e.spawned) continue;
     if (Math.hypot(e.pos.x - o[0], e.pos.z - o[2]) > best + 3) continue;
     for (const hb of e.hitboxes()) {
-      const t = rayBox(o, d, hb.mn, hb.mx, best);
+      const t = rayHitbox(o, d, hb, best);
       if (t !== null && t < best) { best = t; hitE = e; part = hb.part; }
     }
   }
@@ -1008,6 +1013,42 @@ voiceEl.checked = voice.enabled;
 if (!voice.ok) { voiceEl.disabled = true; voiceEl.parentElement.title = 'This browser has no text-to-speech'; }
 voiceEl.addEventListener('change', () => { voice.setEnabled(voiceEl.checked); voiceStatus(); });
 
+// the age check: the first time the game is opened, a date of birth. 18 or over can have gore (on unless they turn it
+// off in the pause menu); under 18 plays without it. Only the answer is kept on this device, not the date.
+const goreEl = $('goreOn');
+function goreSetting() {
+  const adult = localStorage.getItem('ml_age') === 'adult';
+  game.goreOn = adult && localStorage.getItem('ml_gore') !== '0';
+  goreEl.checked = game.goreOn; goreEl.disabled = !adult;
+  goreEl.parentElement.title = adult ? '' : 'Gore is only for players aged 18 or over';
+}
+goreEl.addEventListener('change', () => { localStorage.setItem('ml_gore', goreEl.checked ? '1' : '0'); goreSetting(); });
+goreSetting();
+if (!localStorage.getItem('ml_age')) {
+  const D = $('dobD'), Mo = $('dobM'), Y = $('dobY'), now = new Date();
+  const opt = (sel, label, items) => { sel.innerHTML = `<option value="">${label}</option>` + items.map(([v, t]) => `<option value="${v}">${t}</option>`).join(''); };
+  opt(D, 'Day', Array.from({ length: 31 }, (_, i) => [i + 1, i + 1]));
+  opt(Mo, 'Month', ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => [i, m]));
+  opt(Y, 'Year', Array.from({ length: 100 }, (_, i) => [now.getFullYear() - i, now.getFullYear() - i]));
+  document.body.classList.add('ageCheck');
+  for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'click']) $('ageGate').addEventListener(ev, (e) => e.stopPropagation());
+  $('ageOk').addEventListener('click', () => {
+    const d = +D.value, m = Mo.value, y = +Y.value;
+    if (!d || m === '' || !y) { $('ageMsg').textContent = 'Please choose a day, a month and a year.'; return; }
+    const born = new Date(y, +m, d);
+    if (born.getMonth() !== +m) { $('ageMsg').textContent = 'That date doesn\'t exist. Please check it.'; return; }
+    let age = now.getFullYear() - y; if (now < new Date(now.getFullYear(), +m, d)) age--;
+    if (age >= 18) {
+      localStorage.setItem('ml_age', 'adult'); localStorage.setItem('ml_gore', '1');
+      goreSetting(); document.body.classList.remove('ageCheck');
+    } else {
+      localStorage.setItem('ml_age', 'minor'); goreSetting();
+      $('ageMsg').textContent = 'You can play, with the gore turned off.'; $('ageOk').disabled = true;
+      setTimeout(() => document.body.classList.remove('ageCheck'), 2200);
+    }
+  });
+}
+
 function showWin() {
   const s = game.stats;
   const secs = Math.round((performance.now() - s.start) / 1000);
@@ -1086,6 +1127,7 @@ function frame(now) {
       if (story.endT > 4.2 && !story.won) { story.won = true; showWin(); }
     }
     fx.update(dt);
+    game.gore.update(dt);
     updateMessages(dt);
     updateHud(dt);
     hud.prompt.textContent = game.state === 'play' ? getPrompt() : '';

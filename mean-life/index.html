@@ -120,6 +120,17 @@
   body.touch #fps { right: calc(54px + env(safe-area-inset-right)); }
   .copy { margin-top: 14px; color: #777; font-size: 12px; letter-spacing: 1px; }
   #iosTip { display: none; color: var(--hud2); }
+  /* the age check, the first time the game is opened */
+  #ageGate { position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.94); pointer-events: auto; overflow-y: auto; }
+  body.ageCheck #ageGate { display: flex; }
+  #ageGate .box { max-width: 520px; margin: 16px; padding: 22px 26px; text-align: center; border: 1px solid rgba(255,122,61,.4); background: rgba(20,8,4,.9); }
+  #ageGate h2 { font-family: 'Russo One', sans-serif; color: var(--hud); letter-spacing: 4px; margin: 0 0 10px; font-size: 26px; }
+  #ageGate p { margin: 8px 0; font-size: 15px; line-height: 1.45; color: #ddd; }
+  #ageGate .dob { display: flex; gap: 8px; justify-content: center; margin: 14px 0 4px; }
+  #ageGate select { font: 17px 'Share Tech Mono', monospace; padding: 8px 6px; background: #111; color: #eee; border: 1px solid #666; }
+  #ageGate .btn { margin-top: 16px; }
+  #ageGate #ageMsg { min-height: 20px; margin-top: 10px; color: var(--hud2); font-size: 14px; }
+  @media (max-height: 480px) { #ageGate .box { padding: 12px 18px; } #ageGate p { margin: 4px 0; font-size: 13px; } #ageGate .btn { margin-top: 8px; } }
   body.iosTip #iosTip { display: block; }
   /* phones and tablets held sideways: one-line title, compact menus, keep clear of the notch */
   @media (orientation: landscape) {
@@ -226,6 +237,15 @@
 </div>
 <div id="fps">-- FPS</div>
 
+<div id="ageGate"><div class="box">
+  <h2>AGE CHECK</h2>
+  <p>Mean Life is a violent game, with blood and (for adults) gore: heads and limbs come off.</p>
+  <p>Please enter your date of birth.</p>
+  <div class="dob"><select id="dobD" aria-label="Day"></select><select id="dobM" aria-label="Month"></select><select id="dobY" aria-label="Year"></select></div>
+  <button class="btn" id="ageOk">CONTINUE</button>
+  <div id="ageMsg"></div>
+</div></div>
+
 <div class="screen show" id="title">
   <div class="logo">MEAN<br class="pbr"> <span>LIFE</span></div>
   <div class="tag" id="chapterLabel">CHAPTER 1 · RESONANCE</div>
@@ -263,6 +283,7 @@
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
     <label for="rotSel">Landscape when phone is upright</label><select id="rotSel"><option value="auto">On (turn the game sideways)</option><option value="off">Off</option></select>
     <label>Full screen</label><span><button class="btn alt" id="fsBtn" style="margin:0">TOGGLE</button></span>
+    <label for="goreOn">Gore (heads and limbs come off)</label><span><input type="checkbox" id="goreOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
   <div style="margin-top:8px;color:#888;font-size:13px">Changing graphics fully applies after RESTART CHAPTER. · <span class="ver"></span></div>
@@ -291,7 +312,7 @@
 // Every file is fetched under the current release's tag (main.js's ETag), so a browser that caches hard
 // (Facebook's and Instagram's in-app ones) never mixes a file from an old release with one from a new release.
 (function () {
-  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gravity.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/voice.js", "js/weapons.js"];
+  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/voice.js", "js/weapons.js"];
   var b = document.body, msg = document.getElementById('loadMsg'), done = false, failed = false;
   b.classList.add('loading');
   function rotate() {   // the same rule js/main.js uses, until it takes over

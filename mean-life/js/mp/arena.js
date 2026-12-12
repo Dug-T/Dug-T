@@ -5,7 +5,7 @@
 // reports their own hits; the host checks and applies them. See net.js for how browsers find each other.
 import * as THREE from 'three';
 import { Net, BROKERS } from './net.js';
-import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST } from './avatar.js';
+import { Avatar, Tracers, TEAM_COLORS, TEAM_NAMES, WEAPON_LIST, CUT_PARTS, CUT_WEAPONS } from './avatar.js';
 import { outdoor } from './outdoor.js';
 import { Houses } from './houses.js';
 import { WDEFS, EXTRA } from '../weapons.js';
@@ -614,7 +614,7 @@ export default {
     if (m.t === 'wd') { if (E.alive) this.houses.fromClient(m.h); return; }
     if (m.t === 'du') { this.houses.doorAct(E, m.i | 0, String(m.a)); return; }
     if (m.t === 'kz') { if (E.alive && E.veh) this.kamiBlast(E, +m.x || 0, +m.y || 0, +m.z || 0); return; }
-    if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie); return; }
+    if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie, m.cp | 0); return; }
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
   },
@@ -630,10 +630,10 @@ export default {
 
   // ---------- damage, deaths and respawns (host) ----------
   // a hit reported by a player (or by me): damage, and maybe a shove from the bat or a rocket, or a custard pie
-  hitFrom(aid, vid, dmg, head, kx, kz, pie) {
+  hitFrom(aid, vid, dmg, head, kx, kz, pie, cut) {
     const A = this.ents.get(aid), V = this.ents.get(vid);
     if (!V || !V.alive || (A && A !== V && A.team === V.team)) return;
-    this.applyDamage(aid, vid, dmg, head);
+    this.applyDamage(aid, vid, dmg, head, cut > 0 && cut < CUT_PARTS.length ? cut : 0);
     if (!V.alive) return;
     const k = Math.hypot(+kx || 0, +kz || 0);
     if (k > 0.1) { const s = Math.min(14, k) / k; this.knock(V, kx * s, kz * s); }
@@ -681,7 +681,7 @@ export default {
     el.style.opacity = '0'; el.style.transform = 'translateY(12%)';
     this.addFeed('🥧 You got pied!');
   },
-  applyDamage(aid, vid, dmg, head) {
+  applyDamage(aid, vid, dmg, head, cut) {
     const A = this.ents.get(aid), V = this.ents.get(vid);
     if (!V || !V.alive || this.state !== 'play' || !(dmg > 0)) return;
     // inside a tank (or riding a rocket) the vehicle takes the hits for you
@@ -693,14 +693,16 @@ export default {
     if (V.local) this.G.hurtFx(dmg, from ? from.x : undefined, from ? from.z : undefined);
     else if (V.peer) this.net.send(V.peer, { t: 'hu', a: Math.round(dmg), x: from ? from.x : null, z: from ? from.z : null }, true);
     if (A && A.local && A !== V) this.G.showHit(head);
-    if (V.hp <= 0) this.kill(A, V);
+    if (V.hp <= 0) this.kill(A, V, undefined, cut);
   },
-  kill(A, V, wv) {
+  kill(A, V, wv, cut) {
     this.vehClear(V);
     V.alive = false; V.hp = 0; V.deaths++; V.respawnAt = this.clock + 4;
     if (A && A !== V) { A.kills++; this.score[A.team]++; }
     const w = wv ?? (A && A !== V ? A.w : -1);
     const msg = { t: 'k', k: A && (A !== V || wv !== undefined) ? A.id : 0, v: V.id, w, sc: this.score };
+    // killed with a shotgun or a chainsaw: a head, an arm or a leg comes off (bots' shots don't pick a part, so pick one)
+    if (A && A !== V && CUT_WEAPONS.includes(WEAPON_LIST[w])) { if (!cut && A.bot && Math.random() < 0.6) cut = 1 + Math.floor(Math.random() * 5); if (cut) msg.cp = cut; }
     this.send(msg, true);
     this.onKill(msg);
     this.renderBoard();
@@ -1057,7 +1059,7 @@ export default {
       this.listT = (this.listT || 10) - dt;
       if (this.listT <= 0) { this.listT = 20; this.net.updateListing(this.listing()); }
       // my hits on others
-      for (const a of this.avatars.values()) if (a.hits > 0) { this.hitFrom(this.me, a.id, a.hits, a.headHit, a.kb && a.kb[0], a.kb && a.kb[1], a.pie); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; }
+      for (const a of this.avatars.values()) if (a.hits > 0) { this.hitFrom(this.me, a.id, a.hits, a.headHit, a.kb && a.kb[0], a.kb && a.kb[1], a.pie, a.cut); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; a.cut = 0; }
       for (const v of this.veh.list) if (v.hits > 0) { this.vehDamage(this.me, v.id, v.hits); v.hits = 0; }
     } else {
       this.snapT -= dt;
@@ -1073,7 +1075,8 @@ export default {
         const m = { t: 'h', v: a.id, d: Math.round(a.hits * 10) / 10, hd: a.headHit ? 1 : 0 };
         if (a.kb) { m.kx = Math.round(a.kb[0] * 10) / 10; m.kz = Math.round(a.kb[1] * 10) / 10; }
         if (a.pie) m.pie = 1;
-        this.net.send(this.net.hostId, m, true); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false;
+        if (a.cut) m.cp = a.cut;
+        this.net.send(this.net.hostId, m, true); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; a.cut = 0;
       }
       for (const v of this.veh.list) if (v.hits > 0) { this.net.send(this.net.hostId, { t: 'vh', v: v.id, d: Math.round(v.hits * 10) / 10 }, true); v.hits = 0; }
       this.lastHost = this.lastHost || performance.now();
@@ -1182,7 +1185,7 @@ export default {
       if (G.player.alive) G.killPlayer();
       this.killedBy = K && m.k !== m.v ? K.name : null;
     } else {
-      const a = this.avatars.get(m.v); if (a) a.die();
+      const a = this.avatars.get(m.v); if (a) a.die(m.cp | 0);
       if (m.k === this.me) { G.sound.play('flesh'); this.addFeed(`You killed ${col(V)}`, true); }
     }
     this.renderBoard();
