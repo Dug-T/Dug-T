@@ -13,6 +13,7 @@ import { rayBox } from './physics.js';
 import { rayHitbox } from './hitbox.js';
 import { Gore } from './gore.js';
 import { Pads, PadMenu, BTN, setDeadZone } from './gamepad.js';
+import { initTipJar } from './tipjar.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
@@ -20,7 +21,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.1';
+export const VERSION = '3.2';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -510,8 +511,11 @@ function padInput(dt) {
   if (P.hit(BTN.Y)) input.use = true;
   if (P.hit(BTN.X)) input.reload = true;
   if (P.hit(BTN.UP)) toggleTorch();
-  if (P.hit(BTN.RB) || P.hit(BTN.RIGHT)) weapons.cycle(1);
-  if (P.hit(BTN.LB) || P.hit(BTN.LEFT)) weapons.cycle(-1);
+  if (game.seated && game.mp) { if (P.hit(BTN.RB) || P.hit(BTN.LB)) game.mp.vehSwapRequest(); }
+  else {
+    if (P.hit(BTN.RB) || P.hit(BTN.RIGHT)) weapons.cycle(1);
+    if (P.hit(BTN.LB) || P.hit(BTN.LEFT)) weapons.cycle(-1);
+  }
   if (P.hit(BTN.DOWN) && weapons.last) weapons.select(weapons.last);
   if (P.hit(BTN.LT) && !driving) input.alt = true;
   // multiplayer scores while View is held
@@ -541,8 +545,12 @@ function readInput(dt) {
   // a number key picks that slot's weapon (pressing it again moves on to the next one in the slot)
   for (let n = 1; n <= 5; n++) if (pressed.has('Digit' + n)) weapons.selectSlot(n);
   input.alt = pressed.has('Mouse2') || pressed.has('KeyG') || pressed.has('T_grab');
-  if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
-  if (pressed.has('T_swap')) weapons.cycle(1);
+  // in a vehicle, SWAP (Q) moves you between the driver's seat and the gun; on foot it changes weapon
+  if (game.seated && game.mp && (pressed.has('KeyQ') || pressed.has('T_swap'))) game.mp.vehSwapRequest();
+  else {
+    if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
+    if (pressed.has('T_swap')) weapons.cycle(1);
+  }
   padInput(dt);
   if (game.menuOpen) { input.fwd = input.strafe = 0; input.fire = input.jump = input.use = input.alt = input.reload = false; input.lookDX = input.lookDY = 0; }
 }
@@ -1054,6 +1062,7 @@ async function shareGame() {
 }
 for (const id of ['shareTitleBtn', 'sharePauseBtn']) $(id).addEventListener('click', shareGame);
 game.toast = toast;
+initTipJar();
 // ---------- install as an app (home-screen icon, full screen, plays offline) ----------
 {
   const btn = $('installBtn'), ua = navigator.userAgent;

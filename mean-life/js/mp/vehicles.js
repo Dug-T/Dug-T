@@ -649,6 +649,7 @@ export class Vehicles {
   }
   enterLocal(id, s) {
     const v = this.get(id), G = this.G, P = G.player; if (!v) return;
+    if (this.my) { G.sound.loop('engine', false); G.sound.loop('burn', false); }   // (changing seats)
     this.my = { v: id, s, k: v.def.rocket ? { phase: 'launch', t: 0 } : null };
     this.G.seated = true; P.vel.set(0, 0, 0); this.cd = 0.3; this.camOff = 0;
     if (s === 0) { v.spd = 0; v.vy = 0; v.tp.copy(v.pos); v.ty = v.yaw; }
@@ -671,8 +672,8 @@ export class Vehicles {
     let keys;
     const pad = this.G.padActive && this.G.padActive();
     if (D.rocket) keys = pad ? 'Sticks to steer on the way down' : T ? 'Drag to steer on the way down' : 'Mouse (or WASD) to steer on the way down';
-    else if (this.my.s === 0) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · Y: get out' : T ? 'Joystick: drive · JUMP: horn · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · E: get out';
-    else keys = `${VGUNS[D.gun].name} · ` + (pad ? 'RT: shoot · Y: get out' : T ? 'FIRE: shoot · USE: get out' : 'Click: shoot · E: get out');
+    else if (this.my.s === 0) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · LB/RB: to the gun · Y: get out' : T ? 'Joystick: drive · JUMP: horn · SWAP: to the gun · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · Q: to the gun · E: get out';
+    else keys = `${VGUNS[D.gun].name} · ` + (pad ? 'RT: shoot · LB/RB: drive · Y: get out' : T ? 'FIRE: shoot · SWAP: drive · USE: get out' : 'Click: shoot · Q: drive · E: get out');
     this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${pad ? 'X' : T ? 'RELOAD' : 'R'} to get free</div>` : '');
     this._stuckShown = false; this._stk = null;
     this.hint.classList.add('show'); this._hp = -1;
@@ -827,21 +828,30 @@ export class Vehicles {
       if (K.phase === 'turn') {
         // tip over towards where I'm looking
         const k = Math.min(1, K.t / 0.9);
-        v.aimPitch = Math.PI / 2 + (-0.9 - Math.PI / 2) * (1 - (1 - k) * (1 - k));
+        v.aimPitch = Math.PI / 2 + (-0.3 - Math.PI / 2) * (1 - (1 - k) * (1 - k));   // (over into a shallow glide, so there's time to pick a target)
         v.yaw = P.yaw;
         if (k >= 1) K.phase = 'dive';
       } else {
         const s = 0.0022 * (G.sens ? G.sens() : 1);
         v.yaw -= input.lookDX * s * 1.2 + input.strafe * 1.5 * dt;
         v.aimPitch -= input.lookDY * s * 1.2 - input.fwd * 1.1 * dt;
-        v.aimPitch = Math.max(-1.45, Math.min(-0.12, v.aimPitch));
+        v.aimPitch = Math.max(-1.45, Math.min(0.12, v.aimPitch));   // (it can level off, or even climb a little)
+        // out past the edge of the map: turn back in by itself
+        const W2 = G.level.W * 2, H2 = G.level.H * 2, p = v.tp;
+        if (p.x < 0 || p.z < 0 || p.x > W2 || p.z > H2) {
+          const want = Math.atan2(-(W2 / 2 - p.x), -(H2 / 2 - p.z));
+          let dy = want - v.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          v.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 1.6);
+        }
       }
-      const speed = 20 + Math.max(0, -Math.sin(v.aimPitch)) * 10;
+      // cruising speed, faster in a steep dive; no climbing above where it started
+      const speed = 15 + Math.max(0, -Math.sin(v.aimPitch)) * 17;
+      if (v.tp.y > this.top + 4 && v.aimPitch > 0) v.aimPitch = 0;
       const d = v.dir(this._v), step = speed * dt;
       const hit = this.impactAlong(v, d, step);
       if (hit !== null) { v.tp.addScaledVector(d, hit); this.detonate(v); return; }
       v.tp.addScaledVector(d, step);
-      if (K.all > 15) { this.detonate(v); return; }
+      if (K.all > 25) { this.detonate(v); return; }
     }
     v.ty = v.yaw; v.pos.copy(v.tp);
     P.yaw = v.yaw; P.pitch = Math.max(-1.4, Math.min(1.4, v.aimPitch * 0.6));
@@ -853,9 +863,12 @@ export class Vehicles {
     const nx = p.x + d.x * step, ny = p.y + d.y * step, nz = p.z + d.z * step;
     if (ny <= 0.05) return Math.max(0, (p.y - 0.05) / -d.y);
     const W2 = G.level.W * 2, H2 = G.level.H * 2;
-    if (nx < 0 || nz < 0 || nx > W2 || nz > H2) return step;
+    if (nx < -40 || nz < -40 || nx > W2 + 40 || nz > H2 + 40) return step;   // (gone a long way off the map)
+    if (nx < 0 || nz < 0 || nx > W2 || nz > H2) return null;                 // (just over the edge: it turns back)
     if (p.y < ceil - 0.05) {
-      const h = Ph.raycast([p.x, p.y, p.z], [d.x, d.y, d.z], step, c => c.type === 'enemybody' || c.type === 'sea' || c.type === 'trigger');
+      // (the map's walls go up out of sight to keep players in: high up, the rocket flies over them)
+      const high = p.y > 12;
+      const h = Ph.raycast([p.x, p.y, p.z], [d.x, d.y, d.z], step, c => c.type === 'enemybody' || c.type === 'sea' || c.type === 'trigger' || (high && c.type === 'wall' && c.mx[1] > 30));
       if (h && h.c) return h.t;
     } else if (ny < ceil) {
       // coming down through the roof (indoors): a wall below is a hit
