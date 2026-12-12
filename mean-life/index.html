@@ -120,6 +120,14 @@
   body.touch #fps { right: calc(54px + env(safe-area-inset-right)); }
   .copy { margin-top: 14px; color: #777; font-size: 12px; letter-spacing: 1px; }
   #iosTip { display: none; color: var(--hud2); }
+  /* game controllers: a highlight on the menu item the pad is on, no touch buttons while the pad is in use,
+     and the pad's layout on the title and pause screens once one is connected */
+  .padFocus { outline: 3px solid #fff !important; outline-offset: 3px; box-shadow: 0 0 18px rgba(255,160,90,.9) !important; }
+  .btn.padFocus, .btn.alt.padFocus { background: #fff !important; color: #000 !important; }   /* (the slanted buttons clip an outline) */
+  body.pad #touch .tb, body.pad #joy, body.pad #look { display: none !important; }
+  .padMap { display: none; margin-top: 12px; max-width: 640px; font-size: 13px; line-height: 1.6; color: #ccc; text-align: center; }
+  body.padOn .padMap { display: block; }
+  .padMap b { color: var(--hud); font-weight: normal; }
   /* the age check, the first time the game is opened */
   #ageGate { position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.94); pointer-events: auto; overflow-y: auto; }
   body.ageCheck #ageGate { display: flex; }
@@ -255,6 +263,7 @@
   <button class="btn" id="contBtn" style="display:none">CONTINUE</button>
   <button class="btn alt small" id="newBtn" style="display:none">NEW GAME</button>
   <button class="btn alt small" id="mpBtn" onclick="location.href='?mp=1'">MULTIPLAYER</button>
+  <div class="padMap">🎮 <b>Controller</b> · left stick move (click: sprint) · right stick look · <b>RT</b> fire · <b>LT</b> grab · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> use · <b>LB/RB</b> weapons · <b>d-pad</b> ↑ torch ↓ last weapon · <b>Menu</b> pause · <b>View</b> scores</div>
   <div id="voiceRow"><span id="voiceStatus"></span><button id="voiceTest">Test voices</button></div>
   <div class="controls">
     <b>WASD</b><span>move</span>
@@ -286,6 +295,7 @@
     <label for="goreOn">Gore (heads and limbs come off)</label><span><input type="checkbox" id="goreOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
+  <div class="padMap">🎮 <b>Controller</b> · left stick move (click: sprint) · right stick look · <b>RT</b> fire · <b>LT</b> grab · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> use · <b>LB/RB</b> weapons · <b>d-pad</b> ↑ torch ↓ last weapon · <b>Menu</b> pause · <b>View</b> scores</div>
   <div style="margin-top:8px;color:#888;font-size:13px">Changing graphics fully applies after RESTART CHAPTER. · <span class="ver"></span></div>
   <button class="btn" id="resumeBtn">RESUME</button>
   <button class="btn alt" id="restartBtn">RESTART CHAPTER</button>
@@ -312,7 +322,7 @@
 // Every file is fetched under the current release's tag (main.js's ETag), so a browser that caches hard
 // (Facebook's and Instagram's in-app ones) never mixes a file from an old release with one from a new release.
 (function () {
-  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/voice.js", "js/weapons.js"];
+  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/voice.js", "js/weapons.js"];
   var b = document.body, msg = document.getElementById('loadMsg'), done = false, failed = false;
   b.classList.add('loading');
   function rotate() {   // the same rule js/main.js uses, until it takes over

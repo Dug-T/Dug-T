@@ -176,7 +176,7 @@ export class Houses {
     const G = this.G, P = G.player;
     if (!P.alive) return '';
     const D = this.nearestDoor(P.pos); if (!D) return '';
-    const key = G.isTouch ? 'USE' : 'E';
+    const key = G.padActive && G.padActive() ? 'Y' : G.isTouch ? 'USE' : 'E';
     return { close: `${key}: close the door`, open: D.state === 2 ? `${key}: unlock and open the door` : `${key}: open the door`, lock: `${key}: lock the door 🔒`,
       rattle: '🔒 Locked from the inside. Shoot it down, or blow a hole in the wall!' }[this.action(D, P.pos)];
   }

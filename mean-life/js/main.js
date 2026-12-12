@@ -12,6 +12,7 @@ import { Gravity } from './gravity.js';
 import { rayBox } from './physics.js';
 import { rayHitbox } from './hitbox.js';
 import { Gore } from './gore.js';
+import { Pads, PadMenu, BTN } from './gamepad.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
@@ -19,7 +20,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.3';
+export const VERSION = '2.4';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -455,7 +456,63 @@ if (isTouch) {
   }
 }
 
-function readInput() {
+// ---------- game controllers (see gamepad.js for the layout) ----------
+const pads = new Pads(), padMenu = new PadMenu();
+game.padActive = () => pads.active;
+let padCrouch = false, padSprint = false, padShake = 0;
+pads.onChange = (what, id) => {
+  document.body.classList.toggle('pad', pads.active);
+  document.body.classList.toggle('padOn', pads.idx >= 0);
+  if (what === 'connected') showPickup('🎮 Controller connected' + (id ? ': ' + id.replace(/\(.*\)/, '').trim().slice(0, 40) : ''));
+  if (what === 'disconnected') { showPickup('🎮 Controller disconnected'); input.fire = false; }
+};
+// back to keyboard, mouse or touch: their prompts and buttons come back
+for (const ev of ['keydown', 'mousedown', 'touchstart']) addEventListener(ev, () => pads.setActive(false), { passive: true });
+
+function padInput(dt) {
+  if (!pads.poll()) return;
+  const P = pads;
+  if (P.hit(BTN.MENU)) {
+    if (game.menuOpen || game.state === 'paused') pause(false);
+    else if (game.state === 'play' || (game.mp && game.state === 'dead')) pause(true);
+  }
+  // a menu on screen takes the pad (B backs out of the pause menu)
+  if (padMenu.update(P, dt, (layer) => { if (layer.id === 'pause') pause(false); })) { if (input.padFire) input.fire = input.padFire = false; return; }
+  if (!P.active) return;
+  if (game.state === 'reading') { if (P.hit(BTN.A) || P.hit(BTN.B) || P.hit(BTN.Y)) pressed.add('Escape'); return; }
+  const veh = game.mp && game.mp.veh && game.mp.veh.my, driving = veh && veh.s === 0;
+  const [lx, ly] = P.ls, [rx, ry] = P.rs;
+  if (lx || ly) { input.strafe = lx; input.fwd = -ly; }
+  if (driving && (P.rt > 0.05 || P.lt > 0.05)) input.fwd = P.rt - P.lt;   // triggers: go and brake
+  // look: full tilt turns about 200 degrees a second (scaled by the sensitivity setting, like the mouse)
+  input.lookDX += rx * 3.5 * dt / 0.0022; input.lookDY += ry * 2.4 * dt / 0.0022;
+  const firing = P.held(BTN.RT) && !driving;
+  if (firing) { input.fire = true; input.padFire = true; } else if (input.padFire) { input.fire = false; input.padFire = false; }
+  if (P.held(BTN.A)) input.jump = true;
+  if (P.hit(BTN.B)) { if (isTouch) input.crouch = !input.crouch; else padCrouch = !padCrouch; }
+  if (!isTouch && padCrouch) input.crouch = true;
+  if (P.hit(BTN.LS)) { padSprint = true; padCrouch = false; }
+  if (Math.hypot(lx, ly) < 0.3) padSprint = false;
+  if (padSprint) input.sprint = true;
+  if (P.hit(BTN.Y)) input.use = true;
+  if (P.hit(BTN.X)) input.reload = true;
+  if (P.hit(BTN.UP)) toggleTorch();
+  if (P.hit(BTN.RB) || P.hit(BTN.RIGHT)) weapons.cycle(1);
+  if (P.hit(BTN.LB) || P.hit(BTN.LEFT)) weapons.cycle(-1);
+  if (P.hit(BTN.DOWN) && weapons.last) weapons.select(weapons.last);
+  if (P.hit(BTN.LT) && !driving) input.alt = true;
+  // multiplayer scores while View is held
+  const board = game.mp && game.mp.board;
+  if (board) { if (P.hit(BTN.VIEW)) { game.mp.renderBoard(); board.classList.add('show'); } else if (!P.held(BTN.VIEW) && P.prev.has(BTN.VIEW)) board.classList.remove('show'); }
+}
+// rumble with the screen shake (shots, hits, explosions)
+function padRumble() {
+  if (!pads.active) { padShake = game.shake; return; }
+  if (game.shake > padShake + 0.06) pads.rumble(game.shake * 1.2, game.shake, 90 + game.shake * 200);
+  padShake = game.shake;
+}
+
+function readInput(dt) {
   if (!isTouch) {
     input.fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     input.strafe = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -473,6 +530,7 @@ function readInput() {
   input.alt = pressed.has('Mouse2') || pressed.has('KeyG') || pressed.has('T_grab');
   if (pressed.has('KeyQ') && weapons.last) weapons.select(weapons.last);
   if (pressed.has('T_swap')) weapons.cycle(1);
+  padInput(dt);
   if (game.menuOpen) { input.fwd = input.strafe = 0; input.fire = input.jump = input.use = input.alt = input.reload = false; input.lookDX = input.lookDY = 0; }
 }
 
@@ -562,7 +620,7 @@ const timers = [];
 game.say = say;
 game.setObjective = setObjective;
 game.later = (sec, fn) => timers.push({ t: game.time + sec, fn });
-game.act = (what) => (isTouch ? 'Tap USE to ' : 'Press [E] to ') + what;
+game.act = (what) => (pads.active ? 'Press Y to ' : isTouch ? 'Tap USE to ' : 'Press [E] to ') + what;
 game.updateFlow = (force) => updateFlow(force);
 game.saveCheckpoint = () => saveCheckpoint();
 game.whiteout = (dur) => {
@@ -688,7 +746,7 @@ function updateItems(dt) {
       case 'smgammo': if (P.ammo.smg >= 240) ok = false; else { P.ammo.smg = Math.min(240, P.ammo.smg + 45); msg = '+45 SMG ROUNDS'; sound.play('pickup'); } break;
       case 'shells': if (P.ammo.shells >= 48) ok = false; else { P.ammo.shells = Math.min(48, P.ammo.shells + 8); msg = '+8 SHELLS'; sound.play('pickup'); } break;
       case 'grav': weapons.give('grav'); msg = 'Picked up: G-TETHER FIELD MANIPULATOR'; sound.play('gravGrab'); sound.play('weapon');
-        setTimeout(() => showPickup(isTouch ? 'G-TETHER: GRAB button picks up crates and barrels, FIRE launches them' : 'G-TETHER: [RIGHT CLICK] grab / drop · [LEFT CLICK] launch or punt · [5] select'), 2300); break;
+        setTimeout(() => showPickup(pads.active ? 'G-TETHER: LT grabs crates and barrels, RT launches them' : isTouch ? 'G-TETHER: GRAB button picks up crates and barrels, FIRE launches them' : 'G-TETHER: [RIGHT CLICK] grab / drop · [LEFT CLICK] launch or punt · [5] select'), 2300); break;
       case 'keycard': P.hasCard = true; msg = 'Picked up: SECURITY KEYCARD'; sound.play('keycard'); break;
       // multiplayer: an ammo box tops up every gun you have
       case 'ammobox': {
@@ -1099,7 +1157,8 @@ function frame(now) {
   if (now - fpsT >= 500) { fpsEl.textContent = `${Math.round(fpsFrames * 1000 / (now - fpsT))} FPS`; fpsFrames = 0; fpsT = now; }
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  readInput();
+  readInput(dt);
+  padRumble();
   if (game.state === 'play' || game.state === 'dead' || game.state === 'ending') {
     game.time += dt;
     if (game.state !== 'ending') updatePlayer(dt);

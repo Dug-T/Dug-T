@@ -636,7 +636,7 @@ export class Vehicles {
   prompt() {
     if (this.my || !this.G.player.alive) return '';
     const v = this.nearest(); if (!v) return '';
-    const key = this.G.isTouch ? 'USE' : 'E';
+    const key = this.G.padActive && this.G.padActive() ? 'Y' : this.G.isTouch ? 'USE' : 'E';
     if (v.def.rocket) return `${key}: ride the KAMIKAZE ROCKET`;
     return !v.seats[0] ? `${key}: drive the ${v.def.name}` : `${key}: man the ${v.def.name}'s gun`;
   }
@@ -669,10 +669,11 @@ export class Vehicles {
     const v = this.mine(); if (!v) return;
     const T = this.G.isTouch, D = v.def;
     let keys;
-    if (D.rocket) keys = T ? 'Drag to steer on the way down' : 'Mouse (or WASD) to steer on the way down';
-    else if (this.my.s === 0) keys = T ? 'Joystick: drive · JUMP: horn · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · E: get out';
-    else keys = `${VGUNS[D.gun].name} · ` + (T ? 'FIRE: shoot · USE: get out' : 'Click: shoot · E: get out');
-    this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${T ? 'RELOAD' : 'R'} to get free</div>` : '');
+    const pad = this.G.padActive && this.G.padActive();
+    if (D.rocket) keys = pad ? 'Sticks to steer on the way down' : T ? 'Drag to steer on the way down' : 'Mouse (or WASD) to steer on the way down';
+    else if (this.my.s === 0) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · Y: get out' : T ? 'Joystick: drive · JUMP: horn · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · E: get out';
+    else keys = `${VGUNS[D.gun].name} · ` + (pad ? 'RT: shoot · Y: get out' : T ? 'FIRE: shoot · USE: get out' : 'Click: shoot · E: get out');
+    this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${pad ? 'X' : T ? 'RELOAD' : 'R'} to get free</div>` : '');
     this._stuckShown = false; this._stk = null;
     this.hint.classList.add('show'); this._hp = -1;
   }
