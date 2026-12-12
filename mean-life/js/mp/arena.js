@@ -267,7 +267,7 @@ const MAPS = {
       scenery = outdoor(k, true);
       // shipping containers: long boxes in yard colours, some stacked
       const cont = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.4 });
-      mirrorBox(k, 2.2, 2.5, 5.8, cont(0x8a2f24), 16, 6, 0, 0, [[0, -1], [0, 0], [0, 1]]);
+      mirrorBox(k, 2.2, 2.5, 5.8, cont(0x8a2f24), 17, 6, 0, 0, [[0, -1], [0, 0], [0, 1]]);   // (room to turn a car round between it and the warehouse)
       mirrorBox(k, 5.8, 2.5, 2.2, cont(0x2f5a7a), 16, 19, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
       mirrorBox(k, 5.8, 2.5, 2.2, cont(0x3f6a3a), 7, 10, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
       mirrorBox(k, 5.8, 2.5, 2.2, cont(0x7a6a2a), 7, 15, 0, 0, [[-1, 0], [0, 0], [1, 0]]);
@@ -492,13 +492,13 @@ export default {
     for (const [type, cx, cy] of MAP.vehicles || []) for (const s of [1, -1]) specs.push({ type, x: c2(s > 0 ? cx : W - 1 - cx), z: c2(cy), yaw: -s * Math.PI / 2 });
     const outside = !!(MAP.openAir && MAP.openAir.length);
     if (outside) for (let i = 0; i < 2; i++) specs.push({ type: 'kami', x: W, z: H, yaw: 0 });   // (vehicles and rockets are outdoors only)
-    this.veh = new Vehicles(this.G, this, specs, { outdoor: outside });
+    this.veh = new Vehicles(this.G, this, specs, { outdoor: outside, night: MAP.outdoor === 'night' });
     for (const v of this.veh.list) if (v.def.rocket) { if (this.isHost) this.veh.respawn(v); else v.alive = false; }
     // buildings (made once: a new match just mends them)
     if (!this.houses) {
       const G = this.G;
       this.houses = new Houses(G, this, mapHouses());
-      G.hitHouse = (p, dmg, src) => this.houses.damage(p, dmg, src);
+      G.hitHouse = (p, dmg, src, at) => { this.houses.damage(p, dmg, src); if (at) this.houses.hole(p, at); };
       G.blastWorld = (x, y, z, R, dmg) => this.houses.blast(x, y, z, R, dmg);
       G.ramWorld = (x, z, r, dmg) => this.houses.ram(x, z, r, dmg);
     } else this.houses.reset();

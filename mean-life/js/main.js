@@ -17,7 +17,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.0';
+export const VERSION = '2.1';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -344,7 +344,7 @@ game.fireBullet = (origin, dir, dmg, range, melee, opt) => {
   if (wall.c && wall.c.type === 'barrel') { game.damageBarrel(wall.c.ref, dmg); fx.sparks(hx, hy, hz, 4, nx, ny, nz); return false; }
   // multiplayer buildings: walls, windows and doors can be shot (or sawn) apart
   if (wall.c && wall.c.type === 'house') {
-    if (game.hitHouse) game.hitHouse(wall.c.ref, dmg, { x: hx - d[0] * 2, y: hy - d[1] * 2, z: hz - d[2] * 2 });
+    if (game.hitHouse) game.hitHouse(wall.c.ref, dmg, { x: hx - d[0] * 2, y: hy - d[1] * 2, z: hz - d[2] * 2 }, melee ? null : { x: hx, y: hy, z: hz, nx, ny, nz });
     fx.sparks(hx, hy, hz, melee ? 8 : 4, nx, ny, nz); fx.dust(hx, hy, hz, nx, ny, nz);
     if (melee) { sound.play('crate', { x: hx, z: hz }); game.shake = Math.max(game.shake, 0.15); }
     return false;
