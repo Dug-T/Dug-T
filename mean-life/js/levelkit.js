@@ -208,6 +208,7 @@ export function buildLevel(scene, T, physics, chapter) {
   kit.isRock = (cx, cy) => cx < 0 || cy < 0 || cx >= W || cy >= H || grid[idx(cx, cy)] === 0;
   kit.isTall = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && tall[idx(cx, cy)] > 0;
   level.isVoid = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && floorTheme[idx(cx, cy)] === 'void';
+  kit.themeAt = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H ? theme[idx(cx, cy)] : null;
   kit.isOpenAir = (cx, cy) => cx >= 0 && cy >= 0 && cx < W && cy < H && grid[idx(cx, cy)] !== 0 && OPEN_AIR.has(theme[idx(cx, cy)]);
 
   // ---------- let the chapter build its map ----------

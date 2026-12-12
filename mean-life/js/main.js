@@ -12,7 +12,7 @@ import { Gravity } from './gravity.js';
 import { rayBox } from './physics.js';
 import { rayHitbox } from './hitbox.js';
 import { Gore } from './gore.js';
-import { Pads, PadMenu, BTN } from './gamepad.js';
+import { Pads, PadMenu, BTN, setDeadZone } from './gamepad.js';
 import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
@@ -20,7 +20,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.5';
+export const VERSION = '2.6';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -341,6 +341,12 @@ game.fireBullet = (origin, dir, dmg, range, melee, opt) => {
   const hx = o[0] + d[0] * best, hy = o[1] + d[1] * best, hz = o[2] + d[2] * best;
   if (hitE) {
     hitE.hurt(dmg, d[0], d[2], part, { x: hx, y: hy, z: hz }, opt);
+    // spatter on a wall close behind the target
+    const bl = hitE.def ? (hitE.def.mech ? null : hitE.def.blood) : (game.goreOn ? 0x8a1010 : null);
+    if (bl !== null && !melee && Math.random() < (dmg > 30 ? 0.9 : 0.5)) {
+      const bo = [hx + d[0] * 0.5, hy + d[1] * 0.5, hz + d[2] * 0.5], bw = physics.raycast(bo, d, 2.8, c => c.type === 'enemybody' || c.type === 'sea' || c.type === 'prop');
+      if (bw && bw.n) { const bt = bw.t; fx.wallSpatter(bo[0] + d[0] * bt, bo[1] + d[1] * bt, bo[2] + d[2] * bt, bw.n[0], bw.n[1], bw.n[2], bl, 0.45 + Math.min(0.6, dmg / 80) - bt * 0.08); }
+    }
     if (melee) sound.play('flesh', hitE.pos);
     showHitMarker(part === 'head');
     return true;
@@ -1063,6 +1069,9 @@ if (isTouch) $('pauseBtn').addEventListener('touchstart', (e) => { e.preventDefa
 const sensEl = $('sens'), volEl = $('vol');
 sensEl.value = sens; volEl.value = vol;
 sensEl.addEventListener('input', () => { sens = parseFloat(sensEl.value); localStorage.setItem('ml_sens', sens); });
+const padDeadEl = $('padDead');
+padDeadEl.value = parseFloat(localStorage.getItem('ml_paddead') || '0.2'); setDeadZone(+padDeadEl.value);
+padDeadEl.addEventListener('input', () => { setDeadZone(+padDeadEl.value); localStorage.setItem('ml_paddead', padDeadEl.value); });
 const padSensEl = $('padSens');
 padSensEl.value = padSens;
 padSensEl.addEventListener('input', () => { padSens = parseFloat(padSensEl.value); localStorage.setItem('ml_padsens', padSens); });
