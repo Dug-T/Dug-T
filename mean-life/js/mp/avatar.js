@@ -12,7 +12,7 @@ export const CUT_WEAPONS = ['shotgun', 'chainsaw'];
 // (the order matters: players send each other the index)
 // (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
 export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
-  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom'];
+  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom'];
 const SOUND = { pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
 
 // what another player is holding: simple shapes, enough to tell the weapons apart
@@ -33,6 +33,28 @@ function heldModel(w) {
   else if (w === 'pie') { add(B(0.08, 0.08, 0.35), M(0xb8bcc0), 0, 0, -0.08); add(C(0.11, 0.11, 0.06), M(0xfff4d8), 0, 0.02, -0.3, Math.PI / 2); }
   else if (w === 'confetti') { add(C(0.1, 0.04, 0.55), M(0x8a2bd8), 0, 0.02, -0.2, -Math.PI / 2); add(C(0.11, 0.11, 0.04), M(0xffd700), 0, 0.02, -0.48, Math.PI / 2); }
   else { add(B(0.07, 0.11, w === 'pistol' ? 0.25 : 0.52), dark, 0, 0, -0.06); add(B(0.05, 0.14, 0.07), dark, 0, -0.1, 0.06); }
+  return g;
+}
+
+// a jetpack: two silver tanks, a team-coloured frame, nozzles at the bottom (in the space of a back, facing +z)
+export function jetModel(team) {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc9d0d8, roughness: 0.25, metalness: 0.85 });
+  const frame = new THREE.MeshStandardMaterial({ color: team === undefined ? 0x3a3f46 : TEAM_COLORS[team], roughness: 0.5, metalness: 0.3 });
+  const strap = new THREE.MeshStandardMaterial({ color: 0xffc21f, emissive: team === undefined ? 0x553300 : 0, roughness: 0.5 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.5, metalness: 0.6 });
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  add(new THREE.BoxGeometry(0.34, 0.42, 0.06), frame, 0, 0.1, 0);
+  for (const s of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 12), steel, s * 0.1, 0.1, 0.1);
+    add(new THREE.SphereGeometry(0.085, 12, 8), steel, s * 0.1, 0.33, 0.1);
+    add(new THREE.CylinderGeometry(0.05, 0.075, 0.1, 10), dark, s * 0.1, -0.18, 0.1);
+  }
+  add(new THREE.BoxGeometry(0.3, 0.05, 0.08), dark, 0, 0.25, 0.06);
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.5, 0.03), strap, s * 0.13, 0.1, -0.04);   // shoulder straps
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.175, 0.04, 0.175), strap, s * 0.1, 0.0, 0.1);   // a band round each tank
+  const lamp = add(new THREE.BoxGeometry(0.06, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x66ff88 }), 0, 0.3, 0.2);
+  g.userData.lamp = lamp;
   return g;
 }
 
@@ -109,6 +131,13 @@ export class Avatar {
     boxes.unshift(partBox(torso, [-0.255, 0, -0.16], [0.255, 0.64, 0.155], 'body'), partBox(torso, [-0.39, 0.57, -0.155], [0.39, 0.685, 0.155], 'body'),
       partBox(torso, [-0.185, 0.22, 0.13], [0.185, 0.615, 0.295], 'body'));   // chest, shoulders, backpack
     boxes.push(partBox(head, [-0.15, -0.125, -0.15], [0.15, 0.17, 0.17], 'head', true));
+    // (a jetpack on the back, when wearing one: shoot it and it blows up. Its box is always the last one)
+    const jet = this.jetMesh = jetModel(t); jet.position.set(0, 0.3, 0.3); jet.visible = false; torso.add(jet);
+    this.jetFlames = [-1, 1].map(s => {
+      const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.game.T.glow, color: 0xff9a40, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      f.position.set(s * 0.1, -0.36, 0.1); f.scale.set(0.3, 0.6, 1); f.visible = false; jet.add(f); return f;
+    });
+    this.jetBox = partBox(torso, [-0.2, 0.08, 0.28], [0.2, 0.7, 0.5], 'jet');
     // arms reaching forward to the gun
     const gun = this.gun = new THREE.Group(); gun.position.set(0.1, 0.42, -0.34); torso.add(gun);
     this.held = {}; this.showWeapon(3);
@@ -220,8 +249,9 @@ export class Avatar {
   // crouching, leaning to look up or down and walking all move them, just as you see them
   hitboxes() {
     if (!this.alive || this.friendly || this.hidden) return [];
-    if (this.hbAt !== this.game.time) { this.hbAt = this.game.time; poseBoxes(this.mesh, this.parts); }
-    return this.parts;
+    const list = this.jet ? (this._withJet ||= [...this.parts, this.jetBox]) : this.parts;
+    if (this.hbAt !== this.game.time || this.hbJet !== this.jet) { this.hbAt = this.game.time; this.hbJet = this.jet; poseBoxes(this.mesh, list); }
+    return list;
   }
 
   // hit by the local player's weapon: blood, and the damage is passed to the host (by the arena)
@@ -230,6 +260,7 @@ export class Avatar {
     if (!this.alive) return;
     const D = WDEFS[this.game.weapons.cur] || {};
     let d = opt.raw ? dmg : D.melee ? D.mp : dmg;
+    if (part === 'jet') { this.jetHit = true; this.game.fx.sparks(hp ? hp.x : this.pos.x, hp ? hp.y : this.pos.y + 1.3, hp ? hp.z : this.pos.z, 8); this.game.sound.play('clank', this.pos); }
     if (part === 'head' && !opt.raw) d *= D.melee ? 2 : 3.5;
     this.hits += d; this.headHit = this.headHit || part === 'head';
     this.fxU.hitK.value = part === 'head' ? 1.3 : 0.9;
@@ -239,7 +270,7 @@ export class Avatar {
     if (opt.kb) { this.kb = this.kb || [0, 0]; this.kb[0] += opt.kb[0]; this.kb[1] += opt.kb[1]; }
     if (opt.pie) this.pie = true;
     const q = hp || { x: this.pos.x, y: this.pos.y + 1.2, z: this.pos.z };
-    this.game.fx.goo(q.x, q.y, q.z, 0x8a1010, part === 'head' ? 10 : 5, dx * 0.5, dz * 0.5);
+    if (part !== 'jet') this.game.fx.goo(q.x, q.y, q.z, 0x8a1010, part === 'head' ? 10 : 5, dx * 0.5, dz * 0.5);
     if (part === 'head') this.game.fx.mist(q.x, q.y, q.z, 0xa01818, this.game.goreOn ? 10 : 5);
   }
 
@@ -264,6 +295,15 @@ export class Avatar {
     }
     // in a tank or a rocket: out of sight (riding in a jeep: sat down, no gun out)
     m.visible = !this.hidden; this.gun.visible = !this.riding;
+    // the jetpack, and its flames while it's firing
+    this.jetMesh.visible = !!this.jet;
+    const on = !!(this.jet && this.jetOn && !this.hidden);
+    for (const f of this.jetFlames) { f.visible = on; if (on) f.scale.set(0.26 + Math.random() * 0.12, 0.5 + Math.random() * 0.35, 1); }
+    if (on && Math.random() < dt * 40) {
+      const b = this.jetFlames[Math.random() < 0.5 ? 0 : 1].getWorldPosition(this._jp ||= new THREE.Vector3());
+      this.game.fx.add.spawn(b.x, b.y - 0.1, b.z, (Math.random() - 0.5) * 0.6, -5 - Math.random() * 3, (Math.random() - 0.5) * 0.6, 1, 0.55, 0.15, 1, 0.22, 0.05, 0.22);
+      if (Math.random() < 0.4) this.game.fx.norm.spawn(b.x, b.y - 0.3, b.z, (Math.random() - 0.5) * 0.5, -1.5, (Math.random() - 0.5) * 0.5, 0.55, 0.55, 0.55, 0.3, 0.2, 0.9, 1.1, -0.4, 1);
+    }
     // smooth towards the latest state
     const k = Math.min(1, dt * (this.riding ? 12 : 14));
     const ox = this.pos.x, oz = this.pos.z;

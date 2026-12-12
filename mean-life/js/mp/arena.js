@@ -10,6 +10,7 @@ import { outdoor } from './outdoor.js';
 import { Houses } from './houses.js';
 import { WDEFS, EXTRA } from '../weapons.js';
 import { Vehicles, VDEFS } from './vehicles.js';
+import { MODES, modeMethods } from './modes.js';
 
 const TEAM_SIZE = 6;
 const BOT_NAMES = ['Gary', 'Pam', 'Wee Jimmy', 'Senga', 'BREW-9', 'Mr. Wiggles', 'Big Tam', 'Morag', 'Rab C.', 'Jock', 'Seagull', 'Isla'];
@@ -149,6 +150,7 @@ const MAPS = {
   pressure: {
     name: 'Pressure Point', W: 40, H: 26, about: 'Indoors: two bases, a central atrium round a glowing core, and two long corridors.',
     spawns: [[2, 10], [2, 15], [4, 11], [4, 14], [6, 10], [6, 15], [3, 12], [5, 13]],
+    ctf: [3, 26], hill: [40, 26],   // (where the orange flag stands, mirrored for blue; the hill goes round the core)
     layout(k) {
       const { cx2x, mats, T, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -195,6 +197,7 @@ const MAPS = {
   reclamation: {
     name: 'Reclamation', W: 40, H: 24, about: 'Indoors: a treatment hall split by a channel of toxic sludge. Cross it on the catwalks, and don\'t fall in.',
     spawns: [[2, 9], [2, 14], [4, 10], [4, 13], [6, 9], [6, 14], [3, 11], [5, 12]],
+    ctf: [3, 24], hill: [40, 25],   // (the hill is the middle catwalk over the sludge)
     layout(k) {
       const { cx2x, mats, W } = k;
       const both = (x, y, w, h, th) => { k.carve(x, y, w, h, th); k.carve(W - x - w, y, w, h, th); };
@@ -236,6 +239,7 @@ const MAPS = {
     name: 'Landfall Ridge', W: 44, H: 28, outdoor: 'dawn', openAir: ['ground', 'road'], edge: 'forest', vmTint: 0xffd0b0,
     about: 'Outdoors at dawn: a forest clearing, groves of pines to fight round, and a road past a ruined relay hut.',
     spawns: [[2, 8], [2, 19], [4, 9], [4, 18], [6, 8], [6, 19], [4, 12], [4, 15]],
+    ctf: [11, 28], hill: [44, 28], hillR: 7.5,   // (the hill is the bunker in the middle)
     vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5]],
     // buildings you can go into (see houses.js): the relay hut in the middle, and a log cabin on each side
     houses: [{ x: 20, y: 12, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
@@ -277,6 +281,7 @@ const MAPS = {
     name: 'Whiteout Yard', W: 42, H: 26, outdoor: 'night', openAir: ['snow'], edge: 'forest', cliffTex: 'wallSnowCliff', vmTint: 0xc8d8ff,
     about: 'Outdoors at night: a snowy freight yard between warehouses and shipping containers, under the aurora.',
     spawns: [[2, 8], [2, 17], [4, 9], [4, 16], [6, 8], [6, 17], [4, 12], [5, 13]],
+    ctf: [7, 26], hill: [42, 26], hillR: 7.5,
     vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13]],
     // buildings you can go into: the guard post in the middle, and two warehouses on each side
     houses: [{ x: 19, y: 11, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
@@ -365,7 +370,7 @@ const mpUrl = (extra = {}) => {
   return '?' + p.toString();
 };
 
-export default {
+const ARENA = {
   num: 0, title: 'MULTIPLAYER', W, H, mp: true,
   openAir: MAP.openAir, edge: MAP.edge, cliffTex: MAP.cliffTex, vmTint: MAP.vmTint,
   winText: '', winNote: '',
@@ -395,7 +400,7 @@ export default {
     const savedName = localStorage.getItem('ml_name') || 'Douglas' + Math.floor(Math.random() * 90 + 10);
     menu.innerHTML = `
       <div class="logo">MEAN <span>LIFE</span></div>
-      <div class="tag">MULTIPLAYER · TEAM DEATHMATCH · 6 V 6</div>
+      <div class="tag">MULTIPLAYER · 6 V 6 · DEATHMATCH · CAPTURE THE FLAG · KING OF THE HILL</div>
       <div class="wrap">
         <div class="panel"><div class="row"><label>Your name <input id="mpName" maxlength="16" value="${esc(savedName)}"></label><span id="mpStatus">Connecting…</span></div></div>
         <div class="panel"><h3>GAMES BEING HOSTED</h3>
@@ -405,14 +410,15 @@ export default {
         <div class="panel"><h3>HOST A GAME</h3>
           <div class="row">
             <label>Name <input id="mpGameName" maxlength="24" value="${esc(savedName)}'s game"></label>
-            <label>Kills to win <select id="mpLimit"><option>25</option><option selected>50</option><option>75</option></select></label>
+            <label>Mode <select id="mpMode">${Object.entries(MODES).map(([key, m]) => `<option value="${key}">${m.name}</option>`).join('')}</select></label>
+            <label><span id="mpLimitLbl">Kills</span> to win <select id="mpLimit"></select></label>
             <label>Time <select id="mpTime"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option></select></label>
             <label>Map <select id="mpMap">${Object.entries(MAPS).map(([key, m]) => `<option value="${key}" ${key === MAP_KEY ? 'selected' : ''}>${m.name}${m.outdoor ? ' (outdoors)' : ''}</option>`).join('')}</select></label>
             <label><input type="checkbox" id="mpBots" checked> Fill empty places with bots</label>
             <label>Bot skill <select id="mpSkill"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
             <button class="mini" id="mpHostBtn" disabled>HOST GAME</button>
           </div>
-          <div class="small" style="margin-top:6px"><span id="mpAbout">${esc(MAP.about)}</span><br>Your browser runs the match, so keep this tab open while people are playing.</div>
+          <div class="small" style="margin-top:6px"><span id="mpModeAbout"></span><br><span id="mpAbout">${esc(MAP.about)}</span><br>Your browser runs the match, so keep this tab open while people are playing.</div>
         </div>
         <div class="small">Games are listed through a free public message service, which anyone can read, so don't put anything private in names. Players connect straight to the host's browser when their networks allow it, and through the message service otherwise.
           <br><a href="./" style="color:var(--hud)">← Back to the story</a></div>
@@ -424,6 +430,17 @@ export default {
     $('mpName').addEventListener('change', () => localStorage.setItem('ml_name', cleanName($('mpName').value, 'Douglas')));
     $('mpHostBtn').addEventListener('click', () => this.hostGame());
     $('mpMap').addEventListener('change', () => { $('mpAbout').textContent = MAPS[$('mpMap').value].about; });
+    // the score to win depends on the mode
+    const modeLimits = () => {
+      const M = MODES[$('mpMode').value] || MODES.tdm;
+      $('mpLimit').innerHTML = M.limits.map(n => `<option ${n === M.def ? 'selected' : ''}>${n}</option>`).join('');
+      $('mpLimitLbl').textContent = M.unit[0].toUpperCase() + M.unit.slice(1);
+      $('mpModeAbout').textContent = M.name + ': ' + M.about;
+      localStorage.setItem('ml_mode', $('mpMode').value);
+    };
+    $('mpMode').value = MODES[localStorage.getItem('ml_mode')] ? localStorage.getItem('ml_mode') : 'tdm';
+    modeLimits();
+    $('mpMode').addEventListener('change', modeLimits);
     $('mpCodeBtn').addEventListener('click', () => { const c = $('mpCode').value.trim().toLowerCase(); if (c) this.joinGame(c); });
     menu.addEventListener('click', (e) => { const id = e.target.dataset && e.target.dataset.join; if (id) this.joinGame(id); });
     // the pause menu's restart button leaves the match instead
@@ -442,6 +459,7 @@ export default {
       else if (params.has('host')) {
         // (back after loading the map this game is to be played on)
         if (params.get('gn')) { $('mpGameName').value = params.get('gn'); $('mpGameName').dataset.edited = '1'; }
+        if (MODES[params.get('mode')]) { $('mpMode').value = params.get('mode'); modeLimits(); }
         for (const [id, key] of [['mpLimit', 'lim'], ['mpTime', 'time']]) if (params.get(key)) $(id).value = params.get(key);
         $('mpBots').checked = params.get('bots') !== '0';
         if (BOT_SKILL[params.get('skill')]) $('mpSkill').value = params.get('skill');
@@ -455,7 +473,7 @@ export default {
     const tb = document.querySelector('#mpGames tbody');
     if (!tb) return;
     if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No games right now. Host one, and send your friends to this page!</td></tr>'; return; }
-    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · first to ${+g.limit || 50} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
+    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc((MODES[g.mo] || MODES.tdm).name)} · ${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · first to ${+g.limit || 50} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
   },
 
   myName() { const n = cleanName(document.getElementById('mpName').value, 'Douglas'); localStorage.setItem('ml_name', n); return n; },
@@ -466,12 +484,13 @@ export default {
     if (mk !== MAP_KEY) {
       // another map: load the page again with that map built, and host from there
       this.myName(); this.net.leave();
-      location.href = mpUrl({ map: mk, host: 1, gn: $('mpGameName').value, lim: $('mpLimit').value, time: $('mpTime').value, bots: $('mpBots').checked ? 1 : 0, skill: $('mpSkill').value });
+      location.href = mpUrl({ map: mk, host: 1, gn: $('mpGameName').value, mode: $('mpMode').value, lim: $('mpLimit').value, time: $('mpTime').value, bots: $('mpBots').checked ? 1 : 0, skill: $('mpSkill').value });
       return;
     }
     this.isHost = true;
     localStorage.setItem('ml_botskill', $('mpSkill').value);
-    this.opts = { limit: +$('mpLimit').value || 50, time: (+$('mpTime').value || 10) * 60, bots: $('mpBots').checked, skill: BOT_SKILL[$('mpSkill').value] ? $('mpSkill').value : 'easy' };
+    const mode = MODES[$('mpMode').value] ? $('mpMode').value : 'tdm';
+    this.opts = { mode, limit: +$('mpLimit').value || MODES[mode].def, time: (+$('mpTime').value || 10) * 60, bots: $('mpBots').checked, skill: BOT_SKILL[$('mpSkill').value] ? $('mpSkill').value : 'easy' };
     this.gameName = cleanName($('mpGameName').value, 'Mean Life match').slice(0, 24);
     this.net.stopWatching();
     this.setupMatch();
@@ -547,7 +566,8 @@ export default {
     this.menu.classList.remove('show');
     this.buildHud();
     G.startGame();
-    G.setObjective(`Team deathmatch: first team to ${this.opts.limit} kills wins`);
+    this.modeSetup();
+    G.setObjective(this.objectiveText());
     setTimeout(() => { document.getElementById('objective').style.display = 'none'; }, 7000);
     // a hidden tab gets no animation frames: keep the match (and the host's bots) running anyway
     setInterval(() => { if (document.hidden) this.tick(); }, 100);
@@ -601,7 +621,7 @@ export default {
       }
     }
   },
-  listing() { const humans = [...this.ents.values()].filter(e => !e.bot).length; return { name: this.gameName, host: this.ents.get(this.me).name, humans, bots: this.opts.bots, limit: this.opts.limit, map: MAP.name, mk: MAP_KEY }; },
+  listing() { const humans = [...this.ents.values()].filter(e => !e.bot).length; return { name: this.gameName, host: this.ents.get(this.me).name, humans, bots: this.opts.bots, limit: this.opts.limit, map: MAP.name, mk: MAP_KEY, mo: this.mode() }; },
   roster() { return [...this.ents.values()].map(e => [e.id, e.name, e.team, e.bot ? 1 : 0, e.kills, e.deaths]); },
   sendRoster() { this.send({ t: 'ro', r: this.roster(), sc: this.score }, true); this.renderBoard(); },
 
@@ -638,7 +658,7 @@ export default {
     if (!E) return;
     if (m.t === 'p') {
       if (!E.alive || typeof m.x !== 'number') return;
-      E.pos.set(m.x, m.y, m.z); E.yaw = m.a; E.pitch = m.b; E.crouch = !!m.c; E.w = m.w | 0; E.shots = m.s | 0;
+      E.pos.set(m.x, m.y, m.z); E.yaw = m.a; E.pitch = m.b; E.crouch = !!m.c; E.w = m.w | 0; E.shots = m.s | 0; E.jetOn = !!m.j;
       // driving: where the vehicle is
       if (E.veh && E.veh.s === 0 && m.v) { const v = this.veh.get(E.veh.v); if (v) this.veh.setPose(v, m.v); }
       return;
@@ -650,11 +670,12 @@ export default {
     if (m.t === 'wd') { if (E.alive) this.houses.fromClient(m.h); return; }
     if (m.t === 'du') { this.houses.doorAct(E, m.i | 0, String(m.a)); return; }
     if (m.t === 'kz') { if (E.alive && E.veh) this.kamiBlast(E, +m.x || 0, +m.y || 0, +m.z || 0); return; }
-    if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie, m.cp | 0); return; }
+    if (m.t === 'h') { if (E.alive) this.hitFrom(E.id, m.v | 0, Math.min(150, +m.d || 0), !!m.hd, m.kx, m.kz, m.pie, m.cp | 0, !!m.jt); return; }
+    if (m.t === 'jo') { this.jetOff(E); return; }
     if (m.t === 'self') { this.applyDamage(E.id, E.id, Math.min(200, +m.d || 0)); return; }
     if (m.t === 'bye') this.removePeer(pid);
   },
-  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, name: this.gameName, mk: MAP_KEY, hs: this.houses && this.houses.pieces.length ? this.houses.state() : undefined }; },
+  welcomeFor(e) { return { t: 'wel', id: e.id, team: e.team, r: this.roster(), sc: this.score, lim: this.opts.limit, mo: this.mode(), name: this.gameName, mk: MAP_KEY, hs: this.houses && this.houses.pieces.length ? this.houses.state() : undefined }; },
 
   // to every player in the match (not people still in the middle of joining)
   send(msg, reliable) { this.net.broadcast(msg, reliable, this.byPeer); },
@@ -666,9 +687,10 @@ export default {
 
   // ---------- damage, deaths and respawns (host) ----------
   // a hit reported by a player (or by me): damage, and maybe a shove from the bat or a rocket, or a custard pie
-  hitFrom(aid, vid, dmg, head, kx, kz, pie, cut) {
+  hitFrom(aid, vid, dmg, head, kx, kz, pie, cut, jet) {
     const A = this.ents.get(aid), V = this.ents.get(vid);
     if (!V || !V.alive || (A && A !== V && A.team === V.team)) return;
+    if (jet && this.state === 'play' && this.jetEngineHit(A, V, dmg)) return;   // (shot the jetpack's engine: it blew up)
     this.applyDamage(aid, vid, dmg, head, cut > 0 && cut < CUT_PARTS.length ? cut : 0);
     if (!V.alive) return;
     const k = Math.hypot(+kx || 0, +kz || 0);
@@ -732,9 +754,9 @@ export default {
     if (V.hp <= 0) this.kill(A, V, undefined, cut);
   },
   kill(A, V, wv, cut) {
-    this.vehClear(V);
+    this.vehClear(V); this.modeDeath(V);
     V.alive = false; V.hp = 0; V.deaths++; V.respawnAt = this.clock + 4;
-    if (A && A !== V) { A.kills++; this.score[A.team]++; }
+    if (A && A !== V) { A.kills++; if (this.mode() === 'tdm') this.score[A.team]++; }
     const w = wv ?? (A && A !== V ? A.w : -1);
     const msg = { t: 'k', k: A && (A !== V || wv !== undefined) ? A.id : 0, v: V.id, w, sc: this.score };
     // killed with a shotgun or a chainsaw: a head, an arm or a leg comes off (bots' shots don't pick a part, so pick one)
@@ -745,7 +767,7 @@ export default {
     // bots love to talk
     if (A && A !== V && A.bot && Math.random() < 0.6) this.taunt(A, pick(TAUNTS.kill).replace('{v}', V.name.replace(/^BOT /, '')), V);
     else if (V.bot && Math.random() < 0.35) this.taunt(V, pick(TAUNTS.die));
-    if (this.score[0] >= this.opts.limit || this.score[1] >= this.opts.limit) this.endMatch();
+    if (this.mode() === 'tdm' && (this.score[0] >= this.opts.limit || this.score[1] >= this.opts.limit)) this.endMatch();
   },
   spawnPoint(team) {
     const foes = [...this.ents.values()].filter(e => e.alive && e.team !== team);
@@ -924,6 +946,7 @@ export default {
     for (const e of this.ents.values()) { this.vehClear(e); e.kills = 0; e.deaths = 0; e.alive = false; e.respawnAt = this.clock + (e.local ? 0 : 0.3 + Math.random() * 0.6); }
     if (this.veh) for (const v of this.veh.list) this.veh.respawn(v);
     if (this.houses) this.houses.reset();
+    if (this.flags) this.modeReset();
     document.getElementById('mpEnd')?.classList.remove('show');
     this.send({ t: 'rs' }, true);
     this.sendRoster();
@@ -979,6 +1002,12 @@ export default {
         const range = U.range, fwd = d > range + 4 ? 1 : d < range - 4 ? -0.6 : 0;
         mx = fx * fwd + sx * 0.8; mz = fz * fwd + sz * 0.8; speed = 3.6;
       }
+      // a flag to get, or to get home, or the hill: keep going for it, shooting on the way (unless the foe is close)
+      const og = this.botGoal(E);
+      if (og && (this.carrying(E) || d > 9) && Math.hypot(og.x - E.pos.x, og.z - E.pos.z) > 1.2) {
+        const p = this.path(E.pos.x, E.pos.z, og.x, og.z), nx = p ? p.x : og.x, nz = p ? p.z : og.z;
+        const l = Math.hypot(nx - E.pos.x, nz - E.pos.z) || 1; mx = (nx - E.pos.x) / l + sx * 0.25; mz = (nz - E.pos.z) / l + sz * 0.25; speed = 4.4;
+      }
       speed *= S.speed;
       // shoot
       ai.react -= dt; ai.fireT -= dt;
@@ -996,14 +1025,16 @@ export default {
         dmg *= S.dmg;
         if (wpn === 'rocket') dmg *= 0.6 + Math.random() * 0.4;
         if (dmg > 0 && Math.random() < p && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, T.pos.x, T.pos.y + 1.2, T.pos.z)) {
-          this.applyDamage(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < S.head ? dmg * 2 : dmg);
+          this.hitFrom(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < S.head ? dmg * 2 : dmg, false, 0, 0, false, 0, T.jet && Math.random() < 0.15);
           if (U.knock && T.alive) this.knock(T, fx * U.knock, fz * U.knock);
         }
       }
     } else {
       ai.burst = 0;
-      // head for the last place a foe was seen, or somewhere on the other side of the map
-      if (!ai.goal || Math.hypot(ai.goal.x - E.pos.x, ai.goal.z - E.pos.z) < 1.5) {
+      // the objective (a flag, the hill), or else the last place a foe was seen, or somewhere on the other side of the map
+      const og = this.botGoal(E);
+      if (og) { ai.goalT = (ai.goalT || 0) - dt; if (ai.goalT <= 0 || !ai.goal) { ai.goalT = 0.6; ai.goal = og; } }
+      else if (!ai.goal || Math.hypot(ai.goal.x - E.pos.x, ai.goal.z - E.pos.z) < 1.5) {
         const foes = [...this.ents.values()].filter(f => f.alive && f.team !== E.team);
         const f = foes.length && Math.random() < 0.6 ? foes[Math.floor(Math.random() * foes.length)] : null;
         ai.goal = f ? { x: f.pos.x, z: f.pos.z } : this.randomSpot(E.team);
@@ -1014,6 +1045,7 @@ export default {
       const nx = ai.path ? ai.path.x : ai.goal.x, nz = ai.path ? ai.path.z : ai.goal.z;
       const dx = nx - E.pos.x, dz = nz - E.pos.z, d = Math.hypot(dx, dz) || 1;
       mx = dx / d; mz = dz / d;
+      if (og && Math.hypot(ai.goal.x - E.pos.x, ai.goal.z - E.pos.z) < 1.2) { mx *= 0.1; mz *= 0.1; }   // (there: hold the spot)
       const want = Math.atan2(-mx, -mz);
       let dy = want - E.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       E.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 6); E.pitch *= 0.9;
@@ -1024,7 +1056,7 @@ export default {
     const steer = ai.kbT > 0 ? dt * 1.5 : dt * 8;
     E.vel.x += (mx * speed - E.vel.x) * Math.min(1, steer);
     E.vel.z += (mz * speed - E.vel.z) * Math.min(1, steer);
-    const res = G.physics.move(E, E.vel.x * dt, -4 * dt, E.vel.z * dt);   // (falling back down off catwalks)
+    const res = G.physics.move(E, E.vel.x * dt, this.botJet(E, dt, !!T) * dt, E.vel.z * dt);   // (falling back down off catwalks, or flying a jetpack)
     // sludge burns bots too
     const ci = G.level.idx(Math.floor(E.pos.x / 2), Math.floor(E.pos.z / 2));
     if (G.level.hazard[ci] && E.pos.y < 0.1) this.applyDamage(E.id, E.id, dt * 11);
@@ -1096,6 +1128,7 @@ export default {
         if (!e.local) e.w = this.vehWeapon(e.veh);
         e.rf = this.rideFlags(e);
       }
+      for (const e of this.ents.values()) if (e.jet) e.rf = (e.rf || 0) | 16 | (e.jetOn ? 32 : 0);
       for (const e of this.ents.values()) {
         if (!e.alive && this.state === 'play' && this.clock >= e.respawnAt && (e.local || e.bot || e.peer)) this.spawn(e);
         if (e.bot) for (let t = dt; t > 1e-4; t -= 0.05) this.botThink(e, Math.min(0.05, t));
@@ -1103,13 +1136,14 @@ export default {
         if (!e.local) this.avatarFrom(e, e.id);
       }
       if (me) P.health = me.alive ? me.hp : 0;
+      this.modeTick(dt);
       if (this.state === 'play' && this.clock >= this.endAt) this.endMatch();
       this.snapT -= dt;
       if (this.snapT <= 0) {
         this.snapT = SNAP_EVERY;
         const r = (v) => Math.round(v * 100);
         const e = [...this.ents.values()].map(x => [x.id, r(x.pos.x), r(x.pos.y), r(x.pos.z), r(x.yaw), r(x.pitch), x.w, (x.alive ? 1 : 0) | (x.crouch ? 2 : 0) | (x.rf || 0), x.shots, Math.ceil(x.hp)]);
-        this.send({ t: 's', tm: Math.max(0, Math.ceil(this.endAt - this.clock)), sc: this.score, e, v: this.veh.snap() });
+        this.send({ t: 's', tm: Math.max(0, Math.ceil(this.endAt - this.clock)), sc: this.score, e, v: this.veh.snap(), o: this.objSnap(), j: this.jetSnap() });
       }
       this.idleT = (this.idleT ?? 25) - dt;
       if (this.idleT <= 0) { this.idleT = 30 + Math.random() * 40; const bots = [...this.ents.values()].filter(e => e.bot && e.alive); if (bots.length) this.taunt(pick(bots), pick(TAUNTS.idle)); }
@@ -1118,7 +1152,7 @@ export default {
       this.listT = (this.listT || 10) - dt;
       if (this.listT <= 0) { this.listT = 20; this.net.updateListing(this.listing()); }
       // my hits on others
-      for (const a of this.avatars.values()) if (a.hits > 0) { this.hitFrom(this.me, a.id, a.hits, a.headHit, a.kb && a.kb[0], a.kb && a.kb[1], a.pie, a.cut); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; a.cut = 0; }
+      for (const a of this.avatars.values()) if (a.hits > 0) { this.hitFrom(this.me, a.id, a.hits, a.headHit, a.kb && a.kb[0], a.kb && a.kb[1], a.pie, a.cut, a.jetHit); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; a.cut = 0; a.jetHit = false; }
       for (const v of this.veh.list) if (v.hits > 0) { this.vehDamage(this.me, v.id, v.hits); v.hits = 0; }
     } else {
       this.snapT -= dt;
@@ -1128,6 +1162,7 @@ export default {
         const my = this.veh.my, mv = my ? this.veh.get(my.v) : null;
         const m = { t: 'p', x: r(P.pos.x), y: r(P.pos.y), z: r(P.pos.z), a: r(P.yaw), b: r(P.pitch), c: P.crouch ? 1 : 0, w: mv ? this.vehWeapon({ v: mv, s: my.s }) : Math.max(0, WEAPON_LIST.indexOf(G.weapons.cur)), s: G.stats.shots };
         if (mv && my.s === 0) m.v = this.veh.pose(mv);
+        if (G.jet && G.jet.thrust) m.j = 1;
         this.net.send(this.net.hostId, m);
       }
       for (const a of this.avatars.values()) if (a.hits > 0) {
@@ -1135,7 +1170,8 @@ export default {
         if (a.kb) { m.kx = Math.round(a.kb[0] * 10) / 10; m.kz = Math.round(a.kb[1] * 10) / 10; }
         if (a.pie) m.pie = 1;
         if (a.cut) m.cp = a.cut;
-        this.net.send(this.net.hostId, m, true); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; a.cut = 0;
+        if (a.jetHit) m.jt = 1;
+        this.net.send(this.net.hostId, m, true); a.hits = 0; a.headHit = false; a.kb = null; a.pie = false; a.cut = 0; a.jetHit = false;
       }
       for (const v of this.veh.list) if (v.hits > 0) { this.net.send(this.net.hostId, { t: 'vh', v: v.id, d: Math.round(v.hits * 10) / 10 }, true); v.hits = 0; }
       this.lastHost = this.lastHost || performance.now();
@@ -1143,6 +1179,7 @@ export default {
     }
     for (const a of this.avatars.values()) a.update(dt);
     this.veh.tick(dt);
+    this.modeView(dt);
     if (this.houses) this.houses.tick(dt);
     // ammo crates come back
     for (const it of G.level.items) if (it.taken && G.time - it.takenAt > (WDEFS[it.type] ? 30 : 20)) { it.taken = false; it.mesh.visible = true; }
@@ -1155,7 +1192,7 @@ export default {
     if (!a) return;
     if (x.alive && !a.alive) a.revive(x.pos.x, x.pos.y, x.pos.z, x.yaw);
     if (!x.alive && a.alive) a.die();
-    a.riding = !!(x.rf & 4); a.hidden = !!(x.rf & 8);
+    a.riding = !!(x.rf & 4); a.hidden = !!(x.rf & 8); a.jet = !!(x.rf & 16) && x.alive; a.jetOn = !!(x.rf & 32);
     if (x.alive) a.set(x.pos.x, x.pos.y, x.pos.z, x.yaw, x.pitch, x.crouch, x.w);
     const seat = a.riding ? this.veh.seatOf(id) : null;
     if (a.shots >= 0 && x.shots > a.shots && x.alive) {
@@ -1181,7 +1218,7 @@ export default {
           return;
         }
         this.setupMatch();
-        this.me = m.id; this.myTeam = m.team; this.opts = { limit: m.lim }; this.gameName = m.name;
+        this.me = m.id; this.myTeam = m.team; this.opts = { limit: m.lim, mode: MODES[m.mo] ? m.mo : 'tdm' }; this.gameName = m.name;
         this.applyRoster(m.r); this.score = m.sc;
         if (m.hs && this.houses) this.houses.message(m.hs);   // (what's been knocked down already)
         if (this._welcome) { this._welcome(true); this._welcome = null; }
@@ -1194,18 +1231,22 @@ export default {
         for (const e of m.e) {
           const [id, x, y, z, yaw, pitch, w, fl, shots, hp] = e;
           if (id === this.me) { if (G.player.alive && (fl & 1) && hp > 0) G.player.health = hp; continue; }
-          const st = { pos: { x: x / 100, y: y / 100, z: z / 100 }, yaw: yaw / 100, pitch: pitch / 100, w, alive: !!(fl & 1), crouch: !!(fl & 2), rf: fl & 12, shots };
+          const st = { pos: { x: x / 100, y: y / 100, z: z / 100 }, yaw: yaw / 100, pitch: pitch / 100, w, alive: !!(fl & 1), crouch: !!(fl & 2), rf: fl & 60, shots };
           this.avatarFrom(st, id);
         }
         if (m.v) this.veh.applySnap(m.v);
+        this.objApply(m.o); this.jetApply(m.j);
         break;
       }
       case 'hu': G.hurtFx(m.a, m.x ?? undefined, m.z ?? undefined); break;
       case 'k': this.score = m.sc; this.onKill(m); break;
-      case 'sp': this.veh.leaveLocal(null); G.respawnAt(m.x, m.z, m.a); break;
+      case 'sp': this.veh.leaveLocal(null); this.lostJet(); G.respawnAt(m.x, m.z, m.a); break;
       case 'end': this.showEnd(m); break;
-      case 'rs': if (this.houses) this.houses.reset(); document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
+      case 'rs': this.lostJet(); if (this.houses) this.houses.reset(); document.getElementById('mpEnd')?.classList.remove('show'); if (this.ros) for (const r of this.ros.values()) { r.k = 0; r.d = 0; } this.score = [0, 0]; this.renderBoard(); break;
       case 'sys': this.addFeed(m.m); break;
+      case 'ob': this.showObj(m); break;
+      case 'jg': this.gotJet(); break;
+      case 'jx': this.lostJet(); break;
       case 'kb': if (G.player.alive) { G.player.vel.x += +m.x || 0; G.player.vel.z += +m.z || 0; G.player.vel.y += 3; } break;
       case 'pie': if (G.player.alive) this.pieFace(); break;
       case 'tt': this.showTaunt(m); break;
@@ -1235,10 +1276,10 @@ export default {
     const col = (x) => x ? `<span style="color:#${new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
     const wk = WEAPON_LIST[m.w];
     const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', chicken: '🐔', pie: '🥧', confetti: '🎉',
-      vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥' }[wk] || '';
+      vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥', jetboom: '🎒💥' }[wk] || '';
     const self = K && m.k === m.v;
     this.addFeed(K && !self ? `${col(K)} <span style="color:#aaa">[${wn}]</span> ${col(V)}`
-      : self && (wk === 'kami' || wk === 'vboom') ? `${col(V)} <span style="color:#aaa">[${wn}]</span>` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
+      : self && (wk === 'kami' || wk === 'vboom' || wk === 'jetboom') ? `${col(V)} <span style="color:#aaa">[${wn}]</span>` : `${col(V)} <span style="color:#aaa">fell</span>`, true);
     if (m.v === this.me) {
       G.player.health = 0;
       if (G.player.alive) G.killPlayer();
@@ -1333,7 +1374,7 @@ export default {
       rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${esc(r.name)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
   },
   renderBoard() {
-    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(MAP.name)} · first to ${this.opts ? this.opts.limit : 50}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
+    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(this.modeInfo().name)} · ${esc(MAP.name)} · first to ${this.opts ? this.opts.limit : 50} ${this.modeInfo().unit}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
   },
   showEnd(m) {
     if (!this.endEl) return;
@@ -1346,3 +1387,5 @@ export default {
     setTimeout(() => { this.state = 'play'; }, 14000);
   },
 };
+Object.assign(ARENA, modeMethods({ c2, W, H, MAP, esc }));
+export default ARENA;

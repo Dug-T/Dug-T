@@ -218,6 +218,14 @@ export class Sound {
         const g = ctx.createGain(); g.gain.value = v; src.connect(fl); fl.connect(g); g.connect(gain); src.start(); nodes.push(src);
       }
       target = 0.45;
+    } else if (name === 'jet') { // a jetpack: a roaring hiss with a low throb
+      for (const [type, f, v] of [['lowpass', 700, 0.9], ['bandpass', 2400, 0.3]]) {
+        const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+        const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f;
+        const g = ctx.createGain(); g.gain.value = v; src.connect(fl); fl.connect(g); g.connect(gain); src.start(); nodes.push(src);
+      }
+      osc('sawtooth', 38, 0.2);
+      target = 0.3;
     } else if (name === 'gravHold') {
       osc('sine', 98, 0.5); osc('sine', 147.5, 0.3); osc('sawtooth', 49, 0.05);
       target = 0.08;

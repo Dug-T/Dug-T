@@ -21,7 +21,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.2';
+export const VERSION = '3.3';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -460,7 +460,7 @@ if (isTouch) {
       const t = e.changedTouches[0], q = tp(t); if (act === 'fire') { lid = t.identifier; lx = q.x; ly = q.y; }
       if (act === 'fire') input.fire = true;
       else if (act === 'crouch') input.crouch = !input.crouch;
-      else pressed.add('T_' + act);
+      else { pressed.add('T_' + act); if (act === 'jump') input.touchJump = true; }
     }, { passive: false });
     b.addEventListener('touchend', (e) => { e.preventDefault(); if (act === 'fire') input.fire = false; if (act === 'jump') input.touchJump = false; }, { passive: false });
   }
@@ -502,7 +502,7 @@ function padInput(dt) {
   input.lookDX += rx * 2.0 * k; input.lookDY += ry * 1.3 * k;
   const firing = P.held(BTN.RT) && !driving;
   if (firing) { input.fire = true; input.padFire = true; } else if (input.padFire) { input.fire = false; input.padFire = false; }
-  if (P.held(BTN.A)) input.jump = true;
+  if (P.held(BTN.A)) input.jump = input.jumpHeld = true;
   if (P.hit(BTN.B)) { if (isTouch) input.crouch = !input.crouch; else padCrouch = !padCrouch; }
   if (!isTouch && padCrouch) input.crouch = true;
   if (P.hit(BTN.LS)) { padSprint = true; padCrouch = false; }
@@ -536,8 +536,10 @@ function readInput(dt) {
     input.crouch = keys.has('ControlLeft') || keys.has('KeyC') || keys.has('ControlRight');
     input.sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
     input.jump = keys.has('Space');
+    input.jumpHeld = input.jump;
   } else {
     input.jump = pressed.has('T_jump');
+    input.jumpHeld = input.jump || !!input.touchJump;
   }
   input.use = pressed.has('KeyE') || pressed.has('T_use');
   input.reload = pressed.has('KeyR') || pressed.has('T_reload');
@@ -882,13 +884,27 @@ function updatePlayer(dt) {
   P.vel.z += (wz * speed - P.vel.z) * Math.min(1, accel * dt);
   if (input.jump && P.grounded && !P.crouch) { P.vel.y = 6.8; P.grounded = false; }
   P.vel.y -= (chapter.gravity || 20) * dt;
+  // a jetpack (multiplayer): hold jump to fly, while the fuel lasts
+  const J = game.jet;
+  if (J) {
+    J.thrust = !!(input.jumpHeld && J.fuel > 0 && !P.crouch);
+    if (J.thrust) {
+      J.fuel = Math.max(0, J.fuel - dt);
+      P.vel.y = Math.min(5.5, P.vel.y + 34 * dt);
+      if (P.pos.y > (chapter.jetCeiling || 40)) P.vel.y = Math.min(P.vel.y, 0);
+      P.vel.x += (wx * speed * 1.25 - P.vel.x) * Math.min(1, 3 * dt);   // (better steering in the air)
+      P.vel.z += (wz * speed * 1.25 - P.vel.z) * Math.min(1, 3 * dt);
+      P.grounded = false; P.launched = false;
+    }
+    game.jetSoftUntil = game.time + 1.5;
+  }
   const vyBefore = P.vel.y;
   const res = physics.move(P, P.vel.x * dt, P.vel.y * dt, P.vel.z * dt);
   if (res.x) P.vel.x = 0;
   if (res.z) P.vel.z = 0;
   if (res.up && P.vel.y > 0) P.vel.y = 0;
   if (res.down) {
-    if (!P.grounded && vyBefore < -7) { sound.play('land'); if (vyBefore < -13) game.damagePlayer((-vyBefore - 13) * 6); }
+    if (!P.grounded && vyBefore < -7) { sound.play('land'); if (vyBefore < -13) game.damagePlayer((-vyBefore - 13) * 6 * (game.time < (game.jetSoftUntil || 0) + 5 ? 0.25 : 1)); }
     P.grounded = true; P.vel.y = 0;
   } else P.grounded = false;
 
