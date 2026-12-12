@@ -71,6 +71,14 @@ export class FX {
       m.visible = false; scene.add(m); this.splats.push(m);
     }
     this.splatI = 0;
+    // spatter on walls behind whatever got shot
+    this.spat = [];
+    const spg = new THREE.PlaneGeometry(1, 1);
+    for (let i = 0; i < 30; i++) {
+      const m = new THREE.Mesh(spg, new THREE.MeshLambertMaterial({ alphaMap: T.splat, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+      m.visible = false; scene.add(m); this.spat.push(m);
+    }
+    this.spatI = 0;
     // explosion fireballs and ground shockwaves (small pools, animated in update)
     this.balls = []; this.rings = [];
     const bg = new THREE.SphereGeometry(1, 20, 14), rg = new THREE.RingGeometry(0.8, 1, 48); rg.rotateX(-Math.PI / 2);
@@ -181,6 +189,14 @@ export class FX {
     m.position.set(x + nx * 0.01, y + ny * 0.01, z + nz * 0.01);
     m.lookAt(x + nx, y + ny, z + nz);
     m.rotateZ(Math.random() * 6);
+    m.visible = true;
+  }
+  wallSpatter(x, y, z, nx, ny, nz, color, size = 0.6) {
+    const m = this.spat[this.spatI]; this.spatI = (this.spatI + 1) % this.spat.length;
+    m.position.set(x + nx * 0.012, y + ny * 0.012, z + nz * 0.012);
+    m.lookAt(x + nx, y + ny, z + nz); m.rotateZ(Math.random() * 6);
+    m.scale.set(size * (0.8 + Math.random() * 0.5), size * (0.8 + Math.random() * 0.5), 1);
+    m.material.color.set(color).multiplyScalar(0.6); m.material.opacity = 0.75;
     m.visible = true;
   }
   splat(x, z, color, size = 1.2, alpha = 0.85) {

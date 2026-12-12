@@ -7,7 +7,9 @@
 
 // the browser's "standard" button numbers
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
-const DEAD = 0.16;
+// the dead zone round the middle of each stick (the pause menu can widen it, for worn sticks that drift)
+let DEAD = 0.2;
+export function setDeadZone(v) { DEAD = Math.max(0.05, Math.min(0.5, v)); }
 // things phones list as game controllers that aren't (fingerprint readers and the like)
 const notPad = (g) => /uinput|fingerprint|fpc|goodix|virtual|keyboard|mouse/i.test(g.id);
 
@@ -37,7 +39,7 @@ export class Pads {
       p = null;
       for (const g of list) if (g && g.connected && g.buttons.length >= 10 && !notPad(g)) { p = g; this.idx = g.index; this.name = g.id; break; }
     }
-    if (p && p.id !== this.calId) { this.calId = p.id; this.min = new Map(); this.armed = new Set(); }
+    if (p && p.id !== this.calId) { this.calId = p.id; this.min = new Map(); this.armed = new Set(); this.ctr = null; this.last = null; this.stillT = [0, 0, 0, 0]; }
     return p;
   }
 
@@ -47,6 +49,16 @@ export class Pads {
     let m = this.min.get(key);
     if (m === undefined || v < m) { m = v; this.min.set(key, m); }
     return m >= 0.99 ? 0 : Math.max(0, (v - m) / (1 - m));
+  }
+
+  // a stick axis less its resting point. The resting point is learnt while the stick sits still near the
+  // middle: a hand on a stick always wobbles a little, a stick left alone doesn't
+  centred(i, v) {
+    const c = this.ctr || (this.ctr = [0, 0, 0, 0]), l = this.last || (this.last = [0, 0, 0, 0]);
+    const off = v - c[i], still = Math.abs(v - l[i]) < 0.004;
+    l[i] = v;
+    if (Math.abs(off) < DEAD + 0.1) { this.stillT[i] = still ? this.stillT[i] + 1 : 0; if (this.stillT[i] > 20) c[i] += off * 0.08; }
+    return v - c[i];
   }
 
   // read the pad once a frame
@@ -69,8 +81,10 @@ export class Pads {
     }
     if (press('lt', this.lt)) this.down.add(BTN.LT);
     if (press('rt', this.rt)) this.down.add(BTN.RT);
-    this.ls = stick(a[0] || 0, a[1] || 0, 1.2);
-    this.rs = stick(a[2] || 0, a[3] || 0, 1.8);   // (a curve: small pushes for fine aim, full tilt to turn round)
+    // sticks: measured from where each one really rests (few rest exactly in the middle, and an
+    // off-centre rest is what makes a pad drift)
+    this.ls = stick(this.centred(0, a[0] || 0), this.centred(1, a[1] || 0), 1.2);
+    this.rs = stick(this.centred(2, a[2] || 0), this.centred(3, a[3] || 0), 1.8);   // (a curve: small pushes for fine aim, full tilt to turn round)
     if (this.down.size || this.ls[0] || this.ls[1] || this.rs[0] || this.rs[1]) this.setActive(true);
     return true;
   }
@@ -78,7 +92,7 @@ export class Pads {
   describe() {
     const p = this.pad; if (!p) return '';
     const f = (v) => v.toFixed(2);
-    return `${p.id.replace(/\(.*\)/, '').trim().slice(0, 36)} · ${p.mapping || 'own'} layout · RT ${f(this.rt)} LT ${f(this.lt)} · right stick ${f(this.rs[0])}, ${f(this.rs[1])} · buttons ${[...this.down].join(' ') || 'none'}`;
+    return `${p.id.replace(/\(.*\)/, '').trim().slice(0, 36)} · ${p.mapping || 'own'} layout · RT ${f(this.rt)} LT ${f(this.lt)} · sticks ${f(this.ls[0])}, ${f(this.ls[1])} / ${f(this.rs[0])}, ${f(this.rs[1])} · raw axes ${[...p.axes].map(f).join(' ')} · buttons ${[...this.down].join(' ') || 'none'}`;
   }
   held(i) { return this.down.has(i); }
   hit(i) { return this.down.has(i) && !this.prev.has(i); }

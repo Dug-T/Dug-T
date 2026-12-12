@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { HQ, WALL_H } from '../levelkit.js';
 import { skyVS, skyFS as dawnFS, pineGeometry, rockGeometry } from '../chapters/ch6.js';
-import { skyFS as nightFS, snowPine, snowVS, snowFS } from '../chapters/ch8.js';
+import { skyFS as nightFS, snowPine, snowVS, snowFS, glitterVS, glitterFS, printVS, printFS } from '../chapters/ch8.js';
 
 const SUN = new THREE.Vector3(0.82, 0.13, 0.55).normalize();
 const MOON = new THREE.Vector3(0.62, 0.42, 0.66).normalize();
@@ -77,6 +77,75 @@ export function outdoor(k, night) {
     const pts = new THREE.Points(sg, snow); pts.frustumCulled = false; scene.add(pts);
   }
 
+  // ---- night: ice glitter on the snow, and footprints that fade as it fills them in ----
+  const scale = innerHeight * Math.min(devicePixelRatio, 1.5);
+  let glitter = null, prints = null, born = null, printI = 0;
+  const NP = 300;
+  if (night) {
+    const NG = HQ ? 1400 : 500, gp = new Float32Array(NG * 3), gd = new Float32Array(NG);
+    for (let i = 0; i < NG; i++) { gp[i * 3] = rnd() * 24; gp[i * 3 + 2] = rnd() * 24; gd[i] = rnd(); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('seed', new THREE.BufferAttribute(gd, 1));
+    glitter = new THREE.ShaderMaterial({ uniforms: { scale: { value: scale }, k: { value: 1 }, cam: { value: new THREE.Vector3() } }, vertexShader: glitterVS, fragmentShader: glitterFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const gpts = new THREE.Points(gg, glitter); gpts.frustumCulled = false; scene.add(gpts);
+    const printGeo = new THREE.PlaneGeometry(0.2, 0.34).rotateX(-Math.PI / 2);
+    born = new THREE.InstancedBufferAttribute(new Float32Array(NP).fill(-1), 1); born.setUsage(THREE.DynamicDrawUsage); printGeo.setAttribute('born', born);
+    prints = new THREE.InstancedMesh(printGeo, new THREE.ShaderMaterial({ uniforms: { time: { value: 0 } }, vertexShader: printVS, fragmentShader: printFS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), NP);
+    mtx.makeTranslation(0, -50, 0); for (let i = 0; i < NP; i++) prints.setMatrixAt(i, mtx);
+    prints.frustumCulled = false; scene.add(prints);
+  }
+
+  // ---- dawn: pollen and dust drifting in the low sunlight ----
+  let motes = null;
+  if (!night) {
+    const NM = HQ ? 900 : 350, mp = new Float32Array(NM * 3), md = new Float32Array(NM);
+    for (let i = 0; i < NM; i++) { mp[i * 3] = rnd() * 30; mp[i * 3 + 1] = rnd() * 8; mp[i * 3 + 2] = rnd() * 30; md[i] = rnd(); }
+    const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('seed', new THREE.BufferAttribute(md, 1));
+    motes = new THREE.ShaderMaterial({ uniforms: { scale: { value: scale }, time: { value: 0 }, cam: { value: new THREE.Vector3() }, sun: { value: SUN } }, vertexShader: moteVS, fragmentShader: moteFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mpts = new THREE.Points(mg, motes); mpts.frustumCulled = false; scene.add(mpts);
+  }
+  // grass tufts swaying in the wind, planted once the whole map (buildings, cover) is built
+  let grass = null, grassT = { value: 0 };
+  const plantGrass = (G) => {
+    const N = HQ ? 2600 : 1100, blades = bladeGeometry(rnd);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.time = grassT;
+      // both faces lit as if facing up (the blades are thin, there's no dark back side)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+      sh.vertexShader = 'uniform float time;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
+        float w = sin(time * 1.6 + ip.x * 0.35 + ip.z * 0.22) * 0.6 + sin(time * 3.1 + ip.x * 1.3) * 0.25;
+        transformed.x += w * 0.09 * position.y * position.y * 6.0; transformed.z += w * 0.04 * position.y * position.y * 6.0;`);
+    };
+    grass = new THREE.InstancedMesh(blades, mat, N);
+    const up2 = [0, 1, 0]; let n = 0;
+    for (let i = 0; i < N * 6 && n < N; i++) {
+      const x = rnd() * k.W * 2, z = rnd() * k.H * 2, cx = Math.floor(x / 2), cy = Math.floor(z / 2);
+      if (k.themeAt(cx, cy) !== 'ground' || k.isTall(cx, cy)) continue;
+      if (!physics.free(x, 0, z, 0.2, 0.5)) continue;
+      const roof = physics.raycast([x, 0.1, z], up2, 8); if (roof) continue;   // not inside huts or under cover
+      const s = 0.7 + rnd() * 0.7;
+      q.setFromAxisAngle(up, rnd() * 6.28); sc.set(s, s * (0.8 + rnd() * 0.5), s); pos.set(x, 0, z); mtx.compose(pos, q, sc); grass.setMatrixAt(n++, mtx);
+    }
+    grass.count = n; grass.frustumCulled = false; scene.add(grass);
+  };
+
+  // footprints left by you and the other players
+  const addPrint = (G, x, z, yaw) => {
+    const i = printI = (printI + 1) % NP;
+    q.setFromAxisAngle(up, yaw); sc.set(1, 1, 1); pos.set(x, 0.015, z); mtx.compose(pos, q, sc);
+    prints.setMatrixAt(i, mtx); prints.instanceMatrix.needsUpdate = true;
+    born.array[i] = G.time; born.needsUpdate = true;
+  };
+  const step = (G, o, x, y, z, yaw) => {
+    if (y > 0.2 || !k.isOpenAir(Math.floor(x / 2), Math.floor(z / 2))) return;
+    if (o.lpx === undefined) { o.lpx = x; o.lpz = z; o.foot = 1; }
+    if (Math.hypot(x - o.lpx, z - o.lpz) < 0.75) return;
+    o.lpx = x; o.lpz = z; o.foot = -o.foot;
+    addPrint(G, x + Math.cos(yaw) * 0.16 * o.foot, z - Math.sin(yaw) * 0.16 * o.foot, yaw);
+  };
+  let breathT = 1;
+
   return {
     // a lamp post with a real light (outdoors there's no ceiling to hang a lamp from)
     lamp(cx, cy, color = 0xffd9a0, intensity = 26, ox = 0, oz = 0) {
@@ -91,10 +160,64 @@ export function outdoor(k, night) {
     },
     update(G, dt) {
       sky.uniforms.time.value += dt;
+      const cam = G.camera.position;
+      if (motes) { motes.uniforms.time.value += dt; motes.uniforms.cam.value.copy(cam); }
+      if (!night && !grass) plantGrass(G);
+      grassT.value += dt;
+      if (glitter) glitter.uniforms.cam.value.copy(cam);
+      if (prints) {
+        prints.material.uniforms.time.value = G.time;
+        const P = G.player;
+        if (P.alive && P.grounded && !G.seated) step(G, P, P.pos.x, P.pos.y, P.pos.z, P.yaw);
+        for (const a of G.extraTargets) if (a.alive && a.mesh && a.mesh.visible && a.yaw !== undefined && !a.seated) step(G, a, a.pos.x, a.pos.y, a.pos.z, a.yaw);
+        // breath fogging in the freezing air
+        breathT -= dt;
+        if (breathT <= 0 && P.alive && !G.seated) {
+          breathT = 2.4 + Math.random() * 0.8;
+          const d = new THREE.Vector3(); G.camera.getWorldDirection(d);
+          for (let i = 0; i < 5; i++) G.fx.norm.spawn(cam.x + d.x * 0.45, cam.y - 0.18, cam.z + d.z * 0.45, d.x * 0.5 + (Math.random() - 0.5) * 0.2, 0.15 + Math.random() * 0.1, d.z * 0.5 + (Math.random() - 0.5) * 0.2, 0.85, 0.9, 0.95, 0.14, 0.06, 0.4, 1.3, -0.05, 1.2);
+        }
+      }
       if (snow) {
         const o = snow.uniforms.off.value; o.x += 1.2 * dt; o.z += 0.4 * dt; o.y -= 1.8 * dt;
         snow.uniforms.cam.value.copy(G.camera.position);
       }
     },
   };
+}
+
+// pollen and dust: soft motes drifting in a box round the camera, glowing when you look towards the sun
+const moteVS = `uniform float scale, time; uniform vec3 cam, sun; attribute float seed; varying float vA;
+  void main() {
+    vec3 box = vec3(30.0, 8.0, 30.0);
+    vec3 p = position + vec3(sin(time * 0.21 + seed * 31.0) * 1.4 + time * 0.25, sin(time * 0.37 + seed * 17.0) * 0.6, cos(time * 0.17 + seed * 23.0) * 1.4);
+    p.xz = mod(p.xz - cam.xz + box.xz * 0.5, box.xz) - box.xz * 0.5 + cam.xz; p.y = mod(p.y, box.y) + 0.2;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    float dc = -mv.z;
+    float toSun = max(0.0, dot(normalize(p - cam), sun));
+    vA = smoothstep(14.0, 3.0, length(p - cam)) * smoothstep(0.3, 1.2, dc) * (0.12 + pow(toSun, 3.0) * 0.8) * (0.4 + seed * 0.6) * (0.6 + 0.4 * sin(time * 2.0 + seed * 50.0));
+    gl_PointSize = clamp((0.02 + seed * 0.03) * scale / max(dc, 0.1), 1.0, 6.0);
+    gl_Position = projectionMatrix * mv;
+  }`;
+const moteFS = `varying float vA; void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * vA * (1.0 - r * 2.0), 1.0); }`;
+
+// one tuft of grass: a handful of thin curved blades, dark at the root and sunlit at the tip
+function bladeGeometry(rnd) {
+  const P = [], C = [], base = new THREE.Color(0x4a5a2a), tip = new THREE.Color(0xc4bc6a), c = new THREE.Color();
+  for (let b = 0; b < 7; b++) {
+    const a = rnd() * 6.28, r = rnd() * 0.12, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const h = 0.14 + rnd() * 0.2, lean = (rnd() - 0.5) * 0.25, la = rnd() * 6.28, w = 0.018 + rnd() * 0.012;
+    const ox = Math.cos(la + 1.57) * w, oz = Math.sin(la + 1.57) * w, tx = x + Math.cos(la) * lean, tz = z + Math.sin(la) * lean;
+    const mx = x + Math.cos(la) * lean * 0.35, mz = z + Math.sin(la) * lean * 0.35;
+    // two segments so the blade bends
+    const q = [[x - ox, 0, z - oz], [x + ox, 0, z + oz], [mx + ox * 0.6, h * 0.55, mz + oz * 0.6], [mx - ox * 0.6, h * 0.55, mz - oz * 0.6], [tx, h, tz]];
+    const tri = (i, j, kk) => { for (const v of [i, j, kk]) { P.push(...q[v]); c.copy(base).lerp(tip, q[v][1] / h); C.push(c.r, c.g, c.b); } };
+    tri(0, 1, 2); tri(0, 2, 3); tri(3, 2, 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.computeVertexNormals();
+  // normals pointing up light the tufts like the ground around them
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  return g;
 }

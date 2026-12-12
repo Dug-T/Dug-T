@@ -106,7 +106,7 @@ export const snowVS = `uniform float scale, k; uniform vec3 cam, off; attribute 
   }`;
 export const snowFS = `varying float vA; void main() { float r = length(gl_PointCoord - 0.5); if (r > 0.5) discard; gl_FragColor = vec4(vec3(0.92, 0.95, 1.0), (1.0 - r * 2.0) * vA); }`;
 // glitter: ice crystals in the snow catching the light as you move
-const glitterVS = `uniform float scale, k; uniform vec3 cam; attribute float seed; varying float vA;
+export const glitterVS = `uniform float scale, k; uniform vec3 cam; attribute float seed; varying float vA;
   void main() {
     vec3 p = position; p.xz = mod(p.xz - cam.xz + 12.0, 24.0) - 12.0 + cam.xz; p.y = 0.03;
     vec3 v = normalize(p - cam);
@@ -116,12 +116,12 @@ const glitterVS = `uniform float scale, k; uniform vec3 cam; attribute float see
     gl_PointSize = clamp(0.05 * scale / max(-mv.z, 0.1), 1.0, 4.0);
     gl_Position = projectionMatrix * mv;
   }`;
-const glitterFS = `varying float vA; void main() { gl_FragColor = vec4(vec3(0.9, 0.95, 1.0) * vA * 1.6, 1.0); }`;
+export const glitterFS = `varying float vA; void main() { gl_FragColor = vec4(vec3(0.9, 0.95, 1.0) * vA * 1.6, 1.0); }`;
 // footprints in the snow, fading as the wind fills them in
-const printVS = `attribute float born; uniform float time; varying float vA; varying vec2 vUv;
+export const printVS = `attribute float born; uniform float time; varying float vA; varying vec2 vUv;
   void main() { vUv = uv; vA = clamp(1.0 - (time - born) / 16.0, 0.0, 1.0) * step(0.0, born);
     gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`;
-const printFS = `varying float vA; varying vec2 vUv;
+export const printFS = `varying float vA; varying vec2 vUv;
   void main() { vec2 p = (vUv - 0.5) * vec2(2.0, 2.0); float d = length(p * vec2(1.0, 0.8)); float a = smoothstep(1.0, 0.55, d) * vA * 0.5;
     gl_FragColor = vec4(vec3(0.42, 0.5, 0.64), a); }`;
 // Marsh's stalkers: nearly invisible, a shimmer of refracted light (fully seen when hurt or lit by a torch)

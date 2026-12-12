@@ -91,7 +91,7 @@
   .tb.grab { display: none; border-color: rgba(255,170,80,.8); }
   body.hasGrav .tb.grab { display: grid; }
   .note { margin-top: 26px; max-width: 560px; text-align: center; color: #888; font-size: 13px; line-height: 1.5; padding: 0 20px; }
-  #pause, #dead, #win { background: rgba(0,0,0,.75); }
+  #pause, #dead, #win { background: rgba(0,0,0,.6); -webkit-backdrop-filter: blur(6px) saturate(.7); backdrop-filter: blur(6px) saturate(.7); }
   h2 { font-family: 'Russo One', sans-serif; font-size: 48px; margin: 0 0 10px; letter-spacing: 4px; color: var(--hud); }
   #dead h2 { color: #ff3020; }
   .opts { display: grid; grid-template-columns: auto 200px; gap: 12px 16px; align-items: center; margin-top: 16px; color: #ccc; }
@@ -288,6 +288,7 @@
   <div class="opts">
     <label for="sens">Mouse / look sensitivity</label><input type="range" id="sens" min="0.3" max="3" step="0.05">
     <label for="padSens">Controller look sensitivity</label><input type="range" id="padSens" min="0.3" max="2.5" step="0.05">
+    <label for="padDead">Controller stick dead zone (more if it drifts)</label><input type="range" id="padDead" min="0.08" max="0.45" step="0.01">
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
     <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, shadows, glossy floors)</option><option value="low">Low (faster)</option></select>
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
