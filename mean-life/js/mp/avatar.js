@@ -12,8 +12,8 @@ export const CUT_WEAPONS = ['shotgun', 'chainsaw'];
 // (the order matters: players send each other the index)
 // (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
 export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
-  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom'];
-const SOUND = { pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
+  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm'];
+const SOUND = { sniper: 'sniper', minigun: 'turret', haggis: 'thunk', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
 
 // what another player is holding: simple shapes, enough to tell the weapons apart
 const held = {};
@@ -31,6 +31,9 @@ function heldModel(w) {
   else if (w === 'bat') add(C(0.06, 0.025, 0.8), M(0xff5fa8), 0, 0.05, -0.3, Math.PI / 2 + 0.3);
   else if (w === 'chicken') { add(new THREE.SphereGeometry(0.1, 10, 8), M(0xffd21f), 0, 0, -0.25); add(C(0.025, 0.02, 0.25), M(0xffd21f), 0, 0, -0.42, Math.PI / 2); add(new THREE.SphereGeometry(0.05, 8, 6), M(0xffd21f), 0, 0, -0.56); }
   else if (w === 'pie') { add(B(0.08, 0.08, 0.35), M(0xb8bcc0), 0, 0, -0.08); add(C(0.11, 0.11, 0.06), M(0xfff4d8), 0, 0.02, -0.3, Math.PI / 2); }
+  else if (w === 'sniper') { add(B(0.06, 0.09, 0.5), dark, 0, 0, -0.05); add(C(0.016, 0.016, 0.6), dark, 0, 0.02, -0.55, Math.PI / 2); add(C(0.03, 0.03, 0.25), dark, 0, 0.1, -0.05, Math.PI / 2); add(B(0.05, 0.1, 0.22), M(0x6b3f1f), 0, -0.03, 0.25); }
+  else if (w === 'minigun') { add(C(0.07, 0.07, 0.25), dark, 0, 0, 0, Math.PI / 2); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(C(0.014, 0.014, 0.5), dark, Math.cos(a) * 0.04, Math.sin(a) * 0.04, -0.37, Math.PI / 2); } add(C(0.08, 0.08, 0.12), M(0x4e5a34), 0, -0.1, 0.05, Math.PI / 2); }
+  else if (w === 'haggis') { add(C(0.06, 0.06, 0.45), M(0x1d4fa0), 0, 0.03, -0.18, Math.PI / 2); add(C(0.061, 0.061, 0.08), M(0xc0282a), 0, 0.03, -0.1, Math.PI / 2); add(C(0.061, 0.061, 0.08), M(0x1a7a3a), 0, 0.03, -0.3, Math.PI / 2); }
   else if (w === 'confetti') { add(C(0.1, 0.04, 0.55), M(0x8a2bd8), 0, 0.02, -0.2, -Math.PI / 2); add(C(0.11, 0.11, 0.04), M(0xffd700), 0, 0.02, -0.48, Math.PI / 2); }
   else { add(B(0.07, 0.11, w === 'pistol' ? 0.25 : 0.52), dark, 0, 0, -0.06); add(B(0.05, 0.14, 0.07), dark, 0, -0.1, 0.06); }
   return g;
@@ -55,6 +58,25 @@ export function jetModel(team) {
   for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.175, 0.04, 0.175), strap, s * 0.1, 0.0, 0.1);   // a band round each tank
   const lamp = add(new THREE.BoxGeometry(0.06, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0x66ff88 }), 0, 0.3, 0.2);
   g.userData.lamp = lamp;
+  return g;
+}
+
+// a parachute: a striped canopy (team colour and white) on lines down to the harness (origin at the shoulders)
+export function chuteModel(team) {
+  const g = new THREE.Group();
+  const geo = new THREE.SphereGeometry(2.6, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.32);
+  const cols = new Float32Array(geo.attributes.position.count * 3), tc = new THREE.Color(TEAM_COLORS[team] ?? 0xff8a2a), wc = new THREE.Color(0xf2f2f2);
+  for (let i = 0; i < geo.attributes.position.count; i++) {
+    const x = geo.attributes.position.getX(i), z = geo.attributes.position.getZ(i), seg = Math.floor(((Math.atan2(z, x) / Math.PI + 1) * 8 + 0.5)) % 2;
+    (seg ? tc : wc).toArray(cols, i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const canopy = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  canopy.scale.set(1, 0.75, 0.8); canopy.position.y = 1.35; g.add(canopy);
+  const pts = [];
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; pts.push(0, 0, 0, Math.cos(a) * 2.2, 2.7, Math.sin(a) * 1.75); }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x333333 })));
   return g;
 }
 
@@ -188,7 +210,7 @@ export class Avatar {
     this.bubbleT = 3.5;
   }
 
-  setTeamView(myTeam) { this.tag.visible = this.team === myTeam; this.friendly = this.team === myTeam; }
+  setTeamView(myTeam) { this.tag.visible = this.team === myTeam; this.friendly = this.team === myTeam; }   // (battle royale: myTeam -1, nobody's a friend)
 
   // new state from the network (or from the host's own simulation)
   set(x, y, z, yaw, pitch, crouch, weapon) {
@@ -235,12 +257,13 @@ export class Avatar {
     const cp = Math.cos(this.pitch), d = [-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp], dv = new THREE.Vector3(...d);
     if (w === 'flamer') { W.flameFx(m, dv); if (Math.random() < 0.3) g.sound.play('flame', at); return; }
     g.sound.play(SOUND[w] || 'smg', at);
-    if (w === 'rocket' || w === 'pie') { W.spawnProj(w, m.clone().addScaledVector(dv, 0.3), dv, false); return; }
+    if (w === 'rocket' || w === 'pie' || w === 'haggis') { W.spawnProj(w, m.clone().addScaledVector(dv, 0.3), dv, false); return; }
     this.flash.visible = true; this.flashT = 0.06;
     g.fx.flash(m.x, m.y, m.z, w === 'laser' ? 0x55ccff : 0xffc070, 8, 0.06);
     if (w === 'confetti') { W.confettiFx(m, dv); return; }
-    const hit = g.physics.raycast([m.x, m.y, m.z], d, 60, c => c.type === 'enemybody');
-    const len = hit ? hit.t : 60;
+    const reach = w === 'sniper' ? 200 : 60, hit = g.physics.raycast([m.x, m.y, m.z], d, reach, c => c.type === 'enemybody');
+    const len = hit ? hit.t : reach;
+    if (w === 'sniper') g.fx.sniperTrail(m, dv, len);
     if (w === 'laser') { W.beam(m, m.clone().addScaledVector(dv, len), WDEFS.laser.beam); return; }
     if (tracers) tracers.add(m, d, len);
   }
@@ -295,6 +318,9 @@ export class Avatar {
     }
     // in a tank or a rocket: out of sight (riding in a jeep: sat down, no gun out)
     m.visible = !this.hidden; this.gun.visible = !this.riding;
+    // a parachute (battle royale: floating down at the start)
+    if (this.chute && !this.chuteMesh) { this.chuteMesh = chuteModel(this.team); this.chuteMesh.position.y = 1.5; m.add(this.chuteMesh); }
+    if (this.chuteMesh) { this.chuteMesh.visible = !!this.chute; if (this.chute) this.chuteMesh.rotation.z = Math.sin(this.game.time * 1.3 + this.id) * 0.08; }
     // the jetpack, and its flames while it's firing
     this.jetMesh.visible = !!this.jet;
     const on = !!(this.jet && this.jetOn && !this.hidden);

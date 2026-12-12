@@ -18,7 +18,7 @@ export function outdoor(k, night) {
   // ---- sky, light, fog ----
   const fogC = new THREE.Color(night ? 0x3c475a : 0x8d7b78);
   scene.background = fogC.clone();
-  scene.fog = night ? new THREE.Fog(fogC, 16, 100) : new THREE.Fog(fogC, 24, 150);
+  scene.fog = night ? new THREE.Fog(fogC, 16, 100) : k.W > 50 ? new THREE.Fog(fogC, 30, 118) : new THREE.Fog(fogC, 24, 150);   // (a big map: thicker, so the far edge of the view is in the mist)
   const away = new THREE.Vector3(0, -1, 0);
   const sky = new THREE.ShaderMaterial({
     uniforms: night

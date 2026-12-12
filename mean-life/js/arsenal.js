@@ -171,7 +171,73 @@ export function makeConfetti(hands = true) {
   return g;
 }
 
-export const MAKERS = { rocket: makeRocket, laser: makeLaser, flamer: makeFlamer, chainsaw: makeChainsaw, bat: makeBat, chicken: makeChicken, pie: makePieGun, confetti: makeConfetti };
+// ---- LONG TAM sniper rifle: a long barrel, a big scope, a wooden stock ----
+export function makeSniper(hands = true) {
+  const g = new THREE.Group(), m = mats(), wood = WM(0x6b3f1f, 0.6, 0.05);
+  g.add(box(0.06, 0.08, 0.34, m.gun, 0, 0, -0.04));                      // receiver
+  g.add(zcyl(0.016, 0.62, m.black, 0, 0.02, -0.5, 12));                  // barrel
+  g.add(zcyl(0.026, 0.07, m.black, 0, 0.02, -0.82, 12));                 // muzzle brake
+  g.add(zcyl(0.032, 0.26, m.black, 0, 0.1, -0.05, 16));                  // the scope
+  g.add(zcyl(0.042, 0.05, m.black, 0, 0.1, -0.2, 16, 0.034)); g.add(zcyl(0.04, 0.04, m.black, 0, 0.1, 0.1, 16, 0.032));
+  g.add(sph(0.03, WM(0x3a6cff, 0.05, 0.9), 0, 0.1, -0.225, 12, 8));      // lens glint
+  for (const z of [-0.12, 0.03]) g.add(box(0.02, 0.05, 0.02, m.gun, 0, 0.06, z));
+  g.add(box(0.05, 0.1, 0.24, wood, 0, -0.03, 0.22));                     // stock
+  g.add(box(0.05, 0.05, 0.12, wood, 0, -0.03, -0.24));                   // fore-end
+  rot(g, box(0.04, 0.12, 0.05, m.rubber, 0, -0.08, 0.07), 'x', 0.25);
+  g.add(box(0.04, 0.012, 0.03, m.steel, 0.04, 0.03, 0.02));               // bolt handle
+  for (const s of [-1, 1]) { const l = limb(g, [s * 0.01, -0.03, -0.66], [s * 0.05, -0.15, -0.7], 0.006, 0.006, m.gun); }   // bipod
+  g.userData.muzzle = new V3(0, 0.02, -0.86); g.userData.eject = new V3(0.04, 0.03, 0.0);
+  if (hands) { fist(g, 0, -0.08, 0.075, 0.25, 0, 0); forearm(g, [0.025, -0.13, 0.13], [0.12, -0.38, 0.6]); }
+  if (hands) { fist(g, 0, -0.06, -0.24, Math.PI / 2, 0, 0, true); forearm(g, [-0.03, -0.1, -0.21], [-0.3, -0.44, 0.1], true); }
+  return g;
+}
+
+// ---- WEE BESSIE minigun: six spinning barrels, an ammo drum, a carry handle ----
+export function makeMinigun(hands = true) {
+  const g = new THREE.Group(), m = mats();
+  g.add(zcyl(0.075, 0.24, m.gun, 0, 0, 0.0, 18));                        // motor housing
+  g.add(zcyl(0.08, 0.04, m.black, 0, 0, -0.13, 18));
+  const spin = new THREE.Group(); spin.position.set(0, 0, -0.15); g.add(spin);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; spin.add(zcyl(0.014, 0.5, m.black, Math.cos(a) * 0.04, Math.sin(a) * 0.04, -0.25, 8)); }
+  spin.add(zcyl(0.058, 0.03, m.steel, 0, 0, -0.12, 16)); spin.add(zcyl(0.058, 0.03, m.steel, 0, 0, -0.45, 16));
+  g.add(zcyl(0.09, 0.12, WM(0x4e5a34, 0.6, 0.2), 0.0, -0.11, 0.06, 18)); // ammo drum
+  g.add(box(0.02, 0.1, 0.02, m.steel, 0, 0.11, -0.05)); g.add(box(0.02, 0.1, 0.02, m.steel, 0, 0.11, 0.08));
+  g.add(box(0.02, 0.02, 0.15, m.steel, 0, 0.16, 0.015));                 // carry handle
+  g.add(box(0.1, 0.02, 0.06, m.yellow, 0, 0.078, 0.1));                  // "WEE BESSIE"
+  rot(g, box(0.04, 0.12, 0.05, m.rubber, 0, -0.1, 0.16), 'x', 0.25);
+  g.userData.muzzle = new V3(0, 0, -0.66); g.userData.spin = spin; g.userData.eject = new V3(0.07, 0, 0.02);
+  if (hands) { fist(g, 0, -0.1, 0.16, 0.25, 0, 0); forearm(g, [0.025, -0.15, 0.22], [0.12, -0.4, 0.65]); }
+  if (hands) { fist(g, 0, 0.16, 0.0, Math.PI / 2, 0, Math.PI / 2, true); forearm(g, [-0.03, 0.13, 0.02], [-0.32, -0.3, 0.3], true); }
+  return g;
+}
+
+// ---- HAGGIS LAUNCHER: a stubby tartan tube that lobs bouncing, exploding haggis ----
+export function makeHaggisGun(hands = true) {
+  const g = new THREE.Group(), m = mats();
+  const tartan = [0x1d4fa0, 0x1a7a3a, 0xc0282a];
+  for (let i = 0; i < 6; i++) g.add(zcyl(0.06, 0.07, WM(tartan[i % 3], 0.7, 0), 0, 0.03, -0.02 - i * 0.07, 16));
+  g.add(zcyl(0.072, 0.05, m.black, 0, 0.03, -0.43, 16, 0.065));          // muzzle ring
+  g.add(zcyl(0.062, 0.04, m.black, 0, 0.03, 0.04, 16));
+  const pipe = new THREE.Group(); g.add(pipe);                           // a wee bagpipe drone sticking up
+  limb(pipe, [0.05, 0.08, 0.0], [0.09, 0.3, 0.06], 0.01, 0.008, m.black);
+  pipe.add(cyl(0.018, 0.014, 0.04, m.chrome, 0.092, 0.32, 0.06));
+  const loaded = sph(0.045, WM(0x7a4a2a, 0.8, 0), 0, 0.03, -0.44, 12, 8); loaded.scale.set(1, 1, 1.3); g.add(loaded);
+  rot(g, box(0.04, 0.12, 0.05, m.rubber, 0, -0.08, 0.06), 'x', 0.25);
+  g.add(box(0.05, 0.07, 0.16, m.gun, 0, -0.02, 0.15));
+  g.userData.muzzle = new V3(0, 0.03, -0.46);
+  if (hands) { fist(g, 0, -0.08, 0.065, 0.25, 0, 0); forearm(g, [0.025, -0.13, 0.12], [0.12, -0.38, 0.58]); }
+  if (hands) { fist(g, 0, -0.04, -0.25, Math.PI / 2, 0, 0, true); forearm(g, [-0.03, -0.08, -0.22], [-0.3, -0.42, 0.08], true); }
+  return g;
+}
+export function haggisMesh() {
+  const g = new THREE.Group();
+  const b = sph(0.11, WM(0x7a4a2a, 0.85, 0), 0, 0, 0, 12, 9); b.scale.set(1, 0.85, 1.25); g.add(b);
+  for (const s of [-1, 1]) { const t = cyl(0.02, 0.035, 0.06, WM(0xd8c8a0, 0.7, 0), 0, 0, s * 0.15, 8); t.rotation.x = Math.PI / 2; g.add(t); }
+  g.add(sph(0.03, glowM(0xff6020), 0, 0.09, 0, 8, 6));   // the fizzing fuse
+  return g;
+}
+
+export const MAKERS = { sniper: makeSniper, minigun: makeMinigun, haggis: makeHaggisGun, rocket: makeRocket, laser: makeLaser, flamer: makeFlamer, chainsaw: makeChainsaw, bat: makeBat, chicken: makeChicken, pie: makePieGun, confetti: makeConfetti };
 
 // a model for a pickup lying on the floor (no hands)
 export function pickupWeapon(type) {

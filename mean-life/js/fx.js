@@ -216,6 +216,14 @@ export class FX {
     t.m.position.copy(from); t.m.lookAt(from.x - t.d.x, from.y - t.d.y, from.z - t.d.z);
     t.m.material.color.set(color); t.m.visible = true; t.m.scale.set(1, 1, 0.01);
   }
+  // a sniper round: a thin wisp of smoke left hanging along its path
+  sniperTrail(o, d, len) {
+    const n = Math.min(90, Math.floor(len / 0.6));
+    for (let i = 1; i < n; i++) {
+      const t = i * 0.6 + Math.random() * 0.3;
+      this.norm.spawn(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t, (Math.random() - 0.5) * 0.06, 0.05 + Math.random() * 0.05, (Math.random() - 0.5) * 0.06, 0.8, 0.8, 0.82, 0.16, 0.05, 0.22, 1.3 + Math.random() * 0.6, -0.02, 1.2);
+    }
+  }
   debris(x, y, z, n) {
     for (let i = 0; i < n; i++) {
       const c = this.chunks[this.chunkI]; this.chunkI = (this.chunkI + 1) % this.chunks.length;

@@ -103,6 +103,8 @@ export class Sound {
       case 'rift': S({ f0: 70, f1: 700, dur: 1.1, vol: 0.45, attack: 0.2 }); N({ dur: 1.0, type: 'bandpass', f0: 300, f1: 3000, q: 4, vol: 0.5, attack: 0.3 }); S({ type: 'sawtooth', f0: 900, f1: 90, dur: 0.6, vol: 0.18, delay: 0.8 }); break;
       case 'breach': N({ dur: 3.5, f0: 2500, f1: 40, vol: 2.0 }); S({ f0: 90, f1: 20, dur: 3, vol: 1.5 }); S({ type: 'sawtooth', f0: 1800, f1: 60, dur: 2, vol: 0.3 }); break;
       case 'rumble': N({ dur: 3, f0: 200, f1: 60, vol: 0.9, attack: 0.5 }); break;
+      case 'sniper': N({ dur: 0.9, f0: 6000, f1: 300, vol: 1.5 }); S({ type: 'sine', f0: 140, f1: 40, dur: 0.6, vol: 0.9 }); N({ dur: 1.4, type: 'lowpass', f0: 600, f1: 120, vol: 0.5, delay: 0.12, attack: 0.1 }); N({ dur: 0.05, type: 'bandpass', f0: 1600, q: 4, vol: 0.5, delay: 0.55 }); N({ dur: 0.05, type: 'bandpass', f0: 1100, q: 4, vol: 0.5, delay: 0.75 }); break;
+      case 'thunk': S({ type: 'sine', f0: 180, f1: 60, dur: 0.18, vol: 0.9 }); N({ dur: 0.2, type: 'lowpass', f0: 900, f1: 200, vol: 0.7 }); S({ type: 'square', f0: r(500, 620), f1: r(420, 480), dur: 0.35, vol: 0.06, delay: 0.05 }); break;
       case 'smg': N({ dur: 0.12, f0: 5500, f1: 900, vol: 0.6 }); S({ type: 'square', f0: 230, f1: 90, dur: 0.05, vol: 0.18 }); break;
       case 'turret': N({ dur: 0.09, type: 'highpass', f0: 1800, vol: 0.55 }); S({ type: 'square', f0: 320, f1: 120, dur: 0.05, vol: 0.2 }); break;
       case 'turretAlert': S({ type: 'square', f0: 1500, dur: 0.08, vol: 0.15 }); S({ type: 'square', f0: 1500, dur: 0.08, vol: 0.15, delay: 0.14 }); S({ f0: 300, f1: 1100, dur: 0.6, vol: 0.12, delay: 0.25 }); break;

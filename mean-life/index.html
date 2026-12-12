@@ -114,6 +114,13 @@
   #contBtn { margin-top: 12px; }
   .tb.grab { display: none; border-color: rgba(255,170,80,.8); }
   body.hasGrav .tb.grab { display: grid; }
+  .tb.scope { display: none; border-color: rgba(120,200,255,.8); }
+  body.hasScope .tb.scope { display: grid; }
+  #scopeView { position: fixed; inset: 0; pointer-events: none; z-index: 3; display: none;
+    background: radial-gradient(circle at 50% 50%, transparent 0, transparent 33vmin, rgba(0,0,0,.6) 33.5vmin, #000 35vmin),
+      linear-gradient(#000, #000) center / 1px 66vmin no-repeat, linear-gradient(#000, #000) center / 66vmin 1px no-repeat; }
+  #scopeView.on { display: block; }
+  #scopeView::after { content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ff3a2a; box-shadow: 0 0 6px #ff3a2a; }
   .note { margin-top: 26px; max-width: 560px; text-align: center; color: #888; font-size: 13px; line-height: 1.5; padding: 0 20px; }
   /* Ko-fi tip jar (like Goffichick's): pulsing pink pill with a gold rim, glow, shine sweep and a steaming cup */
   .tipjar { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px 5px 9px; border-radius: 12px; border: 2px solid #ffcf3a; cursor: pointer; overflow: hidden;
@@ -289,6 +296,7 @@
   <div class="tb" data-act="swap" style="right:104px;bottom:144px">SWAP</div>
   <div class="tb" data-act="light" style="right:186px;bottom:100px">TORCH</div>
   <div class="tb grab" data-act="grab" style="right:186px;bottom:152px">GRAB</div>
+  <div class="tb scope" data-act="grab" style="right:186px;bottom:152px">SCOPE</div>
   <div id="pauseBtn">❚❚</div>
 </div>
 <div id="fps">-- FPS</div>
@@ -382,7 +390,7 @@
 // Every file is fetched under the current release's tag (main.js's ETag), so a browser that caches hard
 // (Facebook's and Instagram's in-app ones) never mixes a file from an old release with one from a new release.
 (function () {
-  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/modes.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/tipjar.js", "js/voice.js", "js/weapons.js"];
+  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/houses.js", "js/mp/modes.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/royale.js", "js/mp/vehicles.js", "js/physics.js", "js/post.js", "js/textures.js", "js/tipjar.js", "js/voice.js", "js/weapons.js"];
   var b = document.body, msg = document.getElementById('loadMsg'), done = false, failed = false;
   b.classList.add('loading');
   function rotate() {   // the same rule js/main.js uses, until it takes over

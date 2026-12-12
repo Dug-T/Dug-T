@@ -21,7 +21,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.3';
+export const VERSION = '3.4';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -774,7 +774,7 @@ function updateItems(dt) {
       // multiplayer: an ammo box tops up every gun you have
       case 'ammobox': {
         const got = [];
-        for (const [k, amt, cap] of [['pistol', 12, 150], ['smg', 30, 240], ['shotgun', 6, 48], ...['laser', 'confetti', 'flamer', 'rocket', 'pie'].map(k => [k, Math.ceil(WDEFS[k].give / 2), WDEFS[k].max])]) {
+        for (const [k, amt, cap] of [['pistol', 12, 150], ['smg', 30, 240], ['shotgun', 6, 48], ...['laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis'].map(k => [k, Math.ceil(WDEFS[k].give / 2), WDEFS[k].max])]) {
           if (!P.has[k]) continue;
           const a = WDEFS[k].ammo;
           if ((P.ammo[a] || 0) < cap) { P.ammo[a] = Math.min(cap, (P.ammo[a] || 0) + amt); got.push(k); }
@@ -852,7 +852,7 @@ function updateLights(dt) {
 // ---------- player ----------
 function updatePlayer(dt) {
   const P = player;
-  const s = 0.0022 * sens;
+  const s = 0.0022 * sens * (camera.fov / 75);   // (slower while looking down a scope)
   P.yaw -= input.lookDX * s;
   P.pitch -= input.lookDY * s;
   P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch));
@@ -884,6 +884,13 @@ function updatePlayer(dt) {
   P.vel.z += (wz * speed - P.vel.z) * Math.min(1, accel * dt);
   if (input.jump && P.grounded && !P.crouch) { P.vel.y = 6.8; P.grounded = false; }
   P.vel.y -= (chapter.gravity || 20) * dt;
+  // a parachute (battle royale): float down slowly, steering as you go
+  if (game.chute) {
+    P.vel.y = Math.max(P.vel.y, input.crouch ? -9 : -4.5);
+    P.vel.x += (wx * 7 - P.vel.x) * Math.min(1, 1.6 * dt);
+    P.vel.z += (wz * 7 - P.vel.z) * Math.min(1, 1.6 * dt);
+    game.jetSoftUntil = game.time + 1.5;
+  }
   // a jetpack (multiplayer): hold jump to fly, while the fuel lasts
   const J = game.jet;
   if (J) {
@@ -906,6 +913,7 @@ function updatePlayer(dt) {
   if (res.down) {
     if (!P.grounded && vyBefore < -7) { sound.play('land'); if (vyBefore < -13) game.damagePlayer((-vyBefore - 13) * 6 * (game.time < (game.jetSoftUntil || 0) + 5 ? 0.25 : 1)); }
     P.grounded = true; P.vel.y = 0;
+    if (game.chute) { game.chute = false; sound.play('land'); }   // (landed: the parachute's gone)
   } else P.grounded = false;
 
   const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -1229,6 +1237,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+const scopeEl = document.createElement('div'); scopeEl.id = 'scopeView'; document.body.appendChild(scopeEl);
 let last = performance.now();
 // frames-per-second counter, always shown (updated twice a second)
 const fpsEl = $('fps');
@@ -1248,6 +1257,12 @@ function frame(now) {
     // (in a vehicle your own weapons are put away)
     weapons.holder.visible = !game.seated;
     if (game.state === 'play' && !game.seated) weapons.update(dt, input); else weapons.animate(dt, input);
+    // the sniper's scope: zoom right in, hide the gun, show the scope's view
+    const scoped = !!weapons.scoped && !game.seated && game.state === 'play', wantFov = scoped ? 16 : 75;
+    if ((scoped || camera.fov < 74.95) && Math.abs(camera.fov - wantFov) > 0.05) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 16); camera.updateProjectionMatrix(); fx.setScale(viewH * renderer.getPixelRatio(), camera.fov); }
+    if (scoped && camera.fov < 30) weapons.holder.visible = false;
+    if (scopeEl.classList.contains('on') !== (scoped && camera.fov < 30)) scopeEl.classList.toggle('on');
+    document.body.classList.toggle('hasScope', !!(WDEFS[weapons.cur] && WDEFS[weapons.cur].scope));
     gravity.update(dt);
     updateFlow(false);
     for (const e of game.enemies) e.update(dt);

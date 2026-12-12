@@ -1,7 +1,7 @@
 // The player's arsenal: view models, firing, reloading and switching.
 import * as THREE from 'three';
 import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, addHands, setCounter } from './models.js';
-import { MAKERS, rocketMesh, pieMesh } from './arsenal.js';
+import { MAKERS, rocketMesh, pieMesh, haggisMesh } from './arsenal.js';
 import { rayBox } from './physics.js';
 import { rayHitbox, aimedPart } from './hitbox.js';
 
@@ -34,9 +34,15 @@ export const WDEFS = {
     give: 3, max: 8, kick: 1.4, shake: 0.6, pitchKick: 0.03, line: 'Now this is a solution.', pos: [0.24, -0.2, -0.5], rot: [0, 0.04, 0], scale: 0.62 },
   pie: { name: 'PIE-O-MATIC', slot: 5, proj: 'pie', rate: 0.7, dmg: 20, mag: 1, ammo: 'pies', reload: 0.8, sound: 'pieFire', speed: 17, drop: 7,
     give: 5, max: 12, kick: 0.8, shake: 0.1, pitchKick: 0.015, line: 'Custard. The thinking man\'s ammunition.', pos: [0.17, -0.18, -0.46], rot: [0, 0.03, 0], scale: 0.85 },
+  sniper: { name: 'LONG TAM', slot: 2, rate: 1.25, dmg: 70, mag: 5, ammo: 'rounds', spread: 0.035, scopeSpread: 0.0008, pellets: 1, reload: 2.2, sound: 'sniper', scope: true, reach: 220,
+    give: 10, max: 30, kick: 1.5, shake: 0.35, pitchKick: 0.045, flashColor: 0xffd0a0, line: 'Right click to look down the scope. Aye, ah see ye.', pos: [0.17, -0.18, -0.5], rot: [0, 0.03, 0], scale: 0.8 },
+  minigun: { name: 'WEE BESSIE', slot: 4, rate: 0.05, dmg: 7, mag: 120, ammo: 'belts', spread: 0.05, pellets: 1, reload: 3.0, sound: 'turret', auto: true, spin: true,
+    give: 120, max: 360, kick: 0.3, shake: 0.12, pitchKick: 0.004, line: 'She\'s no wee. She\'s no a lady either.', pos: [0.2, -0.24, -0.5], rot: [0, 0.03, 0], scale: 0.85 },
+  haggis: { name: 'HAGGIS LAUNCHER', slot: 5, proj: 'haggis', rate: 0.75, dmg: 95, radius: 4.2, mag: 4, ammo: 'haggis', reload: 2.0, sound: 'thunk', speed: 17, drop: 13, fuse: 1.8, bounce: true,
+    give: 6, max: 16, kick: 1.0, shake: 0.3, pitchKick: 0.03, line: 'Great chieftain o\' the puddin\'-race. Now it explodes.', pos: [0.18, -0.2, -0.5], rot: [0, 0.03, 0], scale: 0.8 },
 };
-export const ORDER = ['wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'shotgun', 'confetti', 'smg', 'flamer', 'rocket', 'pie', 'grav'];
-export const EXTRA = ['bat', 'chicken', 'chainsaw', 'laser', 'confetti', 'flamer', 'rocket', 'pie'];
+export const ORDER = ['wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'sniper', 'shotgun', 'confetti', 'smg', 'flamer', 'minigun', 'rocket', 'pie', 'haggis', 'grav'];
+export const EXTRA = ['bat', 'chicken', 'chainsaw', 'laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis'];
 const CONFETTI = [[1, 0.3, 0.3], [1, 0.7, 0.15], [1, 0.95, 0.3], [0.3, 1, 0.5], [0.3, 0.7, 1], [0.7, 0.35, 1]];
 
 export class Weapons {
@@ -169,9 +175,17 @@ export class Weapons {
     // the G-TETHER has its own grab / launch controls
     if (d.grav) { this.g.gravity.gunUpdate(dt, input, this); this.animate(dt, input); return; }
 
+    // the sniper's scope (right click / G / LT / SCOPE toggles it)
+    if (d.scope) { if (input.alt && !this.switching) this.scoped = !this.scoped; if (this.reloading || this.switching || !P.alive) this.scoped = false; }
+    else this.scoped = false;
+    // the minigun spins up before it fires
+    if (d.spin) {
+      this.spinV = Math.max(0, Math.min(1, (this.spinV || 0) + (input.fire && P.alive && !this.reloading ? dt * 3 : -dt * 1.5)));
+      const sp = this.models[this.cur].userData.spin; if (sp) sp.rotation.z += this.spinV * dt * 45;
+    } else this.spinV = 0;
     // firing
     if (!input.fire) this.firedPress = false;
-    if (input.fire && this.cd <= 0 && !this.switching && P.alive) {
+    if (input.fire && this.cd <= 0 && !this.switching && P.alive && (!d.spin || this.spinV > 0.75)) {
       if (d.saw) {
         this.cd = d.rate; this.meleeHit(); g.sound.play('saw'); g.stats.shots++; g.shake = Math.max(g.shake, 0.08);
       } else if (d.melee) {
@@ -216,25 +230,26 @@ export class Weapons {
       return;
     }
     const moving = Math.hypot(P.vel.x, P.vel.z) / 5;
-    const spread = d.spread * (1 + moving * 0.8 + (P.grounded ? 0 : 1)) * (P.crouch ? 0.6 : 1);
+    const spread = (this.scoped ? d.scopeSpread : d.spread) * (1 + moving * 0.8 + (P.grounded ? 0 : 1)) * (P.crouch ? 0.6 : 1);
     let anyHit = false;
     for (let i = 0; i < d.pellets; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const dir = this._v.clone().addScaledVector(this._r, Math.cos(a) * r).addScaledVector(this._u, Math.sin(a) * r).normalize();
-      if (g.fireBullet(cam.position, dir, d.dmg, 90, false, this.cur === 'shotgun' ? { cut: true, shot: g.stats.shots } : undefined)) anyHit = true;
+      if (g.fireBullet(cam.position, dir, d.dmg, d.reach || 90, false, this.cur === 'shotgun' ? { cut: true, shot: g.stats.shots } : undefined)) anyHit = true;
       if (d.beam) this.beam(muzzle, cam.position.clone().addScaledVector(dir, this.rayEnd(cam.position, dir, 90)), d.beam);
       // a tracer now and then (every other SMG round, a few of the shotgun's pellets)
-      else if (!d.confetti && Math.random() < (this.cur === 'shotgun' ? 0.3 : this.cur === 'smg' ? 0.5 : 0.7)) g.fx.tracer(muzzle, dir, this.rayEnd(cam.position, dir, 90));
+      else if (!d.confetti && Math.random() < (this.cur === 'shotgun' ? 0.3 : this.cur === 'smg' || this.cur === 'minigun' ? 0.5 : 0.7)) g.fx.tracer(muzzle, dir, this.rayEnd(cam.position, dir, d.reach || 90), this.cur === 'sniper' ? 0xfff2d0 : undefined);
+      if (this.cur === 'sniper') g.fx.sniperTrail(this.scoped ? cam.position.clone().addScaledVector(this._u, -0.15) : muzzle, dir, this.rayEnd(cam.position, dir, d.reach));
     }
     if (d.confetti) this.confettiFx(muzzle, this._v);
     if (anyHit) g.stats.hits++;
-    this.heat = Math.min(14, (this.heat || 0) + (this.cur === 'smg' ? 0.55 : this.cur === 'shotgun' ? 2.5 : 1));
+    this.heat = Math.min(14, (this.heat || 0) + (this.cur === 'smg' ? 0.55 : this.cur === 'minigun' ? 0.3 : this.cur === 'shotgun' ? 2.5 : this.cur === 'sniper' ? 4 : 1));
     g.fx.flash(cam.position.x, cam.position.y, cam.position.z, d.flashColor || 0xffc070, this.cur === 'shotgun' ? 30 : 16, 0.07);
     g.vmFlash = 0.07;
     if (this.cur === 'shotgun') this.ejectT = 0.35; else this.eject();
     // pitch kick
     P.pitch += d.pitchKick ?? (this.cur === 'shotgun' ? 0.035 : this.cur === 'smg' ? 0.006 : 0.012);
-    if (this.cur === 'smg') P.yaw += (Math.random() - 0.5) * 0.006;
+    if (this.cur === 'smg' || this.cur === 'minigun') P.yaw += (Math.random() - 0.5) * (this.cur === 'minigun' ? 0.01 : 0.006);
   }
 
   eject() {
@@ -430,7 +445,7 @@ export class Weapons {
   // live: fired by me (it does damage); otherwise it only shows someone else's shot
   // (D: the projectile's own numbers, for one that isn't a weapon of yours, like the tank's shell)
   spawnProj(kind, pos, dir, live, D = WDEFS[kind]) {
-    const mesh = kind === 'pie' ? pieMesh() : rocketMesh();
+    const mesh = kind === 'pie' ? pieMesh() : kind === 'haggis' ? haggisMesh() : rocketMesh();
     if (kind === 'vshell') mesh.scale.setScalar(1.4);
     mesh.position.copy(pos); this.g.scene.add(mesh);
     this.proj.push({ kind, D, pos: pos.clone(), vel: dir.clone().multiplyScalar(D.speed), live, t: 0, mesh });
@@ -458,9 +473,23 @@ export class Weapons {
         const t = rayBox(o, da, [P.pos.x - 0.4, P.pos.y, P.pos.z - 0.4], [P.pos.x + 0.4, P.pos.y + P.h, P.pos.z + 0.4], best);
         if (t !== null && t < best) { best = t; hitMe = true; hitE = null; }
       }
+      // a haggis bounces off walls and the ground until its fuse runs out (or it hits someone)
+      if (p.D.bounce && !hitE && !hitMe && p.t < p.D.fuse && (wall || p.pos.y + dir.y * best <= 0.1)) {
+        const n = wall && wall.n ? wall.n : [0, 1, 0];
+        p.pos.addScaledVector(dir, Math.max(0, best - 0.05));
+        if (p.pos.y < 0.1) p.pos.y = 0.1;
+        const vn = p.vel.x * n[0] + p.vel.y * n[1] + p.vel.z * n[2];
+        p.vel.x = (p.vel.x - 2 * vn * n[0]) * 0.55; p.vel.y = (p.vel.y - 2 * vn * n[1]) * 0.5; p.vel.z = (p.vel.z - 2 * vn * n[2]) * 0.55;
+        if (Math.abs(vn) > 2) g.sound.play('splat', { x: p.pos.x, z: p.pos.z });
+        p.mesh.position.copy(p.pos); continue;
+      }
+      if (p.D.bounce && p.t >= p.D.fuse) { this.impact(p, null); g.scene.remove(p.mesh); this.proj.splice(this.proj.indexOf(p), 1); continue; }
       p.pos.addScaledVector(dir, best);
       p.mesh.position.copy(p.pos);
-      if (p.kind !== 'pie') {
+      if (p.kind === 'haggis') {
+        p.mesh.rotation.x += dt * 9; p.mesh.rotation.z += dt * 4;
+        if (Math.random() < 0.6) g.fx.add.spawn(p.pos.x, p.pos.y + 0.1, p.pos.z, (Math.random() - 0.5) * 0.8, 0.8, (Math.random() - 0.5) * 0.8, 1, 0.7, 0.25, 1, 0.08, 0.02, 0.3, 2, 0);
+      } else if (p.kind !== 'pie') {
         p.mesh.lookAt(p.pos.x + dir.x, p.pos.y + dir.y, p.pos.z + dir.z);
         g.fx.norm.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 0.55, 0.55, 0.55, 0.45, 0.12, 0.7, 1.0, -0.2, 1);
         g.fx.add.spawn(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0, 1, 0.6, 0.2, 1, 0.25, 0.05, 0.12);
@@ -482,8 +511,9 @@ export class Weapons {
       if (p.live && hitE) { hitE.hurt(p.D.dmg, p.vel.x / p.D.speed, p.vel.z / p.D.speed, 'body', { x, y, z }, { pie: true, raw: true }); if (g.showHit) g.showHit(false); }
       return;
     }
-    // a rocket: explode (and scorch the ground)
+    // a rocket (or a haggis): explode (and scorch the ground)
     g.fx.explosion(x, y, z, 0.8);
+    if (p.kind === 'haggis') { g.fx.goo(x, y + 0.3, z, 0x5a3418, 18); g.sound.play('whistle', { x, z }); }
     if (y < 0.8) g.fx.splat(x, z, 0x100c0a, (p.D.radius || 4) * 0.45, 0.8);
     g.sound.play('explosion', { x, z });
     const pd = Math.hypot(P.pos.x - x, P.pos.y + 0.9 - y, P.pos.z - z), R = p.D.radius;
