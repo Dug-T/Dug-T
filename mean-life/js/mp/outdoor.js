@@ -135,10 +135,23 @@ export function outdoor(k, night) {
     };
     grass = new THREE.InstancedMesh(blades, mat, N);
     const up2 = [0, 1, 0]; let n = 0;
+    // a few puddles first (no grass grows in them)
+    const pools = [];
+    const pmat = new THREE.ShaderMaterial({ uniforms: { time: grassT, sun: { value: SUN } }, vertexShader: puddleVS, fragmentShader: puddleFS, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const pgeo = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
+    for (let i = 0; i < 400 && pools.length < (HQ ? 9 : 6); i++) {
+      const x = rnd() * k.W * 2, z = rnd() * k.H * 2, cx = Math.floor(x / 2), cy = Math.floor(z / 2);
+      if (k.themeAt(cx, cy) !== 'ground' || k.isTall(cx, cy) || !physics.free(x, 0, z, 1.4, 0.5) || physics.raycast([x, 0.1, z], up2, 8)) continue;
+      if (pools.some(p => Math.hypot(p[0] - x, p[1] - z) < 8)) continue;
+      const sx = 0.9 + rnd() * 1.1, sz = 0.6 + rnd() * 0.8, pm = new THREE.Mesh(pgeo, pmat);
+      pm.position.set(x, 0.012, z); pm.scale.set(sx, 1, sz); pm.rotation.y = rnd() * 6.28; scene.add(pm);
+      pools.push([x, z, Math.max(sx, sz) + 0.2]);
+    }
     for (let i = 0; i < N * 6 && n < N; i++) {
       const x = rnd() * k.W * 2, z = rnd() * k.H * 2, cx = Math.floor(x / 2), cy = Math.floor(z / 2);
       if (k.themeAt(cx, cy) !== 'ground' || k.isTall(cx, cy)) continue;
       if (!physics.free(x, 0, z, 0.2, 0.5)) continue;
+      if (pools.some(p => Math.hypot(p[0] - x, p[1] - z) < p[2])) continue;
       const roof = physics.raycast([x, 0.1, z], up2, 8); if (roof) continue;   // not inside huts or under cover
       const s = 0.7 + rnd() * 0.7;
       q.setFromAxisAngle(up, rnd() * 6.28); sc.set(s, s * (0.8 + rnd() * 0.5), s); pos.set(x, 0, z); mtx.compose(pos, q, sc); grass.setMatrixAt(n++, mtx);
@@ -206,6 +219,7 @@ export function outdoor(k, night) {
       if (motes) { motes.uniforms.time.value += dt; motes.uniforms.cam.value.copy(cam); }
       if (!night && !grass) plantGrass(G);
       grassT.value += dt; worldT.value += dt;
+      G.groundDust = night ? [0.88, 0.9, 0.95] : [0.4, 0.33, 0.22];
       if (!patched.size) patchWorld(G);
       if (leaves) {
         const o = leaves.uniforms.off.value; o.x += 0.5 * dt; o.z += 0.2 * dt; o.y -= 0.6 * dt;
@@ -323,3 +337,23 @@ function patchMaterial(m, night, T) {
   m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + (night ? '|snowcap' : '|clouds');
   m.needsUpdate = true;
 }
+
+// a puddle: dark muddy water reflecting the dawn sky, rippled by the wind, with a glint of the sun
+const puddleVS = `varying vec3 vW; varying vec2 vP;
+  void main() { vP = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const puddleFS = `uniform float time; uniform vec3 sun; varying vec3 vW; varying vec2 vP;
+  void main() {
+    float ang = atan(vP.y, vP.x);
+    float r = length(vP) + sin(ang * 3.0 + vW.x) * 0.08 + sin(ang * 7.0 + vW.z * 2.0) * 0.05;
+    float edge = smoothstep(1.0, 0.72, r);
+    if (edge <= 0.0) discard;
+    vec3 V = normalize(cameraPosition - vW);
+    vec3 n = normalize(vec3(sin(vW.x * 9.0 + time * 2.1) * 0.025 + sin(vW.z * 13.0 - time * 1.7) * 0.02, 1.0, cos(vW.z * 8.0 + time * 1.9) * 0.025 + sin(vW.x * 11.0 + time * 2.6) * 0.015));
+    vec3 R = reflect(-V, n);
+    vec3 sky = mix(vec3(0.85, 0.62, 0.5), vec3(0.42, 0.48, 0.66), clamp(R.y * 2.2, 0.0, 1.0));
+    float fres = 0.08 + 0.85 * pow(1.0 - max(V.y, 0.0), 4.0);
+    vec3 col = mix(vec3(0.012, 0.011, 0.008), sky * sky * 0.7, fres);   // (in linear light: deep and dark looking down, the sky at a low angle)
+    col += vec3(1.0, 0.8, 0.55) * pow(max(dot(R, sun), 0.0), 120.0) * 3.0;
+    col = mix(vec3(0.05, 0.035, 0.02), col, smoothstep(0.0, 0.25, edge));   // a muddy rim
+    gl_FragColor = vec4(col, edge * 0.92);
+  }`;

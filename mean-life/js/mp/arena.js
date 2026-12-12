@@ -387,7 +387,7 @@ export default {
 
   // ---------- the menus: the game browser and hosting ----------
   titleSetup(G) {
-    this.G = G; G.mp = this;
+    this.G = G; G.mp = this; G.inviteLink = () => this.inviteLink();
     document.getElementById('title').classList.remove('show');
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     const menu = this.menu = document.createElement('div');
@@ -479,6 +479,7 @@ export default {
     const me = this.addEntity({ name: this.myName(), team: 0, local: true });
     this.me = me.id; this.myTeam = 0;
     this.fillBots();
+    if (this.G.toast) setTimeout(() => this.G.toast('You\'re hosting! Pause (Esc, or the menu button) and press INVITE FRIENDS to send your mates a link straight into this game.'), 2500);
     this.net.onPeerJoin = () => {};
     this.net.onPeerLeave = (pid) => this.removePeer(pid);
     this.net.onPeerMessage = (pid, s) => this.hostMessage(pid, s);
@@ -487,6 +488,12 @@ export default {
     this.resetMatch();
   },
 
+  // a link that brings a friend straight into this game (on this map)
+  inviteLink() {
+    const code = this.isHost ? this.net.id : this.net.hostId;
+    if (!code || !this.ents) return null;
+    return 'https://dug-t.github.io/Dug-T/mean-life/?mp=1&map=' + encodeURIComponent(MAP_KEY) + '&join=' + encodeURIComponent(code);
+  },
   async joinGame(id) {
     const st = document.getElementById('mpStatus');
     st.textContent = 'Joining…';

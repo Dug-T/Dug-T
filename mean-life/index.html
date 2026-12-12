@@ -9,6 +9,21 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Mean Life</title>
+<meta name="description" content="A free first-person shooter that runs in your browser: a story campaign on a doomed research station, plus team deathmatch online with friends, vehicles and bots. No download, works on phones.">
+<!-- the preview card shown when the link is shared (Facebook, WhatsApp, Messenger, X, Discord...) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mean Life">
+<meta property="og:title" content="Mean Life: free shooter in your browser, play with friends">
+<meta property="og:description" content="No download, no sign-up. Story mode, online team battles with jeeps and tanks, rocket launchers, chainsaws and custard pies. Works on phones and with a controller.">
+<meta property="og:url" content="https://dug-t.github.io/Dug-T/mean-life/">
+<meta property="og:image" content="https://dug-t.github.io/Dug-T/mean-life/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Mean Life: a soldier with a rifle in a forest clearing at dawn">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mean Life: free shooter in your browser">
+<meta name="twitter:description" content="No download, no sign-up. Story mode and online team battles with friends.">
+<meta name="twitter:image" content="https://dug-t.github.io/Dug-T/mean-life/share.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <!-- the fonts load on the side, so a slow connection never holds the game up -->
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Share+Tech+Mono&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -91,6 +106,8 @@
   .tb.grab { display: none; border-color: rgba(255,170,80,.8); }
   body.hasGrav .tb.grab { display: grid; }
   .note { margin-top: 26px; max-width: 560px; text-align: center; color: #888; font-size: 13px; line-height: 1.5; padding: 0 20px; }
+  #shareToast { position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%); background: rgba(0,0,0,.85); color: #fff; padding: 10px 16px; border: 1px solid var(--hud); font-size: 15px; z-index: 60; opacity: 0; pointer-events: none; transition: opacity .3s; max-width: 86vw; text-align: center; }
+  #shareToast.on { opacity: 1; }
   #pause, #dead, #win { background: rgba(0,0,0,.6); -webkit-backdrop-filter: blur(6px) saturate(.7); backdrop-filter: blur(6px) saturate(.7); }
   h2 { font-family: 'Russo One', sans-serif; font-size: 48px; margin: 0 0 10px; letter-spacing: 4px; color: var(--hud); }
   #dead h2 { color: #ff3020; }
@@ -263,6 +280,7 @@
   <button class="btn" id="contBtn" style="display:none">CONTINUE</button>
   <button class="btn alt small" id="newBtn" style="display:none">NEW GAME</button>
   <button class="btn alt small" id="mpBtn" onclick="location.href='?mp=1'">MULTIPLAYER</button>
+  <button class="btn alt small shareBtn" id="shareTitleBtn">📣 SHARE WITH FRIENDS</button>
   <div class="padMap">🎮 <b>Controller</b> · left stick move (click: sprint) · right stick look · <b>RT</b> fire · <b>LT</b> grab · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> use · <b>LB/RB</b> weapons · <b>d-pad</b> ↑ torch ↓ last weapon · <b>Menu</b> pause · <b>View</b> scores</div>
   <div id="voiceRow"><span id="voiceStatus"></span><button id="voiceTest">Test voices</button></div>
   <div class="controls">
@@ -302,7 +320,9 @@
   <div style="margin-top:8px;color:#888;font-size:13px">Changing graphics fully applies after RESTART CHAPTER. · <span class="ver"></span></div>
   <button class="btn" id="resumeBtn">RESUME</button>
   <button class="btn alt" id="restartBtn">RESTART CHAPTER</button>
+  <button class="btn alt shareBtn" id="sharePauseBtn">📣 INVITE FRIENDS</button>
 </div>
+<div id="shareToast"></div>
 
 <div class="screen" id="dead">
   <h2>YOU DIED</h2>

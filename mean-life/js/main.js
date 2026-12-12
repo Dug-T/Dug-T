@@ -20,7 +20,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.9';
+export const VERSION = '3.0';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -362,7 +362,8 @@ game.fireBullet = (origin, dir, dmg, range, melee, opt) => {
     return false;
   }
   if (melee) { sound.play('clank', { x: hx, z: hz }); fx.sparks(hx, hy, hz, 6, nx, ny, nz); game.shake = Math.max(game.shake, 0.15); return false; }
-  fx.sparks(hx, hy, hz, 5, nx, ny, nz);
+  if (ny > 0.9 && game.groundDust && !wall.c) fx.groundPuff(hx, hy, hz, game.groundDust);
+  else fx.sparks(hx, hy, hz, 5, nx, ny, nz);
   fx.dust(hx, hy, hz, nx, ny, nz);
   if (dmg >= 6) fx.chips(hx, hy, hz, nx, ny, nz, dmg > 20 ? 6 : 3);
   if (!wall.c || wall.c.type !== 'door') fx.bulletHole(hx, hy, hz, nx, ny, nz);
@@ -1038,6 +1039,21 @@ function enterFullscreen() {
 }
 function exitFullscreen() { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ } }
 $('fsBtn').addEventListener('click', () => (isFull() ? exitFullscreen() : enterFullscreen()));
+// sharing: the phone's own share sheet where there is one (WhatsApp, Messenger...), or else the link is copied.
+// In a multiplayer game the link goes straight into this game.
+const GAME_URL = 'https://dug-t.github.io/Dug-T/mean-life/';
+function toast(text) { const el = $('shareToast'); el.textContent = text; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3500); }
+async function shareGame() {
+  const inv = game.inviteLink ? game.inviteLink() : null;
+  const url = inv || GAME_URL;
+  const text = inv ? 'Come and fight on my side in Mean Life! Tap the link to jump straight into my game (free, runs in the browser, no download).'
+    : 'Mean Life: a free shooter that runs in your browser. Story mode plus online battles with jeeps, tanks and custard pies. No download!';
+  if (navigator.share) { try { await navigator.share({ title: 'Mean Life', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + ' ' + url); toast(inv ? 'Invite link copied: paste it to your friends to bring them into this game.' : 'Link copied: paste it anywhere to share the game.'); }
+  catch (e) { prompt('Copy this link and send it to your friends:', url); }
+}
+for (const id of ['shareTitleBtn', 'sharePauseBtn']) $(id).addEventListener('click', shareGame);
+game.toast = toast;
 if (isTouch && !canFullscreen && !navigator.standalone) document.body.classList.add('iosTip');
 addEventListener('orientationchange', () => setTimeout(resize, 300));
 

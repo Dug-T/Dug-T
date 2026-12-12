@@ -87,6 +87,15 @@ export class FX {
       m.visible = false; m.frustumCulled = false; scene.add(m); this.tracers.push({ m, from: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, s: 1e9 });
     }
     this.tracerI = 0;
+    // chunks of debris thrown by explosions: they tumble, bounce, some trail smoke, then sink away
+    this.chunks = [];
+    const cg = new THREE.DodecahedronGeometry(0.09, 0), cm = new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 0.9, metalness: 0.1, flatShading: true });
+    const hot = new THREE.MeshStandardMaterial({ color: 0x3a3030, emissive: 0xff5a10, emissiveIntensity: 0.9, roughness: 0.8, flatShading: true });
+    for (let i = 0; i < 36; i++) {
+      const m = new THREE.Mesh(cg, i % 4 === 0 ? hot : cm); m.visible = false; scene.add(m);
+      this.chunks.push({ m, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, floor: 0, smokeT: 0, hot: i % 4 === 0, s: 1 });
+    }
+    this.chunkI = 0;
     // explosion fireballs and ground shockwaves (small pools, animated in update)
     this.balls = []; this.rings = [];
     const bg = new THREE.SphereGeometry(1, 20, 14), rg = new THREE.RingGeometry(0.8, 1, 48); rg.rotateX(-Math.PI / 2);
@@ -157,6 +166,7 @@ export class FX {
     for (let i = 0; i < 18; i++) this.norm.spawn(x + R(0.6), y + 0.5, z + R(0.6), R(1.5), 1 + Math.random() * 2, R(1.5), 0.12, 0.11, 0.1, 0.7, 0.6, 2.4, 2 + Math.random() * 1.5, -0.3, 1);
     this.flash(x, y + 1, z, 0xff9a40, 80, 0.6);
     this.splat(x, z, 0x000000, 2.6, 0.75);
+    if (scale >= 0.5) this.debris(x, y, z, Math.round(10 * scale));
   }
   rift(x, y, z, color = 0x9b6bff) {
     const c = new THREE.Color(color);
@@ -206,6 +216,21 @@ export class FX {
     t.m.position.copy(from); t.m.lookAt(from.x - t.d.x, from.y - t.d.y, from.z - t.d.z);
     t.m.material.color.set(color); t.m.visible = true; t.m.scale.set(1, 1, 0.01);
   }
+  debris(x, y, z, n) {
+    for (let i = 0; i < n; i++) {
+      const c = this.chunks[this.chunkI]; this.chunkI = (this.chunkI + 1) % this.chunks.length;
+      const a = Math.random() * 6.28, sp = 3 + Math.random() * 6;
+      c.m.position.set(x + Math.cos(a) * 0.3, y + 0.4, z + Math.sin(a) * 0.3);
+      c.vel.set(Math.cos(a) * sp, 4 + Math.random() * 6, Math.sin(a) * sp);
+      c.spin.set(R(14), R(14), R(14)); c.life = 2.5 + Math.random() * 1.5; c.floor = y < 1.7 ? 0 : y - 0.6;
+      c.s = 0.6 + Math.random() * 1.1; c.m.scale.setScalar(c.s); c.m.visible = true;
+    }
+  }
+  // a puff kicked up where a bullet hits the ground: snow, dirt or dust
+  groundPuff(x, y, z, col) {
+    for (let i = 0; i < 6; i++) this.norm.spawn(x, y + 0.03, z, R(0.9), 0.8 + Math.random() * 1.6, R(0.9), col[0], col[1], col[2], 0.8, 0.07, 0.35, 0.6 + Math.random() * 0.4, 3, 2.2);
+    for (let i = 0; i < 4; i++) this.norm.spawn(x, y + 0.03, z, R(2), 1.5 + Math.random() * 3, R(2), col[0] * 0.8, col[1] * 0.8, col[2] * 0.8, 1, 0.03, 0.025, 0.5, 14, 0.4);
+  }
   // a soft cloud of mist (a headshot)
   mist(x, y, z, color, n = 8) {
     const c = new THREE.Color(color);
@@ -235,6 +260,22 @@ export class FX {
   }
   update(dt) {
     this.add.update(dt); this.norm.update(dt);
+    for (const c of this.chunks) {
+      if (c.life <= 0) continue;
+      c.life -= dt;
+      const p = c.m.position;
+      c.vel.y -= 18 * dt; p.addScaledVector(c.vel, dt);
+      c.m.rotation.x += c.spin.x * dt; c.m.rotation.y += c.spin.y * dt; c.m.rotation.z += c.spin.z * dt;
+      if (p.y < c.floor + 0.06 * c.s) {
+        p.y = c.floor + 0.06 * c.s;
+        if (Math.abs(c.vel.y) > 1.5) { c.vel.y = -c.vel.y * 0.35; c.vel.x *= 0.6; c.vel.z *= 0.6; c.spin.multiplyScalar(0.6); }
+        else { c.vel.set(c.vel.x * 0.85, 0, c.vel.z * 0.85); c.spin.multiplyScalar(0.85); }
+      }
+      // burning ones trail smoke while they fly
+      if (c.hot && c.life > 1.2) { c.smokeT -= dt; if (c.smokeT <= 0) { c.smokeT = 0.04; this.norm.spawn(p.x, p.y, p.z, R(0.2), 0.4, R(0.2), 0.15, 0.14, 0.13, 0.5, 0.08, 0.45, 0.9, -0.2, 1); } }
+      if (c.life < 0.8) { c.m.scale.setScalar(c.s * Math.max(0.01, c.life / 0.8)); }
+      if (c.life <= 0) c.m.visible = false;
+    }
     for (const t of this.tracers) {
       if (!t.m.visible) continue;
       // (each tracer is drawn for at least one frame, however low the frame rate)
