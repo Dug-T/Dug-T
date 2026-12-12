@@ -20,7 +20,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.0';
+export const VERSION = '3.1';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -1054,6 +1054,30 @@ async function shareGame() {
 }
 for (const id of ['shareTitleBtn', 'sharePauseBtn']) $(id).addEventListener('click', shareGame);
 game.toast = toast;
+// ---------- install as an app (home-screen icon, full screen, plays offline) ----------
+{
+  const btn = $('installBtn'), ua = navigator.userAgent;
+  const installed = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const show = () => { btn.style.display = installed() ? 'none' : ''; };
+  show();
+  document.addEventListener('ml-installable', show);
+  addEventListener('appinstalled', () => { btn.style.display = 'none'; window.__installEvt = null; toast('Installed! Mean Life is on your home screen now.'); });
+  const help = (html) => { $('installSteps').innerHTML = html; $('installHelp').classList.add('show'); };
+  $('installClose').addEventListener('click', () => $('installHelp').classList.remove('show'));
+  btn.addEventListener('click', async () => {
+    const ev = window.__installEvt;
+    if (ev) {
+      ev.prompt();
+      try { const r = await ev.userChoice; if (r && r.outcome === 'accepted') btn.style.display = 'none'; } catch (e) { /* ignore */ }
+      window.__installEvt = null;
+      return;
+    }
+    if (iOS) help('1. Open this page in <b>Safari</b>.<br>2. Tap the <b>Share</b> button (the square with an arrow pointing up).<br>3. Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.<br><br>Mean Life gets its own icon and opens full screen, like any other app.');
+    else if (/Android/.test(ua)) help('1. Open the browser menu (the <b>⋮</b> at the top right in Chrome).<br>2. Tap <b>Install app</b> or <b>Add to Home screen</b>.<br><br>If you don\'t see it, open this page in <b>Chrome</b> and try again. Mean Life gets its own icon and opens full screen, like any other app.');
+    else help('In <b>Chrome</b> or <b>Edge</b>: click the install icon at the right end of the address bar (a screen with a down arrow), or open the browser menu and choose <b>Install Mean Life</b>.<br><br>On a phone, open this page there and press this button again.');
+  });
+}
 if (isTouch && !canFullscreen && !navigator.standalone) document.body.classList.add('iosTip');
 addEventListener('orientationchange', () => setTimeout(resize, 300));
 
