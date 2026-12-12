@@ -20,7 +20,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.4';
+export const VERSION = '2.5';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -392,6 +392,7 @@ const input = { fwd: 0, strafe: 0, fire: false, jump: false, crouch: false, spri
 const keys = new Set();
 const pressed = new Set();
 let sens = parseFloat(localStorage.getItem('ml_sens') || '1');
+let padSens = parseFloat(localStorage.getItem('ml_padsens') || '1');
 let vol = parseFloat(localStorage.getItem('ml_vol') || '0.8');
 sound.setVolume(vol);
 
@@ -469,9 +470,11 @@ pads.onChange = (what, id) => {
 // back to keyboard, mouse or touch: their prompts and buttons come back
 for (const ev of ['keydown', 'mousedown', 'touchstart']) addEventListener(ev, () => pads.setActive(false), { passive: true });
 
+const padInfo = $('padInfo');
 function padInput(dt) {
   if (!pads.poll()) return;
   const P = pads;
+  if (padInfo.offsetParent) padInfo.textContent = 'What the game reads: ' + pads.describe();
   if (P.hit(BTN.MENU)) {
     if (game.menuOpen || game.state === 'paused') pause(false);
     else if (game.state === 'play' || (game.mp && game.state === 'dead')) pause(true);
@@ -484,8 +487,10 @@ function padInput(dt) {
   const [lx, ly] = P.ls, [rx, ry] = P.rs;
   if (lx || ly) { input.strafe = lx; input.fwd = -ly; }
   if (driving && (P.rt > 0.05 || P.lt > 0.05)) input.fwd = P.rt - P.lt;   // triggers: go and brake
-  // look: full tilt turns about 200 degrees a second (scaled by the sensitivity setting, like the mouse)
-  input.lookDX += rx * 3.5 * dt / 0.0022; input.lookDY += ry * 2.4 * dt / 0.0022;
+  // look: full tilt turns about 115 degrees a second, times the controller's own sensitivity setting
+  // (the mouse / touch setting doesn't apply, so it's divided back out)
+  const k = padSens * dt / (0.0022 * sens);
+  input.lookDX += rx * 2.0 * k; input.lookDY += ry * 1.3 * k;
   const firing = P.held(BTN.RT) && !driving;
   if (firing) { input.fire = true; input.padFire = true; } else if (input.padFire) { input.fire = false; input.padFire = false; }
   if (P.held(BTN.A)) input.jump = true;
@@ -1058,6 +1063,9 @@ if (isTouch) $('pauseBtn').addEventListener('touchstart', (e) => { e.preventDefa
 const sensEl = $('sens'), volEl = $('vol');
 sensEl.value = sens; volEl.value = vol;
 sensEl.addEventListener('input', () => { sens = parseFloat(sensEl.value); localStorage.setItem('ml_sens', sens); });
+const padSensEl = $('padSens');
+padSensEl.value = padSens;
+padSensEl.addEventListener('input', () => { padSens = parseFloat(padSensEl.value); localStorage.setItem('ml_padsens', padSens); });
 volEl.addEventListener('input', () => { vol = parseFloat(volEl.value); sound.setVolume(vol); voice.volume = Math.min(1, vol * 1.2); localStorage.setItem('ml_vol', vol); });
 voice.volume = Math.min(1, vol * 1.2);
 const rotEl = $('rotSel');
