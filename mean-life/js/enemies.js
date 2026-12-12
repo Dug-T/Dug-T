@@ -138,7 +138,7 @@ export class Enemy {
 
   hurt(dmg, dx, dz, part, hitPoint, opt) {
     if (!this.alive || !this.spawned) return;
-    if (part === 'head') dmg *= 2;
+    if (part === 'head') dmg *= 3;
     this.hp -= dmg;
     // a shotgun blast or a chainsaw on the head or a limb: a killing blow takes it off; so does enough of one blast on an arm
     const cp = opt && opt.cut ? opt.cutPart || part : null;
@@ -153,6 +153,7 @@ export class Enemy {
     const hp = hitPoint || { x: this.pos.x, y: this.pos.y + this.h * 0.6, z: this.pos.z };
     if (this.def.mech) { g.fx.sparks(hp.x, hp.y, hp.z, 8, -dx, 0.3, -dz); g.sound.play('clank', this.pos); }
     else g.fx.goo(hp.x, hp.y, hp.z, this.def.blood, part === 'head' ? 16 : 9, dx * 0.6, dz * 0.6);
+    if (part === 'head' && !this.def.mech) g.fx.mist(hp.x, hp.y, hp.z, this.def.blood, 8);
     if (!this.alerted) this.alert();
     if (this.state === 'idle') this.state = 'chase';
     if (this.hp <= 0) { this.die(dx, dz); return; }

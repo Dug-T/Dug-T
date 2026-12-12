@@ -10,7 +10,7 @@ const PROFILES = [
   { match: /DOUGLAS/, gender: 'm', pitch: 0.92, rate: 1.02 },
   { match: /MARSH/, gender: 'm', pitch: 0.78, rate: 0.94, radio: true },
   { match: /STATION PA|PLATFORM PA/, gender: 'f', pitch: 1.0, rate: 0.94, alt: true },
-  { match: /^BOT /, gender: 'm', pitch: 1.35, rate: 1.12, alt: true },   // multiplayer bots' taunts
+  { match: /^BOT /, gender: 'm', pitch: 1.1, rate: 1.08, alt: true, scot: true },   // multiplayer bots' taunts (in a Scottish voice when there is one)
 ];
 
 export class Voice {
@@ -41,8 +41,14 @@ export class Voice {
   canSpeak(speaker) { return this.ok && this.enabled && !!this.profile(speaker); }
 
   pickVoice(p) {
-    const key = p.gender + (p.alt ? 'alt' : '');
+    const key = p.gender + (p.alt ? 'alt' : '') + (p.scot ? 'scot' : '');
     if (key in this.cache) return this.cache[key];
+    if (p.scot) {
+      // a Scottish voice if the device has one (e.g. Fiona), or else a British one
+      const sc = this.voices.find(v => /scot|fiona|en-gb-x-gbs|en-scotland/i.test(v.name + ' ' + v.lang + ' ' + (v.voiceURI || '')));
+      const gb = sc || this.voices.find(v => /en[-_]GB/i.test(v.lang) && MALE.test(v.name)) || this.voices.find(v => /en[-_]GB/i.test(v.lang));
+      if (gb) { this.cache[key] = gb; return gb; }
+    }
     const en = this.voices.filter(v => /^en/i.test(v.lang));
     const pool = en.length ? en : this.voices;
     const want = p.gender === 'f' ? FEMALE : MALE;
