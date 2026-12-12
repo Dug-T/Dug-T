@@ -56,6 +56,21 @@ Press **MULTIPLAYER** on the title screen (or open `?mp=1`) for team deathmatch,
 
 On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch. A GRAB button appears once you have the G-TETHER.
 
+**Game controllers** (the Nacon MG-X Pro, Xbox and PlayStation pads, and any other controller the browser sees): connect it (Bluetooth or USB) and press any button. The touch buttons hide while you play with it, prompts show its buttons, and it rumbles with shots, hits and explosions. Its layout is shown on the title and pause screens.
+
+| Controller | Action |
+| --- | --- |
+| Left stick (click it) | move (sprint) |
+| Right stick | look (the sensitivity setting applies) |
+| RT / LT | fire / G-TETHER grab and drop |
+| A / B | jump / crouch (on or off) |
+| X / Y | reload (or free a stuck vehicle) / use: doors, vehicles, notes, getting out of a vehicle |
+| LB / RB, d-pad left / right | previous / next weapon |
+| D-pad up / down | flashlight / last weapon |
+| Menu / View | pause / multiplayer scores (while held) |
+| In a vehicle | left stick, or RT to go and LT to brake and reverse; A honks |
+| In menus | d-pad or left stick to move, A to press (left / right changes a slider or a list), B to go back |
+
 ## What's in the game
 
 - **Chapter 1 map:** locker room → corridor → Test Chamber C (the resonance array) → security office → storage hall → Research Lab B → freight lift.
@@ -123,6 +138,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - **2.1**: vehicles no longer get stuck. They collide with walls, props and each other by their real shape and slide along what they hit, can't turn into a wall, ignore thin poles, and climb low kerbs (the tank rolls over sandbags and logs); a wider alley in Whiteout Yard; and if you're ever wedged, R (RELOAD) frees you. In test drives vehicles covered 30 to 40% more ground and stalled far less. New looks: vehicles rock on their springs, kick up snow, dust or grit and leave tyre and track marks, have headlights on Whiteout Yard, smoke when damaged and burn when nearly dead, and leave a burning wreck when they blow up. The view widens with speed, bullets leave holes in buildings, and rockets scorch the ground.
 - **2.2**: smaller touch buttons on phones and tablets, so more of the screen is the game. FIRE keeps its size; the other buttons are about a third the size, fainter, and grouped around it (each still has a slightly larger target than it looks). The pause and microphone buttons are smaller too.
 - **2.3**: hit boxes that match the bodies. Shots used to be tested against two big boxes around each soldier and creature, so some hits on a crouching player's head or a gnasher's snout didn't count, and some misses did. Now each part of the body has its own box that moves with it (heads and round bodies are tested as round): in testing, 98 to 100% of shots that touch a body now count (up from 76 to 95%), shots that miss count far less often, and crouching players' heads score as headshots (40% before, 90% now). Gnashers have a head to aim at. Plus gore: the shotgun and the chainsaw take off heads, arms and legs (soldiers, bots, wardens and gnashers), behind a new age check on first launch; under 18 plays without gore, and adults can turn it off in the pause menu.
+- **2.4**: game controller support, made for the Nacon MG-X Pro and working with any pad the browser sees (Xbox layout). Move, look, fire, jump, crouch, sprint, reload, use, weapons, torch, the G-TETHER, driving (with the triggers), pause and scores; every menu can be used with the pad; the touch buttons hide while you use it; prompts show its buttons; and it rumbles.
 - **1.6**: multiplayer weapons and pickups. Eight new weapons to pick up: a rocket launcher, a laser rifle, a flamethrower, a chainsaw, a rubber baseball bat, a rubber chicken, a pie launcher and a confetti cannon. Players now start with 30 rounds, and ammo boxes are strewn around every map. Bots taunt (out loud, when it's you they're taunting), and a microphone button turns on voice chat with the other players.
 - **1.5**: three new multiplayer maps: Reclamation (indoors, with a sludge channel and catwalks), and two outdoor maps, Landfall Ridge (a forest at dawn) and Whiteout Yard (a snowy freight yard at night). Choose the map when you host; joining a game loads its map. The scoreboard has a CLOSE button.
 - **1.4**: multiplayer. Team deathmatch, 6 v 6, on a new arena, Pressure Point. Host a game from your browser, or pick one from the list of games being hosted. Bots fill any empty places.
@@ -144,6 +160,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - `js/arsenal.js`: the models for the multiplayer pickup weapons (rocket launcher, laser, flamethrower, chainsaw, bat, rubber chicken, pie launcher, confetti cannon), held and on their pickup pads
 - `js/physics.js`: box collision and ray casting
 - `js/hitbox.js`: hit boxes that follow each part of a body (and the exact ray test against them)
+- `js/gamepad.js`: game controllers: reading the pad, its layout, menu navigation and rumble
 - `js/gore.js`: heads and limbs coming off: the flying part, the bleeding stump, the blood pools
 - `js/fx.js`: particles, bullet holes, splats and flash lights
 - `js/post.js`: post-processing (bloom, grading, vignette, film grain, lens frost, explosion shockwaves)
