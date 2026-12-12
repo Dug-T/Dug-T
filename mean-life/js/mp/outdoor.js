@@ -108,17 +108,30 @@ export function outdoor(k, night) {
   }
   // grass tufts swaying in the wind, planted once the whole map (buildings, cover) is built
   let grass = null, grassT = { value: 0 };
+  // where people are standing (up to 4): the grass bends away from them
+  const pushers = { value: [new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0)] };
   const plantGrass = (G) => {
     const N = HQ ? 2600 : 1100, blades = bladeGeometry(rnd);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.time = grassT;
+      sh.uniforms.time = grassT; sh.uniforms.pushers = pushers;
       // both faces lit as if facing up (the blades are thin, there's no dark back side)
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
-      sh.vertexShader = 'uniform float time;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      sh.vertexShader = 'uniform float time; uniform vec3 pushers[4];\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
         float w = sin(time * 1.6 + ip.x * 0.35 + ip.z * 0.22) * 0.6 + sin(time * 3.1 + ip.x * 1.3) * 0.25;
-        transformed.x += w * 0.09 * position.y * position.y * 6.0; transformed.z += w * 0.04 * position.y * position.y * 6.0;`);
+        transformed.x += w * 0.09 * position.y * position.y * 6.0; transformed.z += w * 0.04 * position.y * position.y * 6.0;
+        // pressed down and aside by anyone walking through it
+        vec2 bend = vec2(0.0); float flatK = 0.0;
+        for (int i = 0; i < 4; i++) {
+          vec2 dv = ip.xz - pushers[i].xz; float dl = length(dv);
+          float k = (1.0 - smoothstep(0.25, 0.9, dl)) * step(abs(pushers[i].y), 0.6);
+          bend += normalize(dv + vec2(0.001)) * k; flatK = max(flatK, k);
+        }
+        // (the bend is in world space; the tuft is rotated, so turn it back into the tuft's own frame)
+        mat2 inv = mat2(instanceMatrix[0][0], instanceMatrix[2][0], instanceMatrix[0][2], instanceMatrix[2][2]);
+        vec2 lb = inv * bend / max(0.3, length(vec2(instanceMatrix[0][0], instanceMatrix[0][2])) * length(vec2(instanceMatrix[0][0], instanceMatrix[0][2])));
+        transformed.xz += lb * position.y * 0.9; transformed.y *= 1.0 - flatK * 0.55;`);
     };
     grass = new THREE.InstancedMesh(blades, mat, N);
     const up2 = [0, 1, 0]; let n = 0;
@@ -131,6 +144,32 @@ export function outdoor(k, night) {
       q.setFromAxisAngle(up, rnd() * 6.28); sc.set(s, s * (0.8 + rnd() * 0.5), s); pos.set(x, 0, z); mtx.compose(pos, q, sc); grass.setMatrixAt(n++, mtx);
     }
     grass.count = n; grass.frustumCulled = false; scene.add(grass);
+  };
+
+  // ---- dawn: leaves drifting down from the pines ----
+  let leaves = null;
+  if (!night) {
+    const NL = HQ ? 260 : 110, lp = new Float32Array(NL * 3), ld = new Float32Array(NL);
+    for (let i = 0; i < NL; i++) { lp[i * 3] = rnd() * 36; lp[i * 3 + 1] = rnd() * 18; lp[i * 3 + 2] = rnd() * 36; ld[i] = rnd(); }
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('seed', new THREE.BufferAttribute(ld, 1));
+    leaves = new THREE.ShaderMaterial({ uniforms: { scale: { value: scale }, k: { value: 1 }, cam: { value: new THREE.Vector3() }, off: { value: new THREE.Vector3() }, time: { value: 0 } }, vertexShader: leafVS, fragmentShader: leafFS, transparent: true, depthWrite: false });
+    const lpts = new THREE.Points(lg, leaves); lpts.frustumCulled = false; scene.add(lpts);
+  }
+
+  // ---- the map's own surfaces: cloud shadows sweeping over everything at dawn, snow settled on top of things at night ----
+  const worldT = { value: 0 };
+  const patched = new Set();
+  const patchWorld = (G) => {
+    const skip = new Set();
+    for (const a of G.extraTargets) if (a.mesh) a.mesh.traverse(o => skip.add(o));
+    scene.traverse(o => {
+      if (!o.isMesh || skip.has(o) || o === floor) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m || patched.has(m) || m.isShaderMaterial || m.isMeshBasicMaterial || m.transparent || !(m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) continue;
+        patched.add(m); patchMaterial(m, night, worldT);
+      }
+    });
+    patched.add(floor.material); patchMaterial(floor.material, night, worldT);
   };
 
   // footprints left by you and the other players
@@ -166,7 +205,18 @@ export function outdoor(k, night) {
       const cam = G.camera.position;
       if (motes) { motes.uniforms.time.value += dt; motes.uniforms.cam.value.copy(cam); }
       if (!night && !grass) plantGrass(G);
-      grassT.value += dt;
+      grassT.value += dt; worldT.value += dt;
+      if (!patched.size) patchWorld(G);
+      if (leaves) {
+        const o = leaves.uniforms.off.value; o.x += 0.5 * dt; o.z += 0.2 * dt; o.y -= 0.6 * dt;
+        leaves.uniforms.cam.value.copy(cam); leaves.uniforms.time.value += dt;
+      }
+      if (grass) {
+        const pv = pushers.value; let n = 0; const P = G.player;
+        if (P.alive) pv[n++].set(P.pos.x, P.pos.y, P.pos.z);
+        for (const a of G.extraTargets) if (n < 4 && a.alive && a.pos && Math.hypot(a.pos.x - cam.x, a.pos.z - cam.z) < 25) pv[n++].set(a.pos.x, a.pos.y, a.pos.z);
+        for (; n < 4; n++) pv[n].set(0, -99, 0);
+      }
       if (glitter) glitter.uniforms.cam.value.copy(cam);
       if (prints) {
         prints.material.uniforms.time.value = G.time;
@@ -229,3 +279,47 @@ function bladeGeometry(rnd) {
 const dirtPrintFS = `varying float vA; varying vec2 vUv;
   void main() { vec2 p = (vUv - 0.5) * 2.0; float d = length(p * vec2(1.0, 0.8)); float a = smoothstep(1.0, 0.5, d) * vA * 0.45;
     gl_FragColor = vec4(vec3(0.16, 0.12, 0.08), a); }`;
+
+// leaves: like the snow, but fewer, slower, tumbling (flickering as they turn) and autumn-coloured
+const leafVS = `uniform float scale, k, time; uniform vec3 cam, off; attribute float seed; varying float vA; varying vec3 vC; varying float vR;
+  void main() {
+    vec3 box = vec3(36.0, 18.0, 36.0);
+    vec3 p = position + off * (0.7 + seed * 0.6) + vec3(sin(time * 0.9 + seed * 40.0) * 0.9, 0.0, cos(time * 0.7 + seed * 30.0) * 0.9);
+    p = mod(p - cam + box * 0.5, box) - box * 0.5 + cam;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    float dc = -mv.z;
+    vA = smoothstep(18.0, 5.0, length(p - cam)) * smoothstep(0.2, 1.0, dc) * k;
+    vR = abs(sin(time * (2.0 + seed * 3.0) + seed * 20.0));   // tumbling: the leaf is seen edge-on, then flat
+    vC = mix(vec3(0.55, 0.32, 0.12), vec3(0.78, 0.55, 0.2), fract(seed * 7.3));
+    gl_PointSize = clamp(0.09 * scale / max(dc, 0.1), 1.0, 14.0);
+    gl_Position = projectionMatrix * mv;
+  }`;
+const leafFS = `varying float vA; varying vec3 vC; varying float vR;
+  void main() { vec2 c = gl_PointCoord - 0.5; c.x /= max(0.25, vR); if (length(c * vec2(1.0, 1.8)) > 0.5) discard; gl_FragColor = vec4(vC * (0.6 + 0.4 * vR), vA); }`;
+
+// adds a shader step to one of the map's materials: drifting cloud shadows (dawn), or snow on upward faces (night)
+function patchMaterial(m, night, T) {
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(m, sh, r);
+    sh.uniforms.worldT = T;
+    sh.vertexShader = 'varying vec3 vWP; varying vec3 vWN;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 cw = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        cw = instanceMatrix * cw;
+      #endif
+        vWP = (modelMatrix * cw).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal); }`);
+    const body = night
+      ? `{ float up = smoothstep(0.55, 0.85, vWN.y) * step(0.25, vWP.y);
+           float n = fract(sin(dot(floor(vWP.xz * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
+           float snowK = up * (0.75 + n * 0.25);
+           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.78, 0.83, 0.92) * (0.75 + 0.25 * n), snowK * 0.85); }`
+      : `{ vec2 q = vWP.xz * 0.045 + vec2(worldT * 0.018, worldT * 0.007);
+           float c = sin(q.x * 6.1 + sin(q.y * 4.3) * 1.7) * sin(q.y * 5.3 + sin(q.x * 3.7 + worldT * 0.05) * 1.9) + 0.35 * sin((q.x + q.y) * 13.0);
+           float shade = smoothstep(0.15, 0.6, c);
+           gl_FragColor.rgb *= 1.0 - shade * 0.32; }`;
+    sh.fragmentShader = 'uniform float worldT; varying vec3 vWP; varying vec3 vWN;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', body + '\n#include <dithering_fragment>');
+  };
+  m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + (night ? '|snowcap' : '|clouds');
+  m.needsUpdate = true;
+}
