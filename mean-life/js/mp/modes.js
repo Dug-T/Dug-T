@@ -183,7 +183,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       for (let i = this.jets.length - 1; i >= 0; i--) {
         const p = this.jets[i];
         for (const e of this.ents.values()) {
-          if (!e.alive || e.jet || e.veh || e.pos.y > 2.5 || Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 1.4) continue;
+          if (!e.alive || e.jet || e.veh || e.alien || e.pos.y > 2.5 || Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 1.4) continue;
           this.jets.splice(i, 1); this.jetT = Math.max(this.jetT, 18); this.jetGive(e); break;
         }
       }

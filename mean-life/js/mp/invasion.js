@@ -621,7 +621,7 @@ export function invasionMethods({ c2, W, H, inHouse }) {
     // the scoreboard: the defenders, and how the town's doing
     invBoard(rows) {
       const o = this.invV && this.invV.st;
-      const head = o ? `<div style="margin-bottom:6px;color:#ccc">🧑 <b style="color:#ffd66b">${o.n}</b> townsfolk safe · 🛸 ${o.ab} abducted · 💀 ${o.l - o.ab} zapped · wave ${o.w}/${this.opts.limit || 5}</div>` : '';
+      const head = o && this.state === 'play' ? `<div style="margin-bottom:6px;color:#ccc">🧑 <b style="color:#ffd66b">${o.n}</b> townsfolk safe · 🛸 ${o.ab} abducted · 💀 ${o.l - o.ab} zapped · wave ${o.w}/${this.opts.limit || 5}</div>` : '';
       return head + '<h4 style="color:#9dff7a">DEFENDERS OF KILBRANNOCH</h4><div class="mpRow" style="color:#888;font-size:10px"><span>NAME</span><span class="k">K</span><span class="k">D</span><span></span></div>' +
         rows.filter(r => r.team === 0).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${r.name.replace(/[<>&]/g, '')} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('');
     },

@@ -21,7 +21,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.5';
+export const VERSION = '3.6';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -903,6 +903,14 @@ function updatePlayer(dt) {
       P.vel.z += (wz * speed * 1.25 - P.vel.z) * Math.min(1, 3 * dt);
       P.grounded = false; P.launched = false;
     }
+    game.jetSoftUntil = game.time + 1.5;
+  }
+  // a UFO's tractor beam (multiplayer alien invasion): up you go, towards the saucer, whatever you do
+  const B = game.beamLift;
+  if (B) {
+    P.vel.y = 2.3; P.grounded = false; P.launched = false; game.chute = false;
+    P.vel.x += ((B.x - P.pos.x) * 1.5 - P.vel.x) * Math.min(1, 3 * dt);
+    P.vel.z += ((B.z - P.pos.z) * 1.5 - P.vel.z) * Math.min(1, 3 * dt);
     game.jetSoftUntil = game.time + 1.5;
   }
   const vyBefore = P.vel.y;
