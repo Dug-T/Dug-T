@@ -8,6 +8,8 @@
 // the browser's "standard" button numbers
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.16;
+// things phones list as game controllers that aren't (fingerprint readers and the like)
+const notPad = (g) => /uinput|fingerprint|fpc|goodix|virtual|keyboard|mouse/i.test(g.id);
 
 // a stick's two axes with a round dead zone, rescaled so it still reaches 1, and a curve for fine aiming
 function stick(x, y, curve) {
@@ -22,7 +24,7 @@ export class Pads {
     this.idx = -1; this.down = new Set(); this.prev = new Set(); this.ls = [0, 0]; this.rs = [0, 0]; this.lt = 0; this.rt = 0;
     this.active = false;      // the pad is what's being played with (hides the touch buttons, shows pad prompts)
     this.onChange = null;
-    addEventListener('gamepadconnected', (e) => { this.idx = e.gamepad.index; this.name = e.gamepad.id; this.onChange && this.onChange('connected', e.gamepad.id); });
+    addEventListener('gamepadconnected', (e) => { if (notPad(e.gamepad)) return; this.idx = e.gamepad.index; this.name = e.gamepad.id; this.onChange && this.onChange('connected', e.gamepad.id); });
     addEventListener('gamepaddisconnected', (e) => { if (e.gamepad.index === this.idx) { this.idx = -1; this.setActive(false); this.onChange && this.onChange('disconnected', e.gamepad.id); } });
   }
   setActive(on) { if (this.active !== on) { this.active = on; this.onChange && this.onChange(on ? 'active' : 'idle'); } }
@@ -31,8 +33,20 @@ export class Pads {
     if (!navigator.getGamepads) return null;
     const list = navigator.getGamepads();
     let p = this.idx >= 0 ? list[this.idx] : null;
-    if (!p || !p.connected) { p = null; for (const g of list) if (g && g.connected && g.buttons.length >= 10) { p = g; this.idx = g.index; this.name = g.id; break; } }
+    if (!p || !p.connected || notPad(p)) {
+      p = null;
+      for (const g of list) if (g && g.connected && g.buttons.length >= 10 && !notPad(g)) { p = g; this.idx = g.index; this.name = g.id; break; }
+    }
+    if (p && p.id !== this.calId) { this.calId = p.id; this.min = new Map(); this.armed = new Set(); }
     return p;
+  }
+
+  // a trigger or button, from its own resting value up to fully pressed (0 to 1). The resting value is learnt
+  // as the lowest seen, so a trigger that rests at 0, at -1 or anywhere else reads 0 until it's squeezed
+  rel(key, v) {
+    let m = this.min.get(key);
+    if (m === undefined || v < m) { m = v; this.min.set(key, m); }
+    return m >= 0.99 ? 0 : Math.max(0, (v - m) / (1 - m));
   }
 
   // read the pad once a frame
@@ -40,16 +54,31 @@ export class Pads {
     const p = this.pad;
     [this.prev, this.down] = [this.down, this.prev]; this.down.clear();
     if (!p) { this.ls = [0, 0]; this.rs = [0, 0]; this.lt = this.rt = 0; return false; }
-    const b = p.buttons, a = p.axes, val = (i) => (b[i] ? (typeof b[i] === 'object' ? b[i].value || (b[i].pressed ? 1 : 0) : b[i]) : 0);
-    for (let i = 0; i < b.length; i++) if (val(i) > 0.5 || (b[i] && b[i].pressed && i !== BTN.LT && i !== BTN.RT)) this.down.add(i);
-    this.lt = val(BTN.LT); this.rt = val(BTN.RT);
-    // (some pads give the triggers as axes 4 and 5 instead, from -1 at rest to 1)
-    if (p.mapping !== 'standard' && a.length >= 6 && !this.lt && !this.rt) { this.lt = Math.max(0, (a[4] + 1) / 2); this.rt = Math.max(0, (a[5] + 1) / 2); }
-    if (this.lt > 0.35) this.down.add(BTN.LT); if (this.rt > 0.35) this.down.add(BTN.RT);
+    const b = p.buttons, a = p.axes, raw = (i) => (b[i] ? (typeof b[i] === 'object' ? (b[i].value || (b[i].pressed ? 1 : 0)) : +b[i]) : 0);
+    // a button only counts once it has been seen let go (so one that reads pressed from the start never fires)
+    const press = (key, v) => { if (v < 0.25) this.armed.add(key); return this.armed.has(key) && v > 0.5; };
+    for (let i = 0; i < b.length; i++) if (i !== BTN.LT && i !== BTN.RT && press('b' + i, raw(i))) this.down.add(i);
+    this.lt = this.rel('b6', raw(BTN.LT)); this.rt = this.rel('b7', raw(BTN.RT));
+    if (p.mapping !== 'standard') {
+      // Android's own layout: right stick on axes 2 and 3, triggers on 4 and 5, the d-pad on 6 and 7
+      if (a.length >= 6) { this.lt = Math.max(this.lt, this.rel('a4', a[4])); this.rt = Math.max(this.rt, this.rel('a5', a[5])); }
+      if (a.length >= 8) {
+        if (a[6] < -0.5) this.down.add(BTN.LEFT); if (a[6] > 0.5) this.down.add(BTN.RIGHT);
+        if (a[7] < -0.5) this.down.add(BTN.UP); if (a[7] > 0.5) this.down.add(BTN.DOWN);
+      }
+    }
+    if (press('lt', this.lt)) this.down.add(BTN.LT);
+    if (press('rt', this.rt)) this.down.add(BTN.RT);
     this.ls = stick(a[0] || 0, a[1] || 0, 1.2);
-    this.rs = stick(a[2] || 0, a[3] || 0, 2);
+    this.rs = stick(a[2] || 0, a[3] || 0, 1.8);   // (a curve: small pushes for fine aim, full tilt to turn round)
     if (this.down.size || this.ls[0] || this.ls[1] || this.rs[0] || this.rs[1]) this.setActive(true);
     return true;
+  }
+  // what the game reads from the pad, for the pause menu
+  describe() {
+    const p = this.pad; if (!p) return '';
+    const f = (v) => v.toFixed(2);
+    return `${p.id.replace(/\(.*\)/, '').trim().slice(0, 36)} · ${p.mapping || 'own'} layout · RT ${f(this.rt)} LT ${f(this.lt)} · right stick ${f(this.rs[0])}, ${f(this.rs[1])} · buttons ${[...this.down].join(' ') || 'none'}`;
   }
   held(i) { return this.down.has(i); }
   hit(i) { return this.down.has(i) && !this.prev.has(i); }

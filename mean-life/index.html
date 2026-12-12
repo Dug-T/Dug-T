@@ -287,6 +287,7 @@
   <h2>PAUSED</h2>
   <div class="opts">
     <label for="sens">Mouse / look sensitivity</label><input type="range" id="sens" min="0.3" max="3" step="0.05">
+    <label for="padSens">Controller look sensitivity</label><input type="range" id="padSens" min="0.3" max="2.5" step="0.05">
     <label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05">
     <label for="gfxSel">Graphics</label><select id="gfxSel"><option value="high">High (bloom, shadows, glossy floors)</option><option value="low">Low (faster)</option></select>
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
@@ -296,6 +297,7 @@
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
   <div class="padMap">🎮 <b>Controller</b> · left stick move (click: sprint) · right stick look · <b>RT</b> fire · <b>LT</b> grab · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> use · <b>LB/RB</b> weapons · <b>d-pad</b> ↑ torch ↓ last weapon · <b>Menu</b> pause · <b>View</b> scores</div>
+  <div class="padMap" id="padInfo" style="color:#9fe8a0;font-size:12px"></div>
   <div style="margin-top:8px;color:#888;font-size:13px">Changing graphics fully applies after RESTART CHAPTER. · <span class="ver"></span></div>
   <button class="btn" id="resumeBtn">RESUME</button>
   <button class="btn alt" id="restartBtn">RESTART CHAPTER</button>
