@@ -109,7 +109,7 @@ export class FX {
     this.lights = [];
     for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight(0xffaa55, 0, 14, 1.5);
-      scene.add(l); this.lights.push({ l, t: 0, dur: 1, peak: 0 });
+      l.userData.dynamic = true; scene.add(l); this.lights.push({ l, t: 0, dur: 1, peak: 0 });
     }
   }
   setScale(h, fov) { this.add.mat.uniforms.uScale.value = this.norm.mat.uniforms.uScale.value = h * 0.5 / Math.tan(fov * Math.PI / 360); }

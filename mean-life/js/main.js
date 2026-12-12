@@ -21,7 +21,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '3.7';
+export const VERSION = '3.8';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -843,6 +843,8 @@ function updateLights(dt) {
     for (const m of weaponMaterials) m.envMapIntensity = envDark ? 0.3 : 1;
   }
   torch.intensity = player.torch ? 45 : 0;
+  // the torch is the only light that casts shadows: with it off, don't draw its shadow map at all
+  renderer.shadowMap.autoUpdate = !!player.torch;
   const dark = game.flags.dark;
   vmHemi.intensity = dark ? 0.9 + (player.torch ? 0.5 : 0) : 1.4;
   vmHemi.color.set(dark ? (chapter.vmTint || 0xffb0a0) : 0xdfe6ee);
