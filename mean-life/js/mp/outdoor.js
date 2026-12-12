@@ -169,6 +169,24 @@ export function outdoor(k, night) {
     const lpts = new THREE.Points(lg, leaves); lpts.frustumCulled = false; scene.add(lpts);
   }
 
+  // ---- dawn: flocks of birds wheeling high over the clearing ----
+  let birds = null; const flocks = [];
+  if (!night) {
+    const NB = 27, bg = new THREE.BufferGeometry();
+    // two wings, each a thin triangle from the body out to a tip (x = -1 or 1 at the tips, for the flapping)
+    bg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.12, 0, 0, -0.1, -0.55, 0, 0.02, 0, 0, -0.1, 0, 0, 0.12, 0.55, 0, 0.02], 3));
+    const bm = new THREE.MeshBasicMaterial({ color: 0x1a1412, side: THREE.DoubleSide });
+    bm.onBeforeCompile = (sh) => {
+      sh.uniforms.time = worldT;
+      sh.vertexShader = 'uniform float time;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float ph = float(gl_InstanceID) * 1.7;
+        float flap = sin(time * 9.0 + ph) * step(0.0, sin(time * 0.6 + ph));   // flap, then glide
+        transformed.y += abs(position.x) * flap * 0.5;`);
+    };
+    birds = new THREE.InstancedMesh(bg, bm, NB); birds.frustumCulled = false; scene.add(birds);
+    for (let f = 0; f < 3; f++) flocks.push({ cx: k.W * (0.6 + f * 0.4), cz: k.H * (0.7 + (f % 2) * 0.6), r: 14 + f * 7, h: 20 + f * 5, sp: (0.12 + f * 0.04) * (f % 2 ? -1 : 1), a: f * 2, n: 9, off: [...Array(9)].map(() => [rnd() * 3 - 1.5, rnd() * 2 - 1, rnd() * 3 - 1.5]) });
+  }
+
   // ---- the map's own surfaces: cloud shadows sweeping over everything at dawn, snow settled on top of things at night ----
   const worldT = { value: 0 };
   const patched = new Set();
@@ -210,6 +228,14 @@ export function outdoor(k, night) {
       k.add(k.box(0.5, 0.12, 0.3, pole, x, h, z));
       k.add(k.box(0.4, 0.04, 0.22, new THREE.MeshBasicMaterial({ color }), x, h - 0.07, z));
       const l = new THREE.PointLight(color, intensity, 16, 1.4); l.position.set(x, h - 0.4, z); scene.add(l);
+      // a soft cone of light under the lamp (strong at night, where it lights up the falling snow; faint at dawn)
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 2.4, h - 0.1, 24, 1, true),
+        new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(color) }, strength: { value: night ? 0.28 : 0.035 }, time: worldT }, vertexShader: coneVS, fragmentShader: coneFS,
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      cone.position.set(x, (h - 0.1) / 2, z); scene.add(cone);
+      // and a pool of light on the ground under it
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: T.glow, color: new THREE.Color(color).multiplyScalar(night ? 0.55 : 0.15), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      pool.position.set(x, 0.02, z); scene.add(pool);
       physics.add([x - 0.12, 0, z - 0.12], [x + 0.12, h, z + 0.12], 'prop');
       return l;
     },
@@ -221,6 +247,19 @@ export function outdoor(k, night) {
       grassT.value += dt; worldT.value += dt;
       G.groundDust = night ? [0.88, 0.9, 0.95] : [0.4, 0.33, 0.22];
       if (!patched.size) patchWorld(G);
+      if (birds) {
+        let i = 0;
+        for (const f of flocks) {
+          f.a += f.sp * dt;
+          const bx = f.cx + Math.cos(f.a) * f.r, bz = f.cz + Math.sin(f.a) * f.r, head = -f.a - (f.sp > 0 ? 0 : Math.PI);
+          for (const o of f.off) {
+            const w = Math.sin(worldT.value * 0.7 + o[0] * 3) * 0.6;
+            q.setFromAxisAngle(up, head); sc.set(1.3, 1.3, 1.3); pos.set(bx + o[0] * 2.2, f.h + o[1] * 1.5 + w, bz + o[2] * 2.2);
+            mtx.compose(pos, q, sc); birds.setMatrixAt(i++, mtx);
+          }
+        }
+        birds.instanceMatrix.needsUpdate = true;
+      }
       if (leaves) {
         const o = leaves.uniforms.off.value; o.x += 0.5 * dt; o.z += 0.2 * dt; o.y -= 0.6 * dt;
         leaves.uniforms.cam.value.copy(cam); leaves.uniforms.time.value += dt;
@@ -357,3 +396,10 @@ const puddleFS = `uniform float time; uniform vec3 sun; varying vec3 vW; varying
     col = mix(vec3(0.05, 0.035, 0.02), col, smoothstep(0.0, 0.25, edge));   // a muddy rim
     gl_FragColor = vec4(col, edge * 0.92);
   }`;
+
+// a lamp's cone of light: brightest at the top and along the middle, fading towards the ground, the edges and up close
+const coneVS = `varying float vH; varying vec3 vN; varying vec3 vV; varying float vD;
+  void main() { vH = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+const coneFS = `uniform vec3 color; uniform float strength, time; varying float vH; varying vec3 vN; varying vec3 vV; varying float vD;
+  void main() { float e = pow(abs(dot(vN, vV)), 1.5); float a = strength * (0.25 + 0.75 * pow(vH, 1.3)) * e * smoothstep(0.8, 3.0, vD) * (0.92 + 0.08 * sin(time * 3.0 + vH * 9.0));
+    gl_FragColor = vec4(color * a, 1.0); }`;

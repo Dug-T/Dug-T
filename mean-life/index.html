@@ -6,6 +6,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Mean Life">
+<script>
+  // catch the browser's "you can install this" moment early, before the game's own scripts load
+  window.__installEvt = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installEvt = e; document.dispatchEvent(new Event('ml-installable')); });
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Mean Life</title>
@@ -281,6 +290,7 @@
   <button class="btn alt small" id="newBtn" style="display:none">NEW GAME</button>
   <button class="btn alt small" id="mpBtn" onclick="location.href='?mp=1'">MULTIPLAYER</button>
   <button class="btn alt small shareBtn" id="shareTitleBtn">📣 SHARE WITH FRIENDS</button>
+  <button class="btn small" id="installBtn" style="display:none">📱 GET THE APP</button>
   <div class="padMap">🎮 <b>Controller</b> · left stick move (click: sprint) · right stick look · <b>RT</b> fire · <b>LT</b> grab · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> use · <b>LB/RB</b> weapons · <b>d-pad</b> ↑ torch ↓ last weapon · <b>Menu</b> pause · <b>View</b> scores</div>
   <div id="voiceRow"><span id="voiceStatus"></span><button id="voiceTest">Test voices</button></div>
   <div class="controls">
@@ -323,6 +333,11 @@
   <button class="btn alt shareBtn" id="sharePauseBtn">📣 INVITE FRIENDS</button>
 </div>
 <div id="shareToast"></div>
+<div class="screen" id="installHelp" style="z-index:70;background:rgba(0,0,0,.88)">
+  <h2>ADD TO YOUR HOME SCREEN</h2>
+  <div id="installSteps" style="max-width:560px;font-size:18px;line-height:1.55;text-align:left;padding:0 18px"></div>
+  <button class="btn" id="installClose">GOT IT</button>
+</div>
 
 <div class="screen" id="dead">
   <h2>YOU DIED</h2>
