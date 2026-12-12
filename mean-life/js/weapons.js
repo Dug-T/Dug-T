@@ -223,9 +223,12 @@ export class Weapons {
       const dir = this._v.clone().addScaledVector(this._r, Math.cos(a) * r).addScaledVector(this._u, Math.sin(a) * r).normalize();
       if (g.fireBullet(cam.position, dir, d.dmg, 90, false, this.cur === 'shotgun' ? { cut: true, shot: g.stats.shots } : undefined)) anyHit = true;
       if (d.beam) this.beam(muzzle, cam.position.clone().addScaledVector(dir, this.rayEnd(cam.position, dir, 90)), d.beam);
+      // a tracer now and then (every other SMG round, a few of the shotgun's pellets)
+      else if (!d.confetti && Math.random() < (this.cur === 'shotgun' ? 0.3 : this.cur === 'smg' ? 0.5 : 0.7)) g.fx.tracer(muzzle, dir, this.rayEnd(cam.position, dir, 90));
     }
     if (d.confetti) this.confettiFx(muzzle, this._v);
     if (anyHit) g.stats.hits++;
+    this.heat = Math.min(14, (this.heat || 0) + (this.cur === 'smg' ? 0.55 : this.cur === 'shotgun' ? 2.5 : 1));
     g.fx.flash(cam.position.x, cam.position.y, cam.position.z, d.flashColor || 0xffc070, this.cur === 'shotgun' ? 30 : 16, 0.07);
     g.vmFlash = 0.07;
     if (this.cur === 'shotgun') this.ejectT = 0.35; else this.eject();
@@ -249,6 +252,22 @@ export class Weapons {
   }
 
   updateCasings(dt) {
+    // a hot barrel smokes for a moment after a long burst
+    if (this.heat > 0) {
+      const firing = this.cd > -0.15;
+      this.heat = Math.max(0, this.heat - dt * (firing ? 0.6 : 3));
+      if (!firing && this.heat > 4 && this.holder.visible) {
+        this.smokeT = (this.smokeT || 0) - dt;
+        if (this.smokeT <= 0) {
+          this.smokeT = 0.07;
+          const cam = this.g.camera, f = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3();
+          cam.getWorldDirection(f); r.setFromMatrixColumn(cam.matrixWorld, 0); u.setFromMatrixColumn(cam.matrixWorld, 1);
+          const m = cam.position.clone().addScaledVector(f, 0.55).addScaledVector(r, 0.14).addScaledVector(u, -0.1);
+          const k = Math.min(1, (this.heat - 4) / 6);
+          this.g.fx.norm.spawn(m.x, m.y, m.z, (Math.random() - 0.5) * 0.08, 0.25 + Math.random() * 0.15, (Math.random() - 0.5) * 0.08, 0.7, 0.7, 0.7, 0.07 + k * 0.09, 0.03, 0.2, 1.0, -0.15, 1.5);
+        }
+      }
+    }
     if (this.ejectT > 0) { this.ejectT -= dt; if (this.ejectT <= 0) this.eject(); }
     for (const c of this.casings) {
       if (c.life <= 0) continue;

@@ -79,6 +79,14 @@ export class FX {
       m.visible = false; scene.add(m); this.spat.push(m);
     }
     this.spatI = 0;
+    // tracers: short bright streaks racing from the gun to where the bullet lands
+    this.tracers = [];
+    const tg = new THREE.BoxGeometry(0.014, 0.014, 1); tg.translate(0, 0, -0.5);
+    for (let i = 0; i < 20; i++) {
+      const m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.visible = false; m.frustumCulled = false; scene.add(m); this.tracers.push({ m, from: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, s: 1e9 });
+    }
+    this.tracerI = 0;
     // explosion fireballs and ground shockwaves (small pools, animated in update)
     this.balls = []; this.rings = [];
     const bg = new THREE.SphereGeometry(1, 20, 14), rg = new THREE.RingGeometry(0.8, 1, 48); rg.rotateX(-Math.PI / 2);
@@ -191,6 +199,20 @@ export class FX {
     m.rotateZ(Math.random() * 6);
     m.visible = true;
   }
+  tracer(from, d, len, color = 0xffd9a0) {
+    if (len < 2) return;
+    const t = this.tracers[this.tracerI]; this.tracerI = (this.tracerI + 1) % this.tracers.length;
+    t.from.copy(from); t.d.set(d.x, d.y, d.z).normalize(); t.len = len; t.s = 0.6; t.shown = false;
+    t.m.position.copy(from); t.m.lookAt(from.x - t.d.x, from.y - t.d.y, from.z - t.d.z);
+    t.m.material.color.set(color); t.m.visible = true; t.m.scale.set(1, 1, 0.01);
+  }
+  // chips of wall flying off where a bullet lands, falling to the floor
+  chips(x, y, z, nx, ny, nz, n = 4) {
+    for (let i = 0; i < n; i++) {
+      const s = 1.5 + Math.random() * 2.5, k = 0.2 + Math.random() * 0.15;
+      this.norm.spawn(x + nx * 0.03, y + ny * 0.03, z + nz * 0.03, (nx + R(0.7)) * s, (ny + R(0.7)) * s + 1.5, (nz + R(0.7)) * s, k, k * 0.95, k * 0.9, 1, 0.035, 0.03, 0.5 + Math.random() * 0.4, 14, 0.5);
+    }
+  }
   wallSpatter(x, y, z, nx, ny, nz, color, size = 0.6) {
     const m = this.spat[this.spatI]; this.spatI = (this.spatI + 1) % this.spat.length;
     m.position.set(x + nx * 0.012, y + ny * 0.012, z + nz * 0.012);
@@ -208,6 +230,15 @@ export class FX {
   }
   update(dt) {
     this.add.update(dt); this.norm.update(dt);
+    for (const t of this.tracers) {
+      if (!t.m.visible) continue;
+      // (each tracer is drawn for at least one frame, however low the frame rate)
+      if (t.shown) t.s += 130 * dt; else t.s = Math.min(t.s + 130 * dt, t.len - 0.5);
+      t.shown = true;
+      const tail = Math.max(0.6, t.s - 4), head = Math.min(t.s, t.len);
+      if (tail >= t.len) { t.m.visible = false; continue; }
+      t.m.position.copy(t.from).addScaledVector(t.d, tail); t.m.scale.z = Math.max(0.01, head - tail);
+    }
     for (const b of this.balls) {
       if (b.t >= b.dur) { b.m.visible = false; continue; }
       b.t += dt; const k = Math.min(1, b.t / b.dur);

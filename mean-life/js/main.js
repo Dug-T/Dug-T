@@ -20,7 +20,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '2.6';
+export const VERSION = '2.7';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -364,6 +364,7 @@ game.fireBullet = (origin, dir, dmg, range, melee, opt) => {
   if (melee) { sound.play('clank', { x: hx, z: hz }); fx.sparks(hx, hy, hz, 6, nx, ny, nz); game.shake = Math.max(game.shake, 0.15); return false; }
   fx.sparks(hx, hy, hz, 5, nx, ny, nz);
   fx.dust(hx, hy, hz, nx, ny, nz);
+  if (dmg >= 6) fx.chips(hx, hy, hz, nx, ny, nz, dmg > 20 ? 6 : 3);
   if (!wall.c || wall.c.type !== 'door') fx.bulletHole(hx, hy, hz, nx, ny, nz);
   if (Math.random() < 0.25) sound.play('ric', { x: hx, z: hz });
   return false;

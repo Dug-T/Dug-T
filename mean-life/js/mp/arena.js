@@ -38,6 +38,13 @@ const BOT_USE = {
   flamer: { rate: 0.08, dmg: 2.5, range: 3.5, reach: 6.5, p: 0.85 }, chainsaw: { rate: 0.1, dmg: 6, range: 0.9, reach: 2.2, p: 0.9, melee: true },
   bat: { rate: 0.6, dmg: 22, range: 0.9, reach: 2.3, p: 0.8, melee: true, knock: 10 },
 };
+// how good the bots are (the host picks): reaction time, turning speed, chance to hit, damage,
+// how far they see, how long they wait between shots and how often a shot is a headshot
+const BOT_SKILL = {
+  easy: { react: [0.9, 0.8], turn: 2.2, hit: 0.42, dmg: 0.7, sight: 26, rate: 1.5, head: 0.03, lose: 0.6, speed: 0.85 },
+  normal: { react: [0.6, 0.5], turn: 3.2, hit: 0.66, dmg: 0.85, sight: 32, rate: 1.2, head: 0.06, lose: 0.35, speed: 0.93 },
+  hard: { react: [0.35, 0.35], turn: 5, hit: 1, dmg: 1, sight: 38, rate: 1, head: 0.1, lose: 0, speed: 1 },
+};
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cleanName = (s, def) => (String(s || '').replace(/[^\w .'\-!?]/g, '').trim().slice(0, 16) || def);
 
@@ -385,6 +392,7 @@ export default {
             <label>Time <select id="mpTime"><option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option></select></label>
             <label>Map <select id="mpMap">${Object.entries(MAPS).map(([key, m]) => `<option value="${key}" ${key === MAP_KEY ? 'selected' : ''}>${m.name}${m.outdoor ? ' (outdoors)' : ''}</option>`).join('')}</select></label>
             <label><input type="checkbox" id="mpBots" checked> Fill empty places with bots</label>
+            <label>Bot skill <select id="mpSkill"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
             <button class="mini" id="mpHostBtn" disabled>HOST GAME</button>
           </div>
           <div class="small" style="margin-top:6px"><span id="mpAbout">${esc(MAP.about)}</span><br>Your browser runs the match, so keep this tab open while people are playing.</div>
@@ -412,12 +420,14 @@ export default {
       $('mpHostBtn').disabled = false;
       this.net.watchGames((list) => this.renderGames(list));
       setTimeout(() => { if (!this.net.games.size) this.renderGames([]); }, 2500);
+      $('mpSkill').value = BOT_SKILL[localStorage.getItem('ml_botskill')] ? localStorage.getItem('ml_botskill') : 'easy';
       if (params.get('join')) this.joinGame(params.get('join'));
       else if (params.has('host')) {
         // (back after loading the map this game is to be played on)
         if (params.get('gn')) { $('mpGameName').value = params.get('gn'); $('mpGameName').dataset.edited = '1'; }
         for (const [id, key] of [['mpLimit', 'lim'], ['mpTime', 'time']]) if (params.get(key)) $(id).value = params.get(key);
         $('mpBots').checked = params.get('bots') !== '0';
+        if (BOT_SKILL[params.get('skill')]) $('mpSkill').value = params.get('skill');
         this.hostGame();
       }
     });
@@ -439,11 +449,12 @@ export default {
     if (mk !== MAP_KEY) {
       // another map: load the page again with that map built, and host from there
       this.myName(); this.net.leave();
-      location.href = mpUrl({ map: mk, host: 1, gn: $('mpGameName').value, lim: $('mpLimit').value, time: $('mpTime').value, bots: $('mpBots').checked ? 1 : 0 });
+      location.href = mpUrl({ map: mk, host: 1, gn: $('mpGameName').value, lim: $('mpLimit').value, time: $('mpTime').value, bots: $('mpBots').checked ? 1 : 0, skill: $('mpSkill').value });
       return;
     }
     this.isHost = true;
-    this.opts = { limit: +$('mpLimit').value || 50, time: (+$('mpTime').value || 10) * 60, bots: $('mpBots').checked };
+    localStorage.setItem('ml_botskill', $('mpSkill').value);
+    this.opts = { limit: +$('mpLimit').value || 50, time: (+$('mpTime').value || 10) * 60, bots: $('mpBots').checked, skill: BOT_SKILL[$('mpSkill').value] ? $('mpSkill').value : 'easy' };
     this.gameName = cleanName($('mpGameName').value, 'Mean Life match').slice(0, 24);
     this.net.stopWatching();
     this.setupMatch();
@@ -885,7 +896,7 @@ export default {
 
   // ---------- bots (host) ----------
   botThink(E, dt) {
-    const G = this.G, ai = E.ai;
+    const G = this.G, ai = E.ai, S = BOT_SKILL[this.opts && this.opts.skill] || BOT_SKILL.easy;
     if (!E.alive) return;
     // look for the nearest foe I can see (checked a few times a second)
     ai.seeT -= dt; ai.blind = Math.max(0, (ai.blind || 0) - dt); ai.kbT = Math.max(0, (ai.kbT || 0) - dt);
@@ -893,13 +904,15 @@ export default {
     if (ai.seeT <= 0) {
       ai.seeT = 0.2 + Math.random() * 0.1;
       if (this.houses) this.houses.botDoors(E);   // (bots open doors in their way)
-      let best = null, bd = 38;
+      let best = null, bd = S.sight;
       for (const f of this.ents.values()) {
         if (!f.alive || f.team === E.team) continue;
         const d = Math.hypot(f.pos.x - E.pos.x, f.pos.z - E.pos.z);
         if (d < bd && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, f.pos.x, f.pos.y + 1.2, f.pos.z)) { bd = d; best = f; }
       }
-      if (best && best !== ai.target) ai.react = 0.35 + Math.random() * 0.35;
+      if (best && best !== ai.target) ai.react = S.react[0] + Math.random() * S.react[1];
+      // (easier bots sometimes lose track of you for a moment)
+      if (best && ai.target === best && S.lose && Math.random() < S.lose * 0.08) { ai.react = 0.4 + Math.random() * 0.5; }
       ai.target = best;
       if (best) ai.goal = { x: best.pos.x, z: best.pos.z };
     }
@@ -909,7 +922,7 @@ export default {
       const dx = T.pos.x - E.pos.x, dz = T.pos.z - E.pos.z, d = Math.hypot(dx, dz);
       const want = Math.atan2(-dx, -dz);
       let dy = want - E.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      E.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * 5);
+      E.yaw += Math.sign(dy) * Math.min(Math.abs(dy), dt * S.turn);
       E.pitch = Math.atan2((T.pos.y + 1.2) - (E.pos.y + 1.55), d) * 0.9;
       // strafe, and close in or back off a little
       ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafeT = 0.8 + Math.random() * 1.4; ai.strafe = Math.random() < 0.5 ? -1 : 1; }
@@ -923,21 +936,24 @@ export default {
         const range = U.range, fwd = d > range + 4 ? 1 : d < range - 4 ? -0.6 : 0;
         mx = fx * fwd + sx * 0.8; mz = fz * fwd + sz * 0.8; speed = 3.6;
       }
+      speed *= S.speed;
       // shoot
       ai.react -= dt; ai.fireT -= dt;
       if (ai.react <= 0 && ai.fireT <= 0 && Math.abs(dy) < 0.25 && d <= U.reach) {
-        ai.fireT = U.rate; ai.burst++;
+        ai.fireT = U.rate * S.rate * (0.85 + Math.random() * 0.3); ai.burst++;
         if (wpn === 'smg' && ai.burst > 6 + Math.random() * 6) { ai.burst = 0; ai.fireT = 0.5 + Math.random() * 0.4; }
         if (wpn === 'flamer' && ai.burst > 25) { ai.burst = 0; ai.fireT = 0.8; }
         E.shots++;
         const moving = T.local ? Math.hypot(G.player.vel.x, G.player.vel.z) > 3 : false;
         let p = Math.max(0.12, Math.min(0.5, 0.52 - d * 0.013)) * (moving ? 0.75 : 1) * (U.p && !U.melee && wpn !== 'flamer' && wpn !== 'rocket' ? U.p : 1);
         if (U.melee || wpn === 'flamer' || wpn === 'rocket') p = U.p;
+        p *= U.melee ? 0.5 + S.hit * 0.5 : S.hit;
         let dmg = U.dmg || 0;
-        if (wpn === 'shotgun') { let n = 0; for (let i = 0; i < 9; i++) if (Math.random() < Math.max(0.05, 0.9 - d * 0.08)) n++; dmg = n * 6; p = 1; }
+        if (wpn === 'shotgun') { let n = 0; for (let i = 0; i < 9; i++) if (Math.random() < Math.max(0.05, 0.9 - d * 0.08) * (0.4 + S.hit * 0.6)) n++; dmg = n * 6; p = 1; }
+        dmg *= S.dmg;
         if (wpn === 'rocket') dmg *= 0.6 + Math.random() * 0.4;
         if (dmg > 0 && Math.random() < p && G.los(E.pos.x, E.pos.y + 1.55, E.pos.z, T.pos.x, T.pos.y + 1.2, T.pos.z)) {
-          this.applyDamage(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < 0.1 ? dmg * 2 : dmg);
+          this.applyDamage(E.id, T.id, !U.melee && wpn !== 'flamer' && Math.random() < S.head ? dmg * 2 : dmg);
           if (U.knock && T.alive) this.knock(T, fx * U.knock, fz * U.knock);
         }
       }
