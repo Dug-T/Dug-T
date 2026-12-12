@@ -404,10 +404,10 @@ export class Vehicles {
   // a vehicle with one of my team in it doesn't take my bullets (like teammates don't)
   friendly(v) {
     const A = this.A;
-    for (const id of v.seats) if (id && id !== A.me) { const i = A.info(id); if (i && i.team === A.myTeam) return true; }
+    for (const id of v.seats) if (id && id !== A.me && A.isAlly(id)) return true;
     return false;
   }
-  ally(id) { const i = this.A.info(id); return !!(i && i.team === this.A.myTeam); }
+  ally(id) { return this.A.isAlly(id); }
   seatOf(id) { for (const v of this.list) { const s = v.seats.indexOf(id); if (s >= 0 && id) return { v, s }; } return null; }
 
   // ---- the network: the host sends everyone the vehicles' state ----
@@ -443,6 +443,8 @@ export class Vehicles {
     // driving fast: the view widens a little (and settles back when you slow down or get out)
     const cam = this.G.camera, v = this.my && this.my.s === 0 ? this.mine() : null;
     const want = v && !v.def.rocket ? 75 + Math.min(1, Math.abs(v.spd) / v.def.max) * 11 : 75;
+    // (only above 75: below that the sniper's scope in the main loop owns the view)
+    if (want <= 75 && cam.fov <= 75.05) return;
     if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * Math.min(1, dt * 3); if (Math.abs(cam.fov - want) < 0.06) cam.fov = want; cam.updateProjectionMatrix(); }
   }
 

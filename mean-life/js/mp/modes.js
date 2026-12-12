@@ -15,6 +15,8 @@ export const MODES = {
     about: 'Kill the other team. First to the score wins.' },
   ctf: { name: 'Capture the Flag', unit: 'captures', limits: [3, 5, 10], def: 3,
     about: 'Grab the other team\'s flag from their base and bring it to your own. Your flag has to be at home to score.' },
+  br: { name: 'Battle Royale', unit: 'last one standing', limits: [1], def: 1, map: 'glen',
+    about: 'Everyone for themselves, one life each. Parachute into Glen Mòr with a pistol, loot weapons, and stay inside the shrinking circle. Last one standing wins.' },
   koth: { name: 'King of the Hill', unit: 'points', limits: [60, 120, 180], def: 120,
     about: 'Hold the glowing ring in the middle of the map: a point every second while only your team is in it.' },
 };
@@ -94,7 +96,8 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
     hillR() { return MAP.hillR || HILL_R; },
     objectiveText() {
       const m = this.mode(), L = this.opts.limit;
-      return m === 'ctf' ? `Capture the flag: bring the enemy flag back to your own. First to ${L} captures wins`
+      return m === 'br' ? 'Battle royale: one life each. Loot weapons, stay out of the storm, be the last one standing'
+        : m === 'ctf' ? `Capture the flag: bring the enemy flag back to your own. First to ${L} captures wins`
         : m === 'koth' ? `King of the hill: hold the ring in the middle. First to ${L} points wins`
         : `Team deathmatch: first team to ${L} kills wins`;
     },
@@ -110,6 +113,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       this.hill = { o: -1, acc: 0, msgT: -99 };
       this.jets = []; this.jetSeq = 1; this.jetT = 4;
       const fx = this.mfx = { mats: [], jets: new Map() };
+      if (mode === 'br') this.brSetup();
       if (mode === 'ctf') {
         fx.flags = [0, 1].map(t => {
           const h = this.flagHome(t), stand = new THREE.Group();
@@ -166,7 +170,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
     modeTick(dt) {
       const mode = this.mode(), G = this.G;
       // jetpacks: one or two lying around, a new one a while after one is picked up
-      const want = MAP.openAir && MAP.openAir.length ? 2 : 1;
+      const want = MAP.big ? 4 : MAP.openAir && MAP.openAir.length ? 2 : 1;
       this.jetT -= dt;
       if (this.jets.length < want && this.jetT <= 0) {
         const s = this.rocketSpot(this.jets);
@@ -179,6 +183,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
           this.jets.splice(i, 1); this.jetT = Math.max(this.jetT, 18); this.jetGive(e); break;
         }
       }
+      if (mode === 'br') this.brTick(dt);
       if (this.state !== 'play') return;
       if (mode === 'ctf') {
         for (const t of [0, 1]) {
@@ -223,6 +228,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       const r = (v) => Math.round(v * 10);
       if (this.mode() === 'ctf') return this.flags.flatMap(f => [f.s, f.c, r(f.x), r(f.y), r(f.z)]);
       if (this.mode() === 'koth') return [this.hill.o];
+      if (this.mode() === 'br') return this.brSnap();
       return undefined;
     },
     jetSnap() { return this.jets.map(p => [p.id, Math.round(p.x * 10), Math.round(p.z * 10)]); },
@@ -230,6 +236,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
       if (!o || !this.flags) return;
       if (this.mode() === 'ctf') for (const t of [0, 1]) { const i = t * 5; Object.assign(this.flags[t], { s: o[i], c: o[i + 1], x: o[i + 2] / 10, y: o[i + 3] / 10, z: o[i + 4] / 10 }); }
       if (this.mode() === 'koth') this.hill.o = o[0];
+      if (this.mode() === 'br') this.brApply(o);
     },
     jetApply(j) { if (this.jets) this.jets = (j || []).map(([id, x, z]) => ({ id, x: x / 10, z: z / 10 })); },
 
@@ -247,7 +254,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
     },
     // its engine took a hit: when it's had enough, it blows up
     jetEngineHit(A, V, dmg) {
-      if (!V.jet || !A || A.team === V.team || this.clock < V.protectT) return false;
+      if (!V.jet || !this.foe(A, V) || this.clock < V.protectT) return false;
       V.jet.hp -= dmg;
       if (V.jet.hp > 0) return false;
       const { x, y, z } = V.pos;
@@ -363,6 +370,7 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
         const o = this.hill.o;
         txt = '⛰ Hill: ' + (o === 2 ? '<b>CONTESTED</b>' : o >= 0 ? `<b style="color:${col(o)}">${TEAM_NAMES[o]}${o === my ? ' (you)' : ''}</b>` : 'nobody');
       }
+      if (mode === 'br') txt = this.brView(dt);
       if (txt !== this._objTxt) { this._objTxt = txt; this.objEl.innerHTML = txt; }
     },
     showObj(m) {
@@ -416,10 +424,21 @@ export function modeMethods({ c2, W, H, MAP, esc }) {
         if (!ai.hillOff || Math.random() < 0.004) { const a = Math.random() * 6.28, r = Math.random() * (this.hillR() - 1.5); ai.hillOff = { x: Math.cos(a) * r, z: Math.sin(a) * r }; }
         return { x: h.x + ai.hillOff.x, z: h.z + ai.hillOff.z };
       }
+      if (mode === 'br') {
+        // battle royale: stay in the circle, wandering about it looking for trouble
+        const z = this.zone; if (!z || z.x === undefined) return null;
+        const d = Math.hypot(E.pos.x - z.x, E.pos.z - z.z);
+        if (!ai.roam || Math.random() < 0.003 || Math.hypot(ai.roam.x - z.x, ai.roam.z - z.z) > z.r * 0.8) {
+          const a = Math.random() * 6.283, r = Math.random() * z.r * 0.7;
+          ai.roam = { x: Math.max(3, Math.min(2 * W - 3, z.x + Math.cos(a) * r)), z: Math.max(3, Math.min(2 * H - 3, z.z + Math.sin(a) * r)) };
+        }
+        return d > z.r * 0.85 || E.id % 2 === 0 ? ai.roam : null;   // (half of them roam the circle, the rest hunt)
+      }
       return null;
     },
     // a bot's jetpack: it bobs up off the ground until the fuel runs out
     botJet(E, dt, fighting) {
+      if (E.chute) return -5;   // (floating down on a parachute)
       if (!E.jet) { E.jetOn = false; return -4; }
       if (E.jet.fuel <= 0) { this.jetOff(E); return -4; }
       const ai = E.ai; ai.jetPh = (ai.jetPh || Math.random() * 6) + dt;
