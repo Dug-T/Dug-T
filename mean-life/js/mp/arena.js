@@ -645,6 +645,7 @@ export default {
     }
     if (m.t === 've') { this.vehEnter(E, m.v | 0); return; }
     if (m.t === 'vx') { this.vehExit(E); return; }
+    if (m.t === 'vs') { this.vehSwap(E); return; }
     if (m.t === 'vh') { if (E.alive) this.vehDamage(E.id, m.v | 0, Math.min(400, +m.d || 0)); return; }
     if (m.t === 'wd') { if (E.alive) this.houses.fromClient(m.h); return; }
     if (m.t === 'du') { this.houses.doorAct(E, m.i | 0, String(m.a)); return; }
@@ -779,6 +780,16 @@ export default {
     if (V.def.rocket) { V.flying = true; this.sysMsg(`🚀 ${E.name} is riding a kamikaze rocket!`); }
     if (E.local) this.veh.enterLocal(V.id, s); else this.net.send(E.peer, { t: 'vin', v: V.id, s }, true);
   },
+  // moving to the vehicle's other seat (driver <-> gunner), if nobody is in it
+  vehSwap(E) {
+    if (!E.veh || !E.alive || this.state !== 'play') return;
+    const V = this.veh.get(E.veh.v);
+    if (!V || V.def.rocket || V.def.seats < 2) return;
+    const ns = 1 - E.veh.s;
+    if (V.seats[ns]) return;
+    V.seats[E.veh.s] = 0; V.seats[ns] = E.id; E.veh = { v: V.id, s: ns };
+    if (E.local) this.veh.enterLocal(V.id, ns); else this.net.send(E.peer, { t: 'vin', v: V.id, s: ns }, true);
+  },
   vehExit(E) {
     if (!E.veh) return;
     const V = this.veh.get(E.veh.v);
@@ -877,6 +888,14 @@ export default {
       return { x, z };
     }
     return { x: W, z: H };
+  },
+  // asking to change seats
+  vehSwapRequest() {
+    const v = this.veh && this.veh.mine(), my = this.veh && this.veh.my;
+    if (!v || !my || v.def.rocket || v.def.seats < 2) return;
+    if (v.seats[1 - my.s] && v.seats[1 - my.s] !== this.me) { if (this.G.toast) this.G.toast(my.s === 0 ? 'Someone\'s already on the gun.' : 'Someone\'s already driving.'); return; }
+    if (this.isHost) { const me = this.ents.get(this.me); if (me) this.vehSwap(me); return; }
+    this.net.send(this.net.hostId, { t: 'vs' }, true);
   },
   // asking to get in (id) or out (null)
   vehRequest(id) {
