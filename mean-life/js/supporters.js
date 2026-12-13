@@ -165,6 +165,8 @@ export function initSupporters(game, { portal, toast }) {
     #supScreen .sub { color: #ffd9b0; font-size: 15px; margin-bottom: 10px; text-align: center; max-width: 640px; }
     #supScreen .supWrap { display: flex; gap: 18px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
     #supPrev { position: static; display: block; flex: none; width: 220px; height: 280px; border-radius: 10px; background: radial-gradient(circle at 50% 40%, #3a3020, #0c0b0a 70%); border: 2px solid #ffcf3a55; }
+    body.rotated #supScreen h2 { font-size: 24px; }
+    body.rotated #supPrev { width: 150px; height: 190px; }
     #supScreen .supOpts { display: flex; flex-direction: column; gap: 10px; max-width: 470px; }
     #supScreen .supRow b { display: block; color: #ffcf3a; font: 13px 'Russo One', sans-serif; letter-spacing: 2px; margin-bottom: 4px; }
     #supScreen .supRow button { font: 15px Arial, sans-serif; margin: 2px; padding: 6px 9px; border-radius: 7px; border: 2px solid #555; background: #1c1c1c; color: #eee; cursor: pointer; }

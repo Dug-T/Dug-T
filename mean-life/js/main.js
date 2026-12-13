@@ -23,7 +23,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.0';
+export const VERSION = '4.1';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -79,6 +79,53 @@ function applyRotation() {
 applyRotation();
 // a touch point in the game's own (landscape) coordinates
 const tp = (t) => (rotated ? { x: t.clientY, y: innerWidth - t.clientX } : { x: t.clientX, y: t.clientY });
+// While the game is drawn sideways, scrolling a menu (the title, the supporter pack, the multiplayer lobby)
+// would need a sideways swipe on the glass, which in-app browsers take as "swipe the page away". So the
+// game scrolls them itself, following the finger in the game's own up and down, with a little glide after.
+{
+  let sc = null, sid = null, sy = 0, v = 0, lastT = 0, glide = 0;
+  const scroller = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2) return el;
+    }
+    return null;
+  };
+  addEventListener('touchstart', (e) => {
+    cancelAnimationFrame(glide);
+    if (!rotated || sid !== null) return;
+    const t = e.changedTouches[0];
+    sc = scroller(e.target); if (!sc) return;
+    sid = t.identifier; sy = tp(t).y; v = 0; lastT = performance.now();
+  }, { capture: true, passive: true });
+  addEventListener('touchmove', (e) => {
+    if (!sc) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier !== sid) continue;
+      e.preventDefault();
+      const y = tp(t).y, dy = y - sy, now = performance.now();
+      sc.scrollTop -= dy; sy = y;
+      v = 0.7 * v + 0.3 * (-dy / Math.max(1, now - lastT)); lastT = now;
+    }
+  }, { capture: true, passive: false });
+  const end = (e) => {
+    if (!sc) return;
+    for (const t of e.changedTouches) {
+      if (t.identifier !== sid) continue;
+      const el = sc; sc = null; sid = null;
+      if (performance.now() - lastT > 80) v = 0;
+      let prev = performance.now();
+      const step = (now) => {
+        const dt = now - prev; prev = now;
+        el.scrollTop += v * dt; v *= Math.pow(0.995, dt);
+        if (Math.abs(v) > 0.02) glide = requestAnimationFrame(step);
+      };
+      glide = requestAnimationFrame(step);
+    }
+  };
+  addEventListener('touchend', end, { capture: true });
+  addEventListener('touchcancel', end, { capture: true });
+}
 
 // ---------- renderer & scenes ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !isTouch, powerPreference: 'high-performance' });
