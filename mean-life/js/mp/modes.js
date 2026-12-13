@@ -19,6 +19,10 @@ export const MODES = {
     about: 'Everyone for themselves, one life each. Parachute into Glen Mòr with a pistol, loot weapons, and stay inside the shrinking circle. Last one standing wins.' },
   inv: { name: 'Alien Invasion', unit: 'waves', limits: [3, 5, 8], def: 5, map: 'town', coop: true,
     about: 'Everyone together against the aliens. A mothership comes over the wee town of Kilbrannoch and beams aliens down, and UFOs try to abduct the townsfolk. Keep them safe and survive every wave.' },
+  ffa: { name: 'Free for All', unit: 'kills', limits: [15, 25, 40], def: 25,
+    about: 'Everyone for themselves, and you come straight back when you die. First to the kill limit wins.' },
+  gun: { name: 'Gun Game', unit: 'weapons', limits: [12], def: 12,
+    about: 'Everyone for themselves, all with the same gun. Every kill moves you on to the next of 12 weapons, from the pistol to the haggis launcher. The last one is the pipe wrench: the first to get a kill with it wins.' },
   koth: { name: 'King of the Hill', unit: 'points', limits: [60, 120, 180], def: 120,
     about: 'Hold the glowing ring in the middle of the map: a point every second while only your team is in it.' },
 };

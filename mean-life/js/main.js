@@ -23,7 +23,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.2';
+export const VERSION = '4.3';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -266,6 +266,30 @@ game.goreOn = localStorage.getItem('ml_age') === 'adult' && localStorage.getItem
 // rain on the lens (0 to 1): chapters set it, and it eases towards that
 let rainWant = 0;
 game.setRain = (k) => { rainWant = k; };
+// screen effects on High: speed streaks, a heartbeat when you're nearly dead, and concussion after a blast close by
+const screenFx = game.screenFx = { speed: 0, crit: 0, beat: 0, daze: 0 }, _lastCam = new THREE.Vector3();
+let camV = 0, beatPh = 0;
+game.daze = (k) => { if (k > 0.25 && screenFx.daze < 0.3) sound.play('tinnitus'); screenFx.daze = Math.min(1, Math.max(screenFx.daze, k)); };
+function updateScreenFx(dt) {
+  const P = player, F = screenFx, play = game.state === 'play' && P.alive;
+  // how fast the camera is really moving (on foot, in a vehicle, on a jetpack or falling; jumps from teleports ignored)
+  const v = dt > 0 ? _lastCam.distanceTo(camera.position) / dt : 0;
+  _lastCam.copy(camera.position);
+  if (v < 70) camV += (v - camV) * Math.min(1, dt * 6);
+  const want = play ? Math.min(1, Math.max(0, (camV - 8) / 16)) + (P.sprinting && P.grounded ? 0.12 : 0) : 0;
+  F.speed += (Math.min(1, want) - F.speed) * Math.min(1, dt * 4);
+  // nearly dead
+  const cw = play && P.health < 30 ? (30 - P.health) / 30 : 0;
+  F.crit += (cw - F.crit) * Math.min(1, dt * 3);
+  if (F.crit > 0.02) {
+    const prev = beatPh;
+    beatPh += dt * (1.2 + F.crit * 0.9);
+    if (Math.floor(beatPh) !== Math.floor(prev) && cw > 0) sound.play('heartbeat');
+    const f = beatPh % 1;
+    F.beat = Math.exp(-f * 14) + (f > 0.22 ? 0.7 * Math.exp(-(f - 0.22) * 14) : 0);
+  } else F.beat = 0;
+  F.daze = Math.max(0, F.daze - dt * (P.alive ? 0.45 : 2));
+}
 // light shafts from one strong light per frame (the sun, a rift, lightning); chapters call this in update
 const _rv = new THREE.Vector3(), _rd = new THREE.Vector3();
 game.setRays = (x, y, z, strength, color) => {
@@ -307,6 +331,7 @@ game.alertNear = (pos, radius) => {
 let hurtFlash = 0, pickupFlash = 0;
 // the hurt feedback on its own: red flash, shake, sound, and which way it came from
 game.hurtFx = (amount, fx_, fz_) => {
+  if (game.mp && amount >= 45) game.daze(0.3 + amount / 160);   // (multiplayer: a big hit, like a rocket, leaves you dazed)
   hurtFlash = Math.min(1, hurtFlash + 0.35 + amount / 40);
   game.shake = Math.max(game.shake, 0.25);
   sound.play('hurt');
@@ -376,6 +401,7 @@ game.blast = function (x, y, z, radius, dmg, exclude = null) {
     const k = 1 - pd / radius;
     player.vel.x += (player.pos.x - x) / pd * 10 * k; player.vel.z += (player.pos.z - z) / pd * 10 * k; player.vel.y += 4 * k;
     game.damagePlayer(dmg * k * 0.8, x, z);
+    if (radius >= 2.5 && dmg >= 30) game.daze(0.35 + k * 0.8);
   }
   for (const b of level.barrels) {
     if (!b.exploded && Math.hypot(b.x - x, b.z - z) < radius * 0.6 && exclude !== b) game.damageBarrel(b, 30);
@@ -1357,6 +1383,7 @@ function frame(now) {
     }
   }
   { const u = post.final.uniforms; u.rain.value += (rainWant - u.rain.value) * Math.min(1, dt * 0.8); }
+  updateScreenFx(dt);
   last = now;
   readInput(dt);
   padRumble();
@@ -1420,7 +1447,7 @@ function frame(now) {
   if (gfx === 'high' && game.state !== 'title') post.ao(camera);
   renderer.clearDepth();
   if (game.state !== 'title') renderer.render(vmScene, vmCam);
-  if (gfx === 'high') post.end(game.time, Math.min(1, hurtFlash * 0.5 + (player.alive && player.health < 25 && game.state === 'play' ? 0.25 : 0)));
+  if (gfx === 'high') post.end(game.time, Math.min(1, hurtFlash * 0.5 + (player.alive && player.health < 25 && game.state === 'play' ? 0.25 : 0)), screenFx);
 }
 requestAnimationFrame(frame);
 

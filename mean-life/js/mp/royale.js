@@ -41,7 +41,7 @@ const CSS = `
 export function royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }) {
   return {
     isBR() { return this.mode && this.mode() === 'br'; },
-    ffa() { return this.isBR(); },
+    ffa() { return this.isBR() || (this.isFFA && this.isFFA()); },
     // can a hurt b? (not yourself; in battle royale, anyone else; otherwise only the other team)
     foe(a, b) { return !!a && !!b && a !== b && (this.ffa() || a.team !== b.team); },
     isAlly(id) { if (this.ffa() || id === this.me) return false; const i = this.info(id); return !!(i && i.team === (this.myTeam ?? 0)); },

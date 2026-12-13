@@ -13,6 +13,7 @@ import { Vehicles, VDEFS } from './vehicles.js';
 import { MODES, modeMethods } from './modes.js';
 import { royaleMethods, DROP_Y } from './royale.js';
 import { invasionMethods } from './invasion.js';
+import { ffaMethods } from './ffa.js';
 import { makeSign } from '../textures.js';
 import { LightPool } from './lightpool.js';
 import { myLook, parseLook } from '../supporters.js';
@@ -640,7 +641,7 @@ const ARENA = {
     const tb = document.querySelector('#mpGames tbody');
     if (!tb) return;
     if (!list.length) { tb.innerHTML = '<tr><td colspan="5" class="empty">No games right now. Host one, and send your friends to this page!</td></tr>'; return; }
-    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc((MODES[g.mo] || MODES.tdm).name)} · ${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · ${g.mo === 'br' ? 'last one standing' : g.mo === 'inv' ? (+g.limit || 5) + ' waves' : 'first to ' + (+g.limit || 50)} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
+    tb.innerHTML = list.map(g => `<tr><td>${esc(g.name)}<div class="small">${esc((MODES[g.mo] || MODES.tdm).name)} · ${esc(MAPS[g.mk] ? MAPS[g.mk].name : g.map || 'Pressure Point')} · ${g.mo === 'br' ? 'last one standing' : g.mo === 'inv' ? (+g.limit || 5) + ' waves' : g.mo === 'gun' ? '12 weapons' : 'first to ' + (+g.limit || 50)} · code ${esc(g.id)}</div></td><td>${esc(g.host)}</td><td>${+g.humans || 1} / 12${g.bots ? ' <span class="small">+ bots</span>' : ''}</td><td class="small">${g.humans >= 12 ? 'full' : 'open'}</td><td><button class="mini" data-join="${esc(g.id)}" ${g.humans >= 12 ? 'disabled' : ''}>JOIN</button></td></tr>`).join('');
   },
 
   myName() { const n = cleanName(document.getElementById('mpName').value, 'Douglas'); localStorage.setItem('ml_name', n); return n; },
@@ -788,7 +789,7 @@ const ARENA = {
   fillBots() {
     if (!this.opts.bots) { for (const e of [...this.ents.values()]) if (e.bot && !e.alien) this.removeEntity(e.id); return; }
     for (const team of this.isInv() ? [0] : [0, 1]) {
-      const TEAM_SIZE = this.isBR() ? 8 : this.isInv() ? 4 : 6;
+      const TEAM_SIZE = this.isBR() ? 8 : this.isInv() ? 4 : this.isFFA() ? 4 : 6;
       while (this.teamCount(team) > TEAM_SIZE) { const b = [...this.ents.values()].reverse().find(e => e.bot && !e.alien && e.team === team); if (!b) break; this.removeEntity(b.id); }
       while (this.teamCount(team) < TEAM_SIZE) {
         const used = new Set([...this.ents.values()].map(e => e.name));
@@ -946,6 +947,7 @@ const ARENA = {
     if (A && A !== V && A.bot && Math.random() < 0.6) this.taunt(A, pick(TAUNTS.kill).replace('{v}', V.name.replace(/^BOT /, '')), V);
     else if (V.bot && Math.random() < 0.35) this.taunt(V, pick(TAUNTS.die));
     if (this.mode() === 'tdm' && (this.score[0] >= this.opts.limit || this.score[1] >= this.opts.limit)) this.endMatch();
+    if (A && A !== V) this.ffaKill(A);
   },
   spawnPoint(team) {
     const foes = [...this.ents.values()].filter(e => e.alive && e.team !== team);
@@ -959,10 +961,10 @@ const ARENA = {
     return { ...best, yaw: team === 0 ? -Math.PI / 2 : Math.PI / 2 };
   },
   spawn(E) {
-    const s = this.isBR() ? this.brSpawn(E) : E.alien ? this.invAlienSpawn() : this.spawnPoint(E.team);
+    const s = this.isBR() ? this.brSpawn(E) : E.alien ? this.invAlienSpawn() : this.isFFA() ? this.ffaSpawn(E) : this.spawnPoint(E.team);
     Object.assign(E, { alive: true, hp: 100, protectT: this.clock + 1.5, lastHurt: -99, yaw: s.yaw, pitch: 0, stormAcc: 0 });
     E.pos.set(s.x, s.y || 0, s.z);
-    if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.ai.blind = 0; E.ai.kbT = 0; if (!this.isBR()) E.w = WEAPON_LIST.indexOf(BOT_WEAPONS[Math.floor(Math.random() * BOT_WEAPONS.length)]); }
+    if (E.bot) { E.vel.set(0, 0, 0); E.ai.path = null; E.ai.target = null; E.ai.blind = 0; E.ai.kbT = 0; if (!this.isBR()) E.w = WEAPON_LIST.indexOf(BOT_WEAPONS[Math.floor(Math.random() * BOT_WEAPONS.length)]); this.ffaBotWeapon(E); }
     if (E.alien) { E.hp = 70; E.w = WEAPON_LIST.indexOf('zapper'); E.beamed = 0; }
     if (E.bot && Math.random() < (E.alien ? 0.25 : 0.08)) setTimeout(() => this.taunt(E, pick(TAUNTS.spawn)), 600);
     if (E.local) { this.veh.leaveLocal(null); this.G.respawnAt(s.x, s.z, s.yaw); if (s.y) this.chuteIn(s.y); }
@@ -1137,6 +1139,7 @@ const ARENA = {
     this.state = 'ended';
     const msg = { t: 'end', sc: this.score, r: this.roster() };
     if (this.isBR()) { const w = this.brWinnerNow(); msg.wn = w ? w.id : 0; msg.wname = w ? w.name : ''; }
+    if (this.isFFA()) { const w = this.ffaLeader(); msg.wn = w && w.kills > 0 ? w.id : 0; msg.wname = w ? w.name : ''; }
     if (this.isInv()) { const S = this.inv; if (!S.result) { S.result = this.folkSafe() > 0 ? 'win' : 'lose'; S.ph = 3; S.t = 0; } msg.iv = [S.result === 'win' ? 1 : 0, this.folkSafe(), S.abducted, S.zapped, this.score[0], S.wave]; }
     this.send(msg, true);
     this.showEnd(msg);
@@ -1370,6 +1373,7 @@ const ARENA = {
     for (const a of this.avatars.values()) a.update(dt);
     this.veh.tick(dt);
     this.modeView(dt);
+    this.ffaView();
     if (this.lightPool) this.lightPool.update(dt);
     if (this.houses) this.houses.tick(dt);
     // ammo crates come back
@@ -1548,7 +1552,7 @@ const ARENA = {
     const tl = this.isHost ? Math.max(0, Math.ceil(this.endAt - this.clock)) : (this.timeLeft ?? 0);
     const myK = this.isHost ? (this.ents.get(this.me) || {}).kills : (this.ros && this.ros.get(this.me) || {}).k;
     const io = this.invV && this.invV.st;
-    const txt = this.isInv() ? `🧑 ${io ? io.n : 14} safe|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|WAVE ${io ? Math.max(1, io.w) : 1}/${this.opts.limit || 5}` : this.isBR() ? `👤 ${this.brLeft || 0} left|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|☠ ${myK || 0}` : `${this.score[0]}|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|${this.score[1]}`;
+    const txt = this.isInv() ? `🧑 ${io ? io.n : 14} safe|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|WAVE ${io ? Math.max(1, io.w) : 1}/${this.opts.limit || 5}` : this.isBR() ? `👤 ${this.brLeft || 0} left|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|☠ ${myK || 0}` : this.isFFA() ? this.ffaHud(tl, myK) : `${this.score[0]}|${Math.floor(tl / 60)}:${String(tl % 60).padStart(2, '0')}|${this.score[1]}`;
     if (txt !== this._bar) { this._bar = txt; const [a, b, c] = txt.split('|'); this.bar.children[0].textContent = a; this.bar.children[1].textContent = b; this.bar.children[2].textContent = c; }
     const P = this.G.player;
     if (!P.alive && this.deadAt !== undefined) {
@@ -1562,7 +1566,7 @@ const ARENA = {
     } else this.deathEl.style.display = 'none';
     const myTeam = this.myTeam ?? 0;
     const link = this.isHost ? `Hosting · code ${this.net.id} · ${this.net.peers.size} connected` : (this.net.isDirect(this.net.hostId) ? 'Connected directly to the host' : 'Connected through the message service');
-    const note = (this.isInv() ? 'Defending Kilbrannoch' : `You're on ${TEAM_NAMES[myTeam]}`) + ` · ${link}` + (this.G.isTouch ? '' : ' · Tab: scores');
+    const note = (this.isInv() ? 'Defending Kilbrannoch' : this.isFFA() ? 'Every player for themselves' : `You're on ${TEAM_NAMES[myTeam]}`) + ` · ${link}` + (this.G.isTouch ? '' : ' · Tab: scores');
     if (note !== this._note) { this._note = note; this.noteEl.textContent = note; this.noteEl.style.color = '#' + new THREE.Color(TEAM_COLORS[myTeam]).getHexString(); }
   },
   rows() {
@@ -1574,13 +1578,14 @@ const ARENA = {
   boardHtml(rows) {
     const col = (t) => '#' + new THREE.Color(TEAM_COLORS[t]).getHexString();
     if (this.isBR()) return this.brBoard(rows);
+    if (this.isFFA()) return this.ffaBoard(rows);
     if (this.isInv()) return this.invBoard(rows);
     return '<div class="cols">' + [0, 1].map(t => `<div><h4 style="color:${col(t)}">${TEAM_NAMES[t]} · ${this.score[t]}</h4>
       <div class="mpRow" style="color:#888;font-size:10px"><span>NAME</span><span class="k">K</span><span class="k">D</span><span></span></div>` +
       rows.filter(r => r.team === t).sort((a, b) => b.k - a.k || a.d - b.d).map(r => `<div class="mpRow ${r.id === this.me ? 'me' : ''}"><span>${this.nameHtml(r)} ${r.bot ? '<span class="bot">BOT</span>' : ''}</span><span class="k">${r.k}</span><span class="k">${r.d}</span><span></span></div>`).join('') + '</div>').join('') + '</div>';
   },
   renderBoard() {
-    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(this.modeInfo().name)} · ${esc(MAP.name)} · ${this.isBR() ? 'last one standing' : this.isInv() ? 'survive ' + (this.opts.limit || 5) + ' waves' : 'first to ' + (this.opts ? this.opts.limit : 50) + ' ' + this.modeInfo().unit}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
+    if (this.board) this.board.innerHTML = `<div class="bhead"><span>${esc(this.modeInfo().name)} · ${esc(MAP.name)} · ${this.isBR() ? 'last one standing' : this.isInv() ? 'survive ' + (this.opts.limit || 5) + ' waves' : this.isGun() ? 'first through all 12 weapons' : 'first to ' + (this.opts ? this.opts.limit : 50) + ' ' + this.modeInfo().unit}</span><button class="mpClose">✕ CLOSE</button></div>` + this.boardHtml(this.rows());
   },
   showEnd(m) {
     if (!this.endEl) return;
@@ -1590,14 +1595,15 @@ const ARENA = {
     let title = w < 0 ? 'A DRAW' : `${TEAM_NAMES[w]} WINS`, tc = w < 0 ? '#ddd' : '#' + new THREE.Color(TEAM_COLORS[w]).getHexString();
     if (m.iv) { title = m.iv[0] ? 'KILBRANNOCH IS SAVED!' : 'THE TOWN HAS FALLEN'; tc = m.iv[0] ? '#ffd66b' : '#ff6a5a'; if (m.iv[0]) this.fireworks(0); }
     if (this.isBR()) { title = m.wn === this.me ? 'WINNER WINNER, HAGGIS DINNER!' : m.wn ? `${esc(m.wname)} WINS` : 'NOBODY SURVIVED'; tc = m.wn === this.me ? '#ffd66b' : '#c9a0ff'; if (m.wn === this.me) this.fireworks(this.myTeam ?? 0); }
+    if (this.isFFA()) { title = m.wn === this.me ? 'YOU WIN!' : m.wn ? `${esc(m.wname)} WINS` : 'A DRAW'; tc = m.wn === this.me ? '#ffd66b' : '#9ad8ff'; if (m.wn === this.me) this.fireworks(this.myTeam ?? 0); }
     this.endEl.innerHTML = `<h2 style="color:${tc}">${title}</h2>` + (m.iv ? `<div style="text-align:center;color:#ccc;margin:-4px 0 8px">🧑 ${m.iv[1]} townsfolk saved · 🛸 ${m.iv[2]} abducted · 💀 ${m.iv[3]} zapped · 👽 ${m.iv[4]} aliens zapped</div>` : '') + this.boardHtml(this.rows()) + '<div class="next">The next match starts in a few seconds…</div>';
     this.endEl.classList.add('show');
     setTimeout(() => { this.state = 'play'; }, 14000);
     // on a games site: a little celebration for a win, and the break between matches is a good moment for an ad
-    const G = this.G, won = m.iv ? m.iv[0] : this.isBR() ? m.wn === this.me : w >= 0 && w === this.myTeam;
+    const G = this.G, won = m.iv ? m.iv[0] : this.isBR() || this.isFFA() ? m.wn === this.me : w >= 0 && w === this.myTeam;
     if (won) G.portal.happy();
     setTimeout(() => G.portal.midgame(), 2500);
   },
 };
-Object.assign(ARENA, modeMethods({ c2, W, H, MAP, esc }), royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }), invasionMethods({ c2, W, H, inHouse }));
+Object.assign(ARENA, modeMethods({ c2, W, H, MAP, esc }), royaleMethods({ c2, W, H, MAP, inHouse, BOT_WEAPONS, esc }), invasionMethods({ c2, W, H, inHouse }), ffaMethods({ c2, W, H, SPAWNS, esc }));
 export default ARENA;
