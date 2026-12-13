@@ -75,7 +75,7 @@ const seaFS = `uniform float time, flash; uniform vec3 cam, fogC; uniform float 
     #include <colorspace_fragment>
   }`;
 // rain streaks: each drop is a short line wrapped inside a box that follows the camera
-const rainVS = `uniform float time; uniform vec3 cam; attribute vec3 seed; attribute float tip; varying float vA;
+export const rainVS = `uniform float time; uniform vec3 cam; attribute vec3 seed; attribute float tip; varying float vA;
   void main() {
     vec3 box = vec3(36.0, 18.0, 36.0);
     vec3 vel = vec3(-5.0, -22.0, 3.0);
@@ -87,7 +87,7 @@ const rainVS = `uniform float time; uniform vec3 cam; attribute vec3 seed; attri
     vA *= smoothstep(1.0, 4.0, -mv.z) * (1.0 - smoothstep(14.0, 18.0, -mv.z));
     gl_Position = projectionMatrix * mv;
   }`;
-const rainFS = `uniform float flash, fade; varying float vA; void main() { gl_FragColor = vec4(vec3(0.7, 0.78, 0.9) * (1.0 + flash * 2.0), vA * fade); }`;
+export const rainFS = `uniform float flash, fade; varying float vA; void main() { gl_FragColor = vec4(vec3(0.7, 0.78, 0.9) * (1.0 + flash * 2.0), vA * fade); }`;
 
 function waterNormals() {
   const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
@@ -878,6 +878,8 @@ export default {
   update(G, dt) {
     const s = this.s, t = G.time;
     this.visuals(G, dt);
+    // rain on the lens out on the open decks
+    { const L = G.level, P = G.player, i = L.idx(Math.floor(P.pos.x / CELL), Math.floor(P.pos.z / CELL)); G.setRain(L.theme[i] === 'deck' ? 0.75 : 0); }
     if (!s) return;
     if (!this.doc) this.doc = this.makeDoc(G);
     this.updateDoc(G, dt);
