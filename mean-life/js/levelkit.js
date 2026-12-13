@@ -289,7 +289,7 @@ export function buildLevel(scene, T, physics, chapter) {
     }
   }
   const surf = (map, bump) => new THREE.MeshLambertMaterial(HQ ? { map, vertexColors: true, bumpMap: map, bumpScale: bump } : { map, vertexColors: true });
-  const GLOSS = { office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0], pave: [0.7, 0], alien: [0.55, 0.1], snow: [0.62, 0] };
+  const GLOSS = { ...{ office: [0.5, 0], lab: [0.32, 0.05], industrial: [0.75, 0.1], lift: [0.4, 0.5], metal: [0.4, 0.5], deck: [0.18, 0.35], ground: [0.95, 0], road: [0.6, 0], pave: [0.7, 0], alien: [0.55, 0.1], snow: [0.62, 0] }, ...(chapter.gloss || {}) };   // (a chapter can make its floors wetter or drier)
   const floorMat = (k) => HQ
     ? new THREE.MeshStandardMaterial({ map: floorTex[k], vertexColors: true, roughness: GLOSS[k][0], metalness: GLOSS[k][1], bumpMap: floorTex[k], bumpScale: 0.5, envMapIntensity: 0.35 })
     : surf(floorTex[k], 0.5);

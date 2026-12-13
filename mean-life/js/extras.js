@@ -49,6 +49,11 @@ const NOTES = {
     [28, 42, 'Gate guard\'s note', 'Gate froze again. Tried: hot coffee (froze). Harsh language (froze). Asking nicely (froze faster).\n\nNext idea: set something on fire.\nMarsh says no fires.\nMarsh is not out here.'],
     [34, 17, 'Marsh\'s to-do list', '1. Open the rift (again)\n2. Achieve a godlike understanding of the universe\n3. Cancel gym membership\n4. Deal with Douglas (who IS this man?)'],
   ],
+  9: [
+    [5, 19, 'Parking ticket', 'VEHICLE: red snowcat (tracked)\nOFFENCE: parked on pavement, parked in lane, parked on a bin\nFINE: £60\n\nNote from warden: "Driver told me the world was ending. Still £60."'],
+    [31, 24, 'Ticket office rota', 'Mon: Shona\nTue: Shona\nWed: Shona\nThu: Shona (Craig off sick)\nFri: Craig (Shona off sick of Craig)\n\nREMINDER: the underpass floods if anyone so much as THINKS about rain.'],
+    [55, 6, 'Halvorsen press release', 'FOR IMMEDIATE RELEASE\n\nHalvorsen is proud to announce Project APEX: clean, limitless energy drawn from "somewhere else".\n\nQ: Where is somewhere else?\nA: Next question.\nQ: What is that light above the tower?\nA: Next question.'],
+  ],
 };
 
 // ---------- the wall screens: [cx, cy, wall side] ----------
@@ -95,6 +100,12 @@ const PA = {
     'Attention deck crew: the very large creature in the water is not a whale. Please stop trying to photograph it.',
     'Would the owner of a silver shuttle please move it out of the moon pool. It is blocking a sea monster.',
     'Reminder: lifejackets are under your seat. The sea monster is under everything else.',
+  ] },
+  9: { who: 'KELBURGH EMERGENCY BROADCAST', lines: [
+    'Residents are advised to stay indoors. Residents already indoors are advised to stay further indoors.',
+    'Bus services on Argyle Row are suspended. The bus is also suspended, across the road, on its side.',
+    'Do not approach the creatures. Do not feed the creatures. Do not post the creatures online.',
+    'Halvorsen thanks you for your patience during this exciting new chapter for Kelburgh.',
   ] },
 };
 

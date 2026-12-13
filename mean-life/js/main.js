@@ -23,7 +23,7 @@ import { createExtras } from './extras.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.1';
+export const VERSION = '4.2';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -34,6 +34,8 @@ export const CHAPTERS = [
   { num: 6, title: 'Landfall' },
   { num: 7, title: 'Threshold' },
   { num: 8, title: 'Whiteout' },
+  { num: 9, title: 'Downpour' },
+  { num: 10, title: 'Apex' },
 ];
 // difficulty: how hard creatures hit, how tough they are, how much medkits heal
 export const DIFFS = {
@@ -136,7 +138,8 @@ renderer.toneMappingExposure = 1.15;
 renderer.autoClear = false;
 // graphics quality: 'high' adds bloom, film grain, vignette and colour grading
 let gfx = localStorage.getItem('ml_gfx') || 'high';
-const post = new Post(renderer, { samples: isTouch ? 0 : 4 });
+// (ambient occlusion on computers, unless it was too slow here before; phones get edge smoothing instead)
+const post = new Post(renderer, { samples: isTouch ? 0 : 4, ao: !isTouch && localStorage.getItem('ml_ao') !== '0' });
 
 
 const scene = new THREE.Scene();
@@ -260,6 +263,9 @@ game.post = post; game.gfxHigh = () => gfx === 'high'; game.sens = () => sens;
 // gore (heads and limbs coming off): only for adults, by the age check, and they can turn it off
 game.gore = new Gore(game);
 game.goreOn = localStorage.getItem('ml_age') === 'adult' && localStorage.getItem('ml_gore') !== '0';
+// rain on the lens (0 to 1): chapters set it, and it eases towards that
+let rainWant = 0;
+game.setRain = (k) => { rainWant = k; };
 // light shafts from one strong light per frame (the sun, a rift, lightning); chapters call this in update
 const _rv = new THREE.Vector3(), _rd = new THREE.Vector3();
 game.setRays = (x, y, z, strength, color) => {
@@ -1246,7 +1252,7 @@ rotEl.value = rotPref;
 rotEl.addEventListener('change', () => { rotPref = rotEl.value; localStorage.setItem('ml_rot', rotPref); resize(); });
 const gfxEl = $('gfxSel');
 gfxEl.value = gfx;
-gfxEl.addEventListener('change', () => { gfx = gfxEl.value; localStorage.setItem('ml_gfx', gfx); });
+gfxEl.addEventListener('change', () => { gfx = gfxEl.value; localStorage.setItem('ml_gfx', gfx); localStorage.removeItem('ml_ao'); });   // (choosing again gives ambient occlusion another try)
 const voiceEl = $('voiceOn');
 voiceEl.checked = voice.enabled;
 if (!voice.ok) { voiceEl.disabled = true; voiceEl.parentElement.title = 'This browser has no text-to-speech'; }
@@ -1333,12 +1339,24 @@ let last = performance.now();
 // frames-per-second counter, always shown (updated twice a second)
 const fpsEl = $('fps');
 let fpsFrames = 0, fpsT = performance.now();
+const aoWatch = { t: 0, n: 0, checks: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   post.final.uniforms.rays.value = 0;
   fpsFrames++;
   if (now - fpsT >= 500) { fpsEl.textContent = `${Math.round(fpsFrames * 1000 / (now - fpsT))} FPS`; fpsFrames = 0; fpsT = now; }
   const dt = Math.min(0.05, (now - last) / 1000);
+  // ambient occlusion is the costliest effect: if the first stretch of play runs slowly with it, it switches
+  // itself off (and stays off on this computer; the graphics setting still has everything else)
+  if (post.aoOn && gfx === 'high' && game.state === 'play' && !document.hidden) {
+    aoWatch.t += (now - last) / 1000; aoWatch.n++;
+    if (aoWatch.t > 8) {
+      if (aoWatch.n / aoWatch.t < 40) { post.aoOn = false; localStorage.setItem('ml_ao', '0'); }
+      aoWatch.t = aoWatch.n = 0; aoWatch.checks++;
+      if (aoWatch.checks >= 3) aoWatch.t = -1e9;   // (three good checks: it can stay)
+    }
+  }
+  { const u = post.final.uniforms; u.rain.value += (rainWant - u.rain.value) * Math.min(1, dt * 0.8); }
   last = now;
   readInput(dt);
   padRumble();
@@ -1399,6 +1417,7 @@ function frame(now) {
   pressed.clear();
   if (gfx === 'high') post.begin(); else { renderer.setRenderTarget(null); renderer.clear(); }
   renderer.render(scene, camera);
+  if (gfx === 'high' && game.state !== 'title') post.ao(camera);
   renderer.clearDepth();
   if (game.state !== 'title') renderer.render(vmScene, vmCam);
   if (gfx === 'high') post.end(game.time, Math.min(1, hurtFlash * 0.5 + (player.alive && player.health < 25 && game.state === 'play' ? 0.25 : 0)));

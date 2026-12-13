@@ -1,6 +1,6 @@
-// Post-processing: HDR scene target -> bloom (two blur levels) -> final grade
-// (tone mapping, chromatic fringe, vignette, film grain, damage tint, frost on the lens,
-// and the ripple of an explosion's shockwave).
+// Post-processing: HDR scene target -> ambient occlusion (on computers) -> bloom (two blur levels) -> final grade
+// (tone mapping, chromatic fringe, vignette, film grain, damage tint, frost and raindrops on the lens,
+// the ripple of an explosion's shockwave, and edge smoothing on phones).
 import * as THREE from 'three';
 
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -25,9 +25,56 @@ void main() {
   gl_FragColor = vec4(s, 1.0);
 }`;
 
+// ambient occlusion from the depth buffer (half resolution): how much of the hemisphere above each point
+// is shut in by nearby geometry. Corners, the feet of walls and the gaps under things darken softly.
+const AO = `
+uniform sampler2D tDepth; uniform mat4 proj, projInv; uniform vec2 texel; uniform float radius; varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 vpos(vec2 uv) { float d = texture2D(tDepth, uv).x; vec4 p = projInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+void main() {
+  float d0 = texture2D(tDepth, vUv).x;
+  if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+  vec3 P = vpos(vUv);
+  // the surface normal from the neighbours (the nearer side of each pair, so edges don't smear)
+  vec3 l = P - vpos(vUv - vec2(texel.x, 0.0)), r = vpos(vUv + vec2(texel.x, 0.0)) - P;
+  vec3 b = P - vpos(vUv - vec2(0.0, texel.y)), t = vpos(vUv + vec2(0.0, texel.y)) - P;
+  vec3 N = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t));
+  float a0 = hash(vUv * 731.7) * 6.2832;
+  vec3 T = normalize(cross(N, abs(N.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), B = cross(N, T);
+  float occ = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float fi = float(i), a = a0 + fi * 2.39996, h = (fi + 0.5) / 12.0;
+    float s = mix(0.12, 1.0, h * h) * radius;
+    vec3 dir = normalize(T * cos(a) * sqrt(1.0 - h) + B * sin(a) * sqrt(1.0 - h) + N * (0.25 + h * 0.75));
+    vec3 S = P + dir * s;
+    vec4 q = proj * vec4(S, 1.0); vec2 suv = q.xy / q.w * 0.5 + 0.5;
+    if (suv.x < 0.0 || suv.y < 0.0 || suv.x > 1.0 || suv.y > 1.0) continue;
+    float sz = vpos(suv).z;
+    occ += step(S.z + 0.03, sz) * smoothstep(0.0, 1.0, radius / abs(P.z - sz));
+  }
+  float ao = clamp(1.0 - occ / 12.0 * 1.7, 0.0, 1.0);
+  ao = mix(1.0, ao, smoothstep(45.0, 25.0, -P.z));   // (fades out in the distance)
+  gl_FragColor = vec4(vec3(ao), 1.0);
+}`;
+// blur the occlusion without bleeding across edges (samples at a very different depth are left out)
+const AOBLUR = `
+uniform sampler2D tSrc, tDepth; uniform vec2 dir; uniform float near, far; varying vec2 vUv;
+float lin(float d) { float z = d * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
+void main() {
+  float z0 = lin(texture2D(tDepth, vUv).x), sum = 0.0, w = 0.0;
+  for (int i = -3; i <= 3; i++) {
+    vec2 uv = vUv + dir * float(i);
+    float k = (1.0 - abs(float(i)) / 4.0) * step(abs(lin(texture2D(tDepth, uv).x) - z0), 0.06 * z0 + 0.1);
+    sum += texture2D(tSrc, uv).r * k; w += k;
+  }
+  gl_FragColor = vec4(vec3(sum / max(w, 1e-4)), 1.0);
+}`;
+const AOAPPLY = `uniform sampler2D tSrc; uniform float strength; varying vec2 vUv;
+void main() { float ao = texture2D(tSrc, vUv).r; gl_FragColor = vec4(vec3(mix(1.0, pow(ao, 1.4), strength)), 1.0); }`;
+
 const FINAL = `
 uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
-uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost;
+uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa;
 uniform vec2 res, sun;
 uniform vec4 shock; // the shockwave: centre on screen, age (0 to 1), strength
 uniform vec3 rayColor;
@@ -35,6 +82,39 @@ varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+// edge smoothing for phones, which draw without multisampling (a small FXAA)
+vec3 smoothEdges(vec2 uv) {
+  vec2 px = 1.0 / res;
+  vec3 cM = texture2D(tScene, uv).rgb;
+  vec3 W = vec3(0.299, 0.587, 0.114);
+  float lM = dot(cM, W);
+  float lNW = dot(texture2D(tScene, uv + vec2(-1.0, -1.0) * px).rgb, W), lNE = dot(texture2D(tScene, uv + vec2(1.0, -1.0) * px).rgb, W);
+  float lSW = dot(texture2D(tScene, uv + vec2(-1.0, 1.0) * px).rgb, W), lSE = dot(texture2D(tScene, uv + vec2(1.0, 1.0) * px).rgb, W);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if (lMax - lMin < max(0.04, lMax * 0.12)) return cM;
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * px;
+  vec3 a = 0.5 * (texture2D(tScene, uv - dir / 6.0).rgb + texture2D(tScene, uv + dir / 6.0).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture2D(tScene, uv - dir * 0.5).rgb + texture2D(tScene, uv + dir * 0.5).rgb);
+  float lB = dot(b, W);
+  return (lB < lMin || lB > lMax) ? a : b;
+}
+// raindrops on the lens: beads that sit for a moment and slide off, bending the view behind them
+vec2 drops(vec2 uv, float scale, float speed, float seed, out float lit) {
+  vec2 asp = vec2(res.x / res.y, 1.0);
+  vec2 g = uv * asp * scale; g.y += time * speed * 0.15;
+  vec2 id = floor(g), f = fract(g) - 0.5;
+  float h = hash(id + seed);
+  float life = fract(time * (0.18 + h * 0.2) + h * 7.0);
+  vec2 c = (vec2(hash(id + seed + 3.1), hash(id + seed + 7.7)) - 0.5) * 0.6;
+  c.y -= smoothstep(0.55, 1.0, life) * 0.45;                     // sliding off at the end
+  vec2 q = (f - c) * vec2(1.0, 0.85 + smoothstep(0.55, 1.0, life) * 0.5);
+  float rr = 0.1 + 0.14 * hash(id + seed + 1.3), dd = length(q);
+  float m = smoothstep(rr, rr * 0.55, dd) * step(h, rain * 0.85) * smoothstep(1.0, 0.8, life) * smoothstep(0.0, 0.05, life);
+  lit = m * smoothstep(rr * 0.2, 0.0, length(q - vec2(-0.3, 0.35) * rr)) ;
+  return q / asp / scale * m * 2.2;
+}
 void main() {
   vec2 d = vUv - 0.5;
   float r2 = dot(d, d);
@@ -60,11 +140,23 @@ void main() {
     uv += vec2(sin(vUv.y * 90.0 + time * 30.0), cos(vUv.x * 80.0 + time * 26.0)) * heat;
     sh = ring;
   }
+  float glint = 0.0;
+  if (rain > 0.0) {
+    float g1, g2;
+    uv -= drops(vUv, 7.0, 0.0, 0.0, g1) + drops(vUv, 13.0, 0.4, 17.0, g2);
+    glint = g1 + g2 * 0.6;
+  }
   vec2 off = d * (fringe + sh * 0.05) * r2;
   vec3 c;
-  c.r = texture2D(tScene, uv - off).r;
-  c.g = texture2D(tScene, uv).g;
-  c.b = texture2D(tScene, uv + off).b;
+  if (fxaa > 0.0) {
+    c = smoothEdges(uv);
+    if (dot(off, off) * res.x * res.x > 0.25) { c.r = texture2D(tScene, uv - off).r; c.b = texture2D(tScene, uv + off).b; }
+  } else {
+    c.r = texture2D(tScene, uv - off).r;
+    c.g = texture2D(tScene, uv).g;
+    c.b = texture2D(tScene, uv + off).b;
+  }
+  c += vec3(0.6, 0.7, 0.8) * glint * 0.35;
   vec3 b = texture2D(tBloomA, uv).rgb * 0.7 + texture2D(tBloomB, uv).rgb * 0.9;
   c += b * bloom * (1.0 + texture2D(tDirt, vUv).r * 2.5);
   // light shafts: smear the bright parts of the image away from the sun (or another strong light)
@@ -124,20 +216,35 @@ function makeDirt() {
 }
 
 export class Post {
-  constructor(renderer, { samples = 4 } = {}) {
+  constructor(renderer, { samples = 4, ao = false } = {}) {
     this.r = renderer;
     const opt = { type: THREE.HalfFloatType, depthBuffer: false };
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
+    // ambient occlusion needs the scene's depth (computers only: it costs too much on a phone)
+    this.aoOn = false;
+    if (ao) {
+      this.rt.depthTexture = new THREE.DepthTexture(4, 4); this.rt.depthTexture.type = THREE.UnsignedIntType;
+      const o = { depthBuffer: false };
+      this.o1 = new THREE.WebGLRenderTarget(4, 4, o); this.o2 = new THREE.WebGLRenderTarget(4, 4, o);
+      this.aoOn = true;
+    }
     this.a1 = new THREE.WebGLRenderTarget(4, 4, opt); this.a2 = new THREE.WebGLRenderTarget(4, 4, opt);
     this.b1 = new THREE.WebGLRenderTarget(4, 4, opt); this.b2 = new THREE.WebGLRenderTarget(4, 4, opt);
     const mat = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
     this.bright = mat(BRIGHT, { tSrc: { value: null }, threshold: { value: 0.9 } });
     this.blur = mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
     this.copy = mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
+    if (ao) {
+      const dt = this.rt.depthTexture;
+      this.aoM = mat(AO, { tDepth: { value: dt }, proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.Matrix4() }, texel: { value: new THREE.Vector2() }, radius: { value: 0.7 } });
+      this.aoBlur = mat(AOBLUR, { tSrc: { value: null }, tDepth: { value: dt }, dir: { value: new THREE.Vector2() }, near: { value: 0.05 }, far: { value: 120 } });
+      this.aoApply = mat(AOAPPLY, { tSrc: { value: this.o1.texture }, strength: { value: 0.9 } },
+        { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
+    }
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
+      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, rain: { value: 0 }, fxaa: { value: samples ? 0 : 1 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -151,6 +258,25 @@ export class Post {
     this.a1.setSize(aw, ah); this.a2.setSize(aw, ah);
     this.b1.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1)); this.b2.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
     this.final.uniforms.res.value.set(w, h);
+    if (this.o1) {
+      this.rt.depthTexture.image.width = w; this.rt.depthTexture.image.height = h;
+      const ow = Math.max(1, w >> 1), oh = Math.max(1, h >> 1);
+      this.o1.setSize(ow, oh); this.o2.setSize(ow, oh);
+      this.aoM.uniforms.texel.value.set(1 / w, 1 / h);
+    }
+  }
+
+  // ambient occlusion: call after drawing the world, before the gun in your hands is drawn over it
+  ao(camera) {
+    if (!this.aoOn || !this.o1) return;
+    const u = this.aoM.uniforms;
+    u.proj.value.copy(camera.projectionMatrix); u.projInv.value.copy(camera.projectionMatrixInverse);
+    this.aoBlur.uniforms.near.value = camera.near; this.aoBlur.uniforms.far.value = camera.far;
+    this.pass(this.aoM, this.o1);
+    const b = this.aoBlur.uniforms, w = this.o1.width, h = this.o1.height;
+    b.tSrc.value = this.o1.texture; b.dir.value.set(1 / w, 0); this.pass(this.aoBlur, this.o2);
+    b.tSrc.value = this.o2.texture; b.dir.value.set(0, 1 / h); this.pass(this.aoBlur, this.o1);
+    this.pass(this.aoApply, this.rt);
   }
 
   // start a shockwave at a point in the world (it follows the camera while it lasts)

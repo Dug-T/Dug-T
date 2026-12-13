@@ -170,7 +170,7 @@ export default {
   cliffTex: 'wallSnowCliff',
   vmTint: 0xc8d8ff,
   winText: 'THE STORM BREAKS',
-  winNote: 'By dawn the blizzard has blown itself out. The broken dish lies somewhere in the valley below, and the sky over Halvard Peak is clear, and blue, and empty. Dr. Okafor\'s helicopter sets down at the gate. "Let\'s go home, Douglas." Thanks for playing Mean Life!',
+  winNote: 'By dawn the blizzard has blown itself out. The broken dish lies somewhere in the valley below, and the sky over Halvard Peak is clear, and blue, and empty. Dr. Okafor\'s helicopter sets down at the gate. But the snowcat is gone, and its tracks lead down the mountain towards the lights of Kelburgh. "He took the dish\'s core," Okafor says. "We\'re not done, Douglas."',
 
   layout(k) {
     const { cx2x, box, cyl, sph, T, scene, level, physics } = k;
