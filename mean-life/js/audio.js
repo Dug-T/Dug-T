@@ -130,6 +130,8 @@ export class Sound {
       case 'ice': N({ dur: 0.5, type: 'highpass', f0: 3000, f1: 6000, vol: 1.1 }); for (let i = 0; i < 6; i++) S({ type: 'triangle', f0: r(1800, 4200), f1: r(900, 2000), dur: 0.12, vol: 0.12, delay: i * 0.05 }); N({ dur: 0.9, f0: 1500, f1: 200, vol: 0.7, delay: 0.05 }); break;
       case 'creak': S({ type: 'sawtooth', f0: r(55, 75), f1: r(35, 50), dur: 2.2, vol: 0.35, attack: 0.4 }); N({ dur: 2, type: 'bandpass', f0: 500, f1: 180, q: 8, vol: 0.5, attack: 0.3 }); break;
       case 'crackle': for (let i = 0; i < 4; i++) N({ dur: 0.04, type: 'highpass', f0: 2500, vol: r(0.1, 0.3), delay: Math.random() * 0.5 }); break;
+      case 'heartbeat': S({ f0: 62, f1: 38, dur: 0.14, vol: 0.55 }); S({ f0: 55, f1: 34, dur: 0.16, vol: 0.4, delay: 0.2 }); break;
+      case 'tinnitus': S({ f0: 3900, f1: 3750, dur: 2.6, vol: 0.05, attack: 0.05 }); break;
       case 'thunder': N({ dur: 0.25, f0: 5000, f1: 800, vol: 0.9 }); N({ dur: 4, f0: 600, f1: 40, vol: 1.6, attack: 0.15, delay: 0.1 }); S({ f0: 45, f1: 25, dur: 3, vol: 0.8, attack: 0.3, delay: 0.1 }); break;
       case 'splash': N({ dur: 1.2, f0: 2500, f1: 200, vol: 1.2, attack: 0.05 }); N({ dur: 0.8, type: 'highpass', f0: 2000, vol: 0.4, delay: 0.2 }); break;
       case 'levRoar': S({ type: 'sawtooth', f0: 70, f1: 38, dur: 2.4, vol: 0.7, attack: 0.3 }); S({ type: 'sawtooth', f0: 140, f1: 90, dur: 2, vol: 0.25, attack: 0.4 }); N({ dur: 2.2, type: 'bandpass', f0: 300, f1: 120, q: 3, vol: 0.9, attack: 0.3 }); break;

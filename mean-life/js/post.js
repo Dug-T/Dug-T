@@ -74,7 +74,7 @@ void main() { float ao = texture2D(tSrc, vUv).r; gl_FragColor = vec4(vec3(mix(1.
 
 const FINAL = `
 uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
-uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa;
+uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa, speed, crit, beat, daze;
 uniform vec2 res, sun;
 uniform vec4 shock; // the shockwave: centre on screen, age (0 to 1), strength
 uniform vec3 rayColor;
@@ -140,6 +140,8 @@ void main() {
     uv += vec2(sin(vUv.y * 90.0 + time * 30.0), cos(vUv.x * 80.0 + time * 26.0)) * heat;
     sh = ring;
   }
+  // concussion from a blast close by: the view swims
+  if (daze > 0.0) uv += vec2(sin(time * 7.0 + vUv.y * 6.0), cos(time * 5.3 + vUv.x * 5.0)) * 0.006 * daze;
   float glint = 0.0;
   if (rain > 0.0) {
     float g1, g2;
@@ -157,6 +159,22 @@ void main() {
     c.b = texture2D(tScene, uv + off).b;
   }
   c += vec3(0.6, 0.7, 0.8) * glint * 0.35;
+  // speed: the edges of the view streak towards the middle (sprinting, flying, driving fast, falling)
+  if (speed > 0.0) {
+    float ek = smoothstep(0.015, 0.22, r2);
+    vec3 acc = c;
+    for (int i = 1; i < 7; i++) acc += texture2D(tScene, uv - d * (float(i) * 0.014 * speed)).rgb;
+    c = mix(c, acc / 7.0, ek);
+    float ang = atan(d.y, d.x);
+    float line = step(0.965, hash(vec2(floor(ang * 70.0), floor(time * 24.0)))) * smoothstep(0.08, 0.35, r2);
+    c += vec3(0.85, 0.9, 1.0) * line * speed * speed * 0.07;
+  }
+  // concussion: a doubled, washed-out image that settles back
+  if (daze > 0.0) {
+    vec2 o2 = vec2(0.014, 0.006 * sin(time * 3.0)) * daze;
+    c = mix(c, texture2D(tScene, uv + o2).rgb, 0.45 * daze);
+    c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 1.3 + 0.15, daze * daze * 0.55);
+  }
   vec3 b = texture2D(tBloomA, uv).rgb * 0.7 + texture2D(tBloomB, uv).rgb * 0.9;
   c += b * bloom * (1.0 + texture2D(tDirt, vUv).r * 2.5);
   // light shafts: smear the bright parts of the image away from the sun (or another strong light)
@@ -185,11 +203,17 @@ void main() {
   }
   // gentle grade: a little saturation, cool shadows, warm highlights
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, sat);
+  c = mix(vec3(l), c, sat * (1.0 - crit * 0.75) * (1.0 - daze * 0.5));
   c *= mix(vec3(0.94, 0.98, 1.06), vec3(1.04, 1.0, 0.95), smoothstep(0.0, 0.6, l));
   c = mix(c, c * vec3(1.4, 0.45, 0.4) + vec3(0.04, 0.0, 0.0), hurt * smoothstep(0.05, 0.35, r2));
   c = mix(c, c * 0.55 + vec3(0.62, 0.74, 0.86) * (0.3 + 0.45 * (1.0 - cr)) + b * 0.4, fr * 0.85);
   c *= 1.0 - vignette * smoothstep(0.08, 0.55, r2);
+  // nearly dead: the view closes in, pulsing with the heartbeat
+  if (crit > 0.0) {
+    float tun = smoothstep(0.03, 0.42, r2) * crit;
+    c *= 1.0 - tun * (0.45 + 0.4 * beat);
+    c += vec3(0.12, 0.0, 0.0) * tun * beat;
+  }
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -244,7 +268,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, rain: { value: 0 }, fxaa: { value: samples ? 0 : 1 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
+      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, rain: { value: 0 }, speed: { value: 0 }, crit: { value: 0 }, beat: { value: 0 }, daze: { value: 0 }, fxaa: { value: samples ? 0 : 1 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -298,7 +322,7 @@ export class Post {
     u.tSrc.value = tmp.texture; u.dir.value.set(0, 1 / h); this.pass(this.blur, src);
   }
 
-  end(time, hurt) {
+  end(time, hurt, fx = null) {
     this.bright.uniforms.tSrc.value = this.rt.texture;
     this.pass(this.bright, this.a1);
     this.blurInto(this.a1, this.a2, this.a1.width, this.a1.height);
@@ -308,6 +332,7 @@ export class Post {
     this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
     const u = this.final.uniforms;
     u.time.value = time; u.hurt.value = hurt;
+    if (fx) { u.speed.value = fx.speed; u.crit.value = fx.crit; u.beat.value = fx.beat; u.daze.value = fx.daze; }
     u.shock.value.w = 0;
     if (this.sh) {
       const S = this.sh;
