@@ -74,7 +74,7 @@ void main() { float ao = texture2D(tSrc, vUv).r; gl_FragColor = vec4(vec3(mix(1.
 
 const FINAL = `
 uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
-uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa, speed, crit, beat, daze;
+uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa, speed, crit, beat, daze, torch;
 uniform vec2 res, sun;
 uniform vec4 shock; // the shockwave: centre on screen, age (0 to 1), strength
 uniform vec3 rayColor;
@@ -159,6 +159,14 @@ void main() {
     c.b = texture2D(tScene, uv + off).b;
   }
   c += vec3(0.6, 0.7, 0.8) * glint * 0.35;
+  // the torch's beam in the air: light scattering off drifting dust, brightest down the middle of the beam
+  if (torch > 0.0) {
+    vec2 q = (d - vec2(0.02, -0.03)) * vec2(res.x / res.y, 1.0);
+    float beamG = exp(-dot(q, q) * 7.0);
+    vec2 dq = vUv * vec2(res.x / res.y, 1.0);
+    float dn = vnoise(dq * 9.0 + vec2(time * 0.12, time * 0.05)) * 0.6 + vnoise(dq * 23.0 - vec2(time * 0.2, 0.0)) * 0.4;
+    c += vec3(1.0, 0.93, 0.82) * beamG * (0.35 + 0.65 * dn) * torch * 0.07;
+  }
   // speed: the edges of the view streak towards the middle (sprinting, flying, driving fast, falling)
   if (speed > 0.0) {
     float ek = smoothstep(0.015, 0.22, r2);
@@ -268,7 +276,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
-      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, rain: { value: 0 }, speed: { value: 0 }, crit: { value: 0 }, beat: { value: 0 }, daze: { value: 0 }, fxaa: { value: samples ? 0 : 1 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
+      hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, rain: { value: 0 }, speed: { value: 0 }, crit: { value: 0 }, beat: { value: 0 }, daze: { value: 0 }, torch: { value: 0 }, fxaa: { value: samples ? 0 : 1 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -332,7 +340,7 @@ export class Post {
     this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
     const u = this.final.uniforms;
     u.time.value = time; u.hurt.value = hurt;
-    if (fx) { u.speed.value = fx.speed; u.crit.value = fx.crit; u.beat.value = fx.beat; u.daze.value = fx.daze; }
+    if (fx) { u.speed.value = fx.speed; u.crit.value = fx.crit; u.beat.value = fx.beat; u.daze.value = fx.daze; u.torch.value = fx.torch; }
     u.shock.value.w = 0;
     if (this.sh) {
       const S = this.sh;

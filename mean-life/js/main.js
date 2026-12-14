@@ -20,10 +20,11 @@ import { Voice } from './voice.js';
 import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
 import { createExtras } from './extras.js';
+import { Minimap } from './minimap.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.3';
+export const VERSION = '4.4';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -162,6 +163,11 @@ vmScene.add(vmHemi, vmSun, vmFlashLight);
 
 // flashlight
 const torch = new THREE.SpotLight(0xfff2dc, 0, 28, 0.42, 0.55, 1.3);
+// high graphics: each shot lights up the room round you for an instant
+const muzzleL = gfx === 'high' ? new THREE.PointLight(0xffc070, 0, 10, 1.6) : null;
+if (muzzleL) { muzzleL.position.set(0.2, -0.1, -0.9); camera.add(muzzleL); }
+let muzzleK = 0;
+const MUZZLE_COL = { laser: 0x80d0ff, flamer: 0xff8a30, confetti: 0xff80e0, pie: 0xfff0d0 };
 torch.position.set(0.15, -0.15, 0);
 torch.target.position.set(0, 0, -1);
 camera.add(torch, torch.target);
@@ -266,8 +272,13 @@ game.goreOn = localStorage.getItem('ml_age') === 'adult' && localStorage.getItem
 // rain on the lens (0 to 1): chapters set it, and it eases towards that
 let rainWant = 0;
 game.setRain = (k) => { rainWant = k; };
+game.muzzleFlash = (name, d) => {
+  if (!muzzleL) return;
+  muzzleL.color.set(MUZZLE_COL[name] || 0xffc070);
+  muzzleK = Math.max(muzzleK, d.flame ? 0.5 : name === 'shotgun' || name === 'rocket' || name === 'haggis' ? 1.6 : name === 'minigun' || name === 'smg' ? 0.8 : 1);
+};
 // screen effects on High: speed streaks, a heartbeat when you're nearly dead, and concussion after a blast close by
-const screenFx = game.screenFx = { speed: 0, crit: 0, beat: 0, daze: 0 }, _lastCam = new THREE.Vector3();
+const screenFx = game.screenFx = { speed: 0, crit: 0, beat: 0, daze: 0, torch: 0 }, _lastCam = new THREE.Vector3();
 let camV = 0, beatPh = 0;
 game.daze = (k) => { if (k > 0.25 && screenFx.daze < 0.3) sound.play('tinnitus'); screenFx.daze = Math.min(1, Math.max(screenFx.daze, k)); };
 function updateScreenFx(dt) {
@@ -289,6 +300,7 @@ function updateScreenFx(dt) {
     F.beat = Math.exp(-f * 14) + (f > 0.22 ? 0.7 * Math.exp(-(f - 0.22) * 14) : 0);
   } else F.beat = 0;
   F.daze = Math.max(0, F.daze - dt * (P.alive ? 0.45 : 2));
+  F.torch += ((P.torch && P.alive && game.state !== 'title' ? 1 : 0) - F.torch) * Math.min(1, dt * 10);
 }
 // light shafts from one strong light per frame (the sun, a rift, lightning); chapters call this in update
 const _rv = new THREE.Vector3(), _rd = new THREE.Vector3();
@@ -799,6 +811,7 @@ game.bark = bark;
 game.voice = voice;
 game.talking = () => !!(msgQueue.length || speechPending || msgT > 0.5);
 // notes to read, wall screens, PA announcements and idle chatter (js/extras.js)
+const minimap = game.minimap = new Minimap(game, level);
 const extras = createExtras(game, { box: $('noteBox'), title: $('noteTitle'), text: $('noteText'), count: $('noteCount') });
 game.extras = extras;
 $('noteBox').addEventListener('click', () => extras.close());
@@ -832,6 +845,10 @@ function hazards(dt) {
 // ---------- pickups ----------
 function updateItems(dt) {
   const P = player;
+  if (level.haloMats) {
+    const pulse = 0.75 + 0.25 * Math.sin(game.time * 3);
+    for (const M of Object.values(level.haloMats)) { M.disc.opacity = 0.55 * pulse; M.pillar.uniforms.k.value = 0.3 * pulse; }
+  }
   for (const it of level.items) {
     if (it.taken) continue;
     it.mesh.rotation.y += dt * 1.6;
@@ -1286,6 +1303,9 @@ voiceEl.addEventListener('change', () => { voice.setEnabled(voiceEl.checked); vo
 
 // the age check: the first time the game is opened, a date of birth. 18 or over can have gore (on unless they turn it
 // off in the pause menu); under 18 plays without it. Only the answer is kept on this device, not the date.
+const mapEl = $('mapOn');
+mapEl.checked = minimap.on;
+mapEl.addEventListener('change', () => minimap.show(mapEl.checked));
 const goreEl = $('goreOn');
 function goreSetting() {
   const adult = localStorage.getItem('ml_age') === 'adult';
@@ -1384,6 +1404,8 @@ function frame(now) {
   }
   { const u = post.final.uniforms; u.rain.value += (rainWant - u.rain.value) * Math.min(1, dt * 0.8); }
   updateScreenFx(dt);
+  if (muzzleL) { muzzleL.intensity = muzzleK * 16; muzzleK = Math.max(0, muzzleK - dt * 22); }
+  minimap.update(dt);
   last = now;
   readInput(dt);
   padRumble();

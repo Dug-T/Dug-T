@@ -222,6 +222,7 @@ export class Weapons {
     this._u.setFromMatrixColumn(cam.matrixWorld, 1);
     // where the shot seems to come from: the gun's muzzle, roughly (the gun is drawn in its own little scene)
     const muzzle = cam.position.clone().addScaledVector(this._v, 0.55).addScaledVector(this._r, 0.14).addScaledVector(this._u, -0.12);
+    if (g.muzzleFlash && !d.melee) g.muzzleFlash(this.cur, d);
     if (d.flame) { this.flameFx(muzzle, this._v); this.flameHit(d, cam.position, this._v); this.kick = 0.15; return; }
     if (d.proj) {
       this.spawnProj(d.proj, cam.position.clone().addScaledVector(this._v, 0.6).addScaledVector(this._u, -0.08), this._v.clone(), true);
