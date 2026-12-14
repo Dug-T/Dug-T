@@ -182,6 +182,7 @@ export function buildLevel(scene, T, physics, chapter) {
     item(type, cx, cy, y = 0.45, ox = 0, oz = 0) {
       const g = new THREE.Group();
       g.add(pickupModel(type, T));
+      if (HQ) addHalo(g, type, y, T, level);
       const x = cx2x(cx) + ox, z = cx2x(cy) + oz;
       g.position.set(x, y, z);
       levelGroup.add(g);
@@ -369,6 +370,28 @@ export function buildLevel(scene, T, physics, chapter) {
   return level;
 }
 
+// high graphics: a soft glow on the ground under each pickup (its colour says what it is), and a faint
+// column of light over weapons, so they're easy to spot across a room
+const HALO_COL = { health: 0x4dff7a, armor: 0x5ab4ff, keycard: 0xffd23a, ammo: 0xffb860, smgammo: 0xffb860, shells: 0xff9a50 };
+let haloGeo = null, pillarGeo = null;
+function addHalo(g, type, y, T, level) {
+  const col = HALO_COL[type] ?? 0xffd070, weapon = !(type in HALO_COL);
+  level.haloMats = level.haloMats || {};
+  const key = col + (weapon ? 'w' : '');
+  let M = level.haloMats[key];
+  if (!M) {
+    M = level.haloMats[key] = {
+      disc: new THREE.MeshBasicMaterial({ map: T.glow, color: col, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
+      pillar: new THREE.ShaderMaterial({ uniforms: { color: { value: new THREE.Color(col) }, k: { value: 0.35 } },
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform vec3 color; uniform float k; varying vec2 vU; void main(){ float f = pow(1.0 - vU.y, 2.0) * smoothstep(0.0, 0.08, vU.y); gl_FragColor = vec4(color * f * k, 1.0); }',
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    };
+  }
+  if (!haloGeo) { haloGeo = new THREE.PlaneGeometry(1.3, 1.3); haloGeo.rotateX(-Math.PI / 2); pillarGeo = new THREE.CylinderGeometry(0.28, 0.34, 1.8, 16, 1, true); pillarGeo.translate(0, 0.9, 0); }
+  const h = new THREE.Mesh(haloGeo, M.disc); h.position.y = -y + 0.03; h.renderOrder = 2; g.add(h);
+  if (weapon) { const p = new THREE.Mesh(pillarGeo, M.pillar); p.position.y = -y + 0.02; p.renderOrder = 3; g.add(p); }
+}
 function pickupModel(type, T) {
   let m;
   const L = (c) => new THREE.MeshLambertMaterial({ color: c });

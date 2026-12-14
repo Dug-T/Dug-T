@@ -98,6 +98,10 @@
   #objective { position: fixed; top: 18px; left: 22px; max-width: 360px; padding: 8px 14px; background: var(--bg); border-left: 3px solid var(--hud); color: #f2e2d6; font-size: 15px; }
   #objective b { display: block; color: var(--hud); font-size: 11px; letter-spacing: 3px; margin-bottom: 2px; }
   #objective.pulse { animation: pulse 1.2s ease-out; }
+  #minimap { position: fixed; top: 14px; left: calc(18px + env(safe-area-inset-left)); width: 150px; height: 150px; border-radius: 50%; pointer-events: none; z-index: 4; filter: drop-shadow(0 2px 6px rgba(0,0,0,.6)); }
+  body.touch #minimap { width: 108px; height: 108px; top: 8px; }
+  body.hasMap #objective { left: calc(180px + env(safe-area-inset-left)); }
+  body.touch.hasMap #objective { left: calc(132px + env(safe-area-inset-left)); max-width: 300px; }
   @keyframes pulse { 0% { background: rgba(255,122,61,.6); } 100% { background: var(--bg); } }
   #subs { position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%); max-width: min(680px, 46vw); text-align: center; padding: 8px 16px; background: rgba(0,0,0,.6); font-size: 16px; line-height: 1.35; color: #fff; opacity: 0; transition: opacity .3s; }
   #subs.show { opacity: 1; }
@@ -378,6 +382,7 @@
     <label for="diffSel">Difficulty</label><select id="diffSel"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select>
     <label for="rotSel">Landscape when phone is upright</label><select id="rotSel"><option value="auto">On (turn the game sideways)</option><option value="off">Off</option></select>
     <label class="fsRow">Full screen</label><span class="fsRow"><button class="btn alt" id="fsBtn" style="margin:0">TOGGLE</button></span>
+    <label for="mapOn">Minimap (top left)</label><span><input type="checkbox" id="mapOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
     <label for="goreOn">Gore (heads and limbs come off)</label><span><input type="checkbox" id="goreOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
     <label for="voiceOn">Spoken dialogue</label><span><input type="checkbox" id="voiceOn" style="accent-color: var(--hud); width: 20px; height: 20px;"></span>
   </div>
@@ -417,7 +422,7 @@
 // Every file is fetched under the current release's tag (main.js's ETag), so a browser that caches hard
 // (Facebook's and Instagram's in-app ones) never mixes a file from an old release with one from a new release.
 (function () {
-  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/chapters/ch9.js", "js/chapters/ch10.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/ffa.js", "js/mp/houses.js", "js/mp/invasion.js", "js/mp/lightpool.js", "js/mp/modes.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/royale.js", "js/mp/vehicles.js", "js/physics.js", "js/portal.js", "js/post.js", "js/supporters.js", "js/textures.js", "js/tipjar.js", "js/voice.js", "js/weapons.js"];
+  var MODULES = ["js/arsenal.js", "js/audio.js", "js/chapters/ch1.js", "js/chapters/ch2.js", "js/chapters/ch3.js", "js/chapters/ch4.js", "js/chapters/ch5.js", "js/chapters/ch6.js", "js/chapters/ch7.js", "js/chapters/ch8.js", "js/chapters/ch9.js", "js/chapters/ch10.js", "js/enemies.js", "js/extras.js", "js/fx.js", "js/gamepad.js", "js/gore.js", "js/gravity.js", "js/hitbox.js", "js/levelkit.js", "js/main.js", "js/minimap.js", "js/models.js", "js/mp/arena.js", "js/mp/avatar.js", "js/mp/ffa.js", "js/mp/houses.js", "js/mp/invasion.js", "js/mp/lightpool.js", "js/mp/modes.js", "js/mp/mqtt.js", "js/mp/net.js", "js/mp/outdoor.js", "js/mp/royale.js", "js/mp/vehicles.js", "js/physics.js", "js/portal.js", "js/post.js", "js/supporters.js", "js/textures.js", "js/tipjar.js", "js/voice.js", "js/weapons.js"];
   var b = document.body, msg = document.getElementById('loadMsg'), done = false, failed = false;
   b.classList.add('loading');
   function rotate() {   // the same rule js/main.js uses, until it takes over
