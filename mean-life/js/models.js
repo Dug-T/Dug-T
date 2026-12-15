@@ -665,3 +665,31 @@ export function makeScientist() {
   arms[-1].el.add(box(0.16, 0.22, 0.012, S(0x111111, 0.3, 0.5), 0.02, -0.33, 0.06));
   return { root, head, torso, arms, legs };
 }
+
+// ---------- glowing eyes ----------
+// A soft additive halo on each of a creature's eyes (its `eye` material), so they shine out of the dark.
+// The halo shares the eye's colour object, so it follows every flash and pulse the eye already does.
+let glowTex = null;
+export function addEyeGlow(model, size = 10) {
+  if (!model.eye) return [];
+  glowTex = glowTex || (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const mat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 1, fog: true });
+  mat.color = model.eye.color;
+  const eyes = [];
+  model.root.traverse(o => { if (o.isMesh && o.material === model.eye && o.visible) eyes.push(o); });
+  const glows = [];
+  for (const e of eyes.slice(0, 6)) {
+    e.geometry.computeBoundingSphere();
+    const s = new THREE.Sprite(mat), r = Math.max(0.02, Math.min(0.12, e.geometry.boundingSphere.radius));
+    s.scale.setScalar(r * size / Math.max(0.3, (e.scale.x + e.scale.y) / 2));
+    e.add(s); glows.push(s);
+  }
+  model.glows = glows; model.glowMat = mat;
+  return glows;
+}

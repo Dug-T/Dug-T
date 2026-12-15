@@ -21,10 +21,11 @@ import { Post } from './post.js';
 import { weaponMaterials } from './models.js';
 import { createExtras } from './extras.js';
 import { Minimap } from './minimap.js';
+import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.4';
+export const VERSION = '4.5';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -245,6 +246,11 @@ for (const l of level.lights) {
   scene.add(m); l.beam = m;
 }
 const sound = new Sound();
+// the title tune: browsers only let sound start after a click, tap or key press, so the first one starts it
+const music = new TitleMusic(sound);
+const kickMusic = () => { if (game.state === 'title' && !document.hidden && music.want) { sound.init(); music.start(); } };
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, kickMusic, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) music.stop(); else kickMusic(); });
 const voice = new Voice();
 
 // ---------- game state ----------
@@ -1159,6 +1165,13 @@ function voiceStatus() {
   if (!voice.ok) { el.textContent = 'Voices: not supported in this browser (subtitles only)'; return; }
   el.textContent = voice.enabled ? '🔊 Voices on' : '🔇 Voices off';
 }
+const musicBtn = $('musicBtn');
+const musicLabel = () => { musicBtn.textContent = music.want ? '🎵 Music on' : '🔇 Music off'; };
+musicLabel();
+musicBtn.addEventListener('click', () => {
+  music.setWanted(!music.want); musicLabel();
+  if (music.want) { sound.init(); music.start(); } else music.stop();
+});
 $('voiceTest').addEventListener('click', () => {
   sound.init();
   if (!voice.enabled) voice.setEnabled(true);
@@ -1404,6 +1417,7 @@ function frame(now) {
   }
   { const u = post.final.uniforms; u.rain.value += (rainWant - u.rain.value) * Math.min(1, dt * 0.8); }
   updateScreenFx(dt);
+  if (music.on && game.state !== 'title') music.stop();
   if (muzzleL) { muzzleL.intensity = muzzleK * 16; muzzleK = Math.max(0, muzzleK - dt * 22); }
   minimap.update(dt);
   last = now;
@@ -1482,7 +1496,7 @@ game.applyMyFinish = () => {
 game.applyMyFinish();
 // for debugging in the console
 game.input = input;
-window.MEANLIFE = game;
+window.MEANLIFE = game; game.music = music;
 // multiplayer replaces the title screen with its own menu (the game browser)
 if (chapter.titleSetup) chapter.titleSetup(game);
 // all loaded: show the buttons (index.html shows a loading message until now)

@@ -1,7 +1,7 @@
 // Creatures from the other side of the rift, and their projectiles.
 import * as THREE from 'three';
-import { makeGnasher, makeWarden, makeTurret, makeBloater, makeAnchor } from './models.js';
-import { CELL } from './levelkit.js';
+import { makeGnasher, makeWarden, makeTurret, makeBloater, makeAnchor, addEyeGlow } from './models.js';
+import { CELL, HQ } from './levelkit.js';
 import { partBox, poseBoxes } from './hitbox.js';
 
 const KINDS = {
@@ -47,6 +47,7 @@ export class Enemy {
     this.game = game; this.kind = kind; this.def = KINDS[kind]; this.group = group;
     this.spawnX = x; this.spawnZ = z; this.spawnYaw = yaw;
     this.model = MAKERS[kind]();
+    if (HQ) addEyeGlow(this.model, kind === 'anchor' ? 5 : 10);
     this.mesh = this.model.root;
     this.mesh.visible = false;
     game.scene.add(this.mesh);
@@ -76,6 +77,7 @@ export class Enemy {
     this.mesh.visible = this.spawned;
     this.model.body.rotation.set(0, 0, 0); this.model.body.position.set(0, 0, 0); this.model.body.scale.set(1, 1, 1);
     this.model.skin.emissive?.setHex(0);
+    if (this.model.glowMat) this.model.glowMat.opacity = 1;
     if (this.cuts.length) this.game.gore.heal(this.cuts);
     this.cutSet.clear(); this.live = this.parts; this.cutShot = null;
     if (this.kind === 'bloater') this.pos.y = 1.2;
@@ -167,6 +169,7 @@ export class Enemy {
   die(dx, dz) {
     const g = this.game;
     this.alive = false; this.state = 'dead'; this.deathT = 0; this.diedAt = g.time;
+    if (this.model.glowMat) this.model.glowMat.opacity = 0;   // (the light goes out of its eyes)
     this.leaping = false;
     this.deathDir = Math.random() < 0.5 ? 1 : -1;
     g.stats.kills++;

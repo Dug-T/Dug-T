@@ -8,6 +8,40 @@ const FS = `varying vec4 vC;
 void main(){ vec2 c = gl_PointCoord - 0.5; float d = 1.0 - dot(c, c) * 4.0; if (d <= 0.0) discard;
   gl_FragColor = vec4(vC.rgb, vC.a * d * d); }`;
 
+// An explosion's fireball: a sphere boiled out of shape by noise. It burns white-hot at the core and
+// orange to deep red at its ragged edges, then cools and breaks up as it swells.
+const FB_NOISE = `vec3 h3(vec3 p){ p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+  return fract(sin(p) * 43758.5453) * 2.0 - 1.0; }
+float gn(vec3 p){ vec3 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(dot(h3(i), f), dot(h3(i + vec3(1,0,0)), f - vec3(1,0,0)), u.x),
+                 mix(dot(h3(i + vec3(0,1,0)), f - vec3(0,1,0)), dot(h3(i + vec3(1,1,0)), f - vec3(1,1,0)), u.x), u.y),
+             mix(mix(dot(h3(i + vec3(0,0,1)), f - vec3(0,0,1)), dot(h3(i + vec3(1,0,1)), f - vec3(1,0,1)), u.x),
+                 mix(dot(h3(i + vec3(0,1,1)), f - vec3(0,1,1)), dot(h3(i + vec3(1,1,1)), f - vec3(1,1,1)), u.x), u.y), u.z); }
+float fbm(vec3 p){ return gn(p) * 0.6 + gn(p * 2.1) * 0.28 + gn(p * 4.3) * 0.12; }`;
+function fireballMat() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uK: { value: 1 }, uSeed: { value: 0 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uK, uSeed; varying float vN; varying vec3 vNrm, vView;
+${FB_NOISE}
+void main(){ vec3 p = position;
+  float n = fbm(p * 1.8 + vec3(0.0, -uK * 2.5, uSeed)); vN = n;
+  p += normal * n * (0.35 + uK * 0.35);
+  p.y += uK * 0.35 * max(0.0, p.y + 0.4);           // (the top rolls upward as it rises)
+  vec4 mv = modelViewMatrix * vec4(p, 1.0); vView = -mv.xyz; vNrm = normalMatrix * normal;
+  gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uK; varying float vN; varying vec3 vNrm, vView;
+void main(){
+  float face = abs(dot(normalize(vNrm), normalize(vView)));   // 1 facing us (the thick core), 0 at the rim
+  float heat = face * 0.7 + vN * 1.5 - uK * 1.1 + 0.28;
+  vec3 c = mix(vec3(0.35, 0.04, 0.0), vec3(1.0, 0.38, 0.05), smoothstep(0.0, 0.45, heat));
+  c = mix(c, vec3(1.0, 0.78, 0.35), smoothstep(0.4, 0.8, heat));
+  c = mix(c, vec3(1.0, 0.97, 0.85), smoothstep(0.9, 1.3, heat));
+  float a = smoothstep(-0.15, 0.35, heat) * (1.0 - uK) * (0.35 + face * 0.65) * 1.35;
+  gl_FragColor = vec4(c, a); }`,
+  });
+}
+
 class PSys {
   constructor(scene, n, additive) {
     this.n = n; this.cursor = 0;
@@ -63,6 +97,14 @@ export class FX {
     const hg = new THREE.PlaneGeometry(0.13, 0.13);
     for (let i = 0; i < 90; i++) { const m = new THREE.Mesh(hg, hm); m.visible = false; scene.add(m); this.holes.push(m); }
     this.holeI = 0;
+    // a fresh hole glows hot for a moment (orange, cooling to a dull red), then fades to the plain mark
+    this.embers = [];
+    const eg = new THREE.PlaneGeometry(0.14, 0.14);
+    for (let i = 0; i < 16; i++) {
+      const m = new THREE.Mesh(eg, new THREE.MeshBasicMaterial({ map: T.glow, color: 0xff8a30, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 }));
+      m.visible = false; scene.add(m); this.embers.push({ m, t: 1 });
+    }
+    this.emberI = 0;
     // floor splats (goo, scorch marks)
     this.splats = [];
     const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
@@ -100,8 +142,8 @@ export class FX {
     this.balls = []; this.rings = [];
     const bg = new THREE.SphereGeometry(1, 20, 14), rg = new THREE.RingGeometry(0.8, 1, 48); rg.rotateX(-Math.PI / 2);
     for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-      b.visible = false; scene.add(b); this.balls.push({ m: b, t: 1, dur: 1, size: 1 });
+      const b = new THREE.Mesh(bg, fireballMat());
+      b.visible = false; b.frustumCulled = false; scene.add(b); this.balls.push({ m: b, t: 1, dur: 1, size: 1 });
       const r = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffd0a0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       r.visible = false; scene.add(r); this.rings.push({ m: r, t: 1, dur: 1, size: 1 });
     }
@@ -142,11 +184,12 @@ export class FX {
   _pool(list, x, y, z, dur, size, color) {
     const o = list.find(o => o.t >= o.dur) || list[0];
     o.t = 0; o.dur = dur; o.size = size; o.m.position.set(x, y, z); o.m.visible = true;
-    if (color !== undefined) o.m.material.color.set(color);
+    if (o.m.material.uniforms) { o.m.material.uniforms.uSeed.value = Math.random() * 50; o.m.rotation.set(Math.random() * 6, Math.random() * 6, 0); }
+    else if (color !== undefined) o.m.material.color.set(color);
     return o;
   }
   explosion(x, y, z, scale = 1) {
-    this._pool(this.balls, x, y + 0.4, z, 0.45, 2.4 * scale, 0xffa040);
+    this._pool(this.balls, x, y + 0.4, z, 0.7, 2.4 * scale, 0xffa040);
     this._pool(this.rings, x, 0.06, z, 0.5, 7 * scale, 0xffd0a0);
     for (let i = 0; i < 22; i++) { // tumbling debris
       const s = 4 + Math.random() * 6;
@@ -208,6 +251,9 @@ export class FX {
     m.lookAt(x + nx, y + ny, z + nz);
     m.rotateZ(Math.random() * 6);
     m.visible = true;
+    const e = this.embers[this.emberI]; this.emberI = (this.emberI + 1) % this.embers.length;
+    e.m.position.set(x + nx * 0.012, y + ny * 0.012, z + nz * 0.012); e.m.quaternion.copy(m.quaternion);
+    e.t = 0; e.m.visible = true;
   }
   tracer(from, d, len, color = 0xffd9a0) {
     if (len < 2) return;
@@ -297,8 +343,15 @@ export class FX {
       if (b.t >= b.dur) { b.m.visible = false; continue; }
       b.t += dt; const k = Math.min(1, b.t / b.dur);
       b.m.scale.setScalar(b.size * (0.25 + Math.sqrt(k) * 0.75));
-      b.m.material.opacity = (1 - k) * (1 - k);
-      b.m.material.color.setRGB(1, 0.75 - k * 0.45, 0.35 - k * 0.3);
+      b.m.material.uniforms.uK.value = k;
+    }
+    for (const e of this.embers) {
+      if (!e.m.visible) continue;
+      e.t += dt; const k = e.t / 0.9;
+      if (k >= 1) { e.m.visible = false; continue; }
+      e.m.material.color.setRGB(1, 0.42 * (1 - k) + 0.1, 0.15 * (1 - k) * (1 - k));
+      e.m.material.opacity = 0.85 * (1 - k) * (1 - k);
+      e.m.scale.setScalar(1 - k * 0.45);
     }
     for (const r of this.rings) {
       if (r.t >= r.dur) { r.m.visible = false; continue; }
