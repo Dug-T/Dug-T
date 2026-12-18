@@ -693,3 +693,25 @@ export function addEyeGlow(model, size = 10) {
   model.glows = glows; model.glowMat = mat;
   return glows;
 }
+
+// ---------- rim light ----------
+// A thin edge of cool light around a creature's outline (strongest where its surface turns away from you),
+// so its silhouette reads against a dark corridor. One shared colour per creature, so it can fade when it dies.
+export function addRim(model, color = 0x8fb4ff, strength = 0.32) {
+  const rim = { value: new THREE.Color(color).multiplyScalar(strength) };
+  const done = new Set();
+  model.root.traverse(o => {
+    const m = o.isMesh && o.material;
+    if (!m || !m.isMeshStandardMaterial || done.has(m) || m === model.eye) return;
+    done.add(m);
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.rimCol = rim;
+      sh.fragmentShader = 'uniform vec3 rimCol;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n  { float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n    totalEmissiveRadiance += rimCol * pow(rimF, 3.0); }');
+    };
+    m.customProgramCacheKey = () => 'rim';
+    m.needsUpdate = true;
+  });
+  model.rim = rim; model.rimBase = rim.value.clone();
+  return rim;
+}

@@ -1,6 +1,6 @@
 // Creatures from the other side of the rift, and their projectiles.
 import * as THREE from 'three';
-import { makeGnasher, makeWarden, makeTurret, makeBloater, makeAnchor, addEyeGlow } from './models.js';
+import { makeGnasher, makeWarden, makeTurret, makeBloater, makeAnchor, addEyeGlow, addRim } from './models.js';
 import { CELL, HQ } from './levelkit.js';
 import { partBox, poseBoxes } from './hitbox.js';
 
@@ -11,6 +11,14 @@ const KINDS = {
   bloater: { hp: 22, speed: 2.1, r: 0.45, h: 0.9, sight: 20, blood: 0xb8d040, eyeY: 0.45 },
   anchor: { hp: 140, speed: 0, r: 0.6, h: 2.2, sight: 16, blood: 0xb07aff, eyeY: 1.4, mech: true },
 };
+function shadowTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.6)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.15)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const SHADOW_GEO = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); let SHADOW_MAT = null;
 const MAKERS = { gnasher: makeGnasher, warden: makeWarden, turret: makeTurret, bloater: makeBloater, anchor: makeAnchor };
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -48,6 +56,12 @@ export class Enemy {
     this.spawnX = x; this.spawnZ = z; this.spawnYaw = yaw;
     this.model = MAKERS[kind]();
     if (HQ) addEyeGlow(this.model, kind === 'anchor' ? 5 : 10);
+    if (HQ) addRim(this.model, kind === 'anchor' ? 0xc8a0ff : 0x8fb4ff, kind === 'turret' ? 0.22 : 0.32);
+    // a soft contact shadow on the ground under it (cheap, so on every setting)
+    if (!SHADOW_MAT) SHADOW_MAT = new THREE.MeshBasicMaterial({ map: shadowTex(), color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    this.shadow = new THREE.Mesh(SHADOW_GEO, SHADOW_MAT.clone());
+    this.shadow.scale.setScalar(this.def.r * (kind === 'warden' ? 3.4 : 3));
+    this.shadow.visible = false; this.shadow.renderOrder = -1; game.scene.add(this.shadow);
     this.mesh = this.model.root;
     this.mesh.visible = false;
     game.scene.add(this.mesh);
@@ -78,6 +92,7 @@ export class Enemy {
     this.model.body.rotation.set(0, 0, 0); this.model.body.position.set(0, 0, 0); this.model.body.scale.set(1, 1, 1);
     this.model.skin.emissive?.setHex(0);
     if (this.model.glowMat) this.model.glowMat.opacity = 1;
+    if (this.model.rim) this.model.rim.value.copy(this.model.rimBase);
     if (this.cuts.length) this.game.gore.heal(this.cuts);
     this.cutSet.clear(); this.live = this.parts; this.cutShot = null;
     if (this.kind === 'bloater') this.pos.y = 1.2;
@@ -170,6 +185,7 @@ export class Enemy {
     const g = this.game;
     this.alive = false; this.state = 'dead'; this.deathT = 0; this.diedAt = g.time;
     if (this.model.glowMat) this.model.glowMat.opacity = 0;   // (the light goes out of its eyes)
+    if (this.model.rim) this.model.rim.value.setRGB(0, 0, 0);
     this.leaping = false;
     this.deathDir = Math.random() < 0.5 ? 1 : -1;
     g.stats.kills++;
@@ -268,10 +284,22 @@ export class Enemy {
     }
   }
 
+  // the contact shadow follows the creature over the floor, fainter as it rises (a leap, a floating bloater)
+  // and fading as a dead one sinks away
+  tickShadow() {
+    const s = this.shadow; if (!s) return;
+    s.visible = this.mesh.visible;
+    if (!s.visible) return;
+    const rise = Math.max(0, this.mesh.position.y), sink = Math.max(0, this.pos.y - this.mesh.position.y);
+    s.position.set(this.mesh.position.x, 0.025, this.mesh.position.z);
+    s.material.opacity = 0.75 * Math.max(0, 1 - rise / 3) * Math.max(0, 1 - sink / 0.8);
+  }
+
   update(dt) {
-    if (!this.spawned) return;
+    if (!this.spawned) { if (this.shadow) this.shadow.visible = false; return; }
     const g = this.game, P = g.player;
     const m = this.model;
+    this.tickShadow();
     if (this.state === 'dead') { this.animateDeath(dt); return; }
 
     this.cd -= dt; this.atkCd -= dt; this.rangedCd -= dt; this.pain -= dt;
