@@ -145,6 +145,7 @@ On phones and tablets: a joystick on the left to move, drag on the right to look
   - Weapons and creatures use shiny, reflective materials with procedural skin and grip textures. You can see Douglas's gloved hands and sleeves, spent casings fly out when you fire, and the SMG has a live ammo counter.
   - High also adds flashlight shadows, bumpy wall and floor surfaces and glossy floors that reflect the lights. Every level has soft shading where walls meet floors and ceilings, and the lens picks up smudges around bright lights.
   - Explosions burst into a boiling fireball that burns white-hot at its heart and cools to deep red as it swells. On High, creatures' eyes glow in the dark (and go out when they die), and fresh bullet holes glow hot for a moment.
+  - Creatures cast a soft shadow on the floor under them. On High, they also have a thin edge of cool light round their outlines, so they stand out in dark corridors, and the brightest lights (neon, street lamps, the sun) throw thin blue-white streaks across the lens.
   - Chapter 5 is outdoors: a moving storm sky, a rolling ocean with foam and glints, rain streaks and splashes, lightning that lights up the clouds and sea (thunder follows a moment later), wet reflective decks, and a rescue helicopter with a searchlight.
   - Chapter 6 is a dawn forest: a low sun in a warm cloudy sky, light shafts streaming from the sun (and from the rift as it collapses), thousands of grass blades swaying in the wind, pine forests, boulders, drifting ground mist, a burning wreck, and a swirling rift vortex in the clouds with lightning arcing down to the relay tower.
   - Light shafts also pour out of the rift in Chapter 3 and the lightning in Chapter 5.
@@ -205,6 +206,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - **4.1**: On phones held upright (where the game is drawn sideways, as in Facebook's app), menus scroll with a swipe in the game's own up and down instead of a sideways swipe that Facebook took as "swipe the page away". The supporter pack screen was the one this broke; its preview is also smaller there.
 - **4.2**: Two new chapters finish the story: Chapter 9, Downpour (a rainy neon city at night), and Chapter 10, Apex (Halvorsen Tower and a boss fight with Marsh on its roof). Graphics: ambient occlusion (soft contact shadows; it switches itself off if the game runs slowly), edge smoothing on phones, raindrops running down the lens in the rain, and wetter, shinier floors where it's raining.
 - **4.3**: Two new multiplayer modes: Free for All and Gun Game (a new weapon with every kill, ending on the pipe wrench). New screen effects on High: speed streaks when you move fast, a heartbeat that closes the view in when you're nearly dead, and concussion after a blast close by.
+- **4.6**: More graphics: soft shadows under creatures, and on High a rim of light round their outlines and lens streaks from bright lights.
 - **4.5**: Funny music on the title screen (it can be turned off with the 🎵 Music button). Explosions have a new noise-shaped fireball; on High, creatures' eyes glow and fresh bullet holes glow hot.
 - **4.4**: A minimap in the top-left corner (story and multiplayer; it can be turned off in the pause menu). Graphics on High: muzzle flashes light up the room, the torch beam shows in the air, and pickups glow on the floor (weapons with a column of light).
 - **3.2**: in a vehicle the SWAP button (Q, or LB/RB on a controller) now moves you between the driver's seat and the gun instead of changing weapons. The kamikaze rocket no longer blows up a couple of seconds after it tips over: it used to hit the invisible walls that keep players inside the map, which reach high into the sky. It now tips into a gentle glide you can level off and steer for up to 25 seconds, and turns back by itself if it drifts off the edge of the map. And there's a tip jar: a TIP JAR button wanders round the top of the title screen (and sits in the pause menu), like in the other games, and opens Ko-fi.
@@ -235,7 +237,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - `js/fx.js`: particles, explosion fireballs, bullet holes, splats and flash lights
 - `js/music.js`: the title-screen tune, scheduled and synthesised with WebAudio
 - `js/minimap.js`: the radar in the top-left corner and its fog of war
-- `js/post.js`: post-processing (bloom, grading, vignette, film grain, lens frost, explosion shockwaves)
+- `js/post.js`: post-processing (bloom, lens streaks, grading, vignette, film grain, lens frost, explosion shockwaves)
 - `js/mp/modes.js`: the game modes' rules and pieces: the flags, the hill, the jetpacks
 - `js/mp/royale.js`: battle royale: the drop, the parachutes, the storm and the safe circle, and who's left
 - `js/mp/invasion.js`: alien invasion: the townsfolk, the mothership, the waves of aliens, the UFOs and their tractor beams

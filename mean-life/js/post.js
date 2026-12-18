@@ -73,8 +73,8 @@ const AOAPPLY = `uniform sampler2D tSrc; uniform float strength; varying vec2 vU
 void main() { float ao = texture2D(tSrc, vUv).r; gl_FragColor = vec4(vec3(mix(1.0, pow(ao, 1.4), strength)), 1.0); }`;
 
 const FINAL = `
-uniform sampler2D tScene, tBloomA, tBloomB, tDirt;
-uniform float time, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa, speed, crit, beat, daze, torch;
+uniform sampler2D tScene, tBloomA, tBloomB, tDirt, tStreak;
+uniform float time, streak, bloom, grain, vignette, fringe, hurt, sat, rays, frost, rain, fxaa, speed, crit, beat, daze, torch;
 uniform vec2 res, sun;
 uniform vec4 shock; // the shockwave: centre on screen, age (0 to 1), strength
 uniform vec3 rayColor;
@@ -185,6 +185,9 @@ void main() {
   }
   vec3 b = texture2D(tBloomA, uv).rgb * 0.7 + texture2D(tBloomB, uv).rgb * 0.9;
   c += b * bloom * (1.0 + texture2D(tDirt, vUv).r * 2.5);
+  // anamorphic streaks: the brightest lights smear into thin blue-white lines across the lens
+  vec3 st = texture2D(tStreak, uv).rgb;
+  c += st * st * vec3(0.55, 0.72, 1.0) * streak;
   // light shafts: smear the bright parts of the image away from the sun (or another strong light)
   if (rays > 0.0) {
     vec2 dv = (vUv - sun) * (0.85 / 28.0), ruv = vUv;
@@ -262,6 +265,7 @@ export class Post {
     }
     this.a1 = new THREE.WebGLRenderTarget(4, 4, opt); this.a2 = new THREE.WebGLRenderTarget(4, 4, opt);
     this.b1 = new THREE.WebGLRenderTarget(4, 4, opt); this.b2 = new THREE.WebGLRenderTarget(4, 4, opt);
+    this.s1 = new THREE.WebGLRenderTarget(4, 4, opt); this.s2 = new THREE.WebGLRenderTarget(4, 4, opt);   // (streaks: wide and short)
     const mat = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
     this.bright = mat(BRIGHT, { tSrc: { value: null }, threshold: { value: 0.9 } });
     this.blur = mat(BLUR, { tSrc: { value: null }, dir: { value: new THREE.Vector2() } });
@@ -274,7 +278,7 @@ export class Post {
         { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor });
     }
     this.final = mat(FINAL, {
-      tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture },
+      tScene: { value: this.rt.texture }, tBloomA: { value: this.a1.texture }, tBloomB: { value: this.b1.texture }, tStreak: { value: this.s2.texture }, streak: { value: 1.35 },
       time: { value: 0 }, bloom: { value: 0.45 }, grain: { value: 0.035 }, vignette: { value: 0.55 }, fringe: { value: 0.012 },
       hurt: { value: 0 }, sat: { value: 1.12 }, rays: { value: 0 }, frost: { value: 0 }, rain: { value: 0 }, speed: { value: 0 }, crit: { value: 0 }, beat: { value: 0 }, daze: { value: 0 }, torch: { value: 0 }, fxaa: { value: samples ? 0 : 1 }, sun: { value: new THREE.Vector2(0.5, 0.5) }, rayColor: { value: new THREE.Color(1, 0.85, 0.6) }, shock: { value: new THREE.Vector4(0, 0, 0, 0) }, res: { value: new THREE.Vector2(1, 1) }, tDirt: { value: makeDirt() },
     }, { toneMapped: true });
@@ -289,6 +293,7 @@ export class Post {
     const aw = Math.max(1, w >> 2), ah = Math.max(1, h >> 2);
     this.a1.setSize(aw, ah); this.a2.setSize(aw, ah);
     this.b1.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1)); this.b2.setSize(Math.max(1, aw >> 1), Math.max(1, ah >> 1));
+    const sw = Math.max(1, aw >> 1), sh = Math.max(1, ah >> 1); this.s1.setSize(sw, sh); this.s2.setSize(sw, sh);
     this.final.uniforms.res.value.set(w, h);
     if (this.o1) {
       this.rt.depthTexture.image.width = w; this.rt.depthTexture.image.height = h;
@@ -337,6 +342,18 @@ export class Post {
     this.copy.uniforms.tSrc.value = this.a1.texture; this.copy.uniforms.dir.value.set(0.5 / this.a1.width, 0.5 / this.a1.height);
     this.pass(this.copy, this.b1);
     this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
+    // the streaks: the bright parts (before their blur) stretched sideways in widening steps, ending in s2
+    if (this.final.uniforms.streak.value > 0) {
+      const u = this.blur.uniforms, w = this.s1.width;
+      this.copy.uniforms.tSrc.value = this.a2.texture; this.copy.uniforms.dir.value.set(0.5 / this.a2.width, 0);
+      this.pass(this.copy, this.s1);
+      let src = this.s1, dst = this.s2;
+      for (const k of [1, 2.5, 6, 14, 30]) {
+        u.tSrc.value = src.texture; u.dir.value.set(k / w, 0); this.pass(this.blur, dst);
+        [src, dst] = [dst, src];
+      }
+      if (src !== this.s2) { u.tSrc.value = src.texture; u.dir.value.set(1 / w, 0); this.pass(this.blur, this.s2); }
+    }
     this.blurInto(this.b1, this.b2, this.b1.width, this.b1.height);
     const u = this.final.uniforms;
     u.time.value = time; u.hurt.value = hurt;
