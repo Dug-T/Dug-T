@@ -42,6 +42,8 @@ void main(){
   });
 }
 
+const _m4 = new THREE.Matrix4(), _c = new THREE.Color();
+
 class PSys {
   constructor(scene, n, additive) {
     this.n = n; this.cursor = 0;
@@ -105,6 +107,13 @@ export class FX {
       m.visible = false; scene.add(m); this.embers.push({ m, t: 1 });
     }
     this.emberI = 0;
+    // raindrop ripples on the wet ground: rings that spread and fade (one instanced mesh, so one draw call)
+    const RN = 64, rg2 = new THREE.RingGeometry(0.82, 1, 28); rg2.rotateX(-Math.PI / 2);
+    this.ripples = new THREE.InstancedMesh(rg2, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), RN);
+    this.ripples.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.ripples.frustumCulled = false; this.ripples.count = 0; scene.add(this.ripples);
+    this.rip = Array.from({ length: RN }, () => ({ x: 0, z: 0, t: 1, s: 0.3 })); this.ripI = 0;
+    this.ripples.setColorAt(0, new THREE.Color(0, 0, 0));
     // floor splats (goo, scorch marks)
     this.splats = [];
     const sg = new THREE.PlaneGeometry(1, 1); sg.rotateX(-Math.PI / 2);
@@ -238,7 +247,10 @@ export class FX {
       this.norm.spawn(x + R(0.5 * scale), y, z + R(0.5 * scale), R(1) * s, 3 + Math.random() * 6 * scale, R(1) * s, 0.75, 0.85, 0.9, 0.8, 0.15 * scale, 0.5 * scale, 0.8 + Math.random() * 0.6, 9, 0.5);
     }
   }
-  rainSplash(x, z) { this.add.spawn(x, 0.03, z, R(0.6), 0.8 + Math.random(), R(0.6), 0.5, 0.6, 0.7, 0.5, 0.05, 0.02, 0.18, 9, 0); }
+  rainSplash(x, z) {
+    const r = this.rip[this.ripI]; this.ripI = (this.ripI + 1) % this.rip.length;
+    r.x = x + R(0.3); r.z = z + R(0.3); r.t = 0; r.s = 0.22 + Math.random() * 0.18;
+    this.add.spawn(x, 0.03, z, R(0.6), 0.8 + Math.random(), R(0.6), 0.5, 0.6, 0.7, 0.5, 0.05, 0.02, 0.18, 9, 0); }
   // the G-TETHER field: sparks drawn in towards the held prop
   gravSpark(x, y, z, r) {
     const a = Math.random() * 6.28, b = (Math.random() - 0.5) * 3, d = r + 0.5;
@@ -344,6 +356,17 @@ export class FX {
       b.t += dt; const k = Math.min(1, b.t / b.dur);
       b.m.scale.setScalar(b.size * (0.25 + Math.sqrt(k) * 0.75));
       b.m.material.uniforms.uK.value = k;
+    }
+    if (this.ripples) {
+      const M = this.ripples, m4 = _m4, c = _c; let n = 0;
+      for (const r of this.rip) {
+        if (r.t >= 1) continue;
+        r.t += dt / 0.6; if (r.t >= 1) continue;
+        const k = r.t, sc = r.s * (0.12 + Math.sqrt(k) * 0.88);
+        m4.makeScale(sc, 1, sc); m4.setPosition(r.x, 0.022, r.z); M.setMatrixAt(n, m4);
+        const a = (1 - k) * (1 - k) * 0.5; M.setColorAt(n, c.setRGB(a * 0.75, a * 0.85, a)); n++;
+      }
+      M.count = n; M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true;
     }
     for (const e of this.embers) {
       if (!e.m.visible) continue;

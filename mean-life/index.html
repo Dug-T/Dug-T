@@ -109,6 +109,8 @@
   #prompt { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); color: #fff; font-size: 17px; text-shadow: 0 0 6px #000, 0 0 2px #000; letter-spacing: 1px; }
   #pickupMsg { position: fixed; right: 26px; bottom: 140px; color: var(--hud2); font-size: 16px; letter-spacing: 2px; opacity: 0; transition: opacity .4s; text-shadow: 0 0 6px #000; }
   #pickupMsg.show { opacity: 1; }
+  #bloodFx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #bloodFx .blood { position: absolute; opacity: 0; }
   #hurt { position: fixed; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(160,0,0,0) 45%, rgba(170,0,0,.85) 100%); }
   #pickupFlash { position: fixed; inset: 0; opacity: 0; background: #ffd9a0; }
   #whiteout { position: fixed; inset: 0; opacity: 0; background: #f4f0ff; }
