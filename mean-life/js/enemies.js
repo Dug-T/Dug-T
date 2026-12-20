@@ -303,7 +303,11 @@ export class Enemy {
     if (this.state === 'dead') { this.animateDeath(dt); return; }
 
     this.cd -= dt; this.atkCd -= dt; this.rangedCd -= dt; this.pain -= dt;
-    if (this.hurtFlash > 0) { this.hurtFlash -= dt; m.skin.emissive.setHex(this.hurtFlash > 0 ? 0x661111 : 0); }
+    if (this.hurtFlash > 0) {
+      // hit: a white-hot flash that cools through orange to a dull red
+      this.hurtFlash -= dt; const k = Math.max(0, this.hurtFlash / 0.12);
+      if (k > 0) m.skin.emissive.setRGB(0.25 + k * k * 0.9, 0.05 + k * k * 0.75, 0.05 + k * k * 0.6); else m.skin.emissive.setHex(0);
+    }
 
     const dx = P.pos.x - this.pos.x, dz = P.pos.z - this.pos.z;
     const dist = Math.hypot(dx, dz);

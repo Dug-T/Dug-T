@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.8';
+export const VERSION = '4.9';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -347,12 +347,57 @@ game.alertNear = (pos, radius) => {
 };
 
 let hurtFlash = 0, pickupFlash = 0;
+// blood on the screen when you're hit (only with gore on): a few splats, drawn once each, that land on the side
+// the hit came from, run down a little and fade
+const bloodFx = (() => {
+  const box = document.createElement('div'); box.id = 'bloodFx'; $('hudLayer').prepend(box);
+  const pool = [], N = 6;
+  const draw = (c) => {
+    const g = c.getContext('2d'), S = c.width, cx = S / 2, cy = S / 2;
+    g.clearRect(0, 0, S, S);
+    const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(120,4,6,${a})`); gr.addColorStop(0.7, `rgba(95,0,2,${a * 0.9})`); gr.addColorStop(1, 'rgba(80,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    blob(cx, cy, S * 0.2, 0.9);
+    for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, d = S * (0.1 + Math.random() * 0.3); blob(cx + Math.cos(a) * d, cy + Math.sin(a) * d, S * (0.02 + Math.random() * 0.07), 0.85); }
+    for (let i = 0; i < 4; i++) {        // drips running down
+      const x = cx + (Math.random() - 0.5) * S * 0.3, len = S * (0.12 + Math.random() * 0.25), w = S * (0.012 + Math.random() * 0.015);
+      g.fillStyle = 'rgba(105,0,3,0.85)'; g.fillRect(x - w / 2, cy, w, len); blob(x, cy + len, w * 1.3, 0.9);
+    }
+    // a wet glint on top so it reads as fresh blood, even over a dark scene
+    const hl = g.createRadialGradient(cx - S * 0.06, cy - S * 0.07, 0, cx - S * 0.06, cy - S * 0.07, S * 0.1);
+    hl.addColorStop(0, 'rgba(255,120,110,0.45)'); hl.addColorStop(1, 'rgba(255,60,50,0)'); g.fillStyle = hl; g.fillRect(0, 0, S, S);
+  };
+  for (let i = 0; i < N; i++) { const c = document.createElement('canvas'); c.width = c.height = 192; c.className = 'blood'; box.appendChild(c); pool.push({ c, anim: null }); }
+  let next = 0;
+  return {
+    hit(amount, ang) {
+      if (!game.goreOn || amount < 4) return;
+      const n = amount >= 30 ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const o = pool[next]; next = (next + 1) % N; draw(o.c);
+        // on the side the hit came from (or anywhere round the edge), never over the middle of the view
+        const a = (ang === undefined ? Math.random() * 6.28 : ang + (Math.random() - 0.5) * 1.2) - Math.PI / 2;
+        const W = innerWidth, H = innerHeight, size = Math.min(W, H) * (0.28 + Math.min(0.25, amount / 160) + Math.random() * 0.08);
+        const x = W / 2 + Math.cos(a) * W * (0.36 + Math.random() * 0.08) - size / 2, y = H / 2 + Math.sin(a) * H * (0.34 + Math.random() * 0.08) - size / 2;
+        Object.assign(o.c.style, { width: size + 'px', height: size + 'px', left: x + 'px', top: y + 'px' });
+        if (o.anim) o.anim.cancel();
+        o.anim = o.c.animate([{ opacity: 0.92, transform: `rotate(${Math.random() * 360}deg) translateY(0)` }, { opacity: 0.85, offset: 0.35 }, { opacity: 0, transform: `rotate(${Math.random() * 20}deg) translateY(${size * 0.08}px)` }], { duration: 2200 + Math.random() * 600, easing: 'ease-in', fill: 'forwards' });
+      }
+    },
+    clear() { for (const o of pool) if (o.anim) { o.anim.cancel(); o.anim = null; } },
+  };
+})();
+const hitAngle = (x, z) => {
+  if (x === undefined || x === null) return undefined;
+  const dx = x - player.pos.x, dz = z - player.pos.z, fx_ = -Math.sin(player.yaw), fz_ = -Math.cos(player.yaw), rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+  return Math.atan2(dx * rx + dz * rz, dx * fx_ + dz * fz_);
+};
 // the hurt feedback on its own: red flash, shake, sound, and which way it came from
 game.hurtFx = (amount, fx_, fz_) => {
   if (game.mp && amount >= 45) game.daze(0.3 + amount / 160);   // (multiplayer: a big hit, like a rocket, leaves you dazed)
   hurtFlash = Math.min(1, hurtFlash + 0.35 + amount / 40);
   game.shake = Math.max(game.shake, 0.25);
   sound.play('hurt');
+  bloodFx.hit(amount, hitAngle(fx_, fz_));
   if (fx_ !== undefined && fx_ !== null) showDamageDir(fx_, fz_);
 };
 game.damagePlayer = (amount, fx_, fz_) => {
@@ -370,6 +415,7 @@ game.damagePlayer = (amount, fx_, fz_) => {
   hurtFlash = Math.min(1, hurtFlash + 0.35 + amount / 40);
   game.shake = Math.max(game.shake, 0.25);
   sound.play('hurt');
+  bloodFx.hit(amount, hitAngle(fx_, fz_));
   if (fx_ !== undefined) showDamageDir(fx_, fz_);
   if (P.health <= 0 && game.savesLeft > 0) {
     game.savesLeft--; P.health = 1; game.lastHurt = game.time + 1.5; // a longer breather
@@ -1091,7 +1137,7 @@ function reviveHere() {
   Object.assign(P, { health: 100, alive: true, roll: 0, eye: 1.62, crouch: false, h: 1.75 });
   P.vel.set(0, 0, 0);
   game.lastHurt = game.time + 3;
-  hurtFlash = 0;
+  hurtFlash = 0; bloodFx.clear();
   $('dead').classList.remove('show');
   game.state = 'play';
   lock();
@@ -1117,7 +1163,7 @@ function respawn() {
   if (chapter.restore) chapter.restore(game, cp);
   for (const o of game.orbs) { scene.remove(o.mesh); }
   game.orbs.length = 0;
-  hurtFlash = 0;
+  hurtFlash = 0; bloodFx.clear();
   $('dead').classList.remove('show');
   game.state = 'play';
   updateFlow(true);
@@ -1133,7 +1179,7 @@ game.respawnAt = (x, z, yaw) => {
   if (chapter.onSpawn) chapter.onSpawn(game);
   weapons.cur = null; weapons.pending = null; weapons.reloading = false;
   if (chapter.loadout) chapter.loadout(game);
-  hurtFlash = 0;
+  hurtFlash = 0; bloodFx.clear();
   if (game.state === 'dead') game.state = 'play';
 };
 
