@@ -9,6 +9,9 @@ const BRIGHT = `
 uniform sampler2D tSrc; uniform float threshold; varying vec2 vUv;
 void main() {
   vec3 c = texture2D(tSrc, vUv).rgb;
+  // a single broken (NaN or infinite) pixel would be smeared by the blur into a big black patch: drop it
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+  c = min(c, vec3(64.0));
   float l = max(c.r, max(c.g, c.b));
   float k = smoothstep(threshold, threshold + 0.6, l);
   gl_FragColor = vec4(c * k, 1.0);
@@ -253,6 +256,10 @@ function makeDirt() {
 export class Post {
   constructor(renderer, { samples = 4, ao = false } = {}) {
     this.r = renderer;
+    // ambient occlusion reads the scene's depth, and copying depth out of a multisampled image is unreliable
+    // on some graphics drivers (Direct3D: Windows PCs, Xbox), which blacked out parts of the picture. So with
+    // ambient occlusion the scene is drawn without multisampling and the edge smoothing does that job instead.
+    if (ao) samples = 0;
     const opt = { type: THREE.HalfFloatType, depthBuffer: false };
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
     // ambient occlusion needs the scene's depth (computers only: it costs too much on a phone)
@@ -314,6 +321,20 @@ export class Post {
     b.tSrc.value = this.o1.texture; b.dir.value.set(1 / w, 0); this.pass(this.aoBlur, this.o2);
     b.tSrc.value = this.o2.texture; b.dir.value.set(0, 1 / h); this.pass(this.aoBlur, this.o1);
     this.pass(this.aoApply, this.rt);
+  }
+
+  // is the ambient occlusion working? If the depth it reads came through empty, it darkens nearly everything.
+  // Samples five small patches of its result; false if they're mostly black.
+  aoSane() {
+    if (!this.o1) return true;
+    const w = this.o1.width, h = this.o1.height, n = 12, buf = new Uint8Array(n * n * 4);
+    let sum = 0, cnt = 0;
+    for (const [fx, fy] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
+      const x = Math.max(0, Math.min(w - n, Math.round(w * fx - n / 2))), y = Math.max(0, Math.min(h - n, Math.round(h * fy - n / 2)));
+      try { this.r.readRenderTargetPixels(this.o1, x, y, n, n, buf); } catch (e) { return true; }
+      for (let i = 0; i < buf.length; i += 4) { sum += buf[i]; cnt++; }
+    }
+    return sum / cnt / 255 > 0.3;
   }
 
   // start a shockwave at a point in the world (it follows the camera while it lasts)

@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.6';
+export const VERSION = '4.7';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -1480,7 +1480,14 @@ function frame(now) {
   pressed.clear();
   if (gfx === 'high') post.begin(); else { renderer.setRenderTarget(null); renderer.clear(); }
   renderer.render(scene, camera);
-  if (gfx === 'high' && game.state !== 'title') post.ao(camera);
+  if (gfx === 'high' && game.state !== 'title') {
+    post.ao(camera);
+    // a few seconds into play, check the ambient occlusion actually works on this graphics card (see post.js)
+    if (post.aoOn && game.state === 'play' && !aoWatch.sane && aoWatch.t > 3) {
+      aoWatch.sane = true;
+      if (!post.aoSane()) { post.aoOn = false; localStorage.setItem('ml_ao', '0'); console.warn('Ambient occlusion came out black here: switched off'); }
+    }
+  }
   renderer.clearDepth();
   if (game.state !== 'title') renderer.render(vmScene, vmCam);
   if (gfx === 'high') post.end(game.time, Math.min(1, hurtFlash * 0.5 + (player.alive && player.health < 25 && game.state === 'play' ? 0.25 : 0)), screenFx);
