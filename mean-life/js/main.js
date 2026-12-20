@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '4.7';
+export const VERSION = '4.8';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -553,16 +553,25 @@ if (isTouch) {
       if (t.identifier === lid) lid = null;
     }
   });
+  // the fire buttons: the right one also aims as you drag it; the left one only fires, so the right thumb
+  // can keep aiming. The gun fires while either is held.
+  const firing = new Set();
   for (const b of document.querySelectorAll('[data-act]')) {
-    const act = b.dataset.act;
+    const act = b.dataset.act, left = b.dataset.side === 'left';
     b.addEventListener('touchstart', (e) => {
       e.preventDefault(); e.stopPropagation();
-      const t = e.changedTouches[0], q = tp(t); if (act === 'fire') { lid = t.identifier; lx = q.x; ly = q.y; }
-      if (act === 'fire') input.fire = true;
+      const t = e.changedTouches[0], q = tp(t);
+      if (act === 'fire') { if (!left) { lid = t.identifier; lx = q.x; ly = q.y; } firing.add(t.identifier); input.fire = true; }
       else if (act === 'crouch') input.crouch = !input.crouch;
       else { pressed.add('T_' + act); if (act === 'jump') input.touchJump = true; }
     }, { passive: false });
-    b.addEventListener('touchend', (e) => { e.preventDefault(); if (act === 'fire') input.fire = false; if (act === 'jump') input.touchJump = false; }, { passive: false });
+    const up = (e) => {
+      e.preventDefault();
+      if (act === 'fire') { for (const t of e.changedTouches) firing.delete(t.identifier); input.fire = firing.size > 0; }
+      if (act === 'jump') input.touchJump = false;
+    };
+    b.addEventListener('touchend', up, { passive: false });
+    b.addEventListener('touchcancel', up, { passive: false });
   }
 }
 

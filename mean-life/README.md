@@ -93,7 +93,7 @@ To try it without uploading, open the game with `?portal=crazygames` (it stays o
 | E / W S A D / SPACE / R | multiplayer: get in or out of a vehicle / drive and steer / horn / get a stuck vehicle free |
 | Esc | pause (sensitivity and volume settings) |
 
-On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch. A GRAB button appears once you have the G-TETHER.
+On phones and tablets: a joystick on the left to move, drag on the right to look, plus buttons for fire, jump, duck, use, reload, swap and torch. There are two FIRE buttons: the big one on the right also aims as you drag it, and a second one up and to the right of the joystick lets your left thumb fire while your right thumb aims. A GRAB button appears once you have the G-TETHER.
 
 **Game controllers** (the Nacon MG-X Pro, Xbox and PlayStation pads, and any other controller the browser sees): connect it (Bluetooth or USB) and press any button. The touch buttons hide while you play with it, prompts show its buttons, and it rumbles with shots, hits and explosions. Its layout is shown on the title and pause screens.
 
@@ -206,6 +206,7 @@ The version is shown on the title screen and in the pause menu (`VERSION` in `js
 - **4.1**: On phones held upright (where the game is drawn sideways, as in Facebook's app), menus scroll with a swipe in the game's own up and down instead of a sideways swipe that Facebook took as "swipe the page away". The supporter pack screen was the one this broke; its preview is also smaller there.
 - **4.2**: Two new chapters finish the story: Chapter 9, Downpour (a rainy neon city at night), and Chapter 10, Apex (Halvorsen Tower and a boss fight with Marsh on its roof). Graphics: ambient occlusion (soft contact shadows; it switches itself off if the game runs slowly), edge smoothing on phones, raindrops running down the lens in the rain, and wetter, shinier floors where it's raining.
 - **4.3**: Two new multiplayer modes: Free for All and Gun Game (a new weapon with every kill, ending on the pipe wrench). New screen effects on High: speed streaks when you move fast, a heartbeat that closes the view in when you're nearly dead, and concussion after a blast close by.
+- **4.8**: a second FIRE button on phones and tablets, on the left (up and to the right of the joystick), so you can fire with your left thumb while your right thumb aims.
 - **4.7**: Fix for parts of the picture going black on some computers and the Xbox (Edge), where the graphics run on Direct3D. With ambient occlusion on, the scene is no longer drawn multisampled, as copying its depth out failed on some graphics drivers; edge smoothing does the anti-aliasing instead. The game also checks a few seconds into play that ambient occlusion really works, and switches it off for good if it comes out black. And a broken pixel can no longer be smeared by the bloom into a black patch.
 - **4.6**: More graphics: soft shadows under creatures, and on High a rim of light round their outlines and lens streaks from bright lights.
 - **4.5**: Funny music on the title screen (it can be turned off with the 🎵 Music button). Explosions have a new noise-shaped fireball; on High, creatures' eyes glow and fresh bullet holes glow hot.

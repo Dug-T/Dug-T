@@ -196,6 +196,7 @@
   .tb::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; }   /* a slightly bigger target than it looks */
   .tb.big { width: 86px; height: 86px; font-size: 15px; letter-spacing: 1px; background: rgba(255,80,40,.3); border: 2px solid rgba(255,122,61,.6); color: #ffd3b8; }
   .tb.big::before { inset: 0; }
+  .tb.big.fireL { width: 70px; height: 70px; font-size: 13px; }   /* a second fire button for the left thumb, up and right of the stick */
   #pauseBtn { position: fixed; top: 12px; right: 12px; pointer-events: auto; width: 34px; height: 34px; border-radius: 7px; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.25); color: rgba(255,255,255,.85); display: grid; place-items: center; font-size: 14px; }
   #fps { position: fixed; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); z-index: 50; font: 12px/1 monospace; color: #9fe8a0; background: rgba(0,0,0,.45); padding: 4px 6px; pointer-events: none; letter-spacing: 1px; }
   body.touch #fps { right: calc(54px + env(safe-area-inset-right)); }
@@ -319,6 +320,7 @@
   <div id="look"></div>
   <div id="joy"><div id="joyBase"><div id="knob"></div></div></div>
   <div class="tb big" data-act="fire" style="right:30px;bottom:40px">FIRE</div>
+  <div class="tb big fireL" data-act="fire" data-side="left" style="left:196px;bottom:168px">FIRE</div>
   <div class="tb" data-act="jump" style="right:132px;bottom:26px">JUMP</div>
   <div class="tb" data-act="crouch" style="right:186px;bottom:40px">DUCK</div>
   <div class="tb" data-act="use" style="right:132px;bottom:86px">USE</div>
