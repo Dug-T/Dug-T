@@ -397,14 +397,14 @@ function heal() {
   audio.play('heal');
 }
 
-const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), spheres = [];
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _aimDir = new THREE.Vector3(), spheres = [];
 function updatePlayer(dt, I) {
   if (P.dead) { wally.update(dt, { speed: 0, pitch: 0 }); return; }
   // look
   const aimK = I.aim ? 0.55 : 1;
   // aim assist for controllers: slow down when the crosshair is on a creature
   let assist = 1;
-  if (I.pad && G.hotEnemy) assist = 0.55;
+  if (I.pad && I.aim && G.assistEnemy) assist = 0.6;
   P.yaw -= (I.lookX + I.rateX * dt) * aimK * assist;
   P.pitch = clamp(P.pitch - (I.lookY + I.rateY * dt) * aimK * assist, -1.05, 0.85);
   // the muzzle settles back down after each shot
@@ -1328,12 +1328,34 @@ function tick(dt) {
   world.update(dt, G.t, camera.position, renderer.getPixelRatio());
   post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0 });
 }
+// what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
+// G.hotEnemy: a shot now would hit (red crosshair). G.assistEnemy: close to one (controller aim slows down).
+const _aimHit = { t: 0 };
+function aimCheck() {
+  G.hotEnemy = null; G.assistEnemy = null;
+  const o = camera.position, d = camera.getWorldDirection(_aimDir), tMin = camDist * 0.85, range = WEAPONS[G.weapon] && WEAPONS[G.weapon].range || 3;
+  let best = Infinity, bestNear = Infinity;
+  for (const e of G.enemies) {
+    if (e.dead || e.pos.distanceToSquared(o) > Math.min(45, range + 4) ** 2) continue;
+    e.hitSpheres(spheres);
+    for (const sp of spheres) {
+      const ox = o.x - sp.x, oy = o.y - sp.y, oz = o.z - sp.z, b = ox * d.x + oy * d.y + oz * d.z;
+      const along = -b; if (along < tMin) continue;
+      const miss = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - b * b)); // how far the ray passes from the sphere's centre
+      if (miss <= sp.r && along < best) { best = along; G.hotEnemy = e; }
+      else if (miss <= sp.r + 0.35 + along * 0.012 && along < bestNear) { bestNear = along; G.assistEnemy = e; }
+    }
+  }
+  // a wall or tree in the way means the shot would not reach it
+  if (G.hotEnemy && world.raycast(o, d, best) < best - 0.3) G.hotEnemy = null;
+  if (G.hotEnemy) G.assistEnemy = G.hotEnemy;
+  else if (G.assistEnemy && world.raycast(o, d, bestNear) < bestNear - 0.3) G.assistEnemy = null;
+}
 function simulate(dt) {
   if (G.mode !== 'title') updateCamera(Math.max(dt, 0.016));
   if (dt <= 0) { updateHUD(0.016); return; }
   // creatures
-  let tension = 0; G.hotEnemy = null;
-  const fwd = camera.getWorldDirection(_d);
+  let tension = 0;
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i];
     const dist = e.pos.distanceTo(P.pos);
@@ -1342,8 +1364,8 @@ function simulate(dt) {
     if (dist > 70 && !e.boss) continue;
     e.update(dt, Gx);
     if (!e.dead && e.alert && dist < 25) tension += e.boss ? 1 : 0.3;
-    if (!e.dead && dist < 40) { _v.set(e.pos.x - camera.position.x, e.pos.y + e.T.chest - camera.position.y, e.pos.z - camera.position.z); const l = _v.length(); const ang = (e.T.bodyR + 0.15) / l; if (_v.dot(fwd) / l > 1 - ang * ang / 2) G.hotEnemy = e; }
   }
+  aimCheck();
   updateEvents(dt);
   updateOrbs(dt);
   updateParticles(dt);
