@@ -1,0 +1,214 @@
+// Wally himself, built from the reference photo: blue suit, red forearms, the red oval chest badge
+// with "WALLY MAN" in green, a blue mask tied round the eyes, thick black specs, a pale buzz-cut and
+// stubble, and a blue cape. Every joint is a Group so he can walk, aim, stab, flinch and fall.
+import * as THREE from 'three';
+import { TEX, emblemTexture } from './textures.js';
+
+function cap(r, len, mat, seg = 12) {
+  const g = new THREE.CapsuleGeometry(r, len, 6, seg);
+  g.translate(0, -len / 2 - r * 0.4, 0); // hangs down from its pivot
+  const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
+}
+function mesh(g, mat, shadow = true) { const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; return m; }
+
+export function wallyMaterials(q) {
+  const cloth = TEX.cloth(q >= 2 ? 256 : 128);
+  const suit = new THREE.MeshPhysicalMaterial({ color: 0x1f66e0, roughness: 0.45, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x7fb0ff), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: cloth.roughnessMap });
+  cloth.normalMap.repeat.set(6, 6); cloth.roughnessMap.repeat.set(6, 6);
+  const red = new THREE.MeshPhysicalMaterial({ color: 0xe0381c, roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color(0xff9070), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
+  const skin = new THREE.MeshPhysicalMaterial({ color: 0xf0c4a8, roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color(0xff8a70), clearcoat: 0.08 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0xd9c4a0, roughness: 0.95 });
+  const stubble = new THREE.MeshStandardMaterial({ color: 0xa88566, roughness: 1, transparent: true, opacity: 0.7 });
+  const mask = new THREE.MeshPhysicalMaterial({ color: 0x1d5fd8, roughness: 0.5, sheen: 0.9, sheenColor: new THREE.Color(0x9cc4ff) });
+  const frames = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transmission: 0.9, transparent: true, opacity: 0.35, thickness: 0.002 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8 });
+  const boot = new THREE.MeshPhysicalMaterial({ color: 0x14306e, roughness: 0.35, clearcoat: 0.6 });
+  const lips = new THREE.MeshStandardMaterial({ color: 0xc06a62, roughness: 0.6 });
+  const emblem = new THREE.MeshPhysicalMaterial({ map: emblemTexture(), transparent: true, alphaTest: 0.4, roughness: 0.4, sheen: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+  const capeOut = new THREE.MeshPhysicalMaterial({ color: 0x1a55c4, roughness: 0.55, sheen: 1, sheenColor: new THREE.Color(0x6fa0ff), side: THREE.FrontSide });
+  const capeIn = new THREE.MeshPhysicalMaterial({ color: 0xc42a18, roughness: 0.6, sheen: 0.8, side: THREE.BackSide });
+  return { suit, red, skin, hair, stubble, mask, frames, lens, white, boot, lips, emblem, capeOut, capeIn };
+}
+
+export function makeGun(type) {
+  const g = new THREE.Group();
+  const steel = new THREE.MeshPhysicalMaterial({ color: 0x2a2c30, metalness: 0.9, roughness: 0.32, clearcoat: 0.3 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.4, roughness: 0.6 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x5a3420, roughness: 0.55 });
+  const chrome = new THREE.MeshPhysicalMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.15 });
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
+  if (type === 'pistol') {
+    add(new THREE.BoxGeometry(0.032, 0.04, 0.2), steel, 0, 0.03, 0.06);
+    add(new THREE.BoxGeometry(0.03, 0.1, 0.045), dark, 0, -0.03, -0.01, 0.25);
+    add(new THREE.CylinderGeometry(0.008, 0.008, 0.02, 8), dark, 0, 0.03, 0.165, Math.PI / 2);
+    g.userData.muzzle = new THREE.Vector3(0, 0.03, 0.18);
+  } else if (type === 'shotgun') {
+    const b = add(new THREE.CylinderGeometry(0.016, 0.016, 0.62, 10), steel, -0.012, 0.03, 0.26, Math.PI / 2);
+    add(b.geometry, steel, 0.012, 0.03, 0.26, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.05, 0.06, 0.18), dark, 0, 0.015, -0.02);
+    add(new THREE.BoxGeometry(0.045, 0.07, 0.3), wood, 0, -0.01, -0.22, -0.18);
+    add(new THREE.BoxGeometry(0.05, 0.04, 0.16), wood, 0, 0.0, 0.2);
+    g.userData.muzzle = new THREE.Vector3(0, 0.03, 0.58);
+  } else if (type === 'magnum') {
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 10), chrome, 0, 0.04, 0.13, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12), chrome, 0, 0.03, 0.0, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.028, 0.11, 0.045), wood, 0, -0.04, -0.04, 0.35);
+    add(new THREE.BoxGeometry(0.02, 0.02, 0.24), chrome, 0, 0.058, 0.12);
+    g.userData.muzzle = new THREE.Vector3(0, 0.04, 0.25);
+  } else if (type === 'knife') {
+    const blade = new THREE.MeshPhysicalMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.12 });
+    add(new THREE.BoxGeometry(0.006, 0.03, 0.2), blade, 0, 0, 0.12);
+    add(new THREE.BoxGeometry(0.02, 0.03, 0.1), dark, 0, 0, -0.02);
+    add(new THREE.BoxGeometry(0.05, 0.012, 0.012), steel, 0, 0, 0.025);
+    g.userData.muzzle = new THREE.Vector3(0, 0, 0.2);
+  }
+  return g;
+}
+
+export class Wally {
+  constructor(q = 2) {
+    const M = this.mats = wallyMaterials(q);
+    const root = this.root = new THREE.Group();
+    const hips = this.hips = new THREE.Group(); hips.position.y = 0.95; root.add(hips);
+    // pelvis
+    const pelvis = mesh(new THREE.SphereGeometry(0.17, 20, 14), M.suit); pelvis.scale.set(1.12, 0.62, 0.8); hips.add(pelvis);
+    // legs
+    this.legs = [-1, 1].map((s) => {
+      const thigh = new THREE.Group(); thigh.position.set(s * 0.1, -0.02, 0); hips.add(thigh);
+      thigh.add(cap(0.078, 0.32, M.suit));
+      const knee = new THREE.Group(); knee.position.y = -0.43; thigh.add(knee);
+      knee.add(cap(0.064, 0.32, M.suit));
+      const bootTop = cap(0.07, 0.14, M.boot); bootTop.position.y = -0.22; knee.add(bootTop);
+      const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24), M.boot); foot.position.set(0, -0.46, 0.05); knee.add(foot);
+      const toe = mesh(new THREE.SphereGeometry(0.056, 12, 8), M.boot); toe.scale.set(1, 0.72, 1); toe.position.set(0, -0.46, 0.16); knee.add(toe);
+      return { thigh, knee };
+    });
+    // spine + torso
+    const spine = this.spine = new THREE.Group(); spine.position.y = 0.05; hips.add(spine);
+    const torsoGeo = new THREE.CapsuleGeometry(0.2, 0.32, 8, 24); torsoGeo.translate(0, 0.27, 0);
+    const torso = mesh(torsoGeo, M.suit); torso.scale.set(1.12, 1, 0.74); spine.add(torso);
+    // belly slightly rounder, as in the photo
+    const belly = mesh(new THREE.SphereGeometry(0.19, 20, 14), M.suit); belly.scale.set(1.08, 0.9, 0.85); belly.position.set(0, 0.16, 0.025); spine.add(belly);
+    // chest badge wrapped round the front of the torso
+    const em = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 28, 1, true, -1.15, 2.3), M.emblem);
+    em.scale.set(1.15, 1, 0.8); em.position.set(0, 0.3, 0.0); spine.add(em);
+    // collar: white T-shirt neck peeking out, plus the cape's tie cord
+    const collar = mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 20), M.white); collar.rotation.x = Math.PI / 2; collar.position.set(0, 0.56, 0.0); spine.add(collar);
+    const neck = cap(0.06, 0.06, M.skin); neck.position.set(0, 0.66, 0); neck.rotation.x = 0; spine.add(neck);
+    // head
+    const head = this.head = new THREE.Group(); head.position.set(0, 0.74, 0.01); spine.add(head);
+    const skull = mesh(new THREE.SphereGeometry(0.118, 28, 22), M.skin); skull.scale.set(0.96, 1.08, 1.04); skull.position.y = 0.06; head.add(skull);
+    const jaw = mesh(new THREE.SphereGeometry(0.095, 20, 14), M.skin); jaw.scale.set(0.98, 0.8, 1); jaw.position.set(0, -0.0, 0.03); head.add(jaw);
+    const stub = mesh(new THREE.SphereGeometry(0.098, 20, 14, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48), M.stubble, false); stub.scale.set(0.98, 0.82, 1.01); stub.position.set(0, 0.005, 0.03); head.add(stub);
+    const hair = mesh(new THREE.SphereGeometry(0.124, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.45), M.hair); hair.scale.set(0.97, 1.05, 1.06); hair.position.set(0, 0.07, -0.006); hair.rotation.x = -0.25; head.add(hair);
+    for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(0.028, 10, 8), M.skin); ear.scale.set(0.45, 1, 0.8); ear.position.set(s * 0.112, 0.05, 0.0); head.add(ear); }
+    const nose = mesh(new THREE.SphereGeometry(0.022, 10, 8), M.skin); nose.scale.set(0.9, 1, 1.2); nose.position.set(0, 0.04, 0.122); head.add(nose);
+    const mouth = mesh(new THREE.SphereGeometry(0.022, 10, 6), M.lips, false); mouth.scale.set(1.5, 0.42, 0.5); mouth.position.set(0, -0.005, 0.11); head.add(mouth);
+    // the blue mask band tied round the eyes, with its tails at the back
+    const band = mesh(new THREE.CylinderGeometry(0.125, 0.123, 0.07, 30, 1, true), M.mask); band.scale.set(0.98, 1, 1.07); band.position.set(0, 0.085, 0.002); head.add(band);
+    const bandFront = mesh(new THREE.SphereGeometry(0.127, 24, 8, -Math.PI * 0.35, Math.PI * 0.7, Math.PI * 0.4, Math.PI * 0.2), M.mask); bandFront.scale.set(0.98, 1.08, 1.08); bandFront.position.set(0, 0.06, 0); head.add(bandFront);
+    const knot = mesh(new THREE.SphereGeometry(0.028, 10, 8), M.mask); knot.position.set(0, 0.085, -0.13); head.add(knot);
+    this.tails = [-1, 1].map((s) => { const t = new THREE.Group(); t.position.set(s * 0.015, 0.08, -0.14); const m = mesh(new THREE.BoxGeometry(0.035, 0.18, 0.008), M.mask); m.position.y = -0.09; t.add(m); t.rotation.z = s * 0.15; head.add(t); return t; });
+    // thick black specs over the mask
+    const glasses = new THREE.Group(); glasses.position.set(0, 0.085, 0.128); head.add(glasses);
+    for (const s of [-1, 1]) {
+      const rim = mesh(new THREE.TorusGeometry(0.03, 0.0065, 8, 20), M.frames); rim.scale.set(1.2, 0.85, 1); rim.position.x = s * 0.045; glasses.add(rim);
+      const ln = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), M.lens); ln.scale.set(1.2, 0.85, 1); ln.position.set(s * 0.045, 0, 0.002); glasses.add(ln);
+      const arm = mesh(new THREE.BoxGeometry(0.006, 0.008, 0.13), M.frames); arm.position.set(s * 0.083, 0.004, -0.065); glasses.add(arm);
+    }
+    const bridge = mesh(new THREE.BoxGeometry(0.03, 0.007, 0.007), M.frames); bridge.position.y = 0.006; glasses.add(bridge);
+    // arms: blue upper arm, red sleeve forearm, bare hands
+    this.arms = [-1, 1].map((s) => {
+      const sh = new THREE.Group(); sh.position.set(s * 0.255, 0.5, 0); spine.add(sh);
+      const ball = mesh(new THREE.SphereGeometry(0.075, 14, 10), M.suit); sh.add(ball);
+      sh.add(cap(0.058, 0.22, M.suit));
+      const el = new THREE.Group(); el.position.y = -0.31; sh.add(el);
+      el.add(cap(0.054, 0.2, M.red));
+      const cuff = mesh(new THREE.TorusGeometry(0.052, 0.012, 6, 14), M.red); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.26; el.add(cuff);
+      const hand = new THREE.Group(); hand.position.y = -0.31; el.add(hand);
+      const palm = mesh(new THREE.SphereGeometry(0.045, 12, 10), M.skin); palm.scale.set(0.8, 1.15, 0.6); hand.add(palm);
+      const thumb = mesh(new THREE.CapsuleGeometry(0.014, 0.03, 4, 6), M.skin); thumb.position.set(-s * 0.03, 0.0, 0.025); thumb.rotation.z = s * 0.6; hand.add(thumb);
+      return { sh, el, hand };
+    });
+    // cape: hangs from the shoulders, its cloth waved in update()
+    const capeGeo = new THREE.PlaneGeometry(0.46, 0.82, 8, 14); capeGeo.translate(0, -0.41, 0);
+    this.capeGeo = capeGeo; this.capeBase = capeGeo.attributes.position.array.slice();
+    const cape = this.cape = new THREE.Group(); cape.position.set(0, 0.56, -0.15); spine.add(cape);
+    const co = mesh(capeGeo, M.capeOut); co.rotation.y = Math.PI; cape.add(co);
+    const ci = mesh(capeGeo, M.capeIn); ci.rotation.y = Math.PI; cape.add(ci);
+    // weapons, hidden until drawn
+    this.guns = {};
+    for (const t of ['pistol', 'shotgun', 'magnum', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
+    this.weapon = null;
+    this.phase = 0; this.t = 0; this.dead = 0; this.hurt = 0; this.swing = 0; this.recoil = 0; this.reload = 0;
+    root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  }
+  setWeapon(name) { for (const k in this.guns) this.guns[k].visible = k === name; this.weapon = name; }
+  muzzleWorld(out) { const g = this.guns[this.weapon]; if (!g) return out.set(0, 0, 0); return g.localToWorld(out.copy(g.userData.muzzle)); }
+  // s: { speed (m/s), sprint, aim, pitch (rad, up +), turn, crouch }
+  update(dt, s) {
+    this.t += dt;
+    const sp = Math.min(s.speed, 7), moving = sp > 0.2;
+    this.phase += dt * (moving ? 2.2 + sp * 1.25 : 0);
+    const P = this.phase, amp = Math.min(1, sp / 4) * (s.sprint ? 0.95 : 0.6);
+    const L = this.legs, A = this.arms;
+    L[0].thigh.rotation.x = Math.sin(P) * amp; L[1].thigh.rotation.x = -Math.sin(P) * amp;
+    L[0].knee.rotation.x = Math.max(0, -Math.cos(P)) * amp * 1.3 + 0.05; L[1].knee.rotation.x = Math.max(0, Math.cos(P)) * amp * 1.3 + 0.05;
+    const bob = moving ? Math.abs(Math.sin(P)) * 0.035 * amp : Math.sin(this.t * 1.6) * 0.006;
+    this.hips.position.y = 0.95 - 0.02 * amp + bob;
+    this.spine.rotation.x = (s.sprint && moving ? 0.22 : moving ? 0.07 : 0) + (s.aim ? 0.04 : 0);
+    this.spine.rotation.y = s.aim ? 0.35 : Math.sin(P) * 0.08 * amp;
+    this.head.rotation.y = s.aim ? -0.32 : 0;
+    this.head.rotation.x = -(s.pitch || 0) * 0.5;
+    this.recoil = Math.max(0, this.recoil - dt * 6);
+    this.swing = Math.max(0, this.swing - dt * 3.2);
+    this.reload = Math.max(0, this.reload - dt);
+    if (this.swing > 0) {
+      // knife slash, right to left
+      const k = 1 - this.swing;
+      A[1].sh.rotation.set(-1.3 + Math.sin(k * Math.PI) * 0.3, 0, 0.9 - k * 2.2);
+      A[1].el.rotation.set(-0.5, 0, 0);
+      A[0].sh.rotation.set(-0.3, 0, -0.25); A[0].el.rotation.set(-0.6, 0, 0);
+      this.spine.rotation.y = 0.5 - k * 1.0;
+    } else if (s.aim) {
+      const p = s.pitch || 0, r = this.recoil;
+      A[1].sh.rotation.set(-Math.PI / 2 - p - r * 0.35, -0.35, 0); A[1].el.rotation.set(-r * 0.25, 0, 0);
+      const two = this.weapon === 'shotgun';
+      A[0].sh.rotation.set(-Math.PI / 2 - p + (two ? 0.15 : 0.05), 0.9, 0); A[0].el.rotation.set(two ? -0.25 : -0.5, 0, 0);
+      A[1].hand.rotation.set(0, 0, 0);
+    } else if (this.reload > 0) {
+      A[1].sh.rotation.set(-0.9, -0.3, 0); A[1].el.rotation.set(-0.9, 0, 0);
+      A[0].sh.rotation.set(-0.7 - Math.sin(this.t * 14) * 0.15, 0.5, 0); A[0].el.rotation.set(-1.2, 0, 0);
+    } else {
+      const sw = Math.sin(P) * amp * 0.9;
+      const ready = this.weapon && this.weapon !== 'knife';
+      A[0].sh.rotation.set(-sw, 0, -0.08); A[0].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0);
+      if (ready) { A[1].sh.rotation.set(-0.55, -0.2, 0.05); A[1].el.rotation.set(-0.6, 0, 0); }
+      else { A[1].sh.rotation.set(sw, 0, 0.08); A[1].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0); }
+      A[1].hand.rotation.set(ready ? 0.5 : 0, 0, 0);
+    }
+    // hurt flinch
+    this.hurt = Math.max(0, this.hurt - dt * 3);
+    this.spine.rotation.x -= this.hurt * 0.35;
+    // cape physics-ish: blows back with speed, ripples
+    const pos = this.capeGeo.attributes.position, B = this.capeBase, wind = 0.1 + sp * 0.09;
+    for (let i = 0; i < pos.count; i++) {
+      const x = B[i * 3], y = B[i * 3 + 1], d = -y; // 0 at shoulders, ~1 at hem
+      const wave = Math.sin(this.t * 6 + d * 5 + x * 3) * 0.035 * d * (0.4 + sp * 0.2);
+      pos.array[i * 3 + 2] = B[i * 3 + 2] + d * d * wind + wave; // +z is behind him (the mesh is turned round)
+      pos.array[i * 3 + 1] = y + d * d * wind * 0.25;
+      pos.array[i * 3] = x * (1 + d * 0.25);
+    }
+    pos.needsUpdate = true; this.capeGeo.computeVertexNormals();
+    this.cape.rotation.x = 0.12 + Math.min(0.5, sp * 0.05);
+    for (const t of this.tails) t.rotation.x = 0.4 + sp * 0.08 + Math.sin(this.t * 7 + t.position.x * 50) * 0.15;
+    // dying: crumple backwards
+    if (this.dead > 0) {
+      this.dead = Math.min(1, this.dead + dt * 1.4);
+      const d = this.dead;
+      this.root.children[0].rotation.x = -d * 1.45; this.hips.position.y = 0.95 - d * 0.75;
+      A[0].sh.rotation.set(-2.6 * d, 0, -0.5); A[1].sh.rotation.set(-2.6 * d, 0, 0.5);
+    } else this.root.children[0].rotation.x = 0;
+  }
+}

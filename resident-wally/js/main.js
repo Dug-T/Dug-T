@@ -1,0 +1,1353 @@
+// RESIDENT WALLY — a survival-horror adventure in the snowbound village of Grimhollow.
+// Pip has been snatched from Wally's car on the mountain pass. To reach the Hollow Queen's Spire,
+// Wally must gather four Sigil Masks from the graveyard, the mill, the chapel and the manor.
+import * as THREE from 'three';
+import { VERSION } from './version.js';
+import { World, ground, L, BOUNDS, PATHS } from './world.js';
+import { Wally, makeGun } from './wally.js';
+import { Enemy, TYPES, turn } from './enemies.js';
+import { Audio } from './audio.js';
+import { Input, Touch } from './input.js';
+import { Post } from './post.js';
+import { glowTexture, smokeTexture, setAniso } from './textures.js';
+
+const $ = (id) => document.getElementById(id);
+const PI = Math.PI, TAU = PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+// ---------------------------------------------------------------- settings & save
+const SKEY = 'rw-settings', SAVE = 'rw-save';
+const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true };
+let S = { ...DEF };
+try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
+if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
+const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} };
+const readSave = () => { try { return JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { return null; } };
+
+// ---------------------------------------------------------------- data
+const ITEMS = {
+  pAmmo: { name: 'Pistol Rounds', icon: '🔸', desc: 'Ammunition for the W-9 Pistol.' },
+  shells: { name: 'Shotgun Shells', icon: '🟥', desc: 'Buckshot for the Scattergun.' },
+  mAmmo: { name: 'Magnum Rounds', icon: '🟨', desc: 'Heavy rounds for the Hand Cannon.' },
+  tonic: { name: 'Herbal Tonic', icon: '🧪', desc: 'Restores half of your health. [H] / [LB] to drink.', use: 'heal' },
+  herb: { name: 'Snowbell Herb', icon: '🌿', desc: 'A hardy mountain herb. Eat it for a little health, or mix with Grain Spirit for a Tonic.', use: 'herb' },
+  spirit: { name: 'Grain Spirit', icon: '🍶', desc: 'Strong enough to strip paint. Used for crafting Tonics.' },
+  powder: { name: 'Gunpowder', icon: '⚫', desc: 'Crafting material for ammunition.' },
+  scrap: { name: 'Metal Scrap', icon: '🔩', desc: 'Crafting material for ammunition.' },
+  crank: { name: 'Gate Crank', icon: '⚙️', desc: 'An iron crank handle. It fits the winch at the village gate.', key: 1 },
+  chapelKey: { name: 'Chapel Key', icon: '🗝️', desc: 'A heavy iron key with a bell on its bow.', key: 1 },
+  manorKey: { name: 'Manor Key', icon: '🔑', desc: 'A gilded key engraved with a crown.', key: 1 },
+  gear: { name: 'Iron Gear', icon: '⚙️', desc: 'A cog from the mill\'s gearbox.', key: 1 },
+  sorrow: { name: 'Mask of Sorrow', icon: '🎭', desc: 'A pale weeping mask taken from the crypt.', key: 1, mask: 1 },
+  toil: { name: 'Mask of Toil', icon: '🎭', desc: 'A soot-black mask from the mill.', key: 1, mask: 1 },
+  song: { name: 'Mask of Song', icon: '🎭', desc: 'A blue mask with an open singing mouth, from the chapel.', key: 1, mask: 1 },
+  pride: { name: 'Mask of Pride', icon: '🎭', desc: 'A gold crowned mask torn from the Bone Baron.', key: 1, mask: 1 },
+  moonstone: { name: 'Moonstone', icon: '💎', desc: 'Treasure. Old Mags will pay well for it.', sell: 300 },
+  locket: { name: 'Silver Locket', icon: '📿', desc: 'Treasure. Inside: a picture of a family of five.', sell: 450 },
+  goblet: { name: 'Gilded Goblet', icon: '🏆', desc: 'Treasure from the manor.', sell: 700 },
+  ruby: { name: 'Blood Ruby', icon: '♦️', desc: 'Treasure. It is warm to the touch.', sell: 1000 },
+  shotgun: { name: 'Scattergun', icon: '🔫', desc: 'Weapon.', key: 1 },
+  magnum: { name: 'Hand Cannon', icon: '🔫', desc: 'Weapon.', key: 1 },
+};
+const WEAPONS = {
+  pistol: { name: 'W-9 Pistol', ammo: 'pAmmo', mag: 10, rate: 0.24, reload: 1.5, dmg: 25, pellets: 1, spread: 0.008, knock: 0.15, range: 90, sfx: 'pistol', recoil: 0.03 },
+  shotgun: { name: 'Scattergun', ammo: 'shells', mag: 4, rate: 0.95, reload: 2.4, dmg: 17, pellets: 9, spread: 0.06, knock: 0.11, range: 24, sfx: 'shotgun', recoil: 0.09 },
+  magnum: { name: 'Hand Cannon', ammo: 'mAmmo', mag: 6, rate: 0.8, reload: 2.6, dmg: 160, pellets: 1, spread: 0.003, knock: 1.2, range: 110, sfx: 'magnum', recoil: 0.15 },
+  knife: { name: 'Combat Knife', dmg: 22, rate: 0.45 },
+};
+const WORDER = ['pistol', 'shotgun', 'magnum', 'knife'];
+const RECIPES = [
+  { out: 'tonic', n: 1, need: { herb: 1, spirit: 1 } },
+  { out: 'pAmmo', n: 10, need: { powder: 1, scrap: 1 } },
+  { out: 'shells', n: 3, need: { powder: 2, scrap: 1 } },
+  { out: 'mAmmo', n: 2, need: { powder: 3, scrap: 2 }, req: 'magnum' },
+];
+const SHOP = [
+  { id: 'pAmmo', n: 10, price: 70 }, { id: 'shells', n: 4, price: 120 }, { id: 'mAmmo', n: 3, price: 260, req: 'magnum' }, { id: 'tonic', n: 1, price: 220 },
+  { id: 'powder', n: 1, price: 50 }, { id: 'scrap', n: 1, price: 40 },
+  { id: 'magnum', n: 1, price: 1500, weapon: 1, once: 1 },
+  { up: 'pDmg', name: 'Pistol: Power +25%', price: 400, max: 3 }, { up: 'pMag', name: 'Pistol: Bigger Magazine (+5)', price: 350, max: 2 },
+  { up: 'sDmg', name: 'Scattergun: Power +25%', price: 600, max: 2, req: 'shotgun' }, { up: 'vest', name: 'Wally Vest: Max Health +25', price: 700, max: 2 },
+];
+const NOTES = {
+  car: ['Road Map', 'A pencil line runs over the pass. Circled, in Pip\'s handwriting: <i>GRIMHOLLOW — REAL SNOW!!</i><br><br>The back door of the car hangs open. Small footprints in the snow, and big ones beside them... dragging.', 'Wally'],
+  hut: ['Woodcutter\'s Note', 'The gate stays SHUT after dark. I\'ve taken the winch crank in with me, it\'s on the chopping block.<br><br>If you\'re reading this and the bell is ringing, don\'t open it. They come out when the bell rings.', 'Aldous'],
+  grave: ['Weathered Epitaph', 'HERE LIES A FAMILY.<br><br>Light their candles in the order they came to Grimhollow:<br>the father led the way, his wife behind him.<br>Their first son was born that winter,<br>then a daughter,<br>and last of all, the youngest boy.', ''],
+  mural: ['Chapel Mural', 'THE WOLF SANG FIRST,<br>THE MOON ROSE AFTER,<br>AND THE CROWN FELL LAST.<br><br><i>Three bells hang in the frame outside, each carved with a sign.</i>', ''],
+  altar: ['The Altar', 'Four faces sealed the Queen\'s door:<br><b>Sorrow</b>, <b>Toil</b>, <b>Song</b> and <b>Pride</b>.<br><br>Return the faces, and the Spire will open.', ''],
+};
+const DIFF = [{ name: 'Casual', dmg: 0.6, hp: 0.75, loot: 1.4 }, { name: 'Standard', dmg: 1, hp: 1, loot: 1 }, { name: 'Nightmare', dmg: 1.5, hp: 1.3, loot: 0.75 }];
+
+// ---------------------------------------------------------------- renderer & scene
+const container = $('game');
+const renderer = new THREE.WebGLRenderer({ antialias: S.q >= 2, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, S.q >= 3 ? 2 : S.q >= 2 ? 1.5 : 1));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = S.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+setAniso(Math.min(renderer.capabilities.getMaxAnisotropy(), S.q >= 3 ? 16 : 8));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, 0.08, 1200);
+const audio = new Audio(); audio.vol = { master: S.master, music: S.music, sfx: S.sfx };
+const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens = S.padSens; input.invertY = S.invertY; input.rumbleOn = S.rumble;
+if ('ontouchstart' in window) input.touch = new Touch(document.body);
+let world, wally, post;
+
+// ---------------------------------------------------------------- game state
+const G = {
+  mode: 'loading', t: 0, diff: 1, flags: {}, inv: {}, up: {}, crowns: 0, stats: { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 },
+  enemies: [], pickups: [], parts: [], orbs: [], tracers: [], decals: [], anims: [], subs: [],
+  player: { pos: new THREE.Vector3(), yaw: PI, pitch: -0.1, model: PI, hp: 100, maxHp: 100, stam: 1, dead: false, sprinting: false, crouch: false, light: true, vel: new THREE.Vector3(), hurtT: 0, inv: 0 },
+  weapon: 'pistol', mag: { pistol: 10, shotgun: 4, magnum: 6 }, fireT: 0, reloadT: 0, healT: 0, knifeT: 0, aimT: 0, aimHold: 0, spread: 0, shake: 0, flash: 0, hurtFx: 0,
+  boss: null, siegeT: 0, objFlash: 0, puzzle: { graves: [], bells: [] }, spawnT: 5, msgT: 0,
+};
+const P = G.player;
+
+// ---------------------------------------------------------------- loading
+async function load() {
+  const bar = $('loadbar').firstChild, txt = $('loadtxt');
+  const step = async (t, p) => { txt.textContent = t; bar.style.width = p + '%'; await frame(); await frame(); };
+  await step('PAINTING THE VILLAGE', 10);
+  world = new World(scene, S.q, renderer);
+  await step('SEWING WALLY\'S CAPE', 60);
+  wally = new Wally(S.q); scene.add(wally.root);
+  wally.setWeapon('pistol');
+  buildPlayerLights();
+  buildMags();
+  await step('LIGHTING THE FIRES', 80);
+  post = new Post(renderer, scene, camera, S.q);
+  onResize();
+  // compile shaders up front so the first fight doesn't stutter
+  const warm = [new Enemy('hollowed', S.q), new Enemy('howler', S.q), new Enemy('brute', S.q)];
+  for (const e of warm) { e.root.position.set(0, -50, 0); scene.add(e.root); }
+  P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z);
+  camera.position.set(0, 10, 40); camera.lookAt(0, 2, 0);
+  try { renderer.compile(scene, camera); } catch (e) {}
+  for (const e of warm) scene.remove(e.root);
+  await step('READY', 100);
+  $('loading').classList.add('hidden');
+  showTitle();
+  requestAnimationFrame(loop);
+}
+
+// ---------------------------------------------------------------- lights that follow Wally
+let flashlight, muzzleLight, muzzleSprite, fill, titleSpot;
+function buildPlayerLights() {
+  flashlight = new THREE.SpotLight(0xfff4e0, 55, 32, 0.42, 0.55, 1.6);
+  flashlight.castShadow = S.q >= 2; flashlight.shadow.mapSize.set(S.q >= 3 ? 1024 : 512, S.q >= 3 ? 1024 : 512); flashlight.shadow.bias = -0.0005; flashlight.shadow.camera.near = 0.3;
+  scene.add(flashlight); scene.add(flashlight.target);
+  muzzleLight = new THREE.PointLight(0xffb060, 0, 12, 2); scene.add(muzzleLight);
+  muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  muzzleSprite.scale.setScalar(0.6); muzzleSprite.visible = false; scene.add(muzzleSprite);
+  // a faint fill so Wally never vanishes into the dark
+  const rim = new THREE.PointLight(0x8090c0, 2.5, 5, 2); rim.position.set(0, 2.2, -1); wally.root.add(rim);
+  // a soft fill from over the camera, like a film's key light on the hero
+  fill = new THREE.PointLight(0xc8d4ff, 14, 8, 2); scene.add(fill);
+  // a warm spotlight for the title-screen portrait
+  titleSpot = new THREE.SpotLight(0xffe2c0, 0, 14, 0.5, 0.6, 1.2); scene.add(titleSpot); scene.add(titleSpot.target);
+}
+// Old Mags, the travelling tinker, and her cart
+let mags;
+function buildMags() {
+  const g = new THREE.Group();
+  const cloak = new THREE.MeshPhysicalMaterial({ color: 0x2a2620, roughness: 1, sheen: 0.5 }), skin = new THREE.MeshStandardMaterial({ color: 0xc9a48a, roughness: 0.8 }), wood = world.M.planks, cloth = new THREE.MeshStandardMaterial({ color: 0x5a1a1a, roughness: 1, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 12), cloak); body.position.y = 0.75; g.add(body);
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), cloak); hood.position.set(0, 1.5, 0.1); hood.scale.set(1, 1.1, 1.1); g.add(hood);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); face.position.set(0, 1.45, 0.24); g.add(face);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 6), skin); nose.rotation.x = PI / 2; nose.position.set(0, 1.44, 0.4); g.add(nose);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe0a0 })); e.position.set(s * 0.05, 1.49, 0.37); g.add(e); }
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 6), wood); stick.position.set(0.45, 0.95, 0.2); g.add(stick);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 })); lamp.position.set(0.45, 1.75, 0.3); g.add(lamp);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(2.2); glow.position.copy(lamp.position); g.add(glow);
+  const ml = new THREE.PointLight(0xffa040, 8, 10, 2); ml.position.set(0.45, 1.8, 0.5); g.add(ml);
+  // the cart
+  const cart = new THREE.Group(); cart.position.set(-1.8, 0, -0.6); g.add(cart);
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 2.6), wood); bed.position.y = 0.9; cart.add(bed);
+  const canopy = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.6, 12, 1, true, 0, PI), cloth); canopy.rotation.set(PI / 2, 0, PI / 2); canopy.rotation.order = 'ZXY'; canopy.position.y = 1.35; cart.add(canopy);
+  for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 14), wood); w.rotation.z = PI / 2; w.position.set(s * 0.95, 0.45, z); cart.add(w); }
+  for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshPhysicalMaterial({ color: [0x40a060, 0x8040a0, 0xc08030][i % 3], transmission: 0.5, roughness: 0.1 })); j.position.set(-0.6 + i * 0.24, 1.42, 1.32); cart.add(j); }
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  g.position.set(L.tinker.x, ground(L.tinker.x, L.tinker.z), L.tinker.z); g.rotation.y = 0.6; g.visible = false;
+  scene.add(g); mags = g;
+}
+
+// ---------------------------------------------------------------- inventory helpers
+const has = (k, n = 1) => (G.inv[k] || 0) >= n;
+const add = (k, n = 1) => { G.inv[k] = (G.inv[k] || 0) + n; };
+const take = (k, n = 1) => { G.inv[k] = Math.max(0, (G.inv[k] || 0) - n); if (!G.inv[k]) delete G.inv[k]; };
+const ownsWeapon = (w) => w === 'pistol' || w === 'knife' || has(w);
+const magSize = (w) => WEAPONS[w].mag + (w === 'pistol' ? (G.up.pMag || 0) * 5 : 0);
+const dmgMul = (w) => 1 + (w === 'pistol' ? (G.up.pDmg || 0) : w === 'shotgun' ? (G.up.sDmg || 0) : 0) * 0.25;
+
+// ---------------------------------------------------------------- objectives
+function objective() {
+  const F = G.flags;
+  if (!F.crank && !F.gateOpen) return F.sawGate ? ['The winch has no crank. Search the woodcutter\'s hut in the woods.', L.hut] : ['Follow the tracks to the village.', { x: 0, z: L.gateZ + 3 }];
+  if (!F.gateOpen) return ['Fit the crank to the gate winch.', L.winch];
+  if (!F.siegeDone) return F.siege ? ['SURVIVE until the bell stops ringing.', null] : ['Find Pip. Head into the village.', L.square];
+  if (!F.metMags) return ['Someone with a lantern is waiting in the square.', L.tinker];
+  const masks = ['sorrow', 'toil', 'song', 'pride'];
+  const placed = masks.filter((m) => F['placed_' + m]).length;
+  if (placed === 4) {
+    if (!F.queenDead) return ['Climb to the Spire and save Pip.', L.arena];
+    return ['Free Pip from the cage.', L.cage];
+  }
+  const carry = masks.filter((m) => has(m)).length;
+  if (carry && carry + placed === 4) return ['Place the four masks on the altar.', L.altar];
+  // pick the nearest unfinished lead
+  const leads = [];
+  if (!F.got_sorrow) leads.push([F.graveSolved ? 'Take the Mask of Sorrow from the crypt.' : 'Graveyard: light the family\'s candles in the right order.', F.graveSolved ? L.crypt : L.grave]);
+  if (!F.got_toil) leads.push([!has('gear') && !F.gearPlaced ? 'Mill: find a gear to fix the water wheel.' : !F.gearPlaced ? 'Fit the Iron Gear to the mill\'s gearbox.' : 'Take the Mask of Toil from the mill.', !has('gear') && !F.gearPlaced ? L.shed : !F.gearPlaced ? L.gearbox : L.mill]);
+  if (!F.got_song) leads.push([!has('chapelKey') && !F.chapelOpen ? 'The chapel is locked. The graveyard may hold its key.' : !F.chapelOpen ? 'Unlock the chapel.' : !F.bellsSolved ? 'Ring the three bells in the order the mural tells.' : 'Take the Mask of Song from the lectern.', !has('chapelKey') && !F.chapelOpen ? L.grave : !F.chapelOpen ? { x: L.chapel.x, z: L.chapel.z + 10 } : !F.bellsSolved ? L.bells : L.chapel]);
+  if (!F.got_pride) leads.push([!has('manorKey') && !F.manorOpen ? 'The manor gate is locked. Its key is kept in the chapel.' : !F.manorOpen ? 'Unlock the manor gate.' : 'Defeat the master of the manor.', !has('manorKey') && !F.manorOpen ? L.chapel : L.manorGate]);
+  if (carry) leads.push(['Place the masks you carry on the altar.', L.altar]);
+  if (!leads.length) return ['Place the masks on the altar.', L.altar];
+  leads.sort((a, b) => Math.hypot(a[1].x - P.pos.x, a[1].z - P.pos.z) - Math.hypot(b[1].x - P.pos.x, b[1].z - P.pos.z));
+  return [leads[0][0] + (leads.length > 1 ? `  (${4 - placed - carry} masks left)` : ''), leads[0][1]];
+}
+function setFlag(k, v = true) { G.flags[k] = v; G.objFlash = 5; }
+
+// ---------------------------------------------------------------- pickups
+const PICK_MESH = {};
+function pickMesh(kind) {
+  const g = new THREE.Group();
+  const gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b040, metalness: 1, roughness: 0.25 }), iron = world.M.metal;
+  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
+  let col = 0xffe0a0;
+  switch (kind) {
+    case 'crowns': for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 14), gold, (i % 2) * 0.05, i * 0.022, 0); col = 0xffd060; break;
+    case 'pAmmo': add(new THREE.BoxGeometry(0.2, 0.12, 0.14), new THREE.MeshStandardMaterial({ color: 0x6a6a30, roughness: 0.6 })); col = 0xffd090; break;
+    case 'shells': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.4 }), i * 0.07 - 0.07, 0.07, 0); col = 0xff8070; break;
+    case 'mAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), gold); col = 0xffe070; break;
+    case 'herb': for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.05, 0.3, 4), new THREE.MeshStandardMaterial({ color: 0x40a040, emissive: 0x104010 }), Math.cos(i * 1.3) * 0.06, 0.15, Math.sin(i * 1.3) * 0.06, Math.cos(i) * 0.3, Math.sin(i) * 0.3); col = 0x60ff80; break;
+    case 'spirit': add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 10), new THREE.MeshPhysicalMaterial({ color: 0xd0e0ff, transmission: 0.7, roughness: 0.05 }), 0, 0.11); add(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), world.M.planks, 0, 0.26); col = 0xa0c0ff; break;
+    case 'tonic': add(new THREE.SphereGeometry(0.09, 12, 10), new THREE.MeshStandardMaterial({ color: 0x30c060, emissive: 0x108030, emissiveIntensity: 1.5, transparent: true, opacity: 0.85 }), 0, 0.09); add(new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), world.M.planks, 0, 0.2); col = 0x60ff90; break;
+    case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
+    case 'scrap': for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.1, 0.03, 0.06), iron, i * 0.05, 0.02 + i * 0.03, 0, 0, i); col = 0xc0c8d0; break;
+    case 'crank': add(new THREE.BoxGeometry(0.05, 0.4, 0.05), world.M.iron, 0, 0.2); add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), world.M.planks, 0.08, 0.4, 0, 0, PI / 2); col = 0xffe0a0; break;
+    case 'chapelKey': case 'manorKey': add(new THREE.TorusGeometry(0.06, 0.015, 6, 12), gold, 0, 0.2, 0); add(new THREE.BoxGeometry(0.025, 0.25, 0.025), gold, 0, 0.05, 0); add(new THREE.BoxGeometry(0.06, 0.03, 0.02), gold, 0.03, -0.05, 0); col = 0xffe070; break;
+    case 'gear': { const m = world.gearMesh(); m.scale.setScalar(0.5); m.position.y = 0.25; g.add(m); col = 0xd0d8e0; break; }
+    case 'sorrow': case 'toil': case 'song': case 'pride': { const m = maskMesh(kind); m.position.y = 0.25; g.add(m); col = { sorrow: 0xd0e0ff, toil: 0xff9050, song: 0x60a0ff, pride: 0xffd040 }[kind]; break; }
+    case 'shotgun': case 'magnum': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
+    default: add(new THREE.OctahedronGeometry(0.1), new THREE.MeshPhysicalMaterial({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, transmission: kind === 'moonstone' || kind === 'ruby' ? 0.6 : 0, emissive: kind === 'ruby' ? 0x400000 : 0 }), 0, 0.15); col = 0xffffff;
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.9); s.position.y = 0.15; g.add(s); g.userData.glow = s;
+  return g;
+}
+function maskMesh(kind) {
+  const col = { sorrow: 0xe8eef8, toil: 0x222020, song: 0x2858b8, pride: 0xd9a63a }[kind];
+  const g = new THREE.Group(), m = new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.3, metalness: kind === 'pride' ? 1 : 0.1, clearcoat: 0.8 });
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14, 0, PI * 2, 0, PI * 0.62), m); face.rotation.x = PI / 2; face.scale.set(0.85, 1, 1.15); g.add(face);
+  const dark = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), dark); e.scale.set(1.4, kind === 'sorrow' ? 1.6 : 0.8, 0.4); e.position.set(s * 0.07, 0.04, 0.16); g.add(e); }
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), dark); mouth.scale.set(kind === 'song' ? 0.8 : 1.4, kind === 'song' ? 1.2 : 0.35, 0.4); mouth.position.set(0, -0.09, 0.17); g.add(mouth);
+  if (kind === 'pride') for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 4), m); sp.position.set(-0.1 + i * 0.05, 0.22, 0.05); g.add(sp); }
+  if (kind === 'sorrow') for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.1, 0.01), new THREE.MeshBasicMaterial({ color: 0x4060a0 })); t.position.set(s * 0.07, -0.04, 0.185); g.add(t); }
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.012, 6, 24), new THREE.MeshPhysicalMaterial({ color: 0xc09030, metalness: 1, roughness: 0.3 })); trim.scale.set(0.85, 1.15, 1); trim.position.z = 0.02; g.add(trim);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+function spawnPickup(kind, n, x, z, opts = {}) {
+  const m = pickMesh(kind), y = opts.y != null ? opts.y : ground(x, z) + 0.15;
+  m.position.set(x, y, z); scene.add(m);
+  const p = { kind, n, mesh: m, x, z, y, id: opts.id, auto: !ITEMS[kind] || !ITEMS[kind].key && !opts.manual, t: Math.random() * 6, vy: opts.pop ? 3 : 0 };
+  G.pickups.push(p); return p;
+}
+// hand-placed items around the village (each only once)
+const PLACED = [
+  { id: 'crank', kind: 'crank', n: 1, at: () => world.dyn.crankSpot, cond: () => !G.flags.crank && !G.flags.gateOpen },
+  { id: 'h1', kind: 'herb', n: 1, x: -6, z: 88 }, { id: 'h2', kind: 'tonic', n: 1, x: -16.5, z: 81 }, { id: 'tr1', kind: 'moonstone', n: 1, x: -15, z: 83.5 },
+  { id: 'a1', kind: 'pAmmo', n: 10, x: 8, z: 92 }, { id: 'a2', kind: 'pAmmo', n: 10, x: -3, z: 66 },
+  { id: 'h3', kind: 'herb', n: 1, x: -26, z: 36 }, { id: 'h4', kind: 'herb', n: 1, x: 30, z: 40 }, { id: 's1', kind: 'spirit', n: 1, x: -12, z: 47 }, { id: 's2', kind: 'spirit', n: 1, x: 22, z: -3 },
+  { id: 'p1', kind: 'powder', n: 1, x: 12, z: 30 }, { id: 'p2', kind: 'scrap', n: 1, x: -20, z: 22 }, { id: 'p3', kind: 'powder', n: 1, x: 50, z: 30 }, { id: 'p4', kind: 'scrap', n: 1, x: -44, z: 4 },
+  { id: 'tr2', kind: 'locket', n: 1, x: -70, z: 22 }, { id: 'tr3', kind: 'goblet', n: 1, x: 27, z: -40 }, { id: 'tr4', kind: 'ruby', n: 1, x: 14, z: -110 }, { id: 'tr5', kind: 'moonstone', n: 1, x: 61, z: 1, },
+  { id: 'h5', kind: 'herb', n: 1, x: -34, z: -48 }, { id: 'h6', kind: 'tonic', n: 1, x: 44, z: 34 }, { id: 'h7', kind: 'herb', n: 1, x: -6, z: -86 }, { id: 'h8', kind: 'tonic', n: 1, x: 6, z: -86 },
+  { id: 'a3', kind: 'shells', n: 4, x: -56, z: 20 }, { id: 'a4', kind: 'pAmmo', n: 10, x: -27, z: -38 }, { id: 'a5', kind: 'shells', n: 4, x: 30, z: -36 }, { id: 'a6', kind: 'pAmmo', n: 15, x: -8, z: -80 }, { id: 'a7', kind: 'shells', n: 6, x: 8, z: -80 },
+  { id: 'shotgun', kind: 'shotgun', n: 1, at: () => world.dyn.bench.clone().add(new THREE.Vector3(0.6, 0, 0)), manual: 1 },
+  { id: 'toil', kind: 'toil', n: 1, at: () => world.dyn.millTable, manual: 1 },
+  { id: 'gear', kind: 'gear', n: 1, at: () => world.dyn.bench.clone().add(new THREE.Vector3(-0.7, 0, 0)), manual: 1, cond: () => !G.flags.gearPlaced },
+];
+function placeItems() {
+  for (const it of PLACED) {
+    if (G.flags['got_' + it.id]) continue;
+    if (it.cond && !it.cond()) continue;
+    const at = it.at ? it.at() : null;
+    spawnPickup(it.kind, it.n, at ? at.x : it.x, at ? at.z : it.z, { id: it.id, y: at ? at.y : undefined, manual: it.manual });
+  }
+}
+function collect(p) {
+  const k = p.kind, it = ITEMS[k];
+  if (k === 'crowns') { G.crowns += p.n; log(`+${p.n} 👑 Crowns`, '#d9a63a'); audio.play('coin'); showCrowns(); }
+  else {
+    add(k, p.n);
+    log(`${it.icon} ${it.name}${p.n > 1 ? ' ×' + p.n : ''}`, it.key ? '#fff' : '#c8bfa8');
+    audio.play('pickup');
+  }
+  if (p.id) G.flags['got_' + p.id] = true;
+  scene.remove(p.mesh); G.pickups.splice(G.pickups.indexOf(p), 1);
+  onCollected(k, p);
+}
+function onCollected(k, p) {
+  const F = G.flags;
+  if (k === 'crank') { setFlag('crank'); sub('Wally', 'A crank handle. That\'ll fit the gate winch.'); spawnE('hollowed', -6, 75, { alert: true }); spawnE('hollowed', -22, 72, { alert: true }); save(); }
+  if (k === 'shotgun') { G.mag.shotgun = 4; add('shells', 4); log('Picked up the Scattergun. [2] / RB to switch.', '#fff'); setWeapon('shotgun'); save(); }
+  if (k === 'gear') { setFlag('gotGear'); banner('SOMETHING IS COMING'); const b = spawnE('brute', 30, 40, { alert: true }); b.boss = true; G.boss = b; spawnE('hollowed', 52, 44, { alert: true }); spawnE('hollowed', 36, 24, { alert: true }); sub('Wally', 'That\'s the gear... and that\'s a very big man with a hammer.'); }
+  if (k === 'chapelKey') { sub('Wally', 'A key with a bell on it. The chapel, then.'); save(); }
+  if (k === 'manorKey') { sub('Wally', 'The Manor Key. Whoever lives up there won\'t be pleased to see me.'); save(); }
+  if (ITEMS[k] && ITEMS[k].mask) {
+    banner(ITEMS[k].name, 'SIGIL MASK ' + (['sorrow', 'toil', 'song', 'pride'].filter((m) => has(m) || F['placed_' + m]).length) + ' OF 4');
+    if (k === 'song') { spawnE('howler', -30, -22, { alert: true }); spawnE('howler', -44, -30, { alert: true }); spawnE('hollowed', -18, -30, { alert: true }); }
+    if (k === 'sorrow') { spawnE('howler', -40, 12, { alert: true }); spawnE('hollowed', -44, 2, { alert: true }); }
+    save();
+  }
+}
+
+// ---------------------------------------------------------------- enemies
+function spawnE(type, x, z, opts = {}) {
+  const e = new Enemy(type, S.q, { ...opts, diff: DIFF[G.diff].dmg, hpMul: DIFF[G.diff].hp * (opts.hpMul || 1) });
+  e.pos.set(x, ground(x, z), z); e.yaw = Math.atan2(P.pos.x - x, P.pos.z - z);
+  scene.add(e.root); G.enemies.push(e); return e;
+}
+const Gx = {
+  get player() { return P; },
+  get enemies() { return G.enemies; },
+  collide: (p, r) => world.collide(p, r),
+  ground,
+  damagePlayer: (d, from, type) => damagePlayer(d, from, type),
+  sfx: (n, pos, k) => audio.play(n, pos, k),
+  shake: (s, pos) => { const d = pos ? Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) : 0; G.shake = Math.max(G.shake, s * Math.max(0, 1 - d / 20)); },
+  queenVolley: (q, ph) => {
+    const n = ph === 1 ? 3 : ph === 2 ? 5 : 7;
+    for (let i = 0; i < n; i++) setTimeout(() => { if (q.dead) return; const h = new THREE.Vector3(); q.rig.arms[i % 2].hand.getWorldPosition(h); spawnOrb(h, ph); }, i * 220);
+    audio.play('orb', q.pos);
+  },
+  queenSummon: (q, ph) => {
+    const alive = G.enemies.filter((e) => !e.dead && e !== q).length; if (alive >= 5) { Gx.queenVolley(q, ph); return; }
+    for (let i = 0; i < (ph === 1 ? 3 : 2); i++) { const a = Math.random() * TAU, x = L.arena.x + Math.cos(a) * 15, z = L.arena.z + Math.sin(a) * 15; spawnE(ph === 1 ? 'hollowed' : 'howler', x, z, { alert: true }); burst(x, ground(x, z) + 1, z, 'magic', 20); }
+    audio.play('roar', q.pos, 'queen'); sub('The Hollow Queen', ph === 1 ? 'Rise, my children.' : 'Tear him apart!', 'queen');
+  },
+  queenSlam: (q) => {
+    shockwave(q.pos.x, q.pos.z);
+    const d = Math.hypot(P.pos.x - q.pos.x, P.pos.z - q.pos.z);
+    if (d < 8) damagePlayer(28 * DIFF[G.diff].dmg, q.pos, 'queen');
+    audio.play('boom', q.pos); G.shake = 1;
+  },
+  onBossPhase: (q, ph) => { banner(ph === 2 ? 'SHE IS ENRAGED' : 'SHE IS DESPERATE'); sub('The Hollow Queen', ph === 2 ? 'You will NOT take my heir!' : 'Then I shall take you both into the dark!', 'queen'); audio.play('roar', q.pos, 'queen'); },
+};
+function killed(e) {
+  G.stats.kills++;
+  audio.play('die', e.pos, e.type);
+  const lm = DIFF[G.diff].loot, [a, b] = e.T.crowns;
+  if (b) spawnPickup('crowns', Math.round((a + Math.random() * (b - a)) * lm), e.pos.x + (Math.random() - 0.5), e.pos.z + (Math.random() - 0.5), { pop: 1 });
+  const r = Math.random();
+  if (!e.boss && r < 0.3 * lm) spawnPickup(Math.random() < 0.7 ? 'pAmmo' : 'shells', Math.random() < 0.7 ? 6 : 3, e.pos.x + 0.6, e.pos.z, { pop: 1 });
+  else if (!e.boss && r < 0.4 * lm) spawnPickup(Math.random() < 0.5 ? 'powder' : 'scrap', 1, e.pos.x - 0.5, e.pos.z, { pop: 1 });
+  if (e.type === 'brute') { G.boss = null; banner('THREAT ELIMINATED'); spawnPickup('shells', 6, e.pos.x, e.pos.z + 1, { pop: 1 }); }
+  if (e.type === 'baron') {
+    G.boss = null; setFlag('baronDead'); banner('THE BONE BARON FALLS');
+    spawnPickup('pride', 1, e.pos.x, e.pos.z, { manual: 1, pop: 1 });
+    openThing('manorGate'); save();
+  }
+  if (e.type === 'queen') queenDefeated(e);
+}
+
+// ---------------------------------------------------------------- player
+function damagePlayer(d, from, type) {
+  if (P.dead || P.inv > 0 || G.mode !== 'play') return;
+  P.hp -= d; P.inv = 0.45; G.hurtFx = Math.min(1, G.hurtFx + 0.6 + d / 40); wally.hurt = 1; G.shake = Math.max(G.shake, 0.35 + d / 60);
+  audio.play('hurt'); input.rumble(0.9, 0.6, 220);
+  if (from) { const dx = P.pos.x - from.x, dz = P.pos.z - from.z, l = Math.hypot(dx, dz) || 1; P.vel.x += (dx / l) * (3 + d / 8); P.vel.z += (dz / l) * (3 + d / 8); }
+  G.reloadT = 0; wally.reload = 0;
+  burst(P.pos.x, P.pos.y + 1.3, P.pos.z, 'blood', 10);
+  if (P.hp <= 0) { P.hp = 0; die(); }
+}
+function die() {
+  P.dead = true; wally.dead = 0.001; G.stats.deaths++; G.boss = null;
+  audio.play('roar', P.pos, 'hollowed'); input.rumble(1, 1, 700);
+  setTimeout(() => { G.mode = 'dead'; input.unlock(); openMenu(deadMenu()); }, 2400);
+}
+function setWeapon(w) {
+  if (!ownsWeapon(w) || G.weapon === w) return;
+  G.weapon = w; wally.setWeapon(w); G.reloadT = 0; wally.reload = 0; G.fireT = Math.max(G.fireT, 0.25); audio.play('ui');
+}
+function cycleWeapon(d) {
+  const own = WORDER.filter(ownsWeapon); let i = own.indexOf(G.weapon);
+  i = (i + d + own.length) % own.length; setWeapon(own[i]);
+}
+function startReload() {
+  const w = G.weapon, W = WEAPONS[w]; if (!W.ammo || G.reloadT > 0) return;
+  if (G.mag[w] >= magSize(w) || !has(W.ammo)) { if (!has(W.ammo)) log('No ammo for the ' + W.name, '#a66'); return; }
+  G.reloadT = W.reload; wally.reload = W.reload; audio.play(w === 'shotgun' ? 'pump' : 'reload', P.pos);
+}
+function finishReload() {
+  const w = G.weapon, W = WEAPONS[w], need = magSize(w) - G.mag[w], got = Math.min(need, G.inv[W.ammo] || 0);
+  G.mag[w] += got; take(W.ammo, got);
+}
+function heal() {
+  if (G.healT > 0 || P.hp >= P.maxHp) return;
+  if (has('tonic')) { take('tonic'); G.healT = 1.0; G.healAmt = P.maxHp * 0.5; }
+  else if (has('herb')) { take('herb'); G.healT = 0.8; G.healAmt = P.maxHp * 0.2; }
+  else { log('Nothing to heal with.', '#a66'); return; }
+  audio.play('heal');
+}
+
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), spheres = [];
+function updatePlayer(dt, I) {
+  if (P.dead) { wally.update(dt, { speed: 0, pitch: 0 }); return; }
+  // look
+  const aimK = I.aim ? 0.55 : 1;
+  // aim assist for controllers: slow down when the crosshair is on a creature
+  let assist = 1;
+  if (I.pad && G.hotEnemy) assist = 0.55;
+  P.yaw -= (I.lookX + I.rateX * dt) * aimK * assist;
+  P.pitch = clamp(P.pitch - (I.lookY + I.rateY * dt) * aimK * assist, -1.05, 0.85);
+  // the muzzle settles back down after each shot
+  if (G.kick > 0) { const r = Math.min(G.kick, dt * (0.12 + G.kick * 4)); P.pitch -= r; G.kick -= r; }
+  if (I.quickTurn && G.healT <= 0) { G.quickTurn = PI; }
+  if (G.quickTurn) { const s = Math.min(G.quickTurn, dt * 9); P.yaw += s; G.quickTurn -= s; if (G.quickTurn <= 0.001) G.quickTurn = 0; }
+  // move relative to the camera
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), rx = -Math.cos(P.yaw), rz = Math.sin(P.yaw);
+  let mx = fx * I.my + rx * I.mx, mz = fz * I.my + rz * I.mx;
+  const ml = Math.hypot(mx, mz);
+  if (I.crouch) P.crouch = !P.crouch;
+  const aiming = (I.aim || G.aimHold > 0) && G.weapon !== 'knife' && G.reloadT <= 0 && G.healT <= 0;
+  const wantSprint = I.sprint && ml > 0.3 && !aiming && P.stam > 0.05 && G.healT <= 0;
+  if (wantSprint) P.crouch = false;
+  P.sprinting = wantSprint;
+  P.stam = clamp(P.stam + (wantSprint ? -dt * 0.16 : dt * (ml > 0.1 ? 0.14 : 0.25)), 0, 1);
+  let speed = aiming ? 1.5 : P.crouch ? 1.7 : wantSprint ? 5.8 : 3.3;
+  if (G.healT > 0) speed = 1.2;
+  if (ml > 0.01) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); }
+  P.vel.multiplyScalar(Math.pow(0.004, dt));
+  P.pos.x += (mx * speed + P.vel.x) * dt; P.pos.z += (mz * speed + P.vel.z) * dt;
+  world.collide(P.pos, 0.42);
+  for (const e of G.enemies) { if (e.dead) continue; const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.radius + 0.4; if (d < m && d > 0.01) { P.pos.x += (dx / d) * (m - d); P.pos.z += (dz / d) * (m - d); } }
+  P.pos.y = ground(P.pos.x, P.pos.z);
+  // face where we go, or where we aim
+  if (aiming || G.fireT > 0.05 && G.weapon !== 'knife') P.model = turn(P.model, P.yaw, dt * 16);
+  else if (ml > 0.1) P.model = turn(P.model, Math.atan2(mx, mz), dt * 10);
+  wally.root.position.copy(P.pos); wally.root.rotation.y = P.model;
+  wally.root.scale.y = P.crouch ? 0.86 : 1;
+  const sp = ml * speed;
+  wally.update(dt, { speed: sp, sprint: wantSprint, aim: aiming, pitch: P.pitch });
+  // footsteps crunching in the snow
+  G.stepT = (G.stepT || 0) - dt * sp;
+  if (G.stepT <= 0 && sp > 0.5) { G.stepT = 1.25; audio.play('step', null, P.crouch ? 0.4 : wantSprint ? 1.4 : 1); }
+  // timers
+  P.inv = Math.max(0, P.inv - dt); G.aimHold = Math.max(0, G.aimHold - dt);
+  G.fireT = Math.max(0, G.fireT - dt);
+  if (G.reloadT > 0) { G.reloadT -= dt; if (G.reloadT <= 0) finishReload(); }
+  if (G.healT > 0) { G.healT -= dt; if (G.healT <= 0) { P.hp = Math.min(P.maxHp, P.hp + G.healAmt); log('Health restored', '#6fd07a'); } }
+  G.spread = lerp(G.spread, (aiming ? 0 : 1) + ml * (aiming ? 0.6 : 1) + (wantSprint ? 2 : 0), dt * 6);
+  // actions
+  if (I.nextW) cycleWeapon(1); if (I.prevW) cycleWeapon(-1);
+  if (I.w1) setWeapon('pistol'); if (I.w2) setWeapon('shotgun'); if (I.w3) setWeapon('magnum'); if (I.w4) setWeapon('knife');
+  if (I.light) { P.light = !P.light; audio.play('ui'); }
+  if (I.reload) startReload();
+  if (I.heal) heal();
+  if (I.knife || (G.weapon === 'knife' && I.fireTap)) knife();
+  else if ((I.fire && G.weapon !== 'knife') && G.healT <= 0) {
+    if (!aiming) G.aimHold = 0.5;
+    if (G.fireT <= 0 && G.reloadT <= 0 && (aiming || G.aimHold < 0.42)) shoot();
+  }
+  G.aiming = aiming;
+}
+
+// ---------------------------------------------------------------- shooting
+function shoot() {
+  const w = G.weapon, W = WEAPONS[w];
+  if (G.mag[w] <= 0) { audio.play('empty'); G.fireT = 0.3; if (has(W.ammo)) startReload(); return; }
+  G.mag[w]--; G.fireT = W.rate; G.stats.shots++;
+  audio.play(W.sfx, P.pos); input.rumble(w === 'pistol' ? 0.3 : 0.8, w === 'pistol' ? 0.5 : 1, w === 'pistol' ? 80 : 180);
+  wally.recoil = 1; G.shake = Math.max(G.shake, W.recoil * 2.5); const kick = W.recoil * (G.aiming ? 0.6 : 1); P.pitch += kick; G.kick = (G.kick || 0) + kick;
+  wally.muzzleWorld(_o);
+  muzzleLight.position.copy(_o); muzzleLight.intensity = w === 'pistol' ? 30 : 60; muzzleSprite.position.copy(_o); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(w === 'pistol' ? 0.5 : 0.9); muzzleSprite.material.rotation = Math.random() * TAU; G.muzzleT = 0.05;
+  const base = camera.getWorldDirection(new THREE.Vector3());
+  const spread = W.spread * (1 + G.spread * (G.aiming ? 2.5 : 4));
+  let anyHit = false, head = false;
+  const hitsBy = new Map();
+  for (let p = 0; p < W.pellets; p++) {
+    _d.copy(base);
+    _d.x += (Math.random() - 0.5) * 2 * spread; _d.y += (Math.random() - 0.5) * 2 * spread; _d.z += (Math.random() - 0.5) * 2 * spread; _d.normalize();
+    const o = camera.position, tMin = camDist * 0.85;
+    let best = world.raycast(o, _d, W.range), hit = null;
+    // creatures
+    for (const e of G.enemies) {
+      if (e.dead) continue;
+      if (e.pos.distanceToSquared(o) > (W.range + 4) ** 2) continue;
+      e.hitSpheres(spheres);
+      for (const s of spheres) {
+        const ox = o.x - s.x, oy = o.y - s.y, oz = o.z - s.z, b = ox * _d.x + oy * _d.y + oz * _d.z, c = ox * ox + oy * oy + oz * oz - s.r * s.r, disc = b * b - c;
+        if (disc < 0) continue; const t = -b - Math.sqrt(disc);
+        if (t > tMin && t < best) { best = t; hit = { e, part: s.part }; }
+      }
+    }
+    // crates and barrels
+    let crate = null;
+    for (const c of world.crates) { if (c.hp <= 0) continue; const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; crate = c; hit = null; } }
+    // the queen's orbs can be shot down
+    for (const orb of G.orbs) { const ox = o.x - orb.pos.x, oy = o.y - orb.pos.y, oz = o.z - orb.pos.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; hit = { orb }; crate = null; } }
+    const end = _v.copy(o).addScaledVector(_d, best);
+    tracer(_o, end);
+    if (crate) breakCrate(crate);
+    else if (hit && hit.orb) { popOrb(hit.orb); }
+    else if (hit) {
+      const d = W.dmg * dmgMul(w) * (w === 'shotgun' ? clamp(1.25 - best / W.range, 0.35, 1.2) : 1);
+      const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; hitsBy.set(hit.e, rec);
+      burst(end.x, end.y, end.z, 'blood', hit.part === 'head' ? 14 : 7, _d);
+      anyHit = true; if (hit.part === 'head' || hit.part === 'weak') head = true;
+    } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 ? 'snow' : 'spark', 6, _d);
+  }
+  for (const [e, r] of hitsBy) {
+    const was = e.dead;
+    e.hit(r.d, r.part, r.k, P.pos.x, P.pos.z);
+    audio.play(r.part === 'head' ? 'head' : 'hit', e.pos);
+    if (!was && e.dead) { killed(e); if (r.part === 'head') G.stats.heads++; decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.2); }
+  }
+  if (anyHit) { G.stats.hits++; const hm = $('hitmark'); hm.className = head ? 'head' : ''; hm.style.opacity = 1; G.hitT = 0.12; }
+  // noise wakes the neighbourhood
+  for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
+}
+function knife() {
+  if (G.knifeT > 0 || G.healT > 0) return;
+  G.knifeT = WEAPONS.knife.rate; wally.swing = 1; const prev = wally.weapon; wally.setWeapon('knife'); G.knifeBack = prev;
+  audio.play('knife', P.pos);
+  const fx = Math.sin(P.model), fz = Math.cos(P.model);
+  setTimeout(() => {
+    for (const e of G.enemies) {
+      if (e.dead) continue;
+      const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
+      if (d < 1.7 + e.radius && (dx * fx + dz * fz) / (d || 1) > 0.35) {
+        const was = e.dead; e.hit(WEAPONS.knife.dmg * (e.stagger > 0 ? 2 : 1), 'body', 0.3, P.pos.x, P.pos.z); audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1.2, e.pos.z, 'blood', 8);
+        if (!was && e.dead) { killed(e); decal(e.pos.x, e.pos.z, 1); }
+      }
+    }
+    for (const c of world.crates) if (c.hp > 0 && Math.hypot(c.x - P.pos.x - fx * 0.8, c.z - P.pos.z - fz * 0.8) < 1.3) breakCrate(c);
+  }, 120);
+}
+function breakCrate(c) {
+  c.hp = 0; scene.remove(c.mesh); c.col.on = false; audio.play('crate', c.mesh.position);
+  burst(c.x, c.y, c.z, 'wood', 16);
+  const r = Math.random(), lm = DIFF[G.diff].loot;
+  if (r < 0.32) spawnPickup('crowns', Math.round((10 + Math.random() * 40) * lm), c.x, c.z, { pop: 1 });
+  else if (r < 0.55) spawnPickup('pAmmo', Math.round(6 * lm), c.x, c.z, { pop: 1 });
+  else if (r < 0.65) spawnPickup(has('shotgun') ? 'shells' : 'pAmmo', has('shotgun') ? 3 : 6, c.x, c.z, { pop: 1 });
+  else if (r < 0.75) spawnPickup(['herb', 'powder', 'scrap', 'spirit'][Math.floor(Math.random() * 4)], 1, c.x, c.z, { pop: 1 });
+}
+
+// ---------------------------------------------------------------- particles & effects
+const PMATS = {};
+function pmat(kind) {
+  if (PMATS[kind]) return PMATS[kind];
+  const c = { blood: 0x8a0a0a, spark: 0xffc060, snow: 0xdde6f0, wood: 0x6a4a2a, fire: 0xff7a2a, smoke: 0x505860, magic: 0xc060ff, ember: 0xff9040 }[kind];
+  const add = kind === 'spark' || kind === 'fire' || kind === 'magic' || kind === 'ember';
+  return (PMATS[kind] = new THREE.SpriteMaterial({ map: kind === 'smoke' || kind === 'snow' ? smokeTexture() : glowTexture(), color: c, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, transparent: true, opacity: kind === 'smoke' ? 0.35 : 1 }));
+}
+function particle(kind, x, y, z, vx, vy, vz, life, size, grav = 9) {
+  if (G.parts.length > (S.q >= 2 ? 900 : 400)) return;
+  const s = new THREE.Sprite(pmat(kind)); s.position.set(x, y, z); s.scale.setScalar(size); scene.add(s);
+  G.parts.push({ s, vx, vy, vz, life, max: life, size, grav, kind });
+}
+function burst(x, y, z, kind, n, dir) {
+  for (let i = 0; i < n; i++) {
+    const sp = kind === 'blood' ? 3 : kind === 'wood' ? 4 : 2.5;
+    let vx = (Math.random() - 0.5) * sp, vy = Math.random() * sp * 0.9, vz = (Math.random() - 0.5) * sp;
+    if (dir) { vx += dir.x * 3; vy += dir.y * 2; vz += dir.z * 3; }
+    particle(kind, x, y, z, vx, vy, vz, 0.4 + Math.random() * 0.5, kind === 'blood' ? 0.08 + Math.random() * 0.1 : kind === 'magic' ? 0.3 : 0.06 + Math.random() * 0.08, kind === 'magic' ? -1 : 9);
+  }
+}
+function updateParticles(dt) {
+  for (let i = G.parts.length - 1; i >= 0; i--) {
+    const p = G.parts[i]; p.life -= dt;
+    if (p.life <= 0) { scene.remove(p.s); G.parts.splice(i, 1); continue; }
+    p.vy -= p.grav * dt; p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+    const k = p.life / p.max;
+    if (p.kind === 'smoke') { p.s.scale.setScalar(p.size * (2.2 - k * 1.2)); p.s.material.opacity = 0.3; }
+    else if (p.kind === 'fire') p.s.scale.setScalar(p.size * k);
+    if (p.s.position.y < ground(p.s.position.x, p.s.position.z) && p.grav > 0) { p.vy = 0; p.vx *= 0.3; p.vz *= 0.3; p.grav = 0; p.s.position.y += 0.02; }
+  }
+  // fires and chimney smoke, only near the player
+  G.fireAcc = (G.fireAcc || 0) + dt;
+  if (G.fireAcc > 0.05) {
+    G.fireAcc = 0;
+    for (const f of world.flames) {
+      if (Math.abs(f.x - P.pos.x) > 45 || Math.abs(f.z - P.pos.z) > 45) continue;
+      particle('fire', f.x + (Math.random() - 0.5) * 0.3 * f.s, f.y, f.z + (Math.random() - 0.5) * 0.3 * f.s, (Math.random() - 0.5) * 0.3, 1.2 + Math.random(), (Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.3, 0.55 * f.s, -0.5);
+      if (Math.random() < 0.2) particle('ember', f.x, f.y + 0.3, f.z, (Math.random() - 0.5) * 0.8, 2 + Math.random() * 2, (Math.random() - 0.5) * 0.8, 1.5, 0.05, -0.3);
+    }
+    for (const s of world.smoke) { if (Math.abs(s.x - P.pos.x) > 60 || Math.abs(s.z - P.pos.z) > 60 || Math.random() < (s.heavy ? 0.3 : 0.75)) continue; particle('smoke', s.x, s.y, s.z, 0.4 + Math.random() * 0.3, 0.8 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3, s.heavy ? 3 : 5, s.heavy ? 0.8 : 1.4, -0.05); }
+  }
+  // tracers fade
+  for (let i = G.tracers.length - 1; i >= 0; i--) { const t = G.tracers[i]; t.life -= dt; t.line.material.opacity = Math.max(0, t.life / 0.07) * 0.8; if (t.life <= 0) { scene.remove(t.line); t.line.geometry.dispose(); G.tracers.splice(i, 1); } }
+  // blood on the snow fades slowly
+  for (let i = G.decals.length - 1; i >= 0; i--) { const d = G.decals[i]; d.life -= dt; if (d.life < 5) d.mesh.material.opacity = d.life / 5 * 0.85; if (d.life <= 0) { scene.remove(d.mesh); G.decals.splice(i, 1); } }
+  // shockwaves
+  for (let i = G.anims.length - 1; i >= 0; i--) { const a = G.anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(k); if (k >= 1) { if (a.done) a.done(); G.anims.splice(i, 1); } }
+  if (G.muzzleT > 0) { G.muzzleT -= dt; if (G.muzzleT <= 0) { muzzleSprite.visible = false; muzzleLight.intensity = 0; } }
+}
+const tracerMat = new THREE.LineBasicMaterial({ color: 0xffd8a0, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+function tracer(a, b) { const g = new THREE.BufferGeometry().setFromPoints([a.clone(), b.clone()]); const l = new THREE.Line(g, tracerMat.clone()); scene.add(l); G.tracers.push({ line: l, life: 0.07 }); }
+const decalGeo = new THREE.CircleGeometry(1, 14);
+function decal(x, z, s) {
+  const m = new THREE.Mesh(decalGeo, new THREE.MeshStandardMaterial({ color: 0x4a0606, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  m.rotation.x = -PI / 2; m.position.set(x + (Math.random() - 0.5) * 0.4, ground(x, z) + 0.04, z + (Math.random() - 0.5) * 0.4); m.scale.set(s * (0.7 + Math.random() * 0.5), s * (0.5 + Math.random() * 0.4), 1); m.rotation.z = Math.random() * TAU;
+  scene.add(m); G.decals.push({ mesh: m, life: 60 }); if (G.decals.length > 40) { const d = G.decals.shift(); scene.remove(d.mesh); }
+}
+function shockwave(x, z) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 40), new THREE.MeshBasicMaterial({ color: 0xc060ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -PI / 2; m.position.set(x, ground(x, z) + 0.15, z); scene.add(m);
+  G.anims.push({ t: 0, dur: 0.6, fn: (k) => { m.scale.setScalar(1 + k * 7); m.material.opacity = 0.8 * (1 - k); }, done: () => scene.remove(m) });
+  burst(x, ground(x, z) + 0.3, z, 'magic', 30);
+}
+function spawnOrb(from, ph) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xd060ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(1.1); s.position.copy(from); scene.add(s);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe0ff })); s.add(core);
+  const target = new THREE.Vector3(P.pos.x + (Math.random() - 0.5) * 3, P.pos.y + 1.2, P.pos.z + (Math.random() - 0.5) * 3);
+  const vel = target.sub(from).normalize().multiplyScalar(7 + ph * 1.5); vel.y += 2;
+  G.orbs.push({ s, pos: s.position, vel, life: 6, ph });
+}
+function popOrb(o) { burst(o.pos.x, o.pos.y, o.pos.z, 'magic', 12); scene.remove(o.s); G.orbs.splice(G.orbs.indexOf(o), 1); audio.play('hit', o.pos); }
+function updateOrbs(dt) {
+  for (let i = G.orbs.length - 1; i >= 0; i--) {
+    const o = G.orbs[i]; o.life -= dt;
+    // gently home in on Wally
+    _v.set(P.pos.x - o.pos.x, P.pos.y + 1.1 - o.pos.y, P.pos.z - o.pos.z); const d = _v.length();
+    _v.normalize().multiplyScalar(dt * (2.5 + o.ph)); o.vel.add(_v); o.vel.clampLength(0, 8 + o.ph * 2);
+    o.pos.addScaledVector(o.vel, dt);
+    if (Math.random() < 0.5) particle('magic', o.pos.x, o.pos.y, o.pos.z, 0, 0, 0, 0.35, 0.25, 0);
+    if (d < 0.75) { damagePlayer(14 * DIFF[G.diff].dmg, o.pos, 'queen'); popOrb(o); continue; }
+    if (o.life <= 0 || o.pos.y < ground(o.pos.x, o.pos.z)) popOrb(o);
+  }
+}
+
+// ---------------------------------------------------------------- world state (doors, gates, puzzles)
+function tweenTo(obj, key, to, dur, done) { const from = obj[key]; G.anims.push({ t: 0, dur, fn: (k) => { obj[key] = lerp(from, to, k * k * (3 - 2 * k)); }, done }); }
+function openThing(name, instant) {
+  const D = world.dyn;
+  const T = (o, k, v, d) => instant ? (o[k] = v) : tweenTo(o, k, v, d);
+  switch (name) {
+    case 'gate': D.gate.col.on = false; T(D.gate.leaves[0].rotation, 'y', -1.7, 3); T(D.gate.leaves[1].rotation, 'y', 1.7, 3); if (!instant) { audio.play('gate', { x: 0, z: L.gateZ }); } break;
+    case 'crypt': D.cryptDoor.col.on = false; T(D.cryptDoor.mesh.position, 'y', D.cryptDoor.y0 - 3.1, 2.5); if (!instant) audio.play('stone', D.cryptDoor.mesh.position); break;
+    case 'mill': D.millDoor.col.on = false; T(D.millDoor.mesh.position, 'y', D.millDoor.y0 + 2.8, 3); D.wheel.speed = 0.55; D.gearSlot.mesh.visible = true; break;
+    case 'chapel': D.chapelDoor.col.on = false; T(D.chapelDoor.mesh.position, 'x', L.chapel.x - 2.4, 2); if (!instant) audio.play('door', D.chapelDoor.mesh.position); break;
+    case 'cage': D.chapelCage.col.on = false; T(D.chapelCage.mesh.position, 'y', D.chapelCage.y0 + 2.7, 2.5); break;
+    case 'manorGate': D.manorGate.col.on = false; T(D.manorGate.mesh.position, 'x', L.manorGate.x - 4.2, 2.5); D.manorGate.lock.visible = false; if (!instant) audio.play('gate', D.manorGate.mesh.position); break;
+    case 'spire': D.spireGate.col.on = false; T(D.spireGate.mesh.position, 'y', D.spireGate.y0 - 6.6, 5); if (!instant) audio.play('stone', D.spireGate.mesh.position); break;
+    case 'pipCage': D.pipCage.col.on = false; T(D.pipCage.mesh.position, 'y', D.pipCage.mesh.position.y + 3, 2); break;
+  }
+}
+function closeThing(name) {
+  const D = world.dyn;
+  if (name === 'manorGate') { D.manorGate.col.on = true; tweenTo(D.manorGate.mesh.position, 'x', L.manorGate.x, 0.6); audio.play('gate', D.manorGate.mesh.position); }
+  if (name === 'spire') { D.spireGate.col.on = true; tweenTo(D.spireGate.mesh.position, 'y', D.spireGate.y0, 0.8); audio.play('slam', D.spireGate.mesh.position); }
+}
+const altarMasks = {};
+function resetWorld() {
+  const D = world.dyn, F = G.flags;
+  G.anims.length = 0;
+  D.gate.col.on = true; D.gate.leaves[0].rotation.y = 0; D.gate.leaves[1].rotation.y = 0;
+  D.winchCrank.visible = !!F.gateOpen;
+  D.cryptDoor.col.on = true; D.cryptDoor.mesh.position.y = D.cryptDoor.y0;
+  D.millDoor.col.on = true; D.millDoor.mesh.position.y = D.millDoor.y0; D.wheel.speed = 0; D.gearSlot.mesh.visible = false;
+  D.chapelDoor.col.on = true; D.chapelDoor.mesh.position.x = L.chapel.x;
+  D.chapelCage.col.on = true; D.chapelCage.mesh.position.y = D.chapelCage.y0;
+  D.manorGate.col.on = true; D.manorGate.mesh.position.x = L.manorGate.x; D.manorGate.lock.visible = true;
+  D.spireGate.col.on = true; D.spireGate.mesh.position.y = D.spireGate.y0;
+  D.pipCage.col.on = true; D.pipCage.mesh.position.y = ground(L.cage.x, L.cage.z);
+  for (const g of D.graves) { g.lit = false; g.fl.visible = false; g.bowl.material.emissive.setHex(0); }
+  for (const m of Object.values(altarMasks)) scene.remove(m);
+  for (const c of world.crates) if (c.hp <= 0) { c.hp = 1; c.col.on = true; scene.add(c.mesh); }
+  if (F.gateOpen) openThing('gate', true);
+  if (F.graveSolved) openThing('crypt', true);
+  if (F.gearPlaced) openThing('mill', true);
+  if (F.chapelOpen) openThing('chapel', true);
+  if (F.bellsSolved) openThing('cage', true);
+  if (F.manorOpen) openThing('manorGate', true);
+  if (F.spireOpen) openThing('spire', true);
+  if (F.queenDead) openThing('pipCage', true);
+  ['sorrow', 'toil', 'song', 'pride'].forEach((m, i) => { if (F['placed_' + m]) placeMaskOnAltar(m, i, true); });
+  mags.visible = !!F.siegeDone;
+  world.dyn.altarEye.material.emissiveIntensity = F.spireOpen ? 6 : 1.5;
+  G.puzzle.graves = []; G.puzzle.bells = [];
+}
+function placeMaskOnAltar(m, i, instant) {
+  const p = world.dyn.sockets[i], mesh = maskMesh(m); mesh.position.copy(p); mesh.position.y += 0.22; mesh.rotation.x = -0.2; scene.add(mesh); altarMasks[m] = mesh;
+  if (!instant) { mesh.scale.setScalar(0.01); tweenTo(mesh.scale, 'x', 1, 0.6); tweenTo(mesh.scale, 'y', 1, 0.6); tweenTo(mesh.scale, 'z', 1, 0.6); burst(p.x, p.y + 0.3, p.z, 'magic', 20); }
+}
+
+// ---------------------------------------------------------------- interactables
+const INTER = [
+  { x: () => L.car.x - 1.4, z: () => L.car.z - 1, r: 2.2, label: () => 'Search the car', use: () => note('car') },
+  { x: () => L.hut.x + 1.6, z: () => L.hut.z + 1.2, r: 2, label: () => 'Read note', use: () => note('hut') },
+  { x: () => L.winch.x, z: () => L.winch.z + 0.6, r: 2, cond: () => !G.flags.gateOpen, label: () => has('crank') ? 'Fit the crank and open the gate' : 'Examine winch', use: () => {
+    if (!has('crank')) { setFlag('sawGate'); sub('Wally', 'The winch is missing its crank handle. Someone must have taken it. That hut in the woods, maybe?'); return; }
+    take('crank'); world.dyn.winchCrank.visible = true; setFlag('gateOpen'); openThing('gate');
+    G.anims.push({ t: 0, dur: 3, fn: (k) => { world.dyn.winchCrank.rotation.x = k * 20; } });
+    sub('Wally', 'Hang on, Pip. Wally Man\'s coming.'); save();
+  } },
+  { x: () => 0, z: () => L.gateZ + 2, r: 4, cond: () => !G.flags.sawGate && !G.flags.gateOpen && !has('crank'), label: () => 'Examine the gate', use: () => { setFlag('sawGate'); sub('Wally', 'Locked tight. The winch is missing its crank... that woodcutter\'s hut back there might have it.'); } },
+  { x: () => L.tinker.x, z: () => L.tinker.z, r: 2.6, cond: () => G.flags.siegeDone, label: () => 'Talk to Old Mags', use: () => talkMags() },
+  { x: () => L.altar.x, z: () => L.altar.z + 2.4, r: 2.6, cond: () => G.flags.siegeDone, label: () => ['sorrow', 'toil', 'song', 'pride'].some((m) => has(m)) ? 'Place the Sigil Masks' : 'Examine the altar', use: () => useAltar() },
+  { x: () => world.dyn.graveClue.x, z: () => world.dyn.graveClue.z, r: 1.8, label: () => 'Read the epitaph', use: () => note('grave') },
+  ...[0, 1, 2, 3, 4].map((i) => ({ x: () => world.dyn.graves[i].x, z: () => world.dyn.graves[i].z, r: 1.4, cond: () => !G.flags.graveSolved && !world.dyn.graves[i].lit, label: () => `Light ${world.dyn.graves[i].name}'s candle (${world.dyn.graves[i].title.toLowerCase()})`, use: () => lightGrave(i) })),
+  { x: () => L.gearbox.x, z: () => L.gearbox.z + 1.2, r: 1.8, cond: () => !G.flags.gearPlaced, label: () => has('gear') ? 'Fit the Iron Gear' : 'Examine gearbox', use: () => {
+    if (!has('gear')) { sub('Wally', 'There\'s a gap where a gear should be. No wonder the wheel isn\'t turning. Maybe that shed across the lane has a spare.'); return; }
+    take('gear'); setFlag('gearPlaced'); openThing('mill'); audio.play('gear', L.gearbox); audio.play('gate', L.mill); banner('THE WHEEL TURNS'); sub('Wally', 'That\'s lifted the bars on the mill door.'); save();
+  } },
+  { x: () => L.mill.x - 4.6, z: () => L.mill.z, r: 1.8, cond: () => !G.flags.gearPlaced, label: () => 'Examine the barred door', use: () => sub('Wally', 'Iron bars, raised by the water wheel. And the wheel\'s not turning.') },
+  { x: () => L.chapel.x, z: () => L.chapel.z + 10, r: 2.2, cond: () => !G.flags.chapelOpen, label: () => has('chapelKey') ? 'Unlock the chapel' : 'Try the chapel door', use: () => {
+    if (!has('chapelKey')) { sub('Wally', 'Locked. The keyhole has a little bell carved over it.'); audio.play('door', world.dyn.chapelDoor.mesh.position); return; }
+    take('chapelKey'); setFlag('chapelOpen'); openThing('chapel'); save();
+  } },
+  { x: () => world.dyn.mural.x, z: () => world.dyn.mural.z, r: 2.4, label: () => 'Examine the mural', use: () => note('mural') },
+  { x: () => L.chapel.x, z: () => L.chapel.z - 5, r: 1.8, cond: () => G.flags.chapelOpen && !G.flags.bellsSolved, label: () => 'Examine the cage', use: () => sub('Wally', 'The lectern\'s locked in a cage. Something holds it shut... the bells outside, maybe.') },
+  ...[0, 1, 2].map((i) => ({ x: () => world.dyn.bells[i].x, z: () => world.dyn.bells[i].z, r: 1.3, cond: () => !G.flags.bellsSolved, label: () => `Ring the ${world.dyn.bells[i].sym} bell`, use: () => ringBell(i) })),
+  { x: () => L.manorGate.x, z: () => L.manorGate.z + 1.2, r: 2.2, cond: () => !G.flags.manorOpen, label: () => has('manorKey') ? 'Unlock the manor gate' : 'Try the manor gate', use: () => {
+    if (!has('manorKey')) { sub('Wally', 'A golden lock with a crown on it. The key must be somewhere important.'); return; }
+    take('manorKey'); setFlag('manorOpen'); openThing('manorGate'); save();
+  } },
+  { x: () => 0, z: () => L.spireGateZ + 2, r: 3.5, cond: () => !G.flags.spireOpen, label: () => 'Examine the sealed door', use: () => sub('Wally', 'A stone slab with that eye on it, same as the altar in the square.') },
+  { x: () => L.cage.x, z: () => L.cage.z + 1.4, r: 2.4, cond: () => G.flags.queenDead, label: () => 'Free Pip', use: () => ending() },
+];
+function nearestInteract() {
+  let best = null, bd = 1e9;
+  const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  for (const it of INTER) {
+    if (it.cond && !it.cond()) continue;
+    const x = it.x(), z = it.z(), d = Math.hypot(x - P.pos.x, z - P.pos.z);
+    if (d < it.r && d < bd) { bd = d; best = it; }
+  }
+  for (const p of G.pickups) {
+    if (p.auto) continue;
+    const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
+    if (d < 1.8 && d < bd) { bd = d; best = { label: () => 'Pick up ' + ITEMS[p.kind].name, use: () => collect(p) }; }
+  }
+  return best;
+}
+function lightGrave(i) {
+  const g = world.dyn.graves[i], order = [3, 0, 1, 2, 4];
+  g.lit = true; g.fl.visible = true; g.bowl.material.emissive.setHex(0x3050a0); audio.play('pickup', { x: g.x, z: g.z });
+  G.puzzle.graves.push(i);
+  const k = G.puzzle.graves.length - 1;
+  if (G.puzzle.graves[k] !== order[k]) {
+    audio.play('fail'); sub('Wally', 'The candles have gone out... and something\'s moving under the snow.');
+    setTimeout(() => { for (const gr of world.dyn.graves) { gr.lit = false; gr.fl.visible = false; gr.bowl.material.emissive.setHex(0); } }, 600);
+    G.puzzle.graves = [];
+    const n = G.enemies.filter((e) => !e.dead && e.pos.distanceTo(P.pos) < 20).length;
+    if (n < 4) for (let j = 0; j < 2; j++) { const x = L.grave.x - 8 + Math.random() * 16, z = L.grave.z + 5 + Math.random() * 6; const e = spawnE('hollowed', x, z, { alert: true }); e.pos.y -= 1.5; burst(x, ground(x, z), z, 'snow', 25); }
+    return;
+  }
+  if (G.puzzle.graves.length === 5) { setFlag('graveSolved'); audio.play('solve'); openThing('crypt'); banner('THE CRYPT OPENS'); spawnPickup('sorrow', 1, world.dyn.cryptPlinth.x - 0.3, world.dyn.cryptPlinth.z, { y: world.dyn.cryptPlinth.y, manual: 1, id: 'sorrow' }); spawnPickup('chapelKey', 1, world.dyn.cryptPlinth.x + 0.35, world.dyn.cryptPlinth.z, { y: world.dyn.cryptPlinth.y, manual: 1, id: 'chapelKey' }); save(); }
+}
+function ringBell(i) {
+  const b = world.dyn.bells[i]; if (b.swing > 0.2) return;
+  b.swing = 1; audio.play('bell', { x: b.x, z: b.z }, [196, 247, 165][i]); G.shake = 0.15;
+  G.puzzle.bells.push(b.sym);
+  const want = ['wolf', 'moon', 'crown'], k = G.puzzle.bells.length - 1;
+  if (G.puzzle.bells[k] !== want[k]) { setTimeout(() => audio.play('fail'), 700); G.puzzle.bells = []; if (Math.random() < 0.5) spawnE('hollowed', L.bells.x + 14, L.bells.z + 10, { alert: true }); return; }
+  if (G.puzzle.bells.length === 3) { setFlag('bellsSolved'); setTimeout(() => { audio.play('solve'); openThing('cage'); banner('SOMETHING OPENED IN THE CHAPEL'); }, 1200); const l = world.dyn.lectern; spawnPickup('song', 1, l.x - 0.25, l.z, { y: l.y, manual: 1, id: 'song' }); spawnPickup('manorKey', 1, l.x + 0.3, l.z, { y: l.y, manual: 1, id: 'manorKey' }); save(); }
+}
+function useAltar() {
+  const order = ['sorrow', 'toil', 'song', 'pride'];
+  const carry = order.filter((m) => has(m));
+  if (!carry.length) { note('altar'); return; }
+  for (const m of carry) { take(m); G.flags['placed_' + m] = true; placeMaskOnAltar(m, order.indexOf(m)); }
+  audio.play('solve');
+  const placed = order.filter((m) => G.flags['placed_' + m]).length;
+  if (placed === 4) {
+    setFlag('spireOpen'); world.dyn.altarEye.material.emissiveIntensity = 6; G.flash = 0.6; G.shake = 1;
+    setTimeout(() => { openThing('spire'); banner('THE SPIRE IS OPEN', 'NORTH OF THE VILLAGE'); }, 1500);
+    sub('Wally', 'That\'s all four. Hold on, Pip!');
+  } else { banner(`${placed} OF 4 MASKS PLACED`); }
+  save();
+}
+
+// ---------------------------------------------------------------- story events
+function startSiege() {
+  setFlag('siege'); G.siegeT = 75; banner('THE BELL TOLLS', 'SURVIVE'); audio.play('bell', L.chapel, 160);
+  sub('Wally', 'What is THAT? ... Oh no. Oh no no no.');
+  $('timer').classList.remove('hidden');
+}
+function updateSiege(dt) {
+  G.siegeT -= dt; G.bellT = (G.bellT || 0) - dt;
+  if (G.bellT <= 0) { G.bellT = 6; audio.play('bell', L.chapel, 160); }
+  $('timer').textContent = Math.ceil(Math.max(0, G.siegeT));
+  G.spawnT -= dt;
+  const alive = G.enemies.filter((e) => !e.dead).length;
+  if (G.spawnT <= 0 && alive < 7 && G.siegeT > 6) {
+    G.spawnT = 2.6;
+    const a = Math.random() * TAU, r = 26 + Math.random() * 6; let x = L.square.x + Math.cos(a) * r, z = L.square.z + Math.sin(a) * r;
+    _v.set(x, 0, z); world.collide(_v, 0.6);
+    spawnE(G.siegeT < 40 && Math.random() < 0.3 ? 'howler' : 'hollowed', _v.x, _v.z, { alert: true });
+  }
+  if (G.siegeT <= 0) {
+    setFlag('siegeDone'); setFlag('siege', false); $('timer').classList.add('hidden'); banner('THE BELL FALLS SILENT');
+    for (const e of G.enemies) if (!e.dead) e.flee = 4;
+    mags.visible = true;
+    setTimeout(() => sub('???', 'Psst! Over here, laddie. By the cart. Quick now, before they come back.', 'mags'), 2500);
+    save();
+  }
+}
+function talkMags() {
+  if (!G.flags.metMags) {
+    setFlag('metMags');
+    const lines = [
+      ['Old Mags', 'Well, look at you. A grown man in blue pyjamas, standing in Grimhollow after dark. Brave, or daft?'],
+      ['Wally', 'It\'s a SUIT. I\'m Wally Man. Something took my sidekick, Pip, from my car. Have you seen him?'],
+      ['Old Mags', 'Aye. The Hollow Queen\'s creatures carried him up to her Spire. She\'s wanting a new heir, and he\'s a bonny wee thing.'],
+      ['Old Mags', 'Her door is sealed by four masks: Sorrow, Toil, Song and Pride. Her servants hid them: the graveyard, the mill, the chapel and the manor.'],
+      ['Old Mags', 'Put all four on that altar and the Spire will open. I\'m Mags. I trade. Bring me crowns and treasures, and I\'ll keep you in bullets.'],
+    ];
+    lines.forEach((l, i) => setTimeout(() => sub(l[0], l[1], l[0] === 'Wally' ? 'wally' : 'mags'), i * 5200));
+    setTimeout(() => save(), 1000);
+    return;
+  }
+  audio.play('ui');
+  const greet = ['What\'ll it be, Wally Man?', 'Still breathing? Good for business.', 'Mind the howlers. They like the blue ones.', 'Crowns on the counter, love.'][Math.floor(Math.random() * 4)];
+  sub('Old Mags', greet, 'mags');
+  G.mode = 'shop'; input.unlock(); openMenu(shopMenu(0));
+}
+function enterBaron() {
+  setFlag('baronFight'); closeThing('manorGate');
+  const c = world.dyn.courtyard;
+  const b = spawnE('baron', c.x, c.z - 7, { alert: true }); G.boss = b;
+  banner('THE BONE BARON', 'MASTER OF THE MANOR'); audio.play('roar', b.pos, 'baron');
+  sub('The Bone Baron', 'A guest! How DELIGHTFUL. Stay for supper... you ARE supper.', 'queen');
+}
+function enterQueen() {
+  setFlag('queenFight'); closeThing('spire');
+  const q = spawnE('queen', L.arena.x, L.arena.z - 10, { alert: true }); G.boss = q;
+  banner('THE HOLLOW QUEEN');
+  sub('The Hollow Queen', 'So, the little hero in blue. The boy is MINE now. He will be my heir, and you will be dust.', 'queen');
+  setTimeout(() => sub('Pip', 'WALLY! I knew you\'d come!', 'pip'), 6000);
+}
+function queenDefeated(q) {
+  G.boss = null; setFlag('queenDead'); G.flash = 1; G.shake = 1.4; G.slowmo = 2.5;
+  for (const e of G.enemies) if (!e.dead && e !== q) { e.hit(9999, 'body', 0, 0, 0); }
+  burst(q.pos.x, q.pos.y + 3, q.pos.z, 'magic', 80);
+  banner('THE HOLLOW QUEEN IS DEAD');
+  setTimeout(() => { openThing('pipCage'); openThing('spire'); audio.play('gate', L.cage); sub('Pip', 'You did it! Get me out of here, Wally!', 'pip'); }, 3000);
+  save();
+}
+function updateEvents(dt) {
+  const F = G.flags, x = P.pos.x, z = P.pos.z;
+  if (!F.intro) { F.intro = true; }
+  if (!F.sawGate && Math.hypot(x, z - L.gateZ) < 6 && !F.gateOpen) { setFlag('sawGate'); sub('Wally', 'Locked. The winch is missing its crank. That woodcutter\'s hut back there might have it.'); }
+  if (F.gateOpen && !F.siege && !F.siegeDone && z < 42) startSiege();
+  if (F.siege) updateSiege(dt);
+  // area encounters (once each)
+  const area = (k, cx, cz, r, fn) => { if (!F[k] && Math.hypot(x - cx, z - cz) < r) { F[k] = true; fn(); } };
+  if (F.siegeDone) {
+    area('encGrave', L.grave.x, L.grave.z, 24, () => { spawnE('hollowed', -60, 18, {}); spawnE('hollowed', -52, -2, {}); spawnE('hollowed', -66, 6, { sleep: true }); });
+    area('encMill', L.mill.x, L.mill.z + 10, 22, () => { spawnE('hollowed', 50, 0, {}); spawnE('hollowed', 56, 20, {}); spawnE('howler', 40, 4, {}); });
+    area('encChapel', L.chapel.x, L.chapel.z, 22, () => { spawnE('hollowed', -24, -32, {}); spawnE('hollowed', -36, -30, {}); spawnE('hollowed', -30, -46, { sleep: true }); });
+    area('encManor', L.manorGate.x, L.manorGate.z + 6, 18, () => { spawnE('howler', 26, -26, {}); spawnE('hollowed', 46, -24, {}); });
+    area('encSpire', 0, -70, 12, () => { if (F.spireOpen) { spawnE('howler', -6, -84, { alert: true }); spawnE('howler', 6, -84, { alert: true }); } else F.encSpire = false; });
+  }
+  if (F.manorOpen && !F.baronDead && !F.baronFight && x > L.manor.x - 14 && x < L.manor.x + 14 && z < L.manorGate.z - 2 && z > L.manor.z + 5) enterBaron();
+  if (F.spireOpen && !F.queenDead && !F.queenFight && Math.hypot(x - L.arena.x, z - L.arena.z) < 15) enterQueen();
+  // roaming Hollowed keep the village dangerous
+  if (F.siegeDone && !G.boss) {
+    G.spawnT -= dt;
+    const masks = ['sorrow', 'toil', 'song', 'pride'].filter((m) => F['got_' + m]).length;
+    const cap = 2 + masks, roam = G.enemies.filter((e) => !e.dead && e.roam).length;
+    if (G.spawnT <= 0) {
+      G.spawnT = 9 - masks;
+      if (roam < cap) {
+        const fwdx = Math.sin(P.yaw), fwdz = Math.cos(P.yaw);
+        for (let tries = 0; tries < 6; tries++) {
+          const a = Math.random() * TAU, r = 30 + Math.random() * 14, sx = x + Math.cos(a) * r, sz = z + Math.sin(a) * r;
+          if ((Math.cos(a) * fwdx + Math.sin(a) * fwdz) > 0.3) continue; // spawn out of sight
+          if (sx < BOUNDS.x0 + 3 || sx > BOUNDS.x1 - 3 || sz > L.gateZ - 4 || sz < L.spireGateZ + 4) continue;
+          if (sx > L.manor.x - 16 && sx < L.manor.x + 16 && sz < L.manorGate.z && sz > L.manor.z - 6) continue;
+          _v.set(sx, 0, sz); world.collide(_v, 0.6); if (Math.hypot(_v.x - sx, _v.z - sz) > 0.1) continue;
+          const e = spawnE(masks >= 2 && Math.random() < 0.3 ? 'howler' : 'hollowed', sx, sz, {}); e.roam = true; e.home = { x: sx, z: sz }; break;
+        }
+      }
+    }
+  }
+  // enemies that fled the siege
+  for (const e of G.enemies) if (e.flee && !e.dead) { e.flee -= dt; if (e.flee <= 0) { e.dead = 1; e.gone = true; } }
+  // bell swing
+  for (const b of world.dyn.bells) { b.swing = Math.max(0, b.swing - dt * 0.35); b.pivot.rotation.x = Math.sin(G.t * 5) * b.swing * 0.6; }
+}
+
+// ---------------------------------------------------------------- camera
+let camDist = 2.8;
+const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3();
+function updateCamera(dt) {
+  const aim = G.aiming ? 1 : 0;
+  G.aimT = lerp(G.aimT, aim, dt * 10);
+  const a = G.aimT;
+  const dist = lerp(3.5, 1.9, a), sh = lerp(0.75, 0.78, a), up = lerp(0.32, 0.12, a);
+  const pivot = _o.set(P.pos.x, P.pos.y + (P.crouch ? 1.3 : 1.58), P.pos.z);
+  const cp = Math.cos(P.pitch), d = _d.set(Math.sin(P.yaw) * cp, Math.sin(P.pitch), Math.cos(P.yaw) * cp);
+  const rx = -Math.cos(P.yaw), rz = Math.sin(P.yaw);
+  // pull in when a wall is behind Wally
+  const back = _v.set(-d.x, -d.y, -d.z);
+  const shoulderPt = new THREE.Vector3(pivot.x + rx * sh, pivot.y + up, pivot.z + rz * sh);
+  const hit = world.raycast(shoulderPt, back, dist + 0.3);
+  camDist = lerp(camDist, Math.max(0.6, Math.min(dist, hit - 0.3)), dt * 12);
+  camPos.copy(shoulderPt).addScaledVector(back, camDist);
+  camPos.y = Math.max(camPos.y, ground(camPos.x, camPos.z) + 0.3);
+  // shake
+  G.shake = Math.max(0, G.shake - dt * 2.2);
+  const s = G.shake * G.shake * 0.12;
+  camPos.x += (Math.random() - 0.5) * s; camPos.y += (Math.random() - 0.5) * s; camPos.z += (Math.random() - 0.5) * s;
+  camera.position.copy(camPos);
+  camTarget.copy(camPos).add(d);
+  camera.lookAt(camTarget);
+  camera.fov = lerp(S.fov, S.fov * 0.72, a) * (P.sprinting ? 1.06 : 1); camera.updateProjectionMatrix();
+  // flashlight from Wally's chest, pointing where you look
+  flashlight.position.set(P.pos.x + rx * 0.2, P.pos.y + 1.45, P.pos.z + rz * 0.2);
+  flashlight.target.position.copy(flashlight.position).addScaledVector(d, 10);
+  flashlight.intensity = P.light ? 38 : 0;
+  world.followShadow(P.pos);
+  fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14; titleSpot.intensity = 0;
+}
+
+// ---------------------------------------------------------------- HUD
+const ecg = $('ecg').getContext('2d'); let ecgX = 0; const ecgBuf = new Float32Array(230);
+function updateHUD(dt) {
+  const hpk = P.hp / P.maxHp;
+  const col = hpk > 0.6 ? '#6fd07a' : hpk > 0.3 ? '#e0b040' : '#e03030';
+  $('hpbar').firstChild.style.width = hpk * 100 + '%'; $('hpbar').firstChild.style.background = col;
+  $('stam').firstChild.style.width = P.stam * 100 + '%';
+  // heart trace: faster and more ragged when hurt
+  const rate = 1.2 + (1 - hpk) * 1.8; G.ecgP = (G.ecgP || 0) + dt * rate;
+  const ph = G.ecgP % 1, beat = ph < 0.06 ? Math.sin(ph / 0.06 * PI) * -1 : ph < 0.12 ? Math.sin((ph - 0.06) / 0.06 * PI) * 0.4 : ph > 0.3 && ph < 0.4 ? Math.sin((ph - 0.3) / 0.1 * PI) * -0.15 : 0;
+  for (let k = 0; k < 3; k++) { ecgBuf[ecgX] = beat * (0.6 + hpk * 0.4) + (Math.random() - 0.5) * 0.03 * (2 - hpk); ecgX = (ecgX + 1) % 230; }
+  ecg.clearRect(0, 0, 460, 92); ecg.strokeStyle = col; ecg.lineWidth = 3; ecg.shadowBlur = 8; ecg.shadowColor = col; ecg.beginPath();
+  for (let i = 0; i < 230; i++) { const v = ecgBuf[(ecgX + i) % 230]; const xx = i * 2, yy = 46 + v * 38; i ? ecg.lineTo(xx, yy) : ecg.moveTo(xx, yy); }
+  ecg.stroke();
+  // weapon & ammo
+  const w = G.weapon, W = WEAPONS[w];
+  $('wname').textContent = W.name + (G.reloadT > 0 ? ' · RELOADING' : '');
+  $('ammo').innerHTML = W.ammo ? `${G.mag[w]}<small> / ${G.inv[W.ammo] || 0}</small>` : '<small>—</small>';
+  // objective
+  const [ot, target] = objective();
+  const oe = $('obj'); oe.lastChild.textContent = ot; G.objFlash = Math.max(0, G.objFlash - dt);
+  oe.style.opacity = G.objFlash > 0 || G.mode !== 'play' ? 1 : 0.55;
+  // compass
+  const comp = $('compass'), cw = comp.clientWidth, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  const rel = (vx, vz) => Math.atan2(fx * vz - fz * vx, fx * vx + fz * vz);
+  if (!comp._marks) { comp._marks = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((t, i) => { const s = document.createElement('span'); s.textContent = t; s.style.position = 'absolute'; s.style.transform = 'translateX(-50%)'; s.style.fontSize = t.length > 1 ? '10px' : '13px'; s.style.color = t === 'N' ? '#ff6a50' : '#a39a88'; comp.firstChild.appendChild(s); const a = i / 8 * TAU; return { s, x: Math.sin(a), z: -Math.cos(a) }; }); }
+  for (const m of comp._marks) { const r = rel(m.x, m.z); m.s.style.left = cw / 2 + r / PI * cw + 'px'; m.s.style.display = Math.abs(r) < PI / 2 ? '' : 'none'; }
+  const mk = comp.lastChild;
+  if (target) { const r = rel(target.x - P.pos.x, target.z - P.pos.z); mk.style.display = ''; mk.style.left = clamp(cw / 2 + r / PI * cw, 8, cw - 8) + 'px'; } else mk.style.display = 'none';
+  // prompt
+  const it = G.mode === 'play' && !P.dead ? nearestInteract() : null;
+  const pr = $('prompt');
+  if (it) { pr.innerHTML = glyph('A', 'E') + it.label(); pr.style.opacity = 1; } else pr.style.opacity = 0;
+  G.interact = it;
+  // crosshair
+  const cr = $('cross'); const spread = 6 + G.spread * 10;
+  cr.style.opacity = (G.aiming || G.aimHold > 0) && !P.dead ? 1 : 0;
+  cr.children[1].style.left = -spread - 8 + 'px'; cr.children[2].style.left = spread + 'px'; cr.children[3].style.top = -spread - 8 + 'px'; cr.children[4].style.top = spread + 'px';
+  cr.classList.toggle('hot', !!G.hotEnemy);
+  G.hitT = (G.hitT || 0) - dt; if (G.hitT <= 0) $('hitmark').style.opacity = 0;
+  // boss
+  const bx = $('boss');
+  if (G.boss && !G.boss.dead) { bx.classList.remove('hidden'); bx.firstChild.textContent = G.boss.name; bx.lastChild.firstChild.style.width = (G.boss.hp / G.boss.maxHp * 100) + '%'; }
+  else bx.classList.add('hidden');
+  // subtitles queue
+  if (G.subT > 0) { G.subT -= dt; if (G.subT <= 0) $('sub').style.opacity = 0; }
+  if (G.bannerT > 0) { G.bannerT -= dt; if (G.bannerT <= 0) $('banner').style.opacity = 0; }
+  G.crownT = (G.crownT || 0) - dt; if (G.crownT <= 0) $('crowns').style.opacity = 0;
+}
+function glyph(pad, key) {
+  if (input.lastDevice === 'pad') { const sh = ['LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '✚'].some((s) => pad.startsWith(s)); return `<span class="key pad ${sh ? 'sh' : pad}">${pad}</span>`; }
+  if (input.touch && input.touch.active) return '';
+  return `<span class="key">${key}</span>`;
+}
+function log(t, c = '#ddd') { const d = document.createElement('div'); d.textContent = t; d.style.color = c; $('log').appendChild(d); setTimeout(() => d.remove(), 4000); }
+function sub(who, text, voice) { $('sub').innerHTML = (who ? `<b>${who}:</b> ` : '') + text; $('sub').style.opacity = 1; G.subT = 2.5 + text.length * 0.055; if (S.voices && voice) audio.say(text, voice); }
+function banner(t, small) { $('banner').innerHTML = t + (small ? `<small>${small}</small>` : ''); $('banner').style.opacity = 1; G.bannerT = 3.2; }
+function showCrowns() { $('crowns').textContent = '👑 ' + G.crowns; $('crowns').style.opacity = 1; G.crownT = 3; }
+function note(k) {
+  const n = NOTES[k]; if (!n) return;
+  G.mode = 'note'; input.unlock(); audio.play('type');
+  $('note').classList.remove('hidden');
+  $('note').firstChild.innerHTML = `<h3>${n[0]}</h3>${n[1]}${n[2] ? `<div class="sign">— ${n[2]}</div>` : ''}<div class="foot" style="color:#6a5a48;margin-top:24px">${glyph('B', 'Esc')} Close</div>`;
+}
+
+// ---------------------------------------------------------------- menus
+let MENU = null;
+function openMenu(m) { MENU = m; MENU.sel = MENU.sel || 0; MENU.tab = MENU.tab || 0; renderMenu(); $('overlay').classList.remove('hidden'); }
+function closeMenu() { MENU = null; $('overlay').classList.add('hidden'); $('overlay').innerHTML = ''; }
+function renderMenu() {
+  const m = MENU; if (!m) return;
+  const rows = m.rows();
+  m.sel = clamp(m.sel, 0, rows.length - 1);
+  while (rows[m.sel] && rows[m.sel].sep && m.sel < rows.length - 1) m.sel++;
+  const sel = rows[m.sel];
+  let h = `<div class="panel ${m.cls || ''}">`;
+  if (m.title) h += `<h2>${m.title}<span>${m.right ? m.right() : ''}</span></h2>`;
+  if (m.tabs) h += `<div class="tabs">${glyph('LB', 'A')}${m.tabs.map((t, i) => `<span class="${i === m.tab ? 'on' : ''}">${t}</span>`).join('')}${glyph('RB', 'D')}</div>`;
+  if (m.html) h += m.html();
+  h += rows.map((r, i) => r.sep ? `<div class="sub">${r.sep}</div>` : `<div class="row ${i === m.sel ? 'sel' : ''} ${r.off ? 'off' : ''}" data-i="${i}"><span>${r.icon ? `<span class="icon">${r.icon}</span>` : ''}${r.label}</span><span class="r">${r.right != null ? r.right : ''}</span></div>`).join('');
+  if (m.desc !== false) h += `<div class="desc">${sel && sel.desc ? sel.desc : ''}</div>`;
+  h += `<div class="foot">${m.foot ? m.foot() : `${glyph('A', 'Enter')} Select &nbsp; ${glyph('B', 'Esc')} Back`}</div></div>`;
+  $('overlay').innerHTML = h;
+  for (const el of $('overlay').querySelectorAll('.row')) {
+    el.onmouseenter = () => { if (MENU && MENU.sel !== +el.dataset.i) { MENU.sel = +el.dataset.i; renderMenu(); } };
+    el.onclick = () => { MENU.sel = +el.dataset.i; const r = MENU.rows()[MENU.sel]; if (r && r.act && !r.off) { audio.play('ui'); r.act(); if (MENU) renderMenu(); } };
+  }
+}
+function menuInput() {
+  const k = input.menu(), m = MENU; if (!m) return;
+  const rows = m.rows();
+  const move = (d) => { let i = m.sel; for (let n = 0; n < rows.length; n++) { i = (i + d + rows.length) % rows.length; if (!rows[i].sep) break; } m.sel = i; audio.play('ui'); renderMenu(); };
+  if (k.up) move(-1); if (k.down) move(1);
+  const r = rows[m.sel];
+  if (m.tabs && (input.was('p:LB', 'k:KeyQ') || input.was('p:RB', 'k:KeyT'))) { m.tab = (m.tab + (input.was('p:RB', 'k:KeyT') ? 1 : -1) + m.tabs.length) % m.tabs.length; m.sel = 0; audio.play('ui'); renderMenu(); return; }
+  if ((k.left || k.right) && r && r.adj) { r.adj(k.right ? 1 : -1); audio.play('ui'); renderMenu(); return; }
+  if (k.ok && r && r.act && !r.off) { audio.play('ui'); r.act(); if (MENU === m) renderMenu(); return; }
+  if (k.ok && r && r.off) audio.play('back');
+  if ((k.back || (m.closeKeys && k.close)) && m.back) { audio.play('back'); m.back(); }
+}
+function titleMenu() {
+  const sv = readSave();
+  return {
+    cls: 'title-menu', sel: 0, rows: () => [
+      ...(sv ? [{ label: 'Continue', desc: `${DIFF[sv.diff || 1].name} · ${objectiveFor(sv)}`, act: () => startGame(sv) }] : []),
+      { label: 'New Game', act: () => openTitleSub(diffMenu()) },
+      { label: 'Settings', act: () => openTitleSub(settingsMenu(() => openTitleSub(null))) },
+      { label: 'Controls', act: () => openTitleSub(controlsMenu(() => openTitleSub(null))) },
+    ],
+  };
+}
+function objectiveFor(sv) { const masks = ['sorrow', 'toil', 'song', 'pride'].filter((m) => sv.flags['got_' + m]).length; return sv.flags.queenFight ? 'The Spire' : sv.flags.siegeDone ? `Masks found: ${masks} of 4` : sv.flags.gateOpen ? 'The village' : 'The woods'; }
+// the title screen keeps its own list; sub-pages use the overlay
+let TITLE = null;
+function showTitle() {
+  G.mode = 'title'; $('title').classList.remove('hidden'); $('hud').classList.add('hidden'); closeMenu();
+  TITLE = titleMenu(); TITLE.sel = 0; renderTitle();
+  $('ver').textContent = 'v' + VERSION; $('thint').innerHTML = input.getPad() ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller';
+  wally.setWeapon(null); wally.dead = 0; P.dead = false;
+  wally.root.position.set(1, ground(1, 30), 30); wally.root.rotation.y = 0.4;
+}
+function renderTitle() {
+  const rows = TITLE.rows();
+  $('menu').innerHTML = rows.map((r, i) => `<button class="mi ${i === TITLE.sel ? 'sel' : ''}" data-i="${i}">${r.label}</button>`).join('') + (rows[TITLE.sel] && rows[TITLE.sel].desc ? `<div style="color:#7a7062;font-size:13px;letter-spacing:.12em;margin:10px 0 0 18px">${rows[TITLE.sel].desc}</div>` : '');
+  for (const el of $('menu').querySelectorAll('.mi')) { el.onmouseenter = () => { TITLE.sel = +el.dataset.i; renderTitle(); }; el.onclick = () => { audio.start(); TITLE.rows()[+el.dataset.i].act(); }; }
+}
+function openTitleSub(m) { if (m) { m.back = m.back || (() => openTitleSub(null)); openMenu(m); } else { closeMenu(); TITLE = titleMenu(); renderTitle(); } }
+function titleInput() {
+  if (MENU) { menuInput(); return; }
+  const k = input.menu(), rows = TITLE.rows();
+  if (k.any) audio.start();
+  if (k.up) { TITLE.sel = (TITLE.sel - 1 + rows.length) % rows.length; audio.play('ui'); renderTitle(); }
+  if (k.down) { TITLE.sel = (TITLE.sel + 1) % rows.length; audio.play('ui'); renderTitle(); }
+  if (k.ok && rows[TITLE.sel]) { audio.play('ui'); rows[TITLE.sel].act(); }
+}
+function diffMenu() {
+  return { title: 'New Game', rows: () => DIFF.map((d, i) => ({ label: d.name, desc: ['For a story-focused trip. Creatures hit softer and drop more supplies.', 'The intended experience. Ammunition is precious.', 'Grimhollow at its cruellest. Every bullet counts.'][i], act: () => { if (readSave()) { openMenu(confirmMenu('Start a new game? Your saved game will be replaced.', () => startGame(null, i), () => openTitleSub(diffMenu()))); } else startGame(null, i); } })) };
+}
+function confirmMenu(q, yes, no) { return { title: 'Are you sure?', html: () => `<p style="color:#bfb6a4">${q}</p>`, rows: () => [{ label: 'Yes', act: yes }, { label: 'No', act: no }], back: no, desc: false }; }
+function settingsMenu(back) {
+  const pct = (v) => Math.round(v * 100) + '%';
+  const m = {
+    title: 'Settings', back: () => { saveSettings(); back(); },
+    rows: () => [
+      { label: 'Graphics', right: '◂ ' + ['', 'Low', 'High', 'Ultra'][S.q] + ' ▸', desc: 'Low suits phones and older laptops. Ultra adds sharper shadows, bigger textures and more snow. Changing this restarts the game (your progress is saved).', adj: (d) => { S.q = clamp(S.q + d, 1, 3); m.qChanged = true; }, act: () => { S.q = S.q % 3 + 1; m.qChanged = true; } },
+      ...(m.qChanged ? [{ label: 'Apply graphics and restart', desc: 'Reloads the game with the new graphics setting.', act: () => { saveSettings(); if (G.mode !== 'title') save(); location.reload(); } }] : []),
+      { label: 'Field of view', right: '◂ ' + S.fov + '° ▸', adj: (d) => { S.fov = clamp(S.fov + d * 2, 50, 90); } },
+      { label: 'Mouse sensitivity', right: '◂ ' + S.sens.toFixed(1) + ' ▸', adj: (d) => { S.sens = clamp(+(S.sens + d * 0.1).toFixed(1), 0.2, 3); input.sens = S.sens; } },
+      { label: 'Controller look speed', right: '◂ ' + S.padSens.toFixed(1) + ' ▸', adj: (d) => { S.padSens = clamp(+(S.padSens + d * 0.1).toFixed(1), 0.3, 2.5); input.padSens = S.padSens; } },
+      { label: 'Invert look up/down', right: S.invertY ? 'On' : 'Off', act: () => { S.invertY = !S.invertY; input.invertY = S.invertY; }, adj: () => { S.invertY = !S.invertY; input.invertY = S.invertY; } },
+      { label: 'Controller vibration', right: S.rumble ? 'On' : 'Off', act: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; input.rumble(0.6, 0.6, 200); }, adj: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; } },
+      { label: 'Spoken voices', right: S.voices ? 'On' : 'Off', desc: 'Characters read their lines aloud using your device\'s voices.', act: () => { S.voices = !S.voices; }, adj: () => { S.voices = !S.voices; } },
+      { label: 'Master volume', right: '◂ ' + pct(S.master) + ' ▸', adj: (d) => { S.master = clamp(+(S.master + d * 0.1).toFixed(1), 0, 1); audio.setVol('master', S.master); } },
+      { label: 'Music volume', right: '◂ ' + pct(S.music) + ' ▸', adj: (d) => { S.music = clamp(+(S.music + d * 0.1).toFixed(1), 0, 1); audio.setVol('music', S.music); } },
+      { label: 'Effects volume', right: '◂ ' + pct(S.sfx) + ' ▸', adj: (d) => { S.sfx = clamp(+(S.sfx + d * 0.1).toFixed(1), 0, 1); audio.setVol('sfx', S.sfx); } },
+      { label: 'Back', act: () => m.back() },
+    ],
+    foot: () => `${glyph('✚', '←→')} Change &nbsp; ${glyph('B', 'Esc')} Back`,
+  };
+  return m;
+}
+function controlsMenu(back) {
+  const pad = [['Left stick', 'Move'], ['Right stick', 'Look'], ['LT', 'Aim'], ['RT', 'Fire'], ['A', 'Interact / pick up'], ['B', 'Quick turn'], ['X', 'Reload'], ['Y', 'Knife'], ['RB / D-pad ◂▸', 'Switch weapon'], ['LB', 'Heal'], ['L3 (click)', 'Sprint'], ['R3 (click)', 'Torch on/off'], ['D-pad ▾', 'Crouch'], ['D-pad ▴', 'Map'], ['View', 'Inventory & crafting'], ['Menu', 'Pause']];
+  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['1 2 3 4 / wheel', 'Weapons'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause']];
+  const grid = (l) => `<div class="ctrl">${l.map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`;
+  return { title: 'Controls', html: () => `<div class="cols"><div><div class="sub" style="margin-left:0">XBOX CONTROLLER</div>${grid(pad)}</div><div><div class="sub" style="margin-left:0">KEYBOARD & MOUSE</div>${grid(kb)}</div></div><p style="color:#7a7062;font-size:13px">Controllers work from the moment the game loads: just press a button. On phones, on-screen buttons appear when you touch the screen.</p>`, rows: () => [{ label: 'Back', act: back }], back, desc: false };
+}
+function pauseMenu() {
+  const m = {
+    title: 'Paused', right: () => `👑 ${G.crowns}`, back: () => resume(), closeKeys: true,
+    rows: () => [
+      { label: 'Resume', act: () => resume() },
+      { label: 'Inventory & Crafting', act: () => openMenu(invMenu()) },
+      { label: 'Map', act: () => openMap() },
+      { label: 'Settings', act: () => openMenu(settingsMenu(() => openMenu(pauseMenu()))) },
+      { label: 'Controls', act: () => openMenu(controlsMenu(() => openMenu(pauseMenu()))) },
+      { label: 'Quit to title', desc: 'Your progress is saved at the last checkpoint.', act: () => openMenu(confirmMenu('Quit to the title screen? You\'ll continue from your last checkpoint.', () => quitToTitle(), () => openMenu(pauseMenu()))) },
+    ],
+  };
+  return m;
+}
+function invMenu() {
+  const m = {
+    title: 'Inventory', right: () => `👑 ${G.crowns}`, tabs: ['ITEMS', 'CRAFT', 'KEY ITEMS'], back: () => resume(), closeKeys: true,
+    rows: () => {
+      if (m.tab === 0) {
+        const r = [{ sep: 'WEAPONS' }];
+        for (const w of WORDER) if (ownsWeapon(w)) { const W = WEAPONS[w]; r.push({ label: W.name, icon: w === 'knife' ? '🔪' : '🔫', right: (G.weapon === w ? '● ' : '') + (W.ammo ? `${G.mag[w]} / ${G.inv[W.ammo] || 0}` : ''), desc: w === 'knife' ? 'Always at hand. Breaks crates; double damage on staggered foes.' : `Damage ${Math.round(W.dmg * dmgMul(w))}${W.pellets > 1 ? ' × ' + W.pellets : ''} · Magazine ${magSize(w)}. Select to equip.`, act: () => { setWeapon(w); } }); }
+        r.push({ sep: 'SUPPLIES' });
+        const sup = Object.keys(G.inv).filter((k) => !ITEMS[k].key && !ITEMS[k].sell);
+        for (const k of sup) { const it = ITEMS[k]; r.push({ label: it.name, icon: it.icon, right: '×' + G.inv[k], desc: it.desc, act: it.use === 'heal' ? () => heal() : it.use === 'herb' ? () => { if (P.hp >= P.maxHp) return; take('herb'); P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.2); audio.play('heal'); } : null }); }
+        const tr = Object.keys(G.inv).filter((k) => ITEMS[k].sell);
+        if (tr.length) { r.push({ sep: 'TREASURE' }); for (const k of tr) r.push({ label: ITEMS[k].name, icon: ITEMS[k].icon, right: '×' + G.inv[k], desc: ITEMS[k].desc + ` (worth 👑 ${ITEMS[k].sell})` }); }
+        if (!sup.length && !tr.length) r.push({ label: 'Nothing yet.', off: true });
+        return r;
+      }
+      if (m.tab === 1) return RECIPES.filter((c) => !c.req || has(c.req)).map((c) => {
+        const ok = Object.entries(c.need).every(([k, n]) => has(k, n));
+        return { label: `${ITEMS[c.out].name}${c.n > 1 ? ' ×' + c.n : ''}`, icon: ITEMS[c.out].icon, right: Object.entries(c.need).map(([k, n]) => `${ITEMS[k].icon}${G.inv[k] || 0}/${n}`).join('  '), off: !ok, desc: 'Needs: ' + Object.entries(c.need).map(([k, n]) => `${n} × ${ITEMS[k].name}`).join(', '), act: () => { for (const [k, n] of Object.entries(c.need)) take(k, n); add(c.out, c.n); audio.play('pickup'); log(`Crafted ${ITEMS[c.out].name}${c.n > 1 ? ' ×' + c.n : ''}`, '#fff'); } };
+      });
+      const keys = Object.keys(G.inv).filter((k) => ITEMS[k].key && !['shotgun', 'magnum'].includes(k));
+      return keys.length ? keys.map((k) => ({ label: ITEMS[k].name, icon: ITEMS[k].icon, desc: ITEMS[k].desc })) : [{ label: 'No key items.', off: true }];
+    },
+  };
+  return m;
+}
+function shopMenu(tab) {
+  const m = {
+    title: 'Old Mags\' Cart', right: () => `👑 ${G.crowns}`, tabs: ['BUY', 'UPGRADE', 'SELL'], tab, back: () => resume(),
+    rows: () => {
+      if (m.tab === 0) return SHOP.filter((s) => !s.up && (!s.req || has(s.req)) && !(s.once && has(s.id))).map((s) => ({
+        label: `${ITEMS[s.id].name}${s.n > 1 ? ' ×' + s.n : ''}`, icon: ITEMS[s.id].icon, right: `👑 ${s.price}`, off: G.crowns < s.price,
+        desc: s.weapon ? 'A heavy revolver. Stops almost anything in one shot. Ammunition is rare and dear.' : ITEMS[s.id].desc + (G.inv[s.id] ? ` (You have ${G.inv[s.id]}.)` : ''),
+        act: () => { G.crowns -= s.price; add(s.id, s.n); audio.play('coin'); if (s.weapon) { G.mag.magnum = 6; add('mAmmo', 3); setWeapon('magnum'); sub('Old Mags', 'Mind the kick on that. It\'ll take your arm off.', 'mags'); } },
+      }));
+      if (m.tab === 1) return SHOP.filter((s) => s.up && (!s.req || has(s.req))).map((s) => {
+        const lvl = G.up[s.up] || 0, price = s.price * (lvl + 1), max = lvl >= s.max;
+        return { label: s.name, right: max ? 'MAX' : `👑 ${price}`, off: max || G.crowns < price, desc: `Level ${lvl} of ${s.max}.`, act: () => { G.crowns -= price; G.up[s.up] = lvl + 1; if (s.up === 'vest') { P.maxHp += 25; P.hp += 25; } audio.play('solve'); } };
+      });
+      const tr = Object.keys(G.inv).filter((k) => ITEMS[k].sell);
+      return tr.length ? tr.map((k) => ({ label: ITEMS[k].name, icon: ITEMS[k].icon, right: `👑 ${ITEMS[k].sell}  ×${G.inv[k]}`, desc: ITEMS[k].desc, act: () => { take(k); G.crowns += ITEMS[k].sell; audio.play('coin'); } })) : [{ label: 'Nothing to sell. Treasure glints in dark corners.', off: true }];
+    },
+  };
+  return m;
+}
+function deadMenu() {
+  return { title: '<span style="color:#b3121b;letter-spacing:.5em">YOU DIED</span>', rows: () => [
+    { label: 'Continue from checkpoint', act: () => { closeMenu(); const sv = readSave(); if (sv) loadState(sv); else startGame(null, G.diff); } },
+    { label: 'Quit to title', act: () => quitToTitle() },
+  ], back: null, desc: false };
+}
+function resume() { closeMenu(); $('note').classList.add('hidden'); G.mode = 'play'; input.lock(); }
+function quitToTitle() { clearActors(); closeMenu(); $('hud').classList.add('hidden'); G.boss = null; showTitle(); }
+
+// ---------------------------------------------------------------- map
+function openMap() {
+  G.mode = 'map'; input.unlock();
+  openMenu({ title: 'Grimhollow', html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
+  drawMap();
+}
+function drawMap() {
+  const c = $('mapc'); if (!c) return; const x = c.getContext('2d'), W = c.width, H = c.height;
+  const x0 = BOUNDS.x0 - 4, x1 = BOUNDS.x1 + 6, z0 = BOUNDS.z0 - 2, z1 = BOUNDS.z1 + 2, sc = Math.min(W / (x1 - x0), H / (z1 - z0));
+  const ox = (W - (x1 - x0) * sc) / 2, oy = (H - (z1 - z0) * sc) / 2;
+  const X = (wx) => ox + (wx - x0) * sc, Y = (wz) => oy + (wz - z0) * sc;
+  x.fillStyle = '#1b1712'; x.fillRect(0, 0, W, H);
+  // ground region
+  x.fillStyle = '#2a251e'; x.fillRect(X(-74), Y(-75), (78 + 64) * sc, (62 + 75) * sc); x.fillRect(X(-24), Y(62), 48 * sc, 42 * sc); x.fillRect(X(-28), Y(-126), 56 * sc, 51 * sc);
+  x.fillStyle = '#1d2a36'; x.fillRect(X(66), Y(-126), 8 * sc, 188 * sc);
+  x.strokeStyle = '#4a3a28'; x.lineWidth = 3 * sc; x.lineCap = 'round';
+  for (const p of PATHS) { x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(X(a), Y(b)) : x.moveTo(X(a), Y(b))); x.stroke(); }
+  x.fillStyle = '#5a5044';
+  for (const b of world.boxes) { if (b.h < 2 || (b.hw < 0.3 && b.hd < 0.3)) continue; x.save(); x.translate(X(b.x), Y(b.z)); x.rotate(Math.atan2(b.s, b.c)); x.fillRect(-b.hw * sc, -b.hd * sc, b.hw * 2 * sc, b.hd * 2 * sc); x.restore(); }
+  x.font = 'bold 13px Georgia'; x.textAlign = 'center';
+  const lab = (t, wx, wz, done) => { x.fillStyle = done ? '#6a8a60' : '#d8ccb0'; x.fillText(t, X(wx), Y(wz)); };
+  const F = G.flags;
+  lab('THE WOODS', 0, 86); lab('VILLAGE SQUARE', 0, 6); lab('GRAVEYARD', L.grave.x, L.grave.z + 18, F.got_sorrow); lab('MILL', L.mill.x, L.mill.z - 7, F.got_toil); lab('CHAPEL', L.chapel.x, L.chapel.z - 12, F.got_song); lab('MANOR', L.manor.x, L.manor.z - 8, F.got_pride); lab('THE SPIRE', 0, -116, F.queenDead);
+  if (F.siegeDone) { x.fillStyle = '#d9a63a'; x.beginPath(); x.arc(X(L.tinker.x), Y(L.tinker.z), 5, 0, TAU); x.fill(); x.font = '11px Georgia'; x.fillText('Old Mags', X(L.tinker.x), Y(L.tinker.z) + 16); }
+  const [ot, tg] = objective();
+  if (tg) { x.strokeStyle = '#ff3030'; x.lineWidth = 2; const t = performance.now() / 300; x.beginPath(); x.arc(X(tg.x), Y(tg.z), 8 + Math.sin(t) * 2, 0, TAU); x.stroke(); }
+  // Wally: an arrow pointing the way the camera faces
+  x.save(); x.translate(X(P.pos.x), Y(P.pos.z)); x.rotate(PI - P.yaw);
+  x.fillStyle = '#4a90ff'; x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.restore();
+  x.fillStyle = '#d8ccb0'; x.font = '14px Georgia'; x.textAlign = 'left'; x.fillText('Objective: ' + ot, 14, H - 14);
+}
+
+// ---------------------------------------------------------------- start / save / load
+function freshState(diff) {
+  G.diff = diff; G.flags = {}; G.inv = { pAmmo: 20, tonic: 1 }; G.up = {}; G.crowns = 0; G.stats = { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 };
+  G.mag = { pistol: 10, shotgun: 0, magnum: 0 }; G.weapon = 'pistol';
+  P.hp = P.maxHp = 100; P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z); P.yaw = PI; P.model = PI; P.pitch = -0.08;
+}
+function save() {
+  if (P.dead) return;
+  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
+  // never save inside a fight: put Wally back at the arena door
+  if (G.flags.baronFight && !G.flags.baronDead) sv.pos = [L.manorGate.x, L.manorGate.z + 4];
+  if (G.flags.queenFight && !G.flags.queenDead) sv.pos = [0, L.spireGateZ + 4];
+  if (G.flags.siege) { sv.flags.gateOpen = true; sv.pos = [0, 50]; }
+  try { localStorage.setItem(SAVE, JSON.stringify(sv)); } catch (e) {}
+  log('Progress saved', '#7a7062');
+}
+function clearActors() {
+  for (const e of G.enemies) scene.remove(e.root); G.enemies.length = 0;
+  for (const p of G.pickups) scene.remove(p.mesh); G.pickups.length = 0;
+  for (const o of G.orbs) scene.remove(o.s); G.orbs.length = 0;
+  for (const p of G.parts) scene.remove(p.s); G.parts.length = 0;
+  G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
+}
+function loadState(sv) {
+  clearActors();
+  G.diff = sv.diff; G.flags = { ...sv.flags }; G.inv = { ...sv.inv }; G.up = { ...(sv.up || {}) }; G.crowns = sv.crowns; G.stats = { ...sv.stats }; G.mag = { ...sv.mag };
+  P.maxHp = sv.maxHp || 100; P.hp = Math.max(sv.hp, P.maxHp * 0.6); P.pos.set(sv.pos[0], ground(sv.pos[0], sv.pos[1]), sv.pos[1]); P.yaw = P.model = sv.yaw; P.pitch = -0.08;
+  P.dead = false; wally.dead = 0; wally.hips.position.y = 0.95; P.vel.set(0, 0, 0); P.inv = 1;
+  G.weapon = null; setWeapon(ownsWeapon(sv.weapon) ? sv.weapon : 'pistol');
+  resetWorld(); placeItems();
+  // put the boss masks back if they were dropped but not picked up
+  if (G.flags.baronDead && !G.flags.got_pride && !has('pride') && !G.flags.placed_pride) spawnPickup('pride', 1, world.dyn.courtyard.x, world.dyn.courtyard.z - 4, { manual: 1 });
+  if (G.flags.gotGear && !has('gear') && !G.flags.gearPlaced) { /* the gear is in the bag */ }
+  G.mode = 'play'; G.spawnT = 6; G.fade = 1;
+  $('hud').classList.remove('hidden'); $('title').classList.add('hidden'); closeMenu();
+  input.lock();
+}
+function startGame(sv, diff = 1) {
+  audio.start(); closeMenu(); $('title').classList.add('hidden');
+  if (sv) { loadState(sv); return; }
+  freshState(diff); clearActors(); resetWorld(); placeItems();
+  // a Hollowed dozing by the woodcutter's hut
+  spawnE('hollowed', L.hut.x + 3, L.hut.z - 3, { sleep: true });
+  G.mode = 'play'; G.fade = 1; G.spawnT = 5;
+  $('hud').classList.remove('hidden');
+  wally.dead = 0; P.dead = false; setWeapon('pistol'); wally.setWeapon('pistol');
+  input.lock();
+  const intro = [
+    [0, '', 'A mountain pass. Midnight. Snow.'],
+    [3500, 'Wally', 'Ugh... my head. Pip? PIP!'],
+    [8000, 'Wally', 'The back door\'s open... footprints. Big ones, dragging something. They lead up the road.'],
+    [13500, 'Wally', 'Don\'t worry, little buddy. Wally Man is coming.'],
+  ];
+  for (const [t, who, txt] of intro) setTimeout(() => { if (G.mode === 'play' && !G.flags.crank) sub(who, txt, who ? 'wally' : null); }, t);
+  setTimeout(() => { if (G.mode === 'play') banner('GRIMHOLLOW', 'THE WOODS'); }, 1500);
+  save();
+}
+function ending() {
+  setFlag('pipFreed'); G.mode = 'ending'; input.unlock();
+  $('fade').style.opacity = 1;
+  sub('Pip', 'You came for me! You\'re the best hero EVER, Wally!', 'pip');
+  setTimeout(() => {
+    $('hud').classList.add('hidden');
+    const s = G.stats, acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0, mins = Math.floor(s.time / 60);
+    const score = (s.time < 45 * 60 ? 2 : s.time < 75 * 60 ? 1 : 0) + (s.deaths === 0 ? 2 : s.deaths < 4 ? 1 : 0) + (acc > 60 ? 1 : 0) + G.diff;
+    const rank = score >= 6 ? 'S' : score >= 4 ? 'A' : score >= 2 ? 'B' : 'C';
+    try { localStorage.removeItem(SAVE); localStorage.setItem('rw-cleared', '1'); } catch (e) {}
+    openMenu({ cls: 'ending', html: () => `<div class="big">THE END</div><p style="color:#bfb6a4;max-width:520px;margin:0 auto;line-height:1.6">Wally carried Pip down the mountain as the sun came up over Grimhollow. The bell never rang again.</p>
+      <div class="stats"><span>Difficulty</span><b>${DIFF[G.diff].name}</b><span>Time</span><b>${mins}m ${Math.floor(s.time % 60)}s</b><span>Creatures defeated</span><b>${s.kills}</b><span>Headshots</span><b>${s.heads}</b><span>Accuracy</span><b>${acc}%</b><span>Deaths</span><b>${s.deaths}</b></div>
+      <div class="rank">${rank}</div><p style="color:#7a7062">RANK</p>`, rows: () => [{ label: 'Back to title', act: () => { $('fade').style.opacity = 0; quitToTitle(); } }], desc: false, back: null });
+  }, 2500);
+}
+
+// ---------------------------------------------------------------- main loop
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  // one bad frame must never freeze the controls: always finish the frame's input
+  if (G.fixedDt) dt = G.fixedDt; // automated tests only
+  try { tick(dt); } catch (e) { console.error(e); }
+  input.endFrame();
+}
+function tick(dt) {
+  input.poll();
+  if (G.slowmo > 0) { G.slowmo -= dt; dt *= 0.3; }
+  G.t += dt;
+  if (G.mode === 'title') {
+    titleInput();
+    // a slow orbit round Wally standing in the snow
+    const t = G.t * 0.06, cx = wally.root.position.x + Math.sin(t) * 4.2, cz = wally.root.position.z + Math.cos(t) * 4.2;
+    camera.position.set(cx, ground(cx, cz) + 1.7, cz); camera.lookAt(wally.root.position.x - 0.6, wally.root.position.y + 1.3, wally.root.position.z);
+    camera.fov = 50; camera.updateProjectionMatrix();
+    wally.update(dt, { speed: 0, pitch: 0 }); wally.root.rotation.y = t + 0.6;
+    flashlight.intensity = 0;
+    const wp = wally.root.position; fill.position.set(cx, wp.y + 2.4, cz); fill.intensity = 6;
+    titleSpot.intensity = 40; titleSpot.position.set(wp.x + Math.sin(t + 0.9) * 3, wp.y + 3.4, wp.z + Math.cos(t + 0.9) * 3); titleSpot.target.position.set(wp.x, wp.y + 1.2, wp.z);
+    world.followShadow(wally.root.position);
+    audio.update(dt, 0, 0, { x: cx, z: cz, yaw: 0 }, 1);
+  } else if (G.mode === 'play') {
+    const I = input.state();
+    if (I.pause) { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); }
+    else if (I.inv) { G.mode = 'inv'; input.unlock(); openMenu(invMenu()); }
+    else if (I.map) openMap();
+    else {
+      if (I.interact && G.interact) G.interact.use();
+      if (I.fire || I.aim) input.lock();
+      updatePlayer(dt, I);
+      G.stats.time += dt;
+    }
+    simulate(dt);
+  } else if (G.mode === 'note') {
+    const k = input.menu();
+    if (k.back || k.ok || input.was('m:l')) { $('note').classList.add('hidden'); G.mode = 'play'; input.lock(); }
+    simulate(0);
+  } else if (['pause', 'inv', 'shop', 'map', 'dead', 'ending'].includes(G.mode)) {
+    menuInput();
+    if (G.mode === 'map' && MENU) drawMap();
+    simulate(G.mode === 'dead' ? dt : 0);
+  }
+  // render
+  G.fade = Math.max(0, (G.fade || 0) - dt * 0.7);
+  G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
+  world.update(dt, G.t, camera.position, renderer.getPixelRatio());
+  post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0 });
+}
+function simulate(dt) {
+  if (G.mode !== 'title') updateCamera(Math.max(dt, 0.016));
+  if (dt <= 0) { updateHUD(0.016); return; }
+  // creatures
+  let tension = 0; G.hotEnemy = null;
+  const fwd = camera.getWorldDirection(_d);
+  for (let i = G.enemies.length - 1; i >= 0; i--) {
+    const e = G.enemies[i];
+    const dist = e.pos.distanceTo(P.pos);
+    if (e.gone || (e.dead && e.dead > 10 && !e.boss) || (e.dead && e.dead > 20)) { scene.remove(e.root); G.enemies.splice(i, 1); continue; }
+    if (e.flee && !e.dead) { e.yaw = Math.atan2(e.pos.x - P.pos.x, e.pos.z - P.pos.z); e.move(dt, 4, Gx); e.animate(dt, 4, 'walk'); continue; }
+    if (dist > 70 && !e.boss) continue;
+    e.update(dt, Gx);
+    if (!e.dead && e.alert && dist < 25) tension += e.boss ? 1 : 0.3;
+    if (!e.dead && dist < 40) { _v.set(e.pos.x - camera.position.x, e.pos.y + e.T.chest - camera.position.y, e.pos.z - camera.position.z); const l = _v.length(); const ang = (e.T.bodyR + 0.15) / l; if (_v.dot(fwd) / l > 1 - ang * ang / 2) G.hotEnemy = e; }
+  }
+  updateEvents(dt);
+  updateOrbs(dt);
+  updateParticles(dt);
+  // pickups bob and get collected
+  for (let i = G.pickups.length - 1; i >= 0; i--) {
+    const p = G.pickups[i]; p.t += dt;
+    if (p.vy) { p.vy -= 9 * dt; p.mesh.position.y += p.vy * dt; if (p.mesh.position.y < p.y) { p.mesh.position.y = p.y; p.vy = 0; } }
+    else p.mesh.position.y = p.y + 0.06 + Math.sin(p.t * 2.5) * 0.05;
+    p.mesh.rotation.y += dt * 1.2; p.mesh.userData.glow.material.opacity = 0.35 + Math.sin(p.t * 4) * 0.2;
+    if (p.auto && !P.dead && Math.hypot(p.x - P.pos.x, p.z - P.pos.z) < 1.3) collect(p);
+  }
+  // Pip looks around in the cage; Mags watches Wally
+  const pip = world.dyn.pip; pip.rotation.y = Math.atan2(P.pos.x - pip.position.x, P.pos.z - pip.position.z) + Math.sin(G.t) * 0.2; pip.position.y = ground(pip.position.x, pip.position.z) + Math.abs(Math.sin(G.t * 3)) * (G.flags.queenDead ? 0.15 : 0.02);
+  if (mags.visible) mags.rotation.y = turn(mags.rotation.y, Math.atan2(P.pos.x - mags.position.x, P.pos.z - mags.position.z), dt * 2);
+  const bossOn = G.boss && !G.boss.dead ? 1 : G.flags.siege ? 0.7 : 0;
+  audio.update(dt, Math.min(1, tension), bossOn, { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, P.hp / P.maxHp);
+  if (G.knifeT > 0) { G.knifeT -= dt; if (G.knifeT <= 0 && G.knifeBack !== undefined) { wally.setWeapon(G.weapon); G.knifeBack = undefined; } }
+  updateHUD(dt);
+}
+
+// ---------------------------------------------------------------- misc
+function onResize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (post) post.setSize(w, h, renderer.getPixelRatio());
+}
+addEventListener('resize', onResize);
+input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller'; if (on && G.mode !== 'title') log('🎮 Controller connected', '#fff'); else if (!on && G.mode === 'play') { G.mode = 'pause'; openMenu(pauseMenu()); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
+renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
+// for debugging and automated tests
+window.RW = { G, P, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
