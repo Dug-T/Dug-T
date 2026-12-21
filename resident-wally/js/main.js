@@ -439,6 +439,10 @@ function updatePlayer(dt, I) {
   // footsteps crunching in the snow
   G.stepT = (G.stepT || 0) - dt * sp;
   if (G.stepT <= 0 && sp > 0.5) { G.stepT = 1.25; audio.play('step', null, P.crouch ? 0.4 : wantSprint ? 1.4 : 1); }
+  // boot prints pressed into the snow, left and right
+  G.printT = (G.printT || 0) - dt * sp;
+  if (G.printT <= 0 && sp > 0.5) { G.printT = 0.62; G.printSide = -(G.printSide || 1); footprint(P.pos.x, P.pos.z, P.model, G.printSide); }
+  breathe(dt, wantSprint && sp > 2 ? 1.8 : 1);
   // timers
   P.inv = Math.max(0, P.inv - dt); G.aimHold = Math.max(0, G.aimHold - dt);
   G.fireT = Math.max(0, G.fireT - dt);
@@ -545,14 +549,14 @@ function breakCrate(c) {
 const PMATS = {};
 function pmat(kind) {
   if (PMATS[kind]) return PMATS[kind];
-  const c = { blood: 0x8a0a0a, spark: 0xffc060, snow: 0xdde6f0, wood: 0x6a4a2a, fire: 0xff7a2a, smoke: 0x505860, magic: 0xc060ff, ember: 0xff9040 }[kind];
+  const c = { blood: 0x8a0a0a, spark: 0xffc060, snow: 0xdde6f0, wood: 0x6a4a2a, fire: 0xff7a2a, smoke: 0x505860, magic: 0xc060ff, ember: 0xff9040, breath: 0xc8d2e2 }[kind];
   const add = kind === 'spark' || kind === 'fire' || kind === 'magic' || kind === 'ember';
-  return (PMATS[kind] = new THREE.SpriteMaterial({ map: kind === 'smoke' || kind === 'snow' ? smokeTexture() : glowTexture(), color: c, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, transparent: true, opacity: kind === 'smoke' ? 0.35 : 1 }));
+  return (PMATS[kind] = new THREE.SpriteMaterial({ map: kind === 'smoke' || kind === 'snow' || kind === 'breath' ? smokeTexture() : glowTexture(), color: c, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, transparent: true, opacity: kind === 'smoke' ? 0.35 : kind === 'breath' ? 0.22 : 1 }));
 }
-function particle(kind, x, y, z, vx, vy, vz, life, size, grav = 9) {
+function particle(kind, x, y, z, vx, vy, vz, life, size, grav = 9, own = false) {
   if (G.parts.length > (S.q >= 2 ? 900 : 400)) return;
-  const s = new THREE.Sprite(pmat(kind)); s.position.set(x, y, z); s.scale.setScalar(size); scene.add(s);
-  G.parts.push({ s, vx, vy, vz, life, max: life, size, grav, kind });
+  const s = new THREE.Sprite(own ? pmat(kind).clone() : pmat(kind)); s.position.set(x, y, z); s.scale.setScalar(size); if (own) s.material.rotation = Math.random() * TAU; scene.add(s);
+  G.parts.push({ s, vx, vy, vz, life, max: life, size, grav, kind, own, seed: Math.random() * 10 });
 }
 function burst(x, y, z, kind, n, dir) {
   for (let i = 0; i < n; i++) {
@@ -565,11 +569,13 @@ function burst(x, y, z, kind, n, dir) {
 function updateParticles(dt) {
   for (let i = G.parts.length - 1; i >= 0; i--) {
     const p = G.parts[i]; p.life -= dt;
-    if (p.life <= 0) { scene.remove(p.s); G.parts.splice(i, 1); continue; }
+    if (p.life <= 0) { scene.remove(p.s); if (p.own) p.s.material.dispose(); G.parts.splice(i, 1); continue; }
     p.vy -= p.grav * dt; p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
     const k = p.life / p.max;
     if (p.kind === 'smoke') { p.s.scale.setScalar(p.size * (2.2 - k * 1.2)); p.s.material.opacity = 0.3; }
     else if (p.kind === 'fire') p.s.scale.setScalar(p.size * k);
+    else if (p.kind === 'breath') { p.s.scale.setScalar(p.size * (3.2 - k * 2.2)); p.s.material.opacity = 0.2 * Math.min(1, (1 - k) * 6) * k; p.vx *= 1 - dt * 1.5; p.vz *= 1 - dt * 1.5; }
+    else if (p.kind === 'ember') { p.vx += Math.sin(G.t * 3 + p.seed) * dt * 1.6; p.vz += Math.cos(G.t * 2.3 + p.seed * 1.7) * dt * 1.6; p.s.scale.setScalar(p.size * (0.6 + 0.4 * Math.sin(G.t * 20 + p.seed * 9)) * Math.min(1, k * 3)); }
     if (p.s.position.y < ground(p.s.position.x, p.s.position.z) && p.grav > 0) { p.vy = 0; p.vx *= 0.3; p.vz *= 0.3; p.grav = 0; p.s.position.y += 0.02; }
   }
   // fires and chimney smoke, only near the player
@@ -579,7 +585,7 @@ function updateParticles(dt) {
     for (const f of world.flames) {
       if (Math.abs(f.x - P.pos.x) > 45 || Math.abs(f.z - P.pos.z) > 45) continue;
       particle('fire', f.x + (Math.random() - 0.5) * 0.3 * f.s, f.y, f.z + (Math.random() - 0.5) * 0.3 * f.s, (Math.random() - 0.5) * 0.3, 1.2 + Math.random(), (Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.3, 0.55 * f.s, -0.5);
-      if (Math.random() < 0.2) particle('ember', f.x, f.y + 0.3, f.z, (Math.random() - 0.5) * 0.8, 2 + Math.random() * 2, (Math.random() - 0.5) * 0.8, 1.5, 0.05, -0.3);
+      if (Math.random() < (S.q >= 2 ? 0.55 : 0.25)) particle('ember', f.x + (Math.random() - 0.5) * 0.4 * f.s, f.y + 0.3, f.z + (Math.random() - 0.5) * 0.4 * f.s, (Math.random() - 0.5) * 0.8, 1.6 + Math.random() * 2.2, (Math.random() - 0.5) * 0.8, 1.6 + Math.random() * 1.4, 0.045 + Math.random() * 0.04, -0.2);
     }
     for (const s of world.smoke) { if (Math.abs(s.x - P.pos.x) > 60 || Math.abs(s.z - P.pos.z) > 60 || Math.random() < (s.heavy ? 0.3 : 0.75)) continue; particle('smoke', s.x, s.y, s.z, 0.4 + Math.random() * 0.3, 0.8 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3, s.heavy ? 3 : 5, s.heavy ? 0.8 : 1.4, -0.05); }
   }
@@ -587,6 +593,7 @@ function updateParticles(dt) {
   for (let i = G.tracers.length - 1; i >= 0; i--) { const t = G.tracers[i]; t.life -= dt; t.line.material.opacity = Math.max(0, t.life / 0.07) * 0.8; if (t.life <= 0) { scene.remove(t.line); t.line.geometry.dispose(); G.tracers.splice(i, 1); } }
   // blood on the snow fades slowly
   for (let i = G.decals.length - 1; i >= 0; i--) { const d = G.decals[i]; d.life -= dt; if (d.life < 5) d.mesh.material.opacity = d.life / 5 * 0.85; if (d.life <= 0) { scene.remove(d.mesh); G.decals.splice(i, 1); } }
+  if (G.prints) for (let i = G.prints.length - 1; i >= 0; i--) { const d = G.prints[i]; d.life -= dt; if (d.life < 8) d.m.material.opacity = d.life / 8 * 0.8; if (d.life <= 0) { scene.remove(d.m); d.m.material.dispose(); G.prints.splice(i, 1); } }
   // shockwaves
   for (let i = G.anims.length - 1; i >= 0; i--) { const a = G.anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(k); if (k >= 1) { if (a.done) a.done(); G.anims.splice(i, 1); } }
   if (G.muzzleT > 0) { G.muzzleT -= dt; if (G.muzzleT <= 0) { muzzleSprite.visible = false; muzzleLight.intensity = 0; } }
@@ -598,6 +605,34 @@ function decal(x, z, s) {
   const m = new THREE.Mesh(decalGeo, new THREE.MeshStandardMaterial({ color: 0x4a0606, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
   m.rotation.x = -PI / 2; m.position.set(x + (Math.random() - 0.5) * 0.4, ground(x, z) + 0.04, z + (Math.random() - 0.5) * 0.4); m.scale.set(s * (0.7 + Math.random() * 0.5), s * (0.5 + Math.random() * 0.4), 1); m.rotation.z = Math.random() * TAU;
   scene.add(m); G.decals.push({ mesh: m, life: 60 }); if (G.decals.length > 40) { const d = G.decals.shift(); scene.remove(d.mesh); }
+}
+// boot prints: a soft dark dent in the snow, fading after a while (the alpha map reads the green channel)
+let printMat;
+const printGeo = new THREE.PlaneGeometry(0.22, 0.38);
+function footprint(x, z, yaw, side) {
+  if (!printMat) {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128); g.globalCompositeOperation = 'lighter';
+    const sole = (cx, cy, rx, ry) => { const gr = g.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry)); gr.addColorStop(0, '#fff'); gr.addColorStop(0.7, '#ccc'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.save(); g.translate(cx, cy); g.scale(rx / ry, 1); g.beginPath(); g.arc(0, 0, ry, 0, TAU); g.restore(); g.fill(); };
+    sole(32, 40, 22, 34); sole(32, 100, 17, 22);
+    const t = new THREE.CanvasTexture(c);
+    printMat = new THREE.MeshStandardMaterial({ color: 0x141c2e, roughness: 1, alphaMap: t, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+  }
+  const m = new THREE.Mesh(printGeo, printMat.clone());
+  const ox = Math.cos(yaw) * 0.13 * side, oz = -Math.sin(yaw) * 0.13 * side;
+  m.position.set(x + ox, ground(x + ox, z + oz) + 0.07, z + oz); m.rotation.set(-PI / 2, 0, yaw + PI); m.receiveShadow = true;
+  scene.add(m); G.prints = G.prints || []; G.prints.push({ m, life: 30 });
+  if (G.prints.length > (S.q >= 2 ? 70 : 30)) { const d = G.prints.shift(); scene.remove(d.m); d.m.material.dispose(); }
+}
+// Wally's breath clouds in the cold air
+const _mouth = new THREE.Vector3();
+function breathe(dt, rate) {
+  G.breathT = (G.breathT || 2) - dt * rate;
+  if (G.breathT > 0 || !wally.head) return;
+  G.breathT = 2.4 + Math.random() * 0.8;
+  wally.head.updateWorldMatrix(true, false); wally.head.localToWorld(_mouth.set(0, 0.0, 0.16));
+  const fx = Math.sin(P.model), fz = Math.cos(P.model);
+  for (let i = 0; i < 5; i++) particle('breath', _mouth.x, _mouth.y, _mouth.z, fx * (0.5 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.15, 0.08 + Math.random() * 0.12, fz * (0.5 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.15, 1.3 + Math.random() * 0.5, 0.12 + i * 0.03, -0.05, true);
 }
 function shockwave(x, z) {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.2, 40), new THREE.MeshBasicMaterial({ color: 0xc060ff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
@@ -1094,7 +1129,7 @@ function settingsMenu(back) {
   const m = {
     title: 'Settings', back: () => { saveSettings(); back(); },
     rows: () => [
-      { label: 'Graphics', right: '◂ ' + ['', 'Low', 'High', 'Ultra'][S.q] + ' ▸', desc: 'Low suits phones and older laptops. Ultra adds sharper shadows, bigger textures and more snow. Changing this restarts the game (your progress is saved).', adj: (d) => { S.q = clamp(S.q + d, 1, 3); m.qChanged = true; }, act: () => { S.q = S.q % 3 + 1; m.qChanged = true; } },
+      { label: 'Graphics', right: '◂ ' + ['', 'Low', 'High', 'Ultra'][S.q] + ' ▸', desc: 'Low suits phones and older laptops. High adds moonlight shafts, smooth edges, soft shadows, bloom and lens focus when aiming. Ultra adds shading in corners and crevices, sharper shadows, bigger textures and more snow. Changing this restarts the game (your progress is saved).', adj: (d) => { S.q = clamp(S.q + d, 1, 3); m.qChanged = true; }, act: () => { S.q = S.q % 3 + 1; m.qChanged = true; } },
       ...(m.qChanged ? [{ label: 'Apply graphics and restart', desc: 'Reloads the game with the new graphics setting.', act: () => { saveSettings(); if (G.mode !== 'title') save(); location.reload(); } }] : []),
       { label: 'Field of view', right: '◂ ' + S.fov + '° ▸', adj: (d) => { S.fov = clamp(S.fov + d * 2, 50, 90); } },
       { label: 'Mouse sensitivity', right: '◂ ' + S.sens.toFixed(1) + ' ▸', adj: (d) => { S.sens = clamp(+(S.sens + d * 0.1).toFixed(1), 0.2, 3); input.sens = S.sens; } },
@@ -1238,6 +1273,7 @@ function clearActors() {
   for (const p of G.pickups) scene.remove(p.mesh); G.pickups.length = 0;
   for (const o of G.orbs) scene.remove(o.s); G.orbs.length = 0;
   for (const p of G.parts) scene.remove(p.s); G.parts.length = 0;
+  if (G.prints) { for (const d of G.prints) { scene.remove(d.m); d.m.material.dispose(); } G.prints.length = 0; }
   G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
 }
 function loadState(sv) {
@@ -1346,7 +1382,7 @@ function tick(dt) {
   G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
   if (G.cine) G.cine(camera, G.t, dt); // a scripted camera (trailer recording)
   world.update(dt, G.t, camera.position, renderer.getPixelRatio());
-  post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0 });
+  post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0, focus: G.focus || 12, frost: G.mode === 'title' ? 0.45 : 0.6 });
 }
 // what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
 // G.hotEnemy: a shot now would hit (red crosshair). G.assistEnemy: close to one (controller aim slows down).
@@ -1370,6 +1406,8 @@ function aimCheck() {
   if (G.hotEnemy && world.raycast(o, d, best) < best - 0.3) G.hotEnemy = null;
   if (G.hotEnemy) G.assistEnemy = G.hotEnemy;
   else if (G.assistEnemy && world.raycast(o, d, bestNear) < bestNear - 0.3) G.assistEnemy = null;
+  // what the lens focuses on when aiming: the enemy in the sights, or whatever the crosshair rests on
+  G.focus = G.hotEnemy ? best : G.assistEnemy ? bestNear : world.raycast(o, d, 40);
 }
 function simulate(dt) {
   if (G.mode !== 'title') updateCamera(Math.max(dt, 0.016));
@@ -1416,5 +1454,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, input, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, input, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });

@@ -6,6 +6,45 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX, glowTexture, smokeTexture, fogTexture, windowTexture, symbolTexture, engravedTexture, rng } from './textures.js';
 
 const PI = Math.PI;
+
+// ---------- fog ----------
+// The night fog, plus a drifting ground mist that is thickest near the ground and thins with
+// height, patchy and blown by the wind. Patched into every material's fog code, so all of them
+// (snow, houses, sprites, enemies) sit in the same mist. FOGWIND holds the wind's time and the
+// ground height under the camera; it is shared by reference with every material.
+export const FOGWIND = { x: 0, y: 0 };
+for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms.fogColor) THREE.ShaderLib[k].uniforms.fogWind = { value: FOGWIND };
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogRay;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+  uniform vec3 fogColor; uniform vec2 fogWind; varying float vFogDepth; varying vec3 vFogRay;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear; uniform float fogFar;
+  #endif
+  float fogH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float fogN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fogH(i), fogH(i + vec2(1, 0)), f.x), mix(fogH(i + vec2(0, 1)), fogH(i + vec2(1, 1)), f.x), f.y); }
+#endif`;
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  #endif
+  // ground mist: the fog integrated along the view ray through a layer that thins with height
+  float fT = length(vFogRay), fY = vFogRay.y / max(fT, 1e-4);
+  float fE = exp(-(cameraPosition.y - fogWind.y) * 0.55);
+  float mist = abs(fY) < 1e-3 ? 0.045 * fE * fT : 0.045 / 0.55 * fE * (1.0 - exp(-fT * fY * 0.55)) / fY;
+  vec2 fP = (cameraPosition.xz + vFogRay.xz) * 0.07 + vec2(fogWind.x * 0.05, fogWind.x * 0.02);
+  mist *= 0.35 + 1.3 * (fogN(fP) * 0.65 + fogN(fP * 2.6 - fogWind.x * 0.03) * 0.35);
+  mist = clamp(mist, 0.0, 0.5);
+  // looking toward the moon, the haze glows with its light, as the sky does
+  float fMd = max(dot(vFogRay / max(fT, 1e-4), vec3(-0.4529, 0.4227, -0.785)), 0.0);
+  vec3 fC = fogColor + vec3(0.35, 0.42, 0.6) * pow(fMd, 60.0) * 0.6 + vec3(0.2, 0.25, 0.35) * pow(fMd, 8.0) * 0.25;
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * 1.5 + (fC - fogColor), mist );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fC, fogFactor );
+#endif`;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------- layout ----------
@@ -241,7 +280,13 @@ export class World {
           vec3 mapN = mix(texture2D(normalMap, vTU).xyz, texture2D(dirtN, vTU * 1.3).xyz, bl) * 2.0 - 1.0;
           mapN.xy *= normalScale;
           normal = normalize( tbn * mapN );`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(texture2D(roughnessMap, vTU).g * 0.9, 0.95, bl);');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(texture2D(roughnessMap, vTU).g * 0.9, 0.95, bl);')
+        // glittering snow: tiny ice crystals that catch the light and twinkle as the view moves
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          float gS = fract(sin(dot(floor(vTU * 48.0), vec2(12.9898, 78.233))) * 43758.5453);
+          float gT = fract(gS * 91.7 + dot(normalize(vViewPosition), vec3(5.1, 7.3, 3.7)) * 2.5);
+          float glint = step(0.9, gS) * smoothstep(0.88, 1.0, gT) * (1.0 - bl) * smoothstep(24.0, 3.0, length(vViewPosition));
+          reflectedLight.directSpecular += glint * (reflectedLight.directDiffuse * 9.0 + vec3(0.012, 0.014, 0.02));`);
     };
     // the tbn matrix only exists when the shader thinks it has tangents from uv; normalMap guarantees it
     const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; this.scene.add(mesh); this.terrainMesh = mesh;
@@ -951,6 +996,7 @@ export class World {
     for (const L2 of this.lights) L2.l.intensity = L2.base * (1 - L2.flicker + L2.flicker * (0.6 + 0.4 * Math.sin(t * 11 + L2.seed) * Math.sin(t * 7.3 + L2.seed * 2)));
     if (this.riverTex) this.riverTex.offset.y -= dt * 0.25;
     for (const f of this.fogLayers) { f.position.x = camPos.x; f.position.z = camPos.z; f.position.y = Math.min(ground(camPos.x, camPos.z) + f.userData.h, camPos.y - 0.6); f.material.map.offset.x = (camPos.x / 160 + t * 0.004 * (1 + f.position.y)) * f.material.map.repeat.x; f.material.map.offset.y = (-camPos.z / 160 + t * 0.002) * f.material.map.repeat.y; }
+    FOGWIND.x = t; FOGWIND.y = ground(camPos.x, camPos.z);
     this.snowMat.uniforms.t.value = t; this.snowMat.uniforms.cam.value.copy(camPos); this.snowMat.uniforms.px.value = px;
     this.skyMat.uniforms.t.value = t; this.skyMesh.position.copy(camPos);
     const w = this.dyn.wheel; if (w) w.mesh.rotation.x += dt * w.speed;
