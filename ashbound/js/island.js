@@ -334,22 +334,28 @@ export function buildIsland(scene, quality) {
     const rcam = new THREE.PerspectiveCamera(), tm = seaMat.uniforms.uTexMat.value, n = new THREE.Vector3(0, 1, 0);
     const camPos = new THREE.Vector3(), look = new THREE.Vector3(), rot = new THREE.Matrix4(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4();
     let rt = null;
-    world.reflect = (renderer, camera, scene, on, skip = []) => {
+    // draw = false keeps last frame's reflection (phones redraw it every other frame); it is lined up with the camera it was drawn from
+    const tp = new THREE.Matrix4(), tv = new THREE.Matrix4();
+    const texMat = () => { tm.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1); tm.multiply(tp); tm.multiply(tv); tm.multiply(sea.matrixWorld); };
+    let drawn = false; world.reflectReady = () => drawn;
+    world.reflectScale = matchMedia('(pointer: coarse)').matches ? 0.38 : 0.5;
+    world.reflect = (renderer, camera, scene, on, skip = [], draw = true) => {
       seaMat.uniforms.uReflect.value = on ? 1 : 0;
-      if (!on) return;
-      const pr = renderer.getPixelRatio(), w = Math.max(64, Math.floor(innerWidth * pr * 0.5)), h = Math.max(64, Math.floor(innerHeight * pr * 0.5));
+      if (!on) { drawn = false; return; }
+      if (!draw && drawn) { sea.updateMatrixWorld(); texMat(); return; }
+      const pr = renderer.getPixelRatio(), w = Math.max(64, Math.floor(innerWidth * pr * world.reflectScale)), h = Math.max(64, Math.floor(innerHeight * pr * world.reflectScale));
       if (!rt) { rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); seaMat.uniforms.tReflect.value = rt.texture; }
       else if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
       camPos.setFromMatrixPosition(camera.matrixWorld);
       const SY = SEA + SEAOFF.v;
-      if (camPos.y < SY + 0.2) { seaMat.uniforms.uReflect.value = 0; return; }
+      if (camPos.y < SY + 0.2) { seaMat.uniforms.uReflect.value = 0; drawn = false; return; }
       rot.extractRotation(camera.matrixWorld);
       look.set(0, 0, -1).applyMatrix4(rot).add(camPos);
       rcam.position.set(camPos.x, 2 * SY - camPos.y, camPos.z);
       rcam.up.set(0, 1, 0).applyMatrix4(rot); rcam.up.y = -rcam.up.y;
       rcam.lookAt(look.x, 2 * SY - look.y, look.z);
       rcam.far = camera.far; rcam.updateMatrixWorld(); rcam.projectionMatrix.copy(camera.projectionMatrix);
-      tm.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1); tm.multiply(rcam.projectionMatrix); tm.multiply(rcam.matrixWorldInverse); tm.multiply(sea.matrixWorld);
+      tp.copy(rcam.projectionMatrix); tv.copy(rcam.matrixWorldInverse); texMat();
       plane.setFromNormalAndCoplanarPoint(n, new THREE.Vector3(0, SY, 0)); plane.applyMatrix4(rcam.matrixWorldInverse);
       clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
       const pm = rcam.projectionMatrix.elements;
@@ -360,6 +366,7 @@ export function buildIsland(scene, quality) {
       renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.state.buffers.depth.setMask(true); renderer.clear(); renderer.render(scene, rcam);
       renderer.setRenderTarget(prevRT); renderer.shadowMap.autoUpdate = prevShadow;
       hidden.forEach((o) => { o.visible = true; });
+      drawn = true;
     };
   }
 

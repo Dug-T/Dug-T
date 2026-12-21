@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **4.6**: much faster Ultra graphics on phones (half-resolution ambient occlusion, cheaper light shafts and reflections, far-off characters culled, automatic trimming if a phone can't keep up).
 - **4.5**: other online players shown live on the map as coloured arrows with their name and distance, plus a players list.
 - **4.4**: random, spread-out start points for every player in multiplayer; App Store and Google Play packaging (`ashbound-app/`) and a privacy policy.
 - **4.3**: an online game browser listing every hosted game, and named games (public or private) when hosting.
