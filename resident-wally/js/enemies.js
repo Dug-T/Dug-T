@@ -135,8 +135,8 @@ function buildBaron(M) {
   const heart = mesh(new THREE.SphereGeometry(0.08, 12, 10), M.heart, false); heart.position.set(0, 0.5, 0.06); h.spine.add(heart); h.heart = heart;
   const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false })); hl.scale.setScalar(0.6); hl.position.copy(heart.position); h.spine.add(hl);
   // long cloak
-  const cloak = mesh(new THREE.CylinderGeometry(0.28, 0.7, 1.6, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5), M.velvet); cloak.position.y = -0.05; cloak.rotation.y = Math.PI; h.spine.add(cloak);
-  const collar = mesh(new THREE.CylinderGeometry(0.32, 0.2, 0.3, 12, 1, true), M.velvet); collar.position.y = 0.78; h.spine.add(collar);
+  const cloak = mesh(new THREE.CylinderGeometry(0.28, 0.7, 1.6, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5), M.velvet); cloak.position.y = -0.05; h.spine.add(cloak); // the opening (round +z) faces forwards, so the ribcage and heart show
+  const collar = mesh(new THREE.CylinderGeometry(0.3, 0.2, 0.2, 12, 1, true), M.velvet); collar.position.y = 0.5; h.spine.add(collar); // below the skull, which sits at about 0.72
   // a long scythe-like blade
   const blade = new THREE.Group();
   const shaft = mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 8), M.iron); blade.add(shaft);

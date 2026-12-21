@@ -4,6 +4,8 @@ A third-person survival-horror game for the browser, starring **Wally Man**. Pip
 
 Play it by opening `resident-wally/index.html` from any web server (GitHub Pages works). Nothing needs installing: Three.js is bundled in `lib/`, and every model, texture and sound is generated in code. The only image file is the photo of Wally on the title screen.
 
+**Trailer:** [`trailer.mp4`](trailer.mp4) (75 seconds), also playable from **Watch Trailer** on the title screen. It was filmed in the game itself, with a synthesized soundtrack.
+
 ## The story and tasks
 
 1. **The woods.** Wake at the crashed car. The village gate's winch has no crank: find it in the woodcutter's hut.
@@ -55,6 +57,7 @@ Phones and tablets get on-screen controls when you touch the screen.
 
 ## Version history
 
+- **1.4**: The first trailer: watch it from Watch Trailer on the title screen (B, Esc or ✕ closes it). Also fixes the Bone Baron: his cloak was on back to front and his collar hid his skull, so his ribcage, glowing heart and crowned skull now show from the front.
 - **1.3**: Controller aiming fixes: the crosshair now turns red only when a shot would really hit (head or body, and not through walls), the controller's aim slow-down near creatures now matches where they actually are, and the sticks use a round deadzone so small diagonal aim movements no longer snap sideways.
 - **1.2**: Easier to find the woodcutter's hut: a trodden trail with lanterns leads to it from a signpost on the road, its campfire smoke rises above the trees, and a new objective marker shows where to go and how far (it can be turned off in Settings).
 - **1.1**: Phone and tablet fixes: tapping New Game and other menu items now works, menus have a close button and tappable tabs, settings change with tappable arrows, and notes close with a tap.

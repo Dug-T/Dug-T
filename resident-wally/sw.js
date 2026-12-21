@@ -26,6 +26,7 @@ async function prune(text) {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  if (/\.mp4$/.test(new URL(req.url).pathname)) return; // the trailer streams with range requests: leave it to the browser
   e.respondWith((async () => {
     try {
       const res = req.mode === 'navigate' ? await fetch(req.url, { cache: 'no-store', credentials: 'same-origin' }) : await fetch(req);
