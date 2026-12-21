@@ -55,5 +55,6 @@ Phones and tablets get on-screen controls when you touch the screen.
 
 ## Version history
 
+- **1.2**: Easier to find the woodcutter's hut: a trodden trail with lanterns leads to it from a signpost on the road, its campfire smoke rises above the trees, and a new objective marker shows where to go and how far (it can be turned off in Settings).
 - **1.1**: Phone and tablet fixes: tapping New Game and other menu items now works, menus have a close button and tappable tabs, settings change with tappable arrows, and notes close with a tap.
 - **1.0**: First release: the village of Grimhollow, four Sigil Masks, the Hollow Queen, Old Mags the tinker, crafting, Xbox controller support.
