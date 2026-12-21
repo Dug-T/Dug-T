@@ -18,7 +18,12 @@ export function setKeys(custom = {}) {
   }
 }
 export const keyFor = (action) => { const c = Object.keys(KEYS).find((k) => KEYS[k] === action && !k.startsWith('Arrow')) || ''; return c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('Space', 'Space'); };
-const PAD = { jump: 0, sprint: 1, craft: 2, interact: 3, map: 4, inventory: 5, pause: 9, camera: 11, up: 12, down: 13, left: 14, right: 15 };
+// Xbox layout (the browser's "standard" mapping, which Xbox, PlayStation and most other pads use):
+// A jump, B sprint, X craft, Y use, LB / View map, RB use the chosen item, Menu pause, right stick click camera,
+// D-pad left / right choose an item, D-pad up ping, D-pad down quick chat (co-op). Triggers: RT use, LT sprint.
+const PAD = { 0: 'jump', 1: 'sprint', 2: 'craft', 3: 'interact', 4: 'map', 5: 'useItem', 8: 'map', 9: 'pause', 11: 'camera', 12: 'ping', 13: 'chat', 14: 'itemPrev', 15: 'itemNext' };
+// a friendly name for the pad that just connected
+export function padLabel(id = '') { return /xbox|xinput|045e/i.test(id) ? 'Xbox controller' : /playstation|dualsense|dualshock|054c/i.test(id) ? 'PlayStation controller' : /switch|057e/i.test(id) ? 'Switch controller' : 'Controller'; }
 
 export class Input {
   constructor(canvas) {
@@ -26,7 +31,7 @@ export class Input {
     this.held = new Set(); this.justPressed = new Set(); this.consumed = new Set();
     this.look = { x: 0, y: 0 }; this.touch = { mx: 0, my: 0, lx: 0, ly: 0 };
     this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-    this.padUsed = false; this.padName = ''; this.prevPad = {}; this.pad = null; this.locked = false;
+    this.padUsed = false; this.padName = ''; this.prevPad = {}; this.pad = null; this.locked = false; this.padJust = new Set(); this.padRaw = null; this.onPad = null;
     this.onAny = null; this.enabled = true;
     window.addEventListener('keydown', (e) => {
       const a = KEYS[e.code]; if (!a) return;
@@ -46,7 +51,8 @@ export class Input {
     });
     canvas.addEventListener('mouseup', (e) => { if (e.button === 0) this.held.delete('interact'); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('gamepadconnected', (e) => { this.padName = e.gamepad.id; });
+    window.addEventListener('gamepadconnected', (e) => { this.padName = e.gamepad.id; if (this.onPad) this.onPad(padLabel(e.gamepad.id), true); });
+    window.addEventListener('gamepaddisconnected', (e) => { if (this.onPad) this.onPad(padLabel(e.gamepad.id), false); });
     document.addEventListener('touchstart', () => this.usingPad(false), { passive: true, capture: true });
     if (this.isTouch) document.body.classList.add('touch');
   }
@@ -89,21 +95,24 @@ export class Input {
   pollPad() {
     const list = navigator.getGamepads ? navigator.getGamepads() : [];
     let gp = null; for (const g of list) if (g && g.connected) { gp = g; break; }
-    this.pad = null;
+    this.pad = null; this.padJust.clear(); this.padRaw = null;
     if (!gp) return;
     const dz = (v) => Math.abs(v) < 0.15 ? 0 : (v - Math.sign(v) * 0.15) / 0.85;
     const s = { mx: dz(gp.axes[0] || 0), my: -dz(gp.axes[1] || 0), lx: dz(gp.axes[2] || 0), ly: dz(gp.axes[3] || 0) };
     let any = Math.hypot(s.mx, s.my) > 0.3 || Math.hypot(s.lx, s.ly) > 0.3;
-    for (const [a, i] of Object.entries(PAD)) {
-      const b = gp.buttons[i], on = !!(b && (b.pressed || b.value > 0.5));
-      if (on && !this.prevPad[a]) { this.justPressed.add(a); any = true; }
-      if (on) this.held.add('pad:' + a); else this.held.delete('pad:' + a);
-      this.prevPad[a] = on;
-    }
+    const heldNow = new Set();
+    gp.buttons.forEach((b, i) => {
+      const on = !!(b && (b.pressed || b.value > 0.5)), was = !!this.prevPad['b' + i];
+      if (on && !was) { this.padJust.add(i); any = true; if (PAD[i]) this.justPressed.add(PAD[i]); }
+      if (on && PAD[i]) heldNow.add(PAD[i]);
+      this.prevPad['b' + i] = on;
+    });
+    for (const a of new Set(Object.values(PAD))) { if (heldNow.has(a)) this.held.add('pad:' + a); else this.held.delete('pad:' + a); }
+    this.padRaw = { x: gp.axes[0] || 0, y: gp.axes[1] || 0, rx: gp.axes[2] || 0, ry: gp.axes[3] || 0 };
     // triggers also interact / sprint
     const rt = gp.buttons[7], lt = gp.buttons[6];
     if (rt && rt.value > 0.5) { if (!this.prevPad.rt) this.justPressed.add('interact'); this.held.add('pad:interact'); } this.prevPad.rt = !!(rt && rt.value > 0.5);
-    if (lt && lt.value > 0.5) this.held.add('pad:sprint'); else if (!this.prevPad.sprint) this.held.delete('pad:sprint');
+    if (lt && lt.value > 0.5) this.held.add('pad:sprint');
     if (any) { this.usingPad(true); this.padName = gp.id; if (this.onAny) this.onAny(); }
     this.pad = s;
   }
