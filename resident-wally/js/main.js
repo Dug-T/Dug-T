@@ -359,7 +359,7 @@ function killed(e) {
 
 // ---------------------------------------------------------------- player
 function damagePlayer(d, from, type) {
-  if (P.dead || P.inv > 0 || G.mode !== 'play') return;
+  if (P.dead || P.inv > 0 || G.mode !== 'play' || G.god) return;
   P.hp -= d; P.inv = 0.45; G.hurtFx = Math.min(1, G.hurtFx + 0.6 + d / 40); wally.hurt = 1; G.shake = Math.max(G.shake, 0.35 + d / 60);
   audio.play('hurt'); input.rumble(0.9, 0.6, 220);
   if (from) { const dx = P.pos.x - from.x, dz = P.pos.z - from.z, l = Math.hypot(dx, dz) || 1; P.vel.x += (dx / l) * (3 + d / 8); P.vel.z += (dz / l) * (3 + d / 8); }
@@ -397,14 +397,14 @@ function heal() {
   audio.play('heal');
 }
 
-const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), spheres = [];
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _aimDir = new THREE.Vector3(), spheres = [];
 function updatePlayer(dt, I) {
   if (P.dead) { wally.update(dt, { speed: 0, pitch: 0 }); return; }
   // look
   const aimK = I.aim ? 0.55 : 1;
   // aim assist for controllers: slow down when the crosshair is on a creature
   let assist = 1;
-  if (I.pad && G.hotEnemy) assist = 0.55;
+  if (I.pad && I.aim && G.assistEnemy) assist = 0.6;
   P.yaw -= (I.lookX + I.rateX * dt) * aimK * assist;
   P.pitch = clamp(P.pitch - (I.lookY + I.rateY * dt) * aimK * assist, -1.05, 0.85);
   // the muzzle settles back down after each shot
@@ -1280,6 +1280,7 @@ function loop(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   // one bad frame must never freeze the controls: always finish the frame's input
   if (G.fixedDt) dt = G.fixedDt; // automated tests only
+  if (G.manual) return; // frames are stepped by RW.step (recording the trailer)
   try { tick(dt); } catch (e) { console.error(e); }
   input.endFrame();
 }
@@ -1323,15 +1324,38 @@ function tick(dt) {
   // render
   G.fade = Math.max(0, (G.fade || 0) - dt * 0.7);
   G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
+  if (G.cine) G.cine(camera, G.t, dt); // a scripted camera (trailer recording)
   world.update(dt, G.t, camera.position, renderer.getPixelRatio());
   post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0 });
+}
+// what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
+// G.hotEnemy: a shot now would hit (red crosshair). G.assistEnemy: close to one (controller aim slows down).
+const _aimHit = { t: 0 };
+function aimCheck() {
+  G.hotEnemy = null; G.assistEnemy = null;
+  const o = camera.position, d = camera.getWorldDirection(_aimDir), tMin = camDist * 0.85, range = WEAPONS[G.weapon] && WEAPONS[G.weapon].range || 3;
+  let best = Infinity, bestNear = Infinity;
+  for (const e of G.enemies) {
+    if (e.dead || e.pos.distanceToSquared(o) > Math.min(45, range + 4) ** 2) continue;
+    e.hitSpheres(spheres);
+    for (const sp of spheres) {
+      const ox = o.x - sp.x, oy = o.y - sp.y, oz = o.z - sp.z, b = ox * d.x + oy * d.y + oz * d.z;
+      const along = -b; if (along < tMin) continue;
+      const miss = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - b * b)); // how far the ray passes from the sphere's centre
+      if (miss <= sp.r && along < best) { best = along; G.hotEnemy = e; }
+      else if (miss <= sp.r + 0.35 + along * 0.012 && along < bestNear) { bestNear = along; G.assistEnemy = e; }
+    }
+  }
+  // a wall or tree in the way means the shot would not reach it
+  if (G.hotEnemy && world.raycast(o, d, best) < best - 0.3) G.hotEnemy = null;
+  if (G.hotEnemy) G.assistEnemy = G.hotEnemy;
+  else if (G.assistEnemy && world.raycast(o, d, bestNear) < bestNear - 0.3) G.assistEnemy = null;
 }
 function simulate(dt) {
   if (G.mode !== 'title') updateCamera(Math.max(dt, 0.016));
   if (dt <= 0) { updateHUD(0.016); return; }
   // creatures
-  let tension = 0; G.hotEnemy = null;
-  const fwd = camera.getWorldDirection(_d);
+  let tension = 0;
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i];
     const dist = e.pos.distanceTo(P.pos);
@@ -1340,8 +1364,8 @@ function simulate(dt) {
     if (dist > 70 && !e.boss) continue;
     e.update(dt, Gx);
     if (!e.dead && e.alert && dist < 25) tension += e.boss ? 1 : 0.3;
-    if (!e.dead && dist < 40) { _v.set(e.pos.x - camera.position.x, e.pos.y + e.T.chest - camera.position.y, e.pos.z - camera.position.z); const l = _v.length(); const ang = (e.T.bodyR + 0.15) / l; if (_v.dot(fwd) / l > 1 - ang * ang / 2) G.hotEnemy = e; }
   }
+  aimCheck();
   updateEvents(dt);
   updateOrbs(dt);
   updateParticles(dt);
@@ -1372,5 +1396,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, input, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });

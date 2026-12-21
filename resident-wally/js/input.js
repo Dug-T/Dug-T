@@ -37,8 +37,10 @@ export class Input {
     if (g) {
       const b = (i) => { const x = g.buttons[i]; return x ? (x.value > 0.4 || x.pressed) : false; };
       const v = (i) => { const x = g.buttons[i]; return x ? x.value || (x.pressed ? 1 : 0) : 0; };
-      const ax = (i) => { const a = g.axes[i] || 0; return Math.abs(a) < DEAD ? 0 : (a - Math.sign(a) * DEAD) / (1 - DEAD); };
-      const P = { lx: ax(0), ly: ax(1), rx: ax(2), ry: ax(3), lt: v(BTN.LT), rt: v(BTN.RT) };
+      // a round deadzone per stick: small diagonal aim movements keep their direction instead of snapping to an axis
+      const stick = (i) => { const x = g.axes[i] || 0, y = g.axes[i + 1] || 0, m = Math.hypot(x, y); if (m < DEAD) return [0, 0]; const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m; return [x * k, y * k]; };
+      const [lx, ly] = stick(0), [rx, ry] = stick(2);
+      const P = { lx, ly, rx, ry, lt: v(BTN.LT), rt: v(BTN.RT) };
       for (const [k, i] of Object.entries(BTN)) { P[k] = b(i); if (P[k] && !this.prevPad[k]) { this.edge('p:' + k); this.lastDevice = 'pad'; } this.prevPad[k] = P[k]; }
       // left stick as menu d-pad
       const sy = P.ly < -0.6 ? 'SU' : P.ly > 0.6 ? 'SD' : '', sx = P.lx < -0.6 ? 'SL' : P.lx > 0.6 ? 'SR' : '';
