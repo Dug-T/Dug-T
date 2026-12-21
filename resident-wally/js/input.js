@@ -1,0 +1,133 @@
+// One input layer for keyboard + mouse, Xbox (and other) controllers, and touch.
+// The game reads a single state each frame; menus get up/down/left/right/ok/back edges from any device.
+//
+// Xbox controller (standard layout):
+//   Left stick move · Right stick look · LT aim · RT fire · A interact/confirm · B quick turn/back
+//   X reload · Y knife · RB next weapon · LB heal · L3 sprint · R3 flashlight
+//   View: inventory · Menu: pause · D-pad up: map · D-pad left/right: weapons · D-pad down: crouch
+const DEAD = 0.16;
+const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas; this.keys = {}; this.mouse = { dx: 0, dy: 0, l: false, r: false }; this.edges = {}; this.prevPad = {}; this.pad = null; this.padName = '';
+    this.sens = 1; this.padSens = 1; this.invertY = false; this.lastDevice = 'kbm'; this.touch = null; this.rumbleOn = true;
+    this.locked = false;
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return; this.keys[e.code] = true; this.edge('k:' + e.code); this.lastDevice = 'kbm';
+      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && document.activeElement === document.body) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    addEventListener('blur', () => { this.keys = {}; this.mouse.l = this.mouse.r = false; });
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) { this.mouse.l = true; this.edge('m:l'); } if (e.button === 2) { this.mouse.r = true; this.edge('m:r'); } this.lastDevice = 'kbm'; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.l = false; if (e.button === 2) this.mouse.r = false; });
+    addEventListener('mousemove', (e) => { if (this.locked) { this.mouse.dx += e.movementX; this.mouse.dy += e.movementY; } });
+    addEventListener('wheel', (e) => { this.edge(e.deltaY > 0 ? 'm:wd' : 'm:wu'); }, { passive: true });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
+    addEventListener('gamepadconnected', (e) => { this.padName = e.gamepad.id; this.lastDevice = 'pad'; if (this.onPad) this.onPad(true, e.gamepad.id); });
+    addEventListener('gamepaddisconnected', () => { if (this.onPad) this.onPad(false); });
+  }
+  lock() { if (this.touch || this.lastDevice === 'pad') return; try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
+  edge(k) { this.edges[k] = true; }
+  getPad() { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of l) if (g && g.connected && g.buttons.length) return g; return null; }
+  // call once per frame, before reading
+  poll() {
+    const g = this.getPad(); this.pad = null;
+    if (g) {
+      const b = (i) => { const x = g.buttons[i]; return x ? (x.value > 0.4 || x.pressed) : false; };
+      const v = (i) => { const x = g.buttons[i]; return x ? x.value || (x.pressed ? 1 : 0) : 0; };
+      const ax = (i) => { const a = g.axes[i] || 0; return Math.abs(a) < DEAD ? 0 : (a - Math.sign(a) * DEAD) / (1 - DEAD); };
+      const P = { lx: ax(0), ly: ax(1), rx: ax(2), ry: ax(3), lt: v(BTN.LT), rt: v(BTN.RT) };
+      for (const [k, i] of Object.entries(BTN)) { P[k] = b(i); if (P[k] && !this.prevPad[k]) { this.edge('p:' + k); this.lastDevice = 'pad'; } this.prevPad[k] = P[k]; }
+      // left stick as menu d-pad
+      const sy = P.ly < -0.6 ? 'SU' : P.ly > 0.6 ? 'SD' : '', sx = P.lx < -0.6 ? 'SL' : P.lx > 0.6 ? 'SR' : '';
+      for (const k of ['SU', 'SD', 'SL', 'SR']) { const on = k === sy || k === sx; if (on && !this.prevPad[k]) { this.edge('p:' + k); this.repeatT = 0.4; } this.prevPad[k] = on; }
+      if (sy || sx) { this.repeatT = (this.repeatT || 0.4) - 1 / 60; if (this.repeatT <= 0) { this.edge('p:' + (sy || sx)); this.repeatT = 0.12; } }
+      if (Math.hypot(P.lx, P.ly) > 0.3 || Math.hypot(P.rx, P.ry) > 0.3 || P.lt > 0.3 || P.rt > 0.3) this.lastDevice = 'pad';
+      this.pad = P; this.padName = g.id; this.gp = g;
+    }
+  }
+  was(...names) { return names.some((n) => this.edges[n]); }
+  endFrame() { this.edges = {}; this.mouse.dx = this.mouse.dy = 0; if (this.touch) this.touch.endFrame(); }
+  // the game's view of the controls this frame
+  state() {
+    const k = this.keys, P = this.pad, T = this.touch && this.touch.active ? this.touch : null;
+    let mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), my = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+    let lookX = this.mouse.dx * 0.0022 * this.sens, lookY = this.mouse.dy * 0.0022 * this.sens * (this.invertY ? -1 : 1);
+    let aim = this.mouse.r || k.KeyZ, fire = this.mouse.l, sprint = k.ShiftLeft || k.ShiftRight;
+    const s = { pad: !!P, rateX: 0, rateY: 0 };
+    if (P) {
+      if (Math.abs(P.lx) + Math.abs(P.ly) > 0) { mx = P.lx; my = -P.ly; }
+      // a gentle response curve: precise when aiming, quick when flicked
+      const curve = (a) => Math.sign(a) * Math.pow(Math.abs(a), 1.7);
+      // look speed in radians per second; the game multiplies by the frame time
+      s.rateX = curve(P.rx) * 3.0 * this.padSens; s.rateY = curve(P.ry) * 2.0 * this.padSens * (this.invertY ? -1 : 1);
+      aim = aim || P.lt > 0.3; fire = fire || P.rt > 0.5; sprint = sprint || P.L3;
+    }
+    if (T) { if (T.move.x || T.move.y) { mx = T.move.x; my = T.move.y; } lookX += T.look.x; lookY += T.look.y; aim = aim || T.btn.aim; fire = fire || T.btn.fire; sprint = sprint || T.btn.sprint; }
+    const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
+    Object.assign(s, {
+      mx, my, lookX, lookY, aim: !!aim, fire: !!fire, sprint: !!sprint,
+      fireTap: this.was('m:l', 'p:RT') || (T && T.tap.fire),
+      interact: this.was('k:KeyE', 'k:KeyF', 'p:A') || (T && T.tap.use),
+      reload: this.was('k:KeyR', 'p:X') || (T && T.tap.reload),
+      knife: this.was('k:KeyV', 'k:KeyQ', 'p:Y') || (T && T.tap.knife),
+      quickTurn: this.was('k:KeyC', 'p:B') && !aim,
+      heal: this.was('k:KeyH', 'p:LB') || (T && T.tap.heal),
+      nextW: this.was('m:wd', 'p:RB', 'p:RIGHT') || (T && T.tap.weapon), prevW: this.was('m:wu', 'p:LEFT'),
+      w1: this.was('k:Digit1'), w2: this.was('k:Digit2'), w3: this.was('k:Digit3'), w4: this.was('k:Digit4'),
+      light: this.was('k:KeyL', 'p:R3'), crouch: this.was('k:ControlLeft', 'p:DOWN'),
+      inv: this.was('k:Tab', 'k:KeyI', 'p:VIEW') || (T && T.tap.inv), map: this.was('k:KeyM', 'p:UP') || (T && T.tap.map), pause: this.was('k:Escape', 'k:KeyP', 'p:MENU') || (T && T.tap.pause),
+      jump: this.was('k:Space'),
+    });
+    return s;
+  }
+  // menu navigation from any device
+  menu() {
+    return {
+      up: this.was('k:ArrowUp', 'k:KeyW', 'p:UP', 'p:SU'), down: this.was('k:ArrowDown', 'k:KeyS', 'p:DOWN', 'p:SD'),
+      left: this.was('k:ArrowLeft', 'k:KeyA', 'p:LEFT', 'p:SL', 'p:LB'), right: this.was('k:ArrowRight', 'k:KeyD', 'p:RIGHT', 'p:SR', 'p:RB'),
+      ok: this.was('k:Enter', 'k:Space', 'k:KeyE', 'p:A'), back: this.was('k:Escape', 'k:Backspace', 'p:B'),
+      alt: this.was('k:KeyX', 'p:X'), alt2: this.was('k:KeyY', 'p:Y'),
+      any: Object.keys(this.edges).some((e) => e.startsWith('p:') || e.startsWith('k:')),
+      close: this.was('k:Tab', 'k:KeyI', 'k:KeyM', 'p:VIEW', 'p:MENU', 'p:UP') ,
+    };
+  }
+  rumble(strong, weak, ms) {
+    if (!this.rumbleOn) return;
+    const g = this.getPad(); if (!g) return;
+    try { if (g.vibrationActuator && g.vibrationActuator.playEffect) g.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); else if (g.hapticActuators && g.hapticActuators[0]) g.hapticActuators[0].pulse(strong, ms); } catch (e) {}
+  }
+}
+
+// simple on-screen controls for phones and tablets
+export class Touch {
+  constructor(root) {
+    this.active = false; this.move = { x: 0, y: 0 }; this.look = { x: 0, y: 0 }; this.btn = {}; this.tap = {}; this.root = root;
+    const el = this.el = document.createElement('div'); el.id = 'touch'; root.appendChild(el);
+    el.innerHTML = `<div class="tstick" id="tstick"><div class="tknob"></div></div>
+      <div class="tbtns">${[['fire', 'FIRE'], ['aim', 'AIM'], ['use', 'USE'], ['reload', 'RELOAD'], ['knife', 'KNIFE'], ['heal', 'HEAL'], ['weapon', 'SWAP'], ['sprint', 'RUN']].map(([k, t]) => `<button class="tb" data-k="${k}">${t}</button>`).join('')}</div>
+      <div class="ttop"><button class="tb small" data-k="inv">BAG</button><button class="tb small" data-k="map">MAP</button><button class="tb small" data-k="pause">II</button></div>`;
+    const stick = el.querySelector('#tstick'), knob = stick.querySelector('.tknob');
+    let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
+    addEventListener('touchstart', () => { if (!this.active) { this.active = true; el.style.display = 'block'; } }, { passive: true });
+    stick.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; const r = stick.getBoundingClientRect(); sx = r.left + r.width / 2; sy = r.top + r.height / 2; e.preventDefault(); }, { passive: false });
+    const onMove = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === sid) { let dx = (t.clientX - sx) / 50, dy = (t.clientY - sy) / 50; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } this.move.x = dx; this.move.y = -dy; knob.style.transform = `translate(${dx * 40}px,${dy * 40}px)`; }
+        else if (t.identifier === lid) { this.look.x += (t.clientX - lx) * 0.006; this.look.y += (t.clientY - ly) * 0.006; lx = t.clientX; ly = t.clientY; }
+      }
+    };
+    addEventListener('touchmove', onMove, { passive: true });
+    const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === sid) { sid = null; this.move.x = this.move.y = 0; knob.style.transform = ''; } if (t.identifier === lid) lid = null; } };
+    addEventListener('touchend', end); addEventListener('touchcancel', end);
+    root.querySelector('canvas').addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (t.clientX > innerWidth * 0.35) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } }, { passive: true });
+    for (const b of el.querySelectorAll('.tb')) {
+      const k = b.dataset.k;
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.btn[k] = true; this.tap[k] = true; if (k === 'fire') { lid = e.changedTouches[0].identifier; lx = e.changedTouches[0].clientX; ly = e.changedTouches[0].clientY; } }, { passive: false });
+      b.addEventListener('touchend', (e) => { e.preventDefault(); this.btn[k] = false; }, { passive: false });
+    }
+  }
+  endFrame() { this.look.x = this.look.y = 0; this.tap = {}; }
+}

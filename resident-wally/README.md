@@ -1,0 +1,58 @@
+# Resident Wally
+
+A third-person survival-horror game for the browser, starring **Wally Man**. Pip, Wally's little sidekick, has been snatched from the car on a snowy mountain pass. The tracks lead to **Grimhollow**, a village of the Hollowed, ruled from her Spire by **the Hollow Queen**.
+
+Play it by opening `resident-wally/index.html` from any web server (GitHub Pages works). Nothing needs installing: Three.js is bundled in `lib/`, and every model, texture and sound is generated in code. The only image file is the photo of Wally on the title screen.
+
+## The story and tasks
+
+1. **The woods.** Wake at the crashed car. The village gate's winch has no crank: find it in the woodcutter's hut.
+2. **The bell tolls.** Enter the village and survive the siege until the bell stops ringing.
+3. **Old Mags.** The travelling tinker sets up her cart in the square. She buys treasure and sells ammunition, tonics, the Hand Cannon and weapon upgrades.
+4. **Four Sigil Masks** open the Queen's Spire. Find them in any order:
+   - **Graveyard: Mask of Sorrow.** Read the epitaph and light the family's grave candles in the right order to open the crypt. The crypt also holds the Chapel Key.
+   - **Mill: Mask of Toil.** The water wheel is jammed. Take the Iron Gear (and the Scattergun) from the shed, survive the Mallet Brute, and fit the gear so the wheel lifts the mill's bars.
+   - **Chapel: Mask of Song.** Unlock the chapel, read the mural, then ring the three bells outside in the order it gives. The lectern also holds the Manor Key.
+   - **Manor: Mask of Pride.** Unlock the courtyard gate and defeat the **Bone Baron**. Shoot his glowing heart.
+5. **The altar.** Place the four masks on the altar in the square to open the Spire.
+6. **The Hollow Queen.** A three-phase boss fight: shoot down her orbs, keep your distance from her slam, and aim for her heart. Then free Pip.
+
+## Features
+
+- Graphics: physically based materials with painted normal maps, soft moonlight shadows, Wally's torch (it casts shadows too), flickering fire light, bloom, falling snow, low drifting fog, a starry sky with clouds and a moon, an animated river and water wheel, and a film-style colour grade with grain and vignette. Three graphics settings: Low, High and Ultra.
+- Wally is modelled on the reference photo: blue suit, red forearms, the red oval **WALLY MAN** badge, the blue mask tied round his eyes, thick black glasses, a pale buzz cut, stubble and a blue cape lined in red.
+- Weapons: W-9 Pistol, Scattergun, Hand Cannon and knife. Headshots, staggers and weak spots.
+- Crafting: Herb + Grain Spirit make a Tonic; Gunpowder and Scrap make ammunition.
+- Enemies: Hollowed, Howlers, the Mallet Brute, the Bone Baron and the Hollow Queen.
+- Treasures to sell, breakable crates, a map, a compass with the objective marker, and readable notes.
+- Three difficulties: Casual, Standard and Nightmare. The game saves at every checkpoint, and the ending screen gives a rank.
+- Spoken lines use the device's voices (you can turn them off in Settings).
+
+## Controls
+
+Xbox controller works from the title screen onwards, with vibration:
+
+| Xbox controller | Keyboard & mouse | Action |
+|---|---|---|
+| Left stick | W A S D | Move |
+| Right stick | Mouse | Look |
+| LT | Right mouse | Aim |
+| RT | Left mouse | Fire |
+| A | E | Interact / pick up / confirm |
+| B | C | Quick turn / back |
+| X | R | Reload |
+| Y | V or Q | Knife |
+| RB, D-pad ◂ ▸ | 1–4, mouse wheel | Switch weapon |
+| LB | H | Heal |
+| L3 | Shift | Sprint |
+| R3 | L | Torch on/off |
+| D-pad ▾ | Ctrl | Crouch |
+| D-pad ▴ | M | Map |
+| View | Tab / I | Inventory & crafting |
+| Menu | Esc | Pause |
+
+Phones and tablets get on-screen controls when you touch the screen.
+
+## Version history
+
+- **1.0**: First release: the village of Grimhollow, four Sigil Masks, the Hollow Queen, Old Mags the tinker, crafting, Xbox controller support.

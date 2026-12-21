@@ -1,0 +1,10 @@
+# Resident Wally
+
+- Every update gets a new version number, going up by 0.1 (1.1, 1.2, 1.3...). Bump `VERSION` in `js/version.js`, add the update's changes to the top of `CHANGES`, and add the same summary to the Version history in `README.md`.
+- Mention the new version number in the commit message and the pull request title.
+- Files in `js/` are loaded through the version-stamped loader at the bottom of `index.html`. If you add a new file to `js/`, add its name to the `files` list there, or it can be served stale from the browser cache.
+- Everything is generated in code (terrain, textures, models, sound). No asset downloads at runtime; Three.js is bundled in `lib/`. The only image is `img/wally.jpg`, the reference photo of Wally on the title screen.
+- Xbox controller support is a must from the title screen onwards: every menu is navigable with the D-pad / left stick, A and B. Keep `js/input.js` as the single place controls are read.
+- The game must stay playable with keyboard and mouse, controllers, and touch. Test the Low graphics setting as well as High.
+- `window.RW` exposes the live game objects for debugging and automated tests (`RW.G`, `RW.P`, `RW.world`, `RW.spawnE`, `RW.startGame`).
+- The world layout (positions of every area) lives in `L` in `js/world.js`; story flags and objectives live in `js/main.js`.
