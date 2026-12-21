@@ -90,7 +90,7 @@ function applyQuality() {
   const hi = quality !== 'low', ultra = quality === 'ultra';
   // phones start a little below full resolution; the adaptive resolution raises it if there is headroom
   res.max = Math.min(devicePixelRatio || 1, hi ? 2 : 1.25); res.scale = phoneGPU && hi ? 0.8 : 1; renderer.setPixelRatio(Math.max(0.6, res.max * res.scale));
-  const sm = ultra ? 4096 : hi ? 2048 : 1024, ext = ultra ? 85 : 55; sun.shadow.mapSize.set(sm, sm);
+  const sm = ultra ? (phoneGPU ? 3072 : 4096) : hi ? 2048 : 1024, ext = ultra ? 85 : 55; sun.shadow.mapSize.set(sm, sm);
   sun.shadow.camera.left = -ext; sun.shadow.camera.right = ext; sun.shadow.camera.top = ext; sun.shadow.camera.bottom = -ext; sun.shadow.camera.updateProjectionMatrix(); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   if (hi && !composer) {
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { samples: matchMedia('(pointer: coarse)').matches ? 2 : 4, type: THREE.HalfFloatType });
@@ -149,19 +149,30 @@ function applyQuality() {
   }
   // Ultra: ground-truth ambient occlusion, which darkens creases, contact points and the undersides of things
   if (ultra && composer && !gtaoPass) {
-    gtaoPass = new GTAOPass(scene, camera, innerWidth, innerHeight, undefined, { radius: 2.2, distanceExponent: 1.2, thickness: 2, scale: 1.1, samples: 16, distanceFallOff: 1 }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, rings: 2, samples: 16 });
+    // phones work it out at half resolution with half the samples (it is soft shading, so it scales up cleanly)
+    const aoS = phoneGPU ? 8 : 16, aoScale = phoneGPU ? 0.5 : 1;
+    gtaoPass = new GTAOPass(scene, camera, innerWidth, innerHeight, undefined, { radius: 2.2, distanceExponent: 1.2, thickness: 2, scale: 1.1, samples: aoS, distanceFallOff: 1 }, { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, rings: 2, samples: aoS });
     gtaoPass.blendIntensity = 0.85;
-    // leaf cards, particles, sky and sea would show up as solid shapes in its normal buffer, so it doesn't see them
-    const aoRender = gtaoPass.render.bind(gtaoPass);
+    const aoSize = gtaoPass.setSize.bind(gtaoPass);
+    gtaoPass.setSize = (w, h) => aoSize(Math.max(1, Math.round(w * aoScale)), Math.max(1, Math.round(h * aoScale)));
+    // leaf cards, particles, sky and sea would show up as solid shapes in its normal buffer, so it doesn't see them.
+    // The list of those is rebuilt every couple of seconds, not every frame.
+    const aoRender = gtaoPass.render.bind(gtaoPass); let aoSkip = [], aoSkipT = 0;
     gtaoPass.render = (r, w, rb, d, m) => {
-      const hid = [];
-      scene.traverse((o) => { if (!o.visible) return; const mt = o.material; if (o.isPoints || o.isSprite || o.isLine || (mt && !Array.isArray(mt) && (mt.transparent || mt.alphaTest > 0 || mt.isShaderMaterial))) { o.visible = false; hid.push(o); } });
+      const now = performance.now();
+      if (now - aoSkipT > 2000) { aoSkipT = now; aoSkip = []; scene.traverse((o) => { const mt = o.material; if (o.isPoints || o.isSprite || o.isLine || (mt && !Array.isArray(mt) && (mt.transparent || mt.alphaTest > 0 || mt.isShaderMaterial))) aoSkip.push(o); }); }
+      const hid = []; for (const o of aoSkip) if (o.visible) { o.visible = false; hid.push(o); }
+      for (const o of farRigs) if (o.visible) { o.visible = false; hid.push(o); }
+      // the main pass has already drawn this frame's shadows; don't draw them again for the normal buffer
+      const au = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
       aoRender(r, w, rb, d, m);
+      r.shadowMap.autoUpdate = au;
       for (const o of hid) o.visible = true;
     };
     composer.insertPass(gtaoPass, 1);
     // Ultra: real shafts of light. March from the camera through the air in each pixel, asking the sun's shadow map how much of the way is lit.
     volPass = new ShaderPass({
+      defines: { STEPS: phoneGPU ? 12 : 24 },
       uniforms: { tDiffuse: { value: null }, tDepth: { value: gtaoPass.depthTexture }, tShadow: { value: null }, uShadowMat: { value: sun.shadow.matrix }, uInvProj: { value: camera.projectionMatrixInverse }, uCamWorld: { value: camera.matrixWorld }, uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uDensity: { value: 0 }, uTime: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `#include <packing>
@@ -173,7 +184,7 @@ function applyQuality() {
           vec4 v = uInvProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); v /= v.w;
           vec3 wp = (uCamWorld * vec4(v.xyz, 1.0)).xyz;
           vec3 rd = wp - uCamPos; float len = min(length(rd), 90.0); rd = normalize(rd);
-          const int N = 24; float st = len / float(N), acc = 0.0, t = st * h21(vUv * 731.0 + fract(uTime));
+          const int N = STEPS; float st = len / float(N), acc = 0.0, t = st * h21(vUv * 731.0 + fract(uTime));
           for (int i = 0; i < N; i++) {
             vec3 p = uCamPos + rd * t; vec4 sc = uShadowMat * vec4(p, 1.0); sc.xyz /= sc.w;
             float lit = 1.0;
@@ -204,7 +215,7 @@ function collectLights() {
   lightBudget.point.length = 0; lightBudget.spot.length = 0;
   scene.traverse((o) => { if (o.isPointLight) lightBudget.point.push(o); else if (o.isSpotLight) lightBudget.spot.push(o); });
   const phone = matchMedia('(pointer: coarse)').matches;
-  lightBudget.np = quality === 'ultra' ? 8 : phone ? 4 : 6; lightBudget.ns = phone ? 1 : 3;
+  lightBudget.np = quality === 'ultra' ? (phone ? 5 : 8) : phone ? 4 : 6; lightBudget.ns = phone ? 1 : 3;
 }
 const shown = (o) => { for (let p = o.parent; p; p = p.parent) if (!p.visible) return false; return true; };
 function pickLights(list, n) {
@@ -221,7 +232,8 @@ function pickLights(list, n) {
 // phones redraw the sun's shadow map every other frame: the sun barely moves, and it saves the shadow pass half the time
 let shadowTick = 0;
 function budgetLights() {
-  if (phoneGPU) { renderer.shadowMap.autoUpdate = false; if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true; } pickLights(lightBudget.point, lightBudget.np); pickLights(lightBudget.spot, lightBudget.ns); }
+  shadowTick++;
+  if (phoneGPU) { renderer.shadowMap.autoUpdate = false; if ((shadowTick & 1) === 0) renderer.shadowMap.needsUpdate = true; } pickLights(lightBudget.point, lightBudget.np); pickLights(lightBudget.spot, lightBudget.ns); }
 
 // ---------------- adaptive resolution ----------------
 // Phones heat up and slow down. Every couple of seconds, if the frame rate is well below 60, render at a slightly lower
@@ -236,10 +248,23 @@ function adaptResolution(realDt) {
   const fps = res.frames / res.t; res.t = 0; res.frames = 0;
   let next = res.scale;
   if (res.tried) { if (fps < res.tried.fps + 2) { next = res.tried.scale; res.hold = 25; } res.tried = null; }
-  else if (fps < 48 && res.scale > res.min && !res.hold) { next = Math.max(res.min, res.scale - 0.12); res.tried = { fps, scale: res.scale }; }
+  else if (fps < 48 && res.scale > res.min && !res.hold) {
+    if (res.scale <= 0.7 && trimUltra()) res.hold = 3; // a phone on Ultra drops its costliest effect before the picture gets any softer
+    else { next = Math.max(res.min, res.scale - 0.12); res.tried = { fps, scale: res.scale }; }
+  }
   else if (fps > 57 && res.scale < 1) next = Math.min(1, res.scale + 0.08);
   if (Math.abs(next - res.scale) > 0.001) { res.scale = next; renderer.setPixelRatio(Math.max(0.6, res.max * res.scale)); resize(); }
   res.lastFps = fps;
+}
+
+// Ultra on a phone: if it still can't keep up at a reduced resolution, switch off the light shafts, then the ambient occlusion
+function trimUltra() {
+  if (!phoneGPU || quality !== 'ultra') return false;
+  let what = null;
+  if (volPass && volPass.enabled) { volPass.enabled = false; what = 'light shafts'; }
+  else if (gtaoPass && gtaoPass.enabled) { gtaoPass.enabled = false; what = 'ambient occlusion'; }
+  if (what) toast(`Ultra: ${what} switched off to keep the game smooth on this phone`, 3);
+  return !!what;
 }
 
 function resize() {
@@ -2746,7 +2771,7 @@ function frame(now) {
       }
       if (game.progress >= 1) { if (player.inBunker && player.inTube) { if (player.inv.count('mask')) win('tube'); else die('suffocated by the surge\'s gas in the lava tube'); } else if (player.inBunker) win('bunker'); else if (player.onRaft) win('raft'); else if (player.inBoat) win('boat'); else die('swallowed by the pyroclastic surge'); }
     }
-    cullT -= dt; if (cullT <= 0) { cullT = 0.5; cullPickups(); world.cullVegetation(camera.position.x, camera.position.z, quality === 'low' ? 0.75 : quality === 'ultra' ? 1.3 : 1); }
+    cullT -= dt; if (cullT <= 0) { cullT = 0.5; cullPickups(); cullRigs(); world.cullVegetation(camera.position.x, camera.position.z, quality === 'low' ? 0.75 : quality === 'ultra' ? 1.3 : 1); }
     if (game.t - game.lastSave > 25 && !game.over) save();
     updateHUD(dt);
   } else if (!game.started) {
@@ -2768,7 +2793,8 @@ function frame(now) {
     const uw = game.started && camera.position.y < seaY() - 0.05; document.body.classList.toggle('uw', uw); if (gradePass) gradePass.uniforms.uUnder.value = uw ? (1 - volcano.ash) * (1 - dayNight.night) : 0;
     if (uw) { scene.fog.color.set(volcano.ash > 0.3 ? '#2a3a38' : '#0b4a58'); scene.fog.near = 0.5; scene.fog.far = player.inv.count('divemask') ? 45 : 16; }
   }
-  try { world.reflect(renderer, camera, scene, quality === 'ultra' && game.started && !player.inBunker, [...world.smallPlants, rainLines, gasFx.points, fx.dust.points, fx.spray.points, fx.mist.points, fx.leaves.points, fx.fireflies.points, fx.sparks.points, volcano.ashFall.points, decals.foot.m, decals.tyre.m, pillar]);
+  // phones redraw the sea's reflection on the frames the shadows are left alone, so the two costs take turns
+  try { world.reflect(renderer, camera, scene, quality === 'ultra' && game.started && !player.inBunker, (reflSkip || (reflSkip = [...world.smallPlants, rainLines, gasFx.points, fx.dust.points, fx.spray.points, fx.mist.points, fx.leaves.points, fx.fireflies.points, fx.sparks.points, volcano.ashFall.points, decals.foot.m, decals.tyre.m, pillar])).concat(farRigs, reflSmall), !phoneGPU || (shadowTick & 1) === 1 || !world.reflectReady());
     if (volPass && volPass.enabled) { // the camera and the sun's shadow camera exactly as they'll be drawn this frame
       const V = volPass.uniforms; camera.updateMatrixWorld(); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun);
       V.uCamPos.value.setFromMatrixPosition(camera.matrixWorld); V.uShadowMat.value.copy(sun.shadow.matrix); V.uInvProj.value.copy(camera.projectionMatrixInverse); V.uCamWorld.value.copy(camera.matrixWorld); V.tDepth.value = gtaoPass.depthTexture;
@@ -2778,9 +2804,37 @@ function frame(now) {
 }
 renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); save(); show('crash'); });
 // render n frames back to back and wait for the GPU each time: the average cost of a frame in ms (for testing)
+let reflSkip = null;
+// Characters are detailed (about 36,000 triangles and ten draw calls each), so the far-off ones are left out of the passes
+// where they would only be a few pixels: past 40 m out of the sea's reflection and the ambient occlusion, past 50 m they
+// stop casting a shadow, and past 150 m on a phone (240 m elsewhere) they aren't drawn at all. Layers do the hiding, so the
+// game's own visible flags are left alone.
+// The sea's reflection is soft and broken up by the waves, so small things (under about 3 m across: crates, tools, pots,
+// rocks, characters' hats) are left out of it too; there are around a thousand of them across the island.
+let rigs = [], rigListT = -1e9; const farRigs = [], reflSmall = [], _rp = new THREE.Vector3(), _rs = new THREE.Vector3();
+function cullRigs() {
+  const now = performance.now();
+  if (now - rigListT > 4000) {
+    rigListT = now; rigs = []; reflSmall.length = 0;
+    scene.traverse((o) => {
+      if (o.isSkinnedMesh && o.parent) { const meshes = []; o.parent.traverse((m) => { if (m.isMesh) meshes.push(m); }); rigs.push({ root: o.parent, skin: o, meshes }); }
+      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry) {
+        if (o.userData.rr === undefined) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); o.getWorldScale(_rs); o.userData.rr = g.boundingSphere ? g.boundingSphere.radius * Math.max(_rs.x, _rs.y, _rs.z) : 99; }
+        if (o.userData.rr < 1.5 && o !== world.sea) reflSmall.push(o);
+      }
+    });
+  }
+  const cp = camera.position, hideAt = phoneGPU ? 150 : 240; farRigs.length = 0;
+  for (const r of rigs) {
+    r.root.getWorldPosition(_rp); const d = _rp.distanceTo(cp), far = d > hideAt;
+    if (far === r.skin.layers.isEnabled(0)) for (const m of r.meshes) far ? m.layers.set(1) : m.layers.enable(0);
+    r.skin.castShadow = d < 50;
+    if (d > 40 && !far) farRigs.push(...r.meshes);
+  }
+}
 function benchFrames(n = 10) {
   const gl = renderer.getContext(), px = new Uint8Array(4); let t = 0;
-  for (let i = 0; i < n; i++) { const t0 = performance.now(); world.reflect(renderer, camera, scene, quality === 'ultra', []); if (composer && quality !== 'low') composer.render(); else renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t += performance.now() - t0; }
+  for (let i = 0; i < n; i++) { const t0 = performance.now(); world.reflect(renderer, camera, scene, quality === 'ultra', farRigs.concat(reflSmall)); if (composer && quality !== 'low') composer.render(); else renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t += performance.now() - t0; }
   return t / n;
 }
 // ash settles on everything built by hand too: roofs, the wreck, the vehicles
