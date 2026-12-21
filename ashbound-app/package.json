@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build-www.mjs",
     "icons": "node scripts/make-icons.mjs",
+    "trailer": "node scripts/trailer.mjs",
     "sync": "npm run build && npx cap sync",
     "android": "npm run sync && npx cap open android",
     "ios": "npm run sync && npx cap open ios"

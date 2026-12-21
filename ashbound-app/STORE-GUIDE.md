@@ -91,6 +91,18 @@ You need Android Studio (Windows, Mac or Linux).
    `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in Xcode. The build number must go up every upload.
 3. `npm run sync`, then archive/upload again as above.
 
+## Trailer
+
+`store/trailer/ashbound-trailer.mp4` is a 50-second, 1920x1080 trailer rendered from the real game, with its own
+soundtrack. To make it again after an update, run `npm run trailer` (it needs ffmpeg and takes about an hour), or
+`PREVIEW=1 npm run trailer` for quick stills to check the shots.
+
+- **Google Play**: upload it to YouTube, then paste the link into *Main store listing → Video*.
+- **App Store**: App Previews must be 15 to 30 seconds long and sized for each device class, so cut a shorter
+  version from the trailer, for example
+  `ffmpeg -ss 13 -t 29 -i store/trailer/ashbound-trailer.mp4 -vf "scale=1920:886:force_original_aspect_ratio=increase,crop=1920:886" -r 30 preview.mp4`.
+- It also works on the game's website, social media and press pages.
+
 ## Store rules worth knowing
 
 - **Player names**: other players can see the names people type, so the game filters offensive names and lets players

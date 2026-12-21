@@ -1,7 +1,11 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.7';
+export const VERSION = '4.8';
 
 export const CHANGES = [
+  ['4.8', [
+    'A 50-second trailer for the game, rendered from the real game with its own soundtrack (ashbound-app/store/trailer/ashbound-trailer.mp4), for the App Store, Google Play and sharing',
+    'Behind the scenes: a film mode and scripted camera hook so the trailer can be re-rendered after future updates (npm run trailer in ashbound-app)',
+  ]],
   ['4.7', [
     'Multiplayer games now take up to 6 players (the host and five friends)',
     'Xbox controller support everywhere: move round every menu with the D-pad or left stick, A to choose and B to go back, LB / RB to switch the co-op tabs, and a cursor on the map for setting waypoints with A',
