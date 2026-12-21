@@ -1041,6 +1041,7 @@ function titleMenu() {
       { label: 'New Game', act: () => openTitleSub(diffMenu()) },
       { label: 'Settings', act: () => openTitleSub(settingsMenu(() => openTitleSub(null))) },
       { label: 'Controls', act: () => openTitleSub(controlsMenu(() => openTitleSub(null))) },
+      { label: 'Watch Trailer', act: () => openTrailer() },
     ],
   };
 }
@@ -1060,6 +1061,22 @@ function renderTitle() {
   for (const el of $('menu').querySelectorAll('.mi')) { el.onpointerenter = (e) => { if (e.pointerType !== 'mouse') return; TITLE.sel = +el.dataset.i; for (const o of $('menu').querySelectorAll('.mi')) o.classList.toggle('sel', o === el); }; el.onclick = () => { audio.start(); TITLE.rows()[+el.dataset.i].act(); }; }
 }
 function openTitleSub(m) { if (m) { m.back = m.back || (() => openTitleSub(null)); openMenu(m); } else { closeMenu(); TITLE = titleMenu(); renderTitle(); } }
+// the trailer plays over the title screen; any of B, A, Esc, Enter or a tap on ✕ closes it
+function openTrailer() {
+  const v = $('tvid');
+  G.mode = 'trailer'; $('trailer').classList.remove('hidden');
+  $('trailer').querySelector('.thint').innerHTML = input.touch && input.touch.active ? '' : `${glyph('B', 'Esc')} Close`;
+  if (audio.ctx) audio.ctx.suspend();
+  if (!v.src) v.src = 'trailer.mp4?v=' + VERSION;
+  v.currentTime = 0; v.onended = closeTrailer; $('trailer').querySelector('.tclose').onclick = closeTrailer;
+  const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.controls = true; });
+}
+function closeTrailer() {
+  if (G.mode !== 'trailer') return;
+  const v = $('tvid'); v.pause(); $('trailer').classList.add('hidden');
+  if (audio.ctx) audio.ctx.resume();
+  G.mode = 'title'; renderTitle();
+}
 function titleInput() {
   if (MENU) { menuInput(); return; }
   const k = input.menu(), rows = TITLE.rows();
@@ -1312,6 +1329,9 @@ function tick(dt) {
       G.stats.time += dt;
     }
     simulate(dt);
+  } else if (G.mode === 'trailer') {
+    const k = input.menu(); if (k.back || k.ok) closeTrailer();
+    return; // the video covers the screen: no need to draw the scene
   } else if (G.mode === 'note') {
     const k = input.menu();
     if (k.back || k.ok || input.was('m:l')) closeNote();

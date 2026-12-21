@@ -49,6 +49,10 @@
   .desc { margin-top: 16px; min-height: 48px; color: #bfb6a4; font-style: italic; font-size: 15px; line-height: 1.5; border-top: 1px solid #2a201a; padding-top: 12px; }
   .tabs { display: flex; gap: 22px; margin-bottom: 12px; font-size: 13px; letter-spacing: 0.25em; color: #6a6258; }
   .tabs span { cursor: pointer; }
+  #trailer { background: #000; z-index: 60; }
+  #trailer video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #trailer .tclose { position: absolute; top: 16px; right: 16px; }
+  #trailer .thint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #7a7062; font-size: 13px; letter-spacing: 0.15em; }
   .row .adj { display: inline-block; padding: 4px 12px; margin: -4px 0; font-weight: normal; cursor: pointer; }
   .panel { position: relative; }
   .mclose { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #5a3a30; background: rgba(40,14,12,0.85); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; z-index: 2; }
@@ -154,6 +158,7 @@
 <div id="overlay" class="screen dimbg hidden"></div>
 <div id="note" class="screen dimbg hidden"><div class="paper"></div></div>
 <div id="fade"></div>
+<div id="trailer" class="screen hidden"><video id="tvid" playsinline preload="none"></video><button class="mclose tclose" aria-label="Close">✕</button><div class="thint"></div></div>
 <script>
 // Cache-proof loader: ask the server (never the cache) which version is live, then load every
 // game file stamped with that version, so a browser can't mix old and new files.
