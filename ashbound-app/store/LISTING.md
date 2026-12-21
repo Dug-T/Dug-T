@@ -30,7 +30,7 @@ SURVIVE
 • Drive the jeep and quad, sail the skiff, climb the lighthouse
 
 PLAY TOGETHER
-• Online co-op for up to four players: browse hosted games and join with one tap
+• Online co-op for up to six players: browse hosted games and join with one tap
 • Rush mode: a race for the last seats on the rescue helicopter
 • Pings, quick chat and revives
 

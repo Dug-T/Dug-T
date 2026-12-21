@@ -1,4 +1,5 @@
-// ASHBOUND: online co-op for 2 to 4 players, browser to browser (WebRTC through PeerJS).
+// ASHBOUND: online co-op for 2 to 6 players, browser to browser (WebRTC through PeerJS).
+export const MAX_PLAYERS = 6; // the host plus five others
 // The host's island is the shared one: same seed, same clock. The host runs the survivors; everyone runs their own player
 // and tells the others where they are. Progress on the escapes (raft, bunker, radio, seaplane...) is pooled.
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -30,7 +31,7 @@ export class Coop {
     }
     this.on = true;
     this.peer.on('connection', (c) => {
-      if (this.conns.size >= 3) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }
+      if (this.conns.size >= MAX_PLAYERS - 1) { c.on('open', () => { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); }); return; }
       c.on('open', () => { this.conns.set(c.peer, c); this.hooks.onJoin && this.hooks.onJoin(c.peer); });
       c.on('data', (d) => this.receive(c.peer, d));
       c.on('close', () => { this.conns.delete(c.peer); this.hooks.onLeave && this.hooks.onLeave(c.peer); });

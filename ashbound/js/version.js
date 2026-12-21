@@ -1,7 +1,13 @@
 // Bump VERSION for every update (1.1, 1.2, 1.3 ...) and add a line to CHANGES.
-export const VERSION = '4.6';
+export const VERSION = '4.7';
 
 export const CHANGES = [
+  ['4.7', [
+    'Multiplayer games now take up to 6 players (the host and five friends)',
+    'Xbox controller support everywhere: move round every menu with the D-pad or left stick, A to choose and B to go back, LB / RB to switch the co-op tabs, and a cursor on the map for setting waypoints with A',
+    'Controller items and co-op: D-pad left / right picks an item from your bag and RB uses it; D-pad up pings and D-pad down opens quick chat; View opens the map',
+    'Prompts show the Xbox button to press (Y to use) when you are playing with a controller, and the game says when a controller connects',
+  ]],
   ['4.6', [
     'Faster Ultra graphics on phones: ambient occlusion is worked out at half resolution, the light shafts take half the steps, the sea reflection is drawn smaller, on alternate frames to the shadows and without the small props (about a thousand of them) that the waves hide anyway, and fewer lamps light each pixel at once',
     'Far-off characters (each one is very detailed) are left out of the reflection, ambient occlusion and shadows, and out of the picture altogether once they are only a few pixels tall',

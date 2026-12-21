@@ -16,7 +16,8 @@ import { makeFlame, FLAME_U } from './flame.js';
 import { Wildlife } from './wildlife.js';
 import { PAGES } from './journal.js';
 import { buildClouds, Birds } from './spectacle.js';
-import { Coop, mergeUp, Lobby, cleanName } from './coop.js';
+import { Coop, mergeUp, Lobby, cleanName, MAX_PLAYERS } from './coop.js';
+import { PadNav } from './padnav.js';
 import { buildReef, buildCrate, buildSeaplane, Pumice, buildBridge, buildBoulders, buildCrack, Tumblers } from './coast.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { NpcManager, resolveObstacles } from './npcs.js';
@@ -84,6 +85,11 @@ const voice = new Voice(voicesOn);
 const input = new Input(canvas);
 input.onAny = () => audio.init();
 input.bindTouch($);
+const padNav = new PadNav(input);
+input.onPad = (name, on) => toast(on ? `🎮 ${name} connected` : `🎮 ${name} disconnected`, 3);
+// the button to press, shown in prompts: an Xbox-style button with a controller, the key on a keyboard, nothing on a touch screen
+const PAD_GLYPH = { interact: ['Y', 'y'], jump: ['A', 'a'], craft: ['X', 'x'], sprint: ['B', 'b'], map: ['LB', 'lb'] };
+function btnHint(action) { if (input.padUsed) { const g = PAD_GLYPH[action] || ['?', '']; return `<span class="xb ${g[1]}">${g[0]}</span> `; } return input.isTouch ? '' : `<b>${keyFor(action) || 'E'}</b> `; }
 
 let composer = null, bloom = null, gradePass = null, gtaoPass = null, bokehPass = null, volPass = null;
 function applyQuality() {
@@ -975,7 +981,7 @@ function netReceive(from, d) {
   if (d.t === 'rush') { rush.on = true; rush.seats = d.seats; rush.taken = d.taken || []; return; }
   if (d.t === 'joined') { if (d.id !== coop.me) remoteFor(d.id, d.name); return; }
   if (d.t === 'welcome') return onWelcome(d);
-  if (d.t === 'full') { setCoopStatus('That game is full (four players).'); return; }
+  if (d.t === 'full') { setCoopStatus(`That game is full (${MAX_PLAYERS} players).`); return; }
   if (d.t === 'p') {
     const r = remoteFor(from, d.n, d.lk); r.downed = !!d.dn; r.tx = d.x; r.ty = d.y; r.tz = d.z; r.tyaw = d.yaw; r.speed = d.s; r.m = d.m; r.v = d.v; r.dead = d.d; r.hidden = d.h; r.last = performance.now();
     if (!r.seen) { r.seen = true; r.x = d.x; r.y = d.y; r.z = d.z; r.yaw = d.yaw; }
@@ -1848,9 +1854,15 @@ function useSlot(i) {
   toast(id === 'water' ? 'You drink from the canteen' : id === 'bandage' ? 'You bandage your wounds' : it.use.health < 0 ? `You eat the ${it.name.toLowerCase()} raw. Your stomach complains.` : `You eat the ${it.name.toLowerCase()}`, 1.8);
 }
 $('inv').addEventListener('click', (e) => { const s = e.target.closest('.slot'); if (s) useSlot(+s.dataset.i); });
+let selSlot = 0;
+function pickItem(d) {
+  const n = Math.min(8, player.inv.list().length); if (!n) { toast('Your bag is empty'); return; }
+  selSlot = (selSlot + d + n) % n; const it = ITEMS[player.inv.list()[selSlot]]; toast(`${it.icon} ${it.name}${it.use ? ' · RB to use' : ''}`, 1.4); audio.ui(); renderInv();
+}
 function renderInv() {
   const list = player.inv.list();
-  const html = list.slice(0, 8).map((id, i) => `<div class="slot ${ITEMS[id].tool ? 'tool' : 'use'}" data-i="${i}" title="${ITEMS[id].name}: ${ITEMS[id].desc}"><small>${i + 1}</small>${ITEMS[id].icon}<b>${player.inv.count(id)}</b></div>`).join('');
+  selSlot = Math.max(0, Math.min(selSlot, Math.min(8, list.length) - 1));
+  const html = list.slice(0, 8).map((id, i) => `<div class="slot ${ITEMS[id].tool ? 'tool' : 'use'}${input.padUsed && i === selSlot ? ' sel' : ''}" data-i="${i}" title="${ITEMS[id].name}: ${ITEMS[id].desc}"><small>${i + 1}</small>${ITEMS[id].icon}<b>${player.inv.count(id)}</b></div>`).join('');
   setHTML('inv', html);
 }
 
@@ -2371,11 +2383,11 @@ function updateHUD(dt) {
   if (slow) renderInv();
   // interaction prompt
   const it = currentInteract;
-  if (player.inJeep) { show('prompt'); setHTML('prompt', Math.abs(car.speed) < 4 ? (input.isTouch ? '' : '<b>E</b> ') + `Get off the ${car.name}` : 'Slow down to get off'); }
-  else if (player.inBoat) { show('prompt'); setHTML('prompt', Math.abs(boat.speed) < 3 ? (input.isTouch ? '' : '<b>E</b> ') + 'Climb out of the skiff' : 'Slow down to climb out'); }
+  if (player.inJeep) { show('prompt'); setHTML('prompt', Math.abs(car.speed) < 4 ? btnHint('interact') + `Get off the ${car.name}` : 'Slow down to get off'); }
+  else if (player.inBoat) { show('prompt'); setHTML('prompt', Math.abs(boat.speed) < 3 ? btnHint('interact') + 'Climb out of the skiff' : 'Slow down to climb out'); }
   else if (it && !player.onRaft && !player.inBunker && !player.inHeli) {
     show('prompt');
-    let html2 = (input.isTouch ? '' : '<b>E</b> ') + it.label;
+    let html2 = btnHint('interact') + it.label;
     if (it.kind === 'chop' && player.chopTree) html2 += `<span class="hold"><i style="width:${((player.chopHits + player.chop / 0.7) / 3 * 100).toFixed(0)}%"></i></span>`;
     setHTML('prompt', html2);
   } else show('prompt', false);
@@ -2421,7 +2433,7 @@ function drawMap() {
   for (const gi of game.flags.gasSeen || []) { const g = gasPockets[gi]; if (!g) continue; x.fillStyle = 'rgba(220,210,90,0.45)'; x.beginPath(); x.arc(px(g.x), px(g.z), g.r * k * 1.4, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '14px sans-serif'; x.textAlign = 'center'; x.fillText('☠', px(g.x), px(g.z) + 5); }
   x.font = '16px sans-serif'; x.textAlign = 'center'; for (const w of wantedMarkers()) x.fillText(w.icon, px(w.x), px(w.z));
   if (game.flags.waypoint) { const wx = px(game.flags.waypoint.x), wz = px(game.flags.waypoint.z); x.fillStyle = '#4fe3ff'; x.strokeStyle = '#003a4a'; x.lineWidth = 2; x.beginPath(); x.moveTo(wx, wz); x.lineTo(wx - 8, wz - 14); x.arc(wx, wz - 18, 9, Math.PI * 0.8, Math.PI * 0.2); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#003a4a'; x.beginPath(); x.arc(wx, wz - 18, 3.5, 0, 7); x.fill(); }
-  x.font = 'bold 13px Barlow, sans-serif'; x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText('Tap the map to set a waypoint', S - 12, 18);
+  x.font = 'bold 13px Barlow, sans-serif'; x.fillStyle = '#fff'; x.textAlign = 'right'; x.fillText(input.padUsed ? 'Move the cursor, A sets a waypoint' : 'Tap the map to set a waypoint', S - 12, 18);
   for (const n of npcs.list) { if (n.dead || n.saved) continue; x.fillStyle = n.state === 'follow' ? '#38c9c0' : '#ffd23f'; x.beginPath(); x.arc(px(n.x), px(n.z), 5, 0, 7); x.fill(); }
   if (game.flags.heliState === 'landed' || game.flags.heliState === 'coming') x.fillText('🚁', px(props.heli.position.x), px(props.heli.position.z));
   // you
@@ -2615,7 +2627,7 @@ $('coopName').value = store.get('ash-name', '') || '';
 const lobby = new Lobby();
 let listed = true, browseTimer = null;
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function lobbyInfo() { return { code: coop.code, name: coop.gameName, host: coop.name, players: coop.count, max: 4, mode: rush.on ? 'rush' : 'coop', started: game.started, left: game.started ? Math.max(0, Math.round(game.duration - game.t)) : null, ver: VERSION }; }
+function lobbyInfo() { return { code: coop.code, name: coop.gameName, host: coop.name, players: coop.count, max: MAX_PLAYERS, mode: rush.on ? 'rush' : 'coop', started: game.started, left: game.started ? Math.max(0, Math.round(game.duration - game.t)) : null, ver: VERSION }; }
 let browsing = false, browseFails = 0;
 async function browseGames() {
   if (coop.on || browsing) return; browsing = true;
@@ -2710,6 +2722,8 @@ function frame(now) {
   const dt = Math.min(0.05, realDt) * (game.slow > 0 ? lerp(1, 0.25, smooth(0, 0.45, game.slow)) : 1);
   adaptResolution(Math.min(realDt, 0.5));
   input.pollPad();
+  if (padNav.update(Math.min(realDt, 0.1)) === 'chat' && chatOpen) toggleChat();
+  if (chatOpen && input.padUsed) input.consumed.add('jump'); // A picks a phrase in the quick chat, so it doesn't jump as well
   if (input.pressed('pause')) { if (game.photo) exitPhoto(); else if (menu === 'pause' || !menu) togglePause(); else closeMenu(); }
   if (game.started && !game.over && !game.photo) {
     if (!menu) {
@@ -2718,8 +2732,10 @@ function frame(now) {
       else if (input.pressed('inventory')) openMenu('craft');
     } else if (menu === 'craft' && (input.pressed('craft') || input.pressed('inventory'))) closeMenu();
     else if (menu === 'map' && input.pressed('map')) closeMenu();
-    if (coop.on && !menu && input.pressed('ping')) sendPing();
-    if (coop.on && !menu && input.pressed('chat')) toggleChat();
+    if (coop.on && !menu && !chatOpen && input.pressed('ping')) sendPing();
+    if (coop.on && !menu && input.pressed('chat') && !(chatOpen && input.padUsed)) toggleChat();
+    // a controller picks an item with the D-pad and uses it with RB
+    if (!menu && !chatOpen) { if (input.pressed('itemPrev')) pickItem(-1); else if (input.pressed('itemNext')) pickItem(1); if (input.pressed('useItem')) { useSlot(selSlot); renderInv(); } }
     if (chatOpen) { for (let i = 1; i <= CHAT.length; i++) if (input.pressed('slot' + i)) sendChat(i - 1); }
     else for (let i = 1; i <= 8; i++) if (!menu && input.pressed('slot' + i)) useSlot(i - 1);
   }

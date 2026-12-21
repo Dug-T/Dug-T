@@ -1,6 +1,6 @@
 {
   "name": "ashbound-app",
-  "version": "4.6.0",
+  "version": "4.7.0",
   "private": true,
   "description": "ASHBOUND: Survive the Eruption, packaged for the App Store and Google Play with Capacitor",
   "scripts": {
