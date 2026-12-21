@@ -48,6 +48,11 @@
   .row.off { opacity: 0.45; }
   .desc { margin-top: 16px; min-height: 48px; color: #bfb6a4; font-style: italic; font-size: 15px; line-height: 1.5; border-top: 1px solid #2a201a; padding-top: 12px; }
   .tabs { display: flex; gap: 22px; margin-bottom: 12px; font-size: 13px; letter-spacing: 0.25em; color: #6a6258; }
+  .tabs span { cursor: pointer; }
+  .row .adj { display: inline-block; padding: 4px 12px; margin: -4px 0; font-weight: normal; cursor: pointer; }
+  .panel { position: relative; }
+  .mclose { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #5a3a30; background: rgba(40,14,12,0.85); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; z-index: 2; }
+  .panel:has(.mclose) h2 { padding-right: 46px; }
   .tabs .on { color: #fff; border-bottom: 2px solid var(--red); padding-bottom: 4px; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } @media (max-width: 700px) { .cols { grid-template-columns: 1fr; } }
   .sub { font-size: 12px; letter-spacing: 0.3em; color: #6a6258; margin: 10px 0 4px 14px; }
