@@ -359,7 +359,7 @@ function killed(e) {
 
 // ---------------------------------------------------------------- player
 function damagePlayer(d, from, type) {
-  if (P.dead || P.inv > 0 || G.mode !== 'play') return;
+  if (P.dead || P.inv > 0 || G.mode !== 'play' || G.god) return;
   P.hp -= d; P.inv = 0.45; G.hurtFx = Math.min(1, G.hurtFx + 0.6 + d / 40); wally.hurt = 1; G.shake = Math.max(G.shake, 0.35 + d / 60);
   audio.play('hurt'); input.rumble(0.9, 0.6, 220);
   if (from) { const dx = P.pos.x - from.x, dz = P.pos.z - from.z, l = Math.hypot(dx, dz) || 1; P.vel.x += (dx / l) * (3 + d / 8); P.vel.z += (dz / l) * (3 + d / 8); }
@@ -1280,6 +1280,7 @@ function loop(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   // one bad frame must never freeze the controls: always finish the frame's input
   if (G.fixedDt) dt = G.fixedDt; // automated tests only
+  if (G.manual) return; // frames are stepped by RW.step (recording the trailer)
   try { tick(dt); } catch (e) { console.error(e); }
   input.endFrame();
 }
@@ -1323,6 +1324,7 @@ function tick(dt) {
   // render
   G.fade = Math.max(0, (G.fade || 0) - dt * 0.7);
   G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
+  if (G.cine) G.cine(camera, G.t, dt); // a scripted camera (trailer recording)
   world.update(dt, G.t, camera.position, renderer.getPixelRatio());
   post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0 });
 }
@@ -1372,5 +1374,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, input, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
