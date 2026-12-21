@@ -228,5 +228,5 @@ await browser.close(); server.close();
 
 if (PREVIEW) { console.log('preview frames in', frameDir); process.exit(0); }
 const mp4 = join(outDir, 'ashbound-trailer.mp4');
-execFileSync('ffmpeg', ['-y', '-framerate', String(FPS), '-i', join(frameDir, '%05d.jpg'), '-i', wavPath, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4], { stdio: 'inherit' });
+execFileSync('ffmpeg', ['-y', '-framerate', String(FPS), '-i', join(frameDir, '%05d.jpg'), '-i', wavPath, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-maxrate', '7M', '-bufsize', '14M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4], { stdio: 'inherit' });
 console.log('wrote', mp4);
