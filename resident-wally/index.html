@@ -75,6 +75,8 @@
   #crowns { position: absolute; right: 40px; top: 30px; font-size: 18px; color: var(--gold); letter-spacing: 0.15em; opacity: 0; transition: opacity 0.5s; text-shadow: 0 2px 6px #000; }
   #obj { position: absolute; left: 36px; top: 30px; max-width: 46vw; text-shadow: 0 2px 8px #000; transition: opacity 0.8s; }
   #obj .h { font-size: 11px; letter-spacing: 0.45em; color: var(--red); } #obj .t { font-size: 17px; letter-spacing: 0.06em; margin-top: 4px; }
+  #wp { position: absolute; left: 0; top: 0; display: none; transform: translate(-50%, -100%); text-align: center; color: #ffd9c0; font-size: 12px; letter-spacing: 0.15em; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+  #wp i { display: block; width: 12px; height: 12px; margin: 0 auto 4px; border: 2px solid #ff5a40; transform: rotate(45deg); box-shadow: 0 0 10px #ff3a20, inset 0 0 6px #ff3a20; }
   #compass { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); width: min(460px, 44vw); height: 26px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); }
   #compass .strip { position: absolute; top: 0; height: 100%; white-space: nowrap; font-size: 12px; letter-spacing: 0.2em; color: #a39a88; }
   #compass .mark { position: absolute; top: 2px; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid var(--red); transform: translateX(-7px); filter: drop-shadow(0 0 4px var(--red)); }
@@ -125,6 +127,7 @@
 <div id="game"></div>
 <div id="hud" class="hidden">
   <div id="obj"><div class="h">OBJECTIVE</div><div class="t"></div></div>
+  <div id="wp"><i></i><span></span></div>
   <div id="compass"><div class="strip"></div><div class="mark"></div></div>
   <div id="timer" class="hidden"></div>
   <div id="boss" class="hidden"><div class="n"></div><div class="b"><div></div></div></div>

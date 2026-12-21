@@ -358,6 +358,16 @@ export class World {
       this.circle(new THREE.Vector3(0.6, 0, 0.3).applyMatrix4(base).x, new THREE.Vector3(0.6, 0, 0.3).applyMatrix4(base).z, 0.5, 0.6);
       this.dyn.crankSpot = new THREE.Vector3(0.6, 0.65, 0.3).applyMatrix4(base);
       this.lantern(x + 2.6, z + 1.5, true);
+      // make the hut easy to find: a lit trail, a signpost on the road and a campfire whose smoke shows over the trees
+      this.lantern(-3.5, 86.2, true); this.lantern(-8.5, 85.6, true);
+      this.signpost(3.6, 86.6, [['WOODCUTTER', -PI / 2], ['GRIMHOLLOW', PI]]);
+      const fx = x - 1.2, fz = z + 3.6, fy = ground(fx, fz);
+      for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2; B.add(new THREE.DodecahedronGeometry(0.2, 0), M.stone, mat(fx + Math.cos(a) * 0.62, fy + 0.08, fz + Math.sin(a) * 0.62, a)); }
+      for (let i = 0; i < 3; i++) B.add(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), M.bark, mat(fx, fy + 0.12, fz, i * 1.05, 0, PI / 2));
+      const coals = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 6, 0, PI * 2, 0, PI / 2), M.ember); coals.position.set(fx, fy, fz); coals.scale.y = 0.35; this.scene.add(coals);
+      this.fire(fx, fy + 0.2, fz, 1.1); this.circle(fx, fz, 0.7, 0.6);
+      this.smoke.push({ x: fx, y: fy + 1.2, z: fz, heavy: true });
+      this.dyn.hutFire = new THREE.Vector3(fx, fy + 1, fz);
     }
     // ----- the palisade and village gate -----
     this.palisade(-64, L.gateZ, -3.2, L.gateZ); this.palisade(3.2, L.gateZ, 64.5, L.gateZ);
@@ -495,6 +505,21 @@ export class World {
   fire(x, y, z, s) {
     this.flames.push({ x, y, z, s, sprites: [] });
     this.glow(x, y + 0.2 * s, z, 0xff7a2a, 3.2 * s, 0.55);
+  }
+  // a post with arrow boards; each board is [text, direction it points (yaw, 0 = +z)]
+  signpost(x, z, boards) {
+    const gy = ground(x, z), M = this.M;
+    this.B.add(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 6), M.timber, mat(x, gy + 1.4, z));
+    this.B.add(new THREE.ConeGeometry(0.16, 0.14, 6), M.snowcap, mat(x, gy + 2.85, z));
+    boards.forEach(([t, yaw], i) => {
+      const g = new THREE.Group(); g.position.set(x, gy + 2.3 - i * 0.42, z); g.rotation.y = yaw - PI / 2;
+      const tex = engravedTexture([t], { w: 512, h: 96, bg: '#5a4330', fg: '#e8dcc0', font: 'bold 52px Georgia, serif', top: 66 });
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.32, 0.05), [M.timber, M.timber, M.timber, M.timber, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: 0x2a1a0a, emissiveMap: tex, emissiveIntensity: 0.6 }), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: 0x2a1a0a, emissiveMap: tex, emissiveIntensity: 0.6 })]);
+      board.position.x = 0.7; g.add(board);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.226, 0.226, 0.05), M.timber); tip.rotation.z = PI / 4; tip.position.x = 1.45; g.add(tip);
+      this.scene.add(g);
+    });
+    this.circle(x, z, 0.15, 2.8);
   }
   lantern(x, z, lit) {
     const gy = ground(x, z), M = this.M;
@@ -841,7 +866,7 @@ export class World {
     const region = (n, x0, x1, z0, z1, kind) => {
       for (let i = 0; i < n * 3 && n > 0; i++) {
         const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0);
-        if (kind === 'woods') { if (Math.abs(x - 2) < 4.5 && z < 100) continue; if (Math.hypot(x - L.car.x, z - L.car.z) < 5 || Math.hypot(x - L.hut.x, z - L.hut.z) < 6 || Math.hypot(x - 1, z - 66) < 6) continue; }
+        if (kind === 'woods') { if (Math.abs(x - 2) < 4.5 && z < 100) continue; if (Math.hypot(x - L.car.x, z - L.car.z) < 5 || Math.hypot(x - L.hut.x, z - L.hut.z) < 6 || Math.hypot(x - 1, z - 66) < 6) continue; const t = PATHS[1]; let td = 1e9; for (let j = 0; j < t.length - 1; j++) td = Math.min(td, segDist(x, z, t[j], t[j + 1])); if (td < 5.5) continue; }
         if (kind === 'out') { const inWoods = z > 62 && Math.abs(x) < 24, inSpire = z < -75 && z > -126 && Math.abs(x) < 27, inVillage = z <= 62 && z >= -75 && x > -74 && x < 66; if (inWoods || inSpire || inVillage) continue; if (x > 62 && x < 78 && z < 62) continue; }
         const before = pts.length; tryAdd(x, z, kind === 'village'); if (pts.length > before) n--; if (n <= 0) break;
       }
@@ -935,6 +960,7 @@ export class World {
 
 export const PATHS = [
   [[2, 100], [2, 86], [0, 70], [0, 60], [0, 30]], // woods road to the gate and square
+  [[1.5, 85], [-4, 84], [-9, 83.5], [-12.5, 83.2]], // side trail to the woodcutter's hut
   [[-10, 13], [-30, 11], [-44, 10]], // west to the graveyard
   [[10, 15], [30, 16], [46, 14], [52, 6]], // east to the mill
   [[46, 14], [46, 28]], // to the shed

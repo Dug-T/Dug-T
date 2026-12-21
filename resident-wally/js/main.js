@@ -20,7 +20,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- settings & save
 const SKEY = 'rw-settings', SAVE = 'rw-save';
-const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true };
+const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
@@ -185,9 +185,10 @@ const magSize = (w) => WEAPONS[w].mag + (w === 'pistol' ? (G.up.pMag || 0) * 5 :
 const dmgMul = (w) => 1 + (w === 'pistol' ? (G.up.pDmg || 0) : w === 'shotgun' ? (G.up.sDmg || 0) : 0) * 0.25;
 
 // ---------------------------------------------------------------- objectives
+const _wp = new THREE.Vector3();
 function objective() {
   const F = G.flags;
-  if (!F.crank && !F.gateOpen) return F.sawGate ? ['The winch has no crank. Search the woodcutter\'s hut in the woods.', L.hut] : ['Follow the tracks to the village.', { x: 0, z: L.gateZ + 3 }];
+  if (!F.crank && !F.gateOpen) return F.sawGate ? ['The winch has no crank. Search the woodcutter\'s hut: take the lantern trail at the signpost.', L.hut] : ['Follow the tracks to the village.', { x: 0, z: L.gateZ + 3 }];
   if (!F.gateOpen) return ['Fit the crank to the gate winch.', L.winch];
   if (!F.siegeDone) return F.siege ? ['SURVIVE until the bell stops ringing.', null] : ['Find Pip. Head into the village.', L.square];
   if (!F.metMags) return ['Someone with a lantern is waiting in the square.', L.tinker];
@@ -837,7 +838,7 @@ function queenDefeated(q) {
 function updateEvents(dt) {
   const F = G.flags, x = P.pos.x, z = P.pos.z;
   if (!F.intro) { F.intro = true; }
-  if (!F.sawGate && Math.hypot(x, z - L.gateZ) < 6 && !F.gateOpen) { setFlag('sawGate'); sub('Wally', 'Locked. The winch is missing its crank. That woodcutter\'s hut back there might have it.'); }
+  if (!F.sawGate && Math.hypot(x, z - L.gateZ) < 6 && !F.gateOpen) { setFlag('sawGate'); sub('Wally', 'Locked. The winch is missing its crank. That woodcutter\'s hut back down the road might have it. There was a signpost.'); }
   if (F.gateOpen && !F.siege && !F.siegeDone && z < 42) startSiege();
   if (F.siege) updateSiege(dt);
   // area encounters (once each)
@@ -940,6 +941,15 @@ function updateHUD(dt) {
   for (const m of comp._marks) { const r = rel(m.x, m.z); m.s.style.left = cw / 2 + r / PI * cw + 'px'; m.s.style.display = Math.abs(r) < PI / 2 ? '' : 'none'; }
   const mk = comp.lastChild;
   if (target) { const r = rel(target.x - P.pos.x, target.z - P.pos.z); mk.style.display = ''; mk.style.left = clamp(cw / 2 + r / PI * cw, 8, cw - 8) + 'px'; } else mk.style.display = 'none';
+  // objective marker in the world, with the distance to it
+  const wp = $('wp'), dist = target ? Math.hypot(target.x - P.pos.x, target.z - P.pos.z) : 0;
+  if (target && S.marker && G.mode === 'play' && dist > 4) {
+    _wp.set(target.x, ground(target.x, target.z) + 2.2, target.z).project(camera);
+    if (_wp.z < 1 && Math.abs(_wp.x) < 1.1 && Math.abs(_wp.y) < 1.1) {
+      wp.style.display = 'block'; wp.style.left = (_wp.x * 0.5 + 0.5) * innerWidth + 'px'; wp.style.top = (-_wp.y * 0.5 + 0.5) * innerHeight + 'px';
+      wp.style.opacity = dist < 10 ? (dist - 4) / 6 : 1; wp.lastChild.textContent = Math.round(dist) + ' m';
+    } else wp.style.display = 'none';
+  } else wp.style.display = 'none';
   // prompt
   const it = G.mode === 'play' && !P.dead ? nearestInteract() : null;
   const pr = $('prompt');
@@ -1074,6 +1084,7 @@ function settingsMenu(back) {
       { label: 'Controller look speed', right: '◂ ' + S.padSens.toFixed(1) + ' ▸', adj: (d) => { S.padSens = clamp(+(S.padSens + d * 0.1).toFixed(1), 0.3, 2.5); input.padSens = S.padSens; } },
       { label: 'Invert look up/down', right: S.invertY ? 'On' : 'Off', act: () => { S.invertY = !S.invertY; input.invertY = S.invertY; }, adj: () => { S.invertY = !S.invertY; input.invertY = S.invertY; } },
       { label: 'Controller vibration', right: S.rumble ? 'On' : 'Off', act: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; input.rumble(0.6, 0.6, 200); }, adj: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; } },
+      { label: 'Objective marker', right: S.marker ? 'On' : 'Off', desc: 'Shows where to go next, and how far it is. Turn it off for a harder hunt.', act: () => { S.marker = !S.marker; }, adj: () => { S.marker = !S.marker; } },
       { label: 'Spoken voices', right: S.voices ? 'On' : 'Off', desc: 'Characters read their lines aloud using your device\'s voices.', act: () => { S.voices = !S.voices; }, adj: () => { S.voices = !S.voices; } },
       { label: 'Master volume', right: '◂ ' + pct(S.master) + ' ▸', adj: (d) => { S.master = clamp(+(S.master + d * 0.1).toFixed(1), 0, 1); audio.setVol('master', S.master); } },
       { label: 'Music volume', right: '◂ ' + pct(S.music) + ' ▸', adj: (d) => { S.music = clamp(+(S.music + d * 0.1).toFixed(1), 0, 1); audio.setVol('music', S.music); } },
