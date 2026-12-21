@@ -969,11 +969,14 @@ function log(t, c = '#ddd') { const d = document.createElement('div'); d.textCon
 function sub(who, text, voice) { $('sub').innerHTML = (who ? `<b>${who}:</b> ` : '') + text; $('sub').style.opacity = 1; G.subT = 2.5 + text.length * 0.055; if (S.voices && voice) audio.say(text, voice); }
 function banner(t, small) { $('banner').innerHTML = t + (small ? `<small>${small}</small>` : ''); $('banner').style.opacity = 1; G.bannerT = 3.2; }
 function showCrowns() { $('crowns').textContent = '👑 ' + G.crowns; $('crowns').style.opacity = 1; G.crownT = 3; }
+function closeNote() { $('note').classList.add('hidden'); G.mode = 'play'; input.lock(); }
 function note(k) {
   const n = NOTES[k]; if (!n) return;
   G.mode = 'note'; input.unlock(); audio.play('type');
   $('note').classList.remove('hidden');
-  $('note').firstChild.innerHTML = `<h3>${n[0]}</h3>${n[1]}${n[2] ? `<div class="sign">— ${n[2]}</div>` : ''}<div class="foot" style="color:#6a5a48;margin-top:24px">${glyph('B', 'Esc')} Close</div>`;
+  const touch = input.touch && input.touch.active;
+  $('note').firstChild.innerHTML = `<h3>${n[0]}</h3>${n[1]}${n[2] ? `<div class="sign">— ${n[2]}</div>` : ''}<div class="foot" style="color:#6a5a48;margin-top:24px">${touch ? 'Tap to close' : `${glyph('B', 'Esc')} Close`}</div>`;
+  $('note').onclick = () => { if (G.mode === 'note') closeNote(); };
 }
 
 // ---------------------------------------------------------------- menus
@@ -986,17 +989,26 @@ function renderMenu() {
   m.sel = clamp(m.sel, 0, rows.length - 1);
   while (rows[m.sel] && rows[m.sel].sep && m.sel < rows.length - 1) m.sel++;
   const sel = rows[m.sel];
-  let h = `<div class="panel ${m.cls || ''}">`;
+  const touch = input.touch && input.touch.active;
+  let h = `<div class="panel ${m.cls || ''}">${touch && m.back ? '<button class="mclose" aria-label="Close">✕</button>' : ''}`;
   if (m.title) h += `<h2>${m.title}<span>${m.right ? m.right() : ''}</span></h2>`;
-  if (m.tabs) h += `<div class="tabs">${glyph('LB', 'A')}${m.tabs.map((t, i) => `<span class="${i === m.tab ? 'on' : ''}">${t}</span>`).join('')}${glyph('RB', 'D')}</div>`;
+  if (m.tabs) h += `<div class="tabs">${glyph('LB', 'A')}${m.tabs.map((t, i) => `<span class="${i === m.tab ? 'on' : ''}" data-tab="${i}">${t}</span>`).join('')}${glyph('RB', 'D')}</div>`;
   if (m.html) h += m.html();
-  h += rows.map((r, i) => r.sep ? `<div class="sub">${r.sep}</div>` : `<div class="row ${i === m.sel ? 'sel' : ''} ${r.off ? 'off' : ''}" data-i="${i}"><span>${r.icon ? `<span class="icon">${r.icon}</span>` : ''}${r.label}</span><span class="r">${r.right != null ? r.right : ''}</span></div>`).join('');
+  h += rows.map((r, i) => r.sep ? `<div class="sub">${r.sep}</div>` : `<div class="row ${i === m.sel ? 'sel' : ''} ${r.off ? 'off' : ''}" data-i="${i}"><span>${r.icon ? `<span class="icon">${r.icon}</span>` : ''}${r.label}</span><span class="r">${r.right == null ? '' : r.adj && /^◂ .* ▸$/.test(r.right) ? `<b class="adj" data-d="-1">◂</b> ${r.right.slice(2, -2)} <b class="adj" data-d="1">▸</b>` : r.right}</span></div>`).join('');
   if (m.desc !== false) h += `<div class="desc">${sel && sel.desc ? sel.desc : ''}</div>`;
-  h += `<div class="foot">${m.foot ? m.foot() : `${glyph('A', 'Enter')} Select &nbsp; ${glyph('B', 'Esc')} Back`}</div></div>`;
-  $('overlay').innerHTML = h;
+  if (!touch) h += `<div class="foot">${m.foot ? m.foot() : `${glyph('A', 'Enter')} Select &nbsp; ${glyph('B', 'Esc')} Back`}</div>`;
+  $('overlay').innerHTML = h + '</div>';
+  const x = $('overlay').querySelector('.mclose'); if (x) x.onclick = () => { if (MENU === m && m.back) { audio.play('back'); m.back(); } };
+  for (const el of $('overlay').querySelectorAll('[data-tab]')) el.onclick = () => { if (MENU !== m) return; m.tab = +el.dataset.tab; m.sel = 0; audio.play('ui'); renderMenu(); };
   for (const el of $('overlay').querySelectorAll('.row')) {
-    el.onmouseenter = () => { if (MENU && MENU.sel !== +el.dataset.i) { MENU.sel = +el.dataset.i; renderMenu(); } };
-    el.onclick = () => { MENU.sel = +el.dataset.i; const r = MENU.rows()[MENU.sel]; if (r && r.act && !r.off) { audio.play('ui'); r.act(); if (MENU) renderMenu(); } };
+    // hover is for a real mouse only, and only moves the highlight: a rebuild or a resize here would move the row a phone tap is about to click
+    el.onpointerenter = (e) => { if (e.pointerType !== 'mouse' || !MENU || MENU.sel === +el.dataset.i) return; MENU.sel = +el.dataset.i; for (const o of $('overlay').querySelectorAll('.row')) o.classList.toggle('sel', o === el); const d = $('overlay').querySelector('.desc'), r = MENU.rows()[MENU.sel]; if (d) d.innerHTML = r && r.desc ? r.desc : ''; };
+    el.onclick = (e) => {
+      if (!MENU) return; MENU.sel = +el.dataset.i; const r = MENU.rows()[MENU.sel]; if (!r || r.off) return;
+      const a = e.target.closest('[data-d]');
+      if (r.adj && (a || !r.act)) { r.adj(a ? +a.dataset.d : 1); audio.play('ui'); renderMenu(); return; }
+      if (r.act) { audio.play('ui'); r.act(); if (MENU) renderMenu(); }
+    };
   }
 }
 function menuInput() {
@@ -1035,7 +1047,7 @@ function showTitle() {
 function renderTitle() {
   const rows = TITLE.rows();
   $('menu').innerHTML = rows.map((r, i) => `<button class="mi ${i === TITLE.sel ? 'sel' : ''}" data-i="${i}">${r.label}</button>`).join('') + (rows[TITLE.sel] && rows[TITLE.sel].desc ? `<div style="color:#7a7062;font-size:13px;letter-spacing:.12em;margin:10px 0 0 18px">${rows[TITLE.sel].desc}</div>` : '');
-  for (const el of $('menu').querySelectorAll('.mi')) { el.onmouseenter = () => { TITLE.sel = +el.dataset.i; renderTitle(); }; el.onclick = () => { audio.start(); TITLE.rows()[+el.dataset.i].act(); }; }
+  for (const el of $('menu').querySelectorAll('.mi')) { el.onpointerenter = (e) => { if (e.pointerType !== 'mouse') return; TITLE.sel = +el.dataset.i; for (const o of $('menu').querySelectorAll('.mi')) o.classList.toggle('sel', o === el); }; el.onclick = () => { audio.start(); TITLE.rows()[+el.dataset.i].act(); }; }
 }
 function openTitleSub(m) { if (m) { m.back = m.back || (() => openTitleSub(null)); openMenu(m); } else { closeMenu(); TITLE = titleMenu(); renderTitle(); } }
 function titleInput() {
@@ -1290,7 +1302,7 @@ function tick(dt) {
     simulate(dt);
   } else if (G.mode === 'note') {
     const k = input.menu();
-    if (k.back || k.ok || input.was('m:l')) { $('note').classList.add('hidden'); G.mode = 'play'; input.lock(); }
+    if (k.back || k.ok || input.was('m:l')) closeNote();
     simulate(0);
   } else if (['pause', 'inv', 'shop', 'map', 'dead', 'ending'].includes(G.mode)) {
     menuInput();

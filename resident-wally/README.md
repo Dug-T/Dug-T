@@ -55,4 +55,5 @@ Phones and tablets get on-screen controls when you touch the screen.
 
 ## Version history
 
+- **1.1**: Phone and tablet fixes: tapping New Game and other menu items now works, menus have a close button and tappable tabs, settings change with tappable arrows, and notes close with a tap.
 - **1.0**: First release: the village of Grimhollow, four Sigil Masks, the Hollow Queen, Old Mags the tinker, crafting, Xbox controller support.
