@@ -58,6 +58,7 @@ Version 1.0 is single player with NPC survivors. The world is seeded and determi
 
 ## Versions
 
+- **4.8**: a 50-second game trailer rendered from the real game, with an original soundtrack.
 - **4.7**: up to 6 players in multiplayer; full Xbox controller support (menus, map cursor, items, quick chat, button prompts).
 - **4.6**: much faster Ultra graphics on phones (half-resolution ambient occlusion, cheaper light shafts and reflections, far-off characters culled, automatic trimming if a phone can't keep up).
 - **4.5**: other online players shown live on the map as coloured arrows with their name and distance, plus a players list.

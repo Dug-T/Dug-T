@@ -1870,6 +1870,7 @@ function renderInv() {
 function hurt(amount, cause) { if (player.dead || game.over || player.downed) return; input.rumble(Math.min(1, amount / 35), 180); amount *= (mods.fragile ? 1.6 : 1) * (difficulty === 'ultimate' ? 1.3 : 1); player.stats.health -= amount; player.hurtFlash = 1; player.lastDmg = cause; audio.hurt(); if (player.stats.health <= 0) die(cause); }
 const LETHAL = /surge|lava|tsunami|lahar|bled out|gas/;
 function die(cause) {
+  if (game.film) return; // filming the trailer: nobody dies on camera
   if (game.over) return;
   if (coop.on && !player.downed && !LETHAL.test(cause) && [...remotes.values()].some((r) => !r.dead && !r.downed && !r.hidden)) {
     player.downed = true; player.downT = 45; player.downCause = cause; player.stats.health = 1; player.speed = 0;
@@ -1879,6 +1880,7 @@ function die(cause) {
   setTimeout(() => endScreen('YOU DIDN\'T MAKE IT', `You were ${cause}. The mountain keeps its island.`), 2200);
 }
 function win(kind) {
+  if (game.film) return;
   if (game.over) return;
   unlock('end_' + kind);
   if (difficulty === 'ultimate') unlock('ultimate');
@@ -2800,6 +2802,7 @@ function frame(now) {
   if (game.photo) updatePhotoCam(dt);
   else if (game.started && !player.inHeli) updateCamera(dt);
   else if (game.started && !game.photo) camera.lookAt(props.heli.position);
+  if (window.ASH_CAM) window.ASH_CAM(camera, dt); // a scripted camera (the trailer script uses it)
   input.endFrame();
   if (showFps) { fpsT += dt; game.fpsN++; if (fpsT >= 0.5) { $('fps').textContent = Math.round(game.fpsN / fpsT) + ' FPS' + (res.scale < 0.999 ? ` · ${Math.round(res.scale * 100)}% res` : ''); fpsT = 0; game.fpsN = 0; } }
   FLAME_U.uTime.value = now / 1000;
