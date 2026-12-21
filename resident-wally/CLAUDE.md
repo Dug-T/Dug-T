@@ -7,4 +7,5 @@
 - Xbox controller support is a must from the title screen onwards: every menu is navigable with the D-pad / left stick, A and B. Keep `js/input.js` as the single place controls are read.
 - The game must stay playable with keyboard and mouse, controllers, and touch. Test the Low graphics setting as well as High.
 - `window.RW` exposes the live game objects for debugging and automated tests (`RW.G`, `RW.P`, `RW.world`, `RW.spawnE`, `RW.startGame`).
+- `js/world.js` patches three.js's fog shader chunks at load (ground mist and moon haze for every material), and `js/post.js` reads the scene's depth on High and Ultra (moon shafts, aim focus, Ultra's ambient occlusion). The moon's direction is written in three places (the sky, the fog chunk, `MOON_DIR` in post.js); keep them the same.
 - The world layout (positions of every area) lives in `L` in `js/world.js`; story flags and objectives live in `js/main.js`.
