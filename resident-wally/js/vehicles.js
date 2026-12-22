@@ -74,7 +74,8 @@ export function makeVehicles(C) {
     return { i, kind, K, ...m, x: K.home[0], z: K.home[1], yaw: K.home[2], vx: 0, vz: 0, y: 0, pitch: 0, roll: 0, st: 0, hp: 100, occ: [null, null], col: null, prt: 0 };
   });
   const fwd = (v) => v.vx * Math.sin(v.yaw) + v.vz * Math.cos(v.yaw);
-  const mine = () => list.find((v) => v.occ.includes(C.me())) || null, seatOf = (v) => v.occ.indexOf(C.me());
+  const of = (id) => list.find((v) => v.occ.includes(id)) || null, mine = () => of(C.me()), seatOf = (v) => v.occ.indexOf(C.me());
+  const mend = (v) => { C.take('repairKit'); v.hp = 100; C.play('repair', v); C.log(`${v.K.name} repaired`, '#6fd07a'); C.mended(v); };
   const ready = (v) => v.kind === 'car' ? !!G.flags.carReady : !!G.flags.sledReady;
   function pose(v, dt) {
     const s = Math.sin(v.yaw), c = Math.cos(v.yaw), K = v.K, e = K.ends, w = K.hw * 0.8;
@@ -121,7 +122,7 @@ export function makeVehicles(C) {
       else { const p = K.hw + e.radius - Math.abs(ll), g = Math.sign(ll) || 1; e.pos.x += c * g * p * 0.3; e.pos.z -= s * g * p * 0.3; }
     }
   }
-  function hurt(v, d) { const was = v.hp; v.hp = Math.max(0, v.hp - d); if (was > 0 && !v.hp && v === mine()) C.log(`The ${v.K.name.toLowerCase()} is badly damaged. Get out and use a Repair Kit on it.`, '#e96'); }
+  function hurt(v, d) { if (v.occ[0] != null && v.occ[0] !== C.me()) return; const was = v.hp; v.hp = Math.max(0, v.hp - d); if (was > 0 && !v.hp && v === mine()) C.log(`The ${v.K.name.toLowerCase()} is badly damaged. Get out and use a Repair Kit on it.`, '#e96'); }
   // where someone in seat i sits, and which way they face
   const seat = (v, i, out) => out.set(...v.K.seats[i]).applyMatrix4(v.body.matrixWorld);
   function enter(v, i) {
@@ -136,11 +137,11 @@ export function makeVehicles(C) {
       const x = v.x + Math.cos(v.yaw) * l * v.K.out + Math.sin(v.yaw) * f * v.K.hd * 0.9, z = v.z - Math.sin(v.yaw) * l * v.K.out + Math.cos(v.yaw) * f * v.K.hd * 0.9; if (C.clear(x, z)) { to = [x, z]; break; }
     }
     if (!to && !force) { C.log('No room to get out here.', '#a66'); return; }
-    v.occ[i] = null; if (i === 0) v.vx = v.vz = 0; if (v.occ.every((o) => o == null)) v.on = false;
+    v.occ[i] = null; v.leftT = G.t + 1; if (i === 0) v.vx = v.vz = 0; if (v.occ.every((o) => o == null)) v.on = false;
     C.left(v, ...(to || [v.x, v.z]));
   }
   const api = {
-    list, mine, seatOf, seat, enter, leave, ready, speed: (v) => Math.hypot(v.vx, v.vz), pose, surface,
+    list, of, mine, seatOf, thrown: (v) => C.left(v, v.x + Math.cos(v.yaw) * v.K.out, v.z - Math.sin(v.yaw) * v.K.out), seat, enter, leave, ready, speed: (v) => Math.hypot(v.vx, v.vz), pose, surface,
     // each frame while I am in one. I: the controls. Returns the seat I am in.
     ride(dt, I) {
       const v = mine(), i = seatOf(v);
@@ -153,7 +154,11 @@ export function makeVehicles(C) {
     update(dt) {
       let loud = null;
       for (const v of list) {
-        if (v.occ[0] !== C.me() || v.occ[0] == null) { if (v.occ[0] == null) { v.vx = v.vz = 0; } else if (v.net) C.ease(v, dt); }
+        if (v.occ[0] !== C.me()) {
+          const n = v.net; // driven by someone else online
+          if (n) { n.x += n.vx * dt; n.z += n.vz * dt; const k = 1 - Math.exp(-dt * 9); v.x += (n.x - v.x) * k; v.z += (n.z - v.z) * k; v.yaw += Math.atan2(Math.sin(n.yaw - v.yaw), Math.cos(n.yaw - v.yaw)) * k; v.vx = n.vx; v.vz = n.vz; v.surf = surface(v.x, v.z); }
+          else if (v.occ[0] == null) v.vx = v.vz = 0;
+        }
         pose(v, dt);
         const sp = Math.hypot(v.vx, v.vz), on = v.on; v.lampM.emissiveIntensity = on ? 5 : 0; v.tailM.emissiveIntensity = on ? 2.5 : 0;
         const c = v.col; c.on = v !== mine(); 
@@ -174,9 +179,9 @@ export function makeVehicles(C) {
           else { if (!C.has('belt') || !C.has('plug')) { C.sub('Wally', `A snowmobile! It needs ${[!C.has('belt') && 'a drive belt', !C.has('plug') && 'a spark plug'].filter(Boolean).join(' and ')}.`); C.flag('sledSeen'); return; } C.take('belt'); C.take('plug'); C.flag('sledReady'); C.play('repair', v); }
           C.fixed(v); return;
         }
-        if (v.hp < 60 && C.has('repairKit')) { C.take('repairKit'); v.hp = 100; C.play('repair', v); C.log(`${v.K.name} repaired`, '#6fd07a'); return; }
+        if (v.hp < 60 && C.local() && C.has('repairKit')) { mend(v); return; }
         enter(v, 0);
-      } },
+      }, pre: () => { if (!ready(v) || v.hp >= 60 || !C.has('repairKit')) return false; mend(v); return true; } },
       { x: () => v.x, z: () => v.z, r: 3.3, cond: () => !mine() && ready(v) && v.occ[0] != null && v.occ[1] == null, label: () => `Ride and shoot (${v.K.name})`, use: () => enter(v, 1) },
     ]),
     state: () => Object.fromEntries(list.map((v) => [v.kind, [v.x, v.z, v.yaw, v.hp].map((n) => Math.round(n * 100) / 100)])),
