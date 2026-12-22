@@ -35,7 +35,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   // ground mist: the fog integrated along the view ray through a layer that thins with height
   float fT = length(vFogRay), fY = vFogRay.y / max(fT, 1e-4);
   float fE = exp(-(cameraPosition.y - fogWind.y) * 0.55);
-  float mist = abs(fY) < 1e-3 ? 0.045 * fE * fT : 0.045 / 0.55 * fE * (1.0 - exp(-fT * fY * 0.55)) / fY;
+  float mist = abs(fY) < 1e-3 ? 0.045 * fE * fT : 0.045 / 0.55 * fE * (1.0 - exp(-clamp(fT * fY * 0.55, -8.0, 8.0))) / fY;
   vec2 fP = (cameraPosition.xz + vFogRay.xz) * 0.07 + vec2(fogWind.x * 0.05, fogWind.x * 0.02);
   mist *= 0.35 + 1.3 * (fogN(fP) * 0.65 + fogN(fP * 2.6 - fogWind.x * 0.03) * 0.35);
   mist = clamp(mist, 0.0, 0.5);
@@ -129,12 +129,14 @@ export function beamMaterial(color, strength) {
       float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
       void main(){
-        float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.2);
-        float along = pow(vY, 1.6) * smoothstep(1.0, 0.9, vY);
+        // keep every pow() base inside 0..1 and smoothstep edges in order: iPhone GPUs turn either mistake into black pixels
+        float edge = pow(clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), 2.2);
+        float y = clamp(vY, 0.0, 1.0);
+        float along = pow(y, 1.6) * (1.0 - smoothstep(0.9, 1.0, y));
         float dust = 0.6 + 0.8 * n3(vW * 1.3 + vec3(t * 0.3, -t * 0.5, t * 0.2));
         // fade out as the camera comes close, so walking through a beam never floods the screen
         float near = smoothstep(0.8, 4.5, length(cameraPosition - vW));
-        gl_FragColor = vec4(color * edge * along * dust * strength * near, 1.0);
+        gl_FragColor = vec4(max(color * edge * along * dust * strength * near, vec3(0.0)), 1.0);
       }`,
   });
 }
@@ -277,7 +279,7 @@ export class World {
           c = smoothstep(0.45, 0.85, c) * smoothstep(0.0, 0.25, y);
           vec3 cc = mix(vec3(0.05,0.06,0.08), vec3(0.28,0.32,0.42), pow(max(md,0.),4.));
           col = mix(col, cc, c * 0.85);
-          col = mix(col, vec3(0.06,0.07,0.1), smoothstep(0.08, -0.1, y));
+          col = mix(col, vec3(0.06,0.07,0.1), 1.0 - smoothstep(-0.1, 0.08, y));
           gl_FragColor = vec4(col, 1.);
         }`,
     });
@@ -327,7 +329,7 @@ export class World {
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           float gS = fract(sin(dot(floor(vTU * 48.0), vec2(12.9898, 78.233))) * 43758.5453);
           float gT = fract(gS * 91.7 + dot(normalize(vViewPosition), vec3(5.1, 7.3, 3.7)) * 2.5);
-          float glint = step(0.9, gS) * smoothstep(0.88, 1.0, gT) * (1.0 - bl) * smoothstep(24.0, 3.0, length(vViewPosition));
+          float glint = step(0.9, gS) * smoothstep(0.88, 1.0, gT) * (1.0 - bl) * (1.0 - smoothstep(3.0, 24.0, length(vViewPosition)));
           reflectedLight.directSpecular += glint * (reflectedLight.directDiffuse * 9.0 + vec3(0.012, 0.014, 0.02));`);
     };
     // the tbn matrix only exists when the shader thinks it has tangents from uv; normalMap guarantees it
@@ -358,7 +360,7 @@ export class World {
         void main(){
           float y = vD.y, md = max(dot(vD, moonDir), 0.0);
           vec3 col = mix(vec3(0.03, 0.036, 0.055), vec3(0.008, 0.012, 0.026), smoothstep(0.0, 0.7, y));
-          col = mix(col, vec3(0.045, 0.05, 0.06), smoothstep(0.02, -0.15, y));
+          col = mix(col, vec3(0.045, 0.05, 0.06), 1.0 - smoothstep(-0.15, 0.02, y));
           col += vec3(0.07, 0.035, 0.012) * exp(-abs(y) * 14.0) * (0.6 + 0.4 * sin(vD.x * 9.0 + vD.z * 5.0));
           col += vec3(0.25, 0.3, 0.42) * pow(md, 12.0) * 0.4 + vec3(1.6, 1.65, 1.8) * smoothstep(0.9975, 0.999, md);
           gl_FragColor = vec4(col, 1.0);
@@ -1066,7 +1068,7 @@ export class World {
           p.x = mod(p.x - cam.x + 30.0, 60.0) - 30.0 + cam.x; p.z = mod(p.z - cam.z + 30.0, 60.0) - 30.0 + cam.z; p.y += cam.y - 10.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_PointSize = (2.0 + seed * 3.0) * px * (12.0 / -mv.z);
-          vA = smoothstep(40.0, 4.0, -mv.z) * (0.5 + seed * 0.5);
+          vA = (1.0 - smoothstep(4.0, 40.0, -mv.z)) * (0.5 + seed * 0.5);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: 'uniform sampler2D map; varying float vA; void main(){ vec4 c = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(0.85,0.9,1.0), c.a * vA * 0.9); }',

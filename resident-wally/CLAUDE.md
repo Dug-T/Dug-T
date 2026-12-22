@@ -9,4 +9,5 @@
 - On phones and tablets the on-screen controls hide while a controller is in use (`Touch.setActive` in `js/input.js`) and come back on the next touch; menus redraw with the matching hints.
 - `window.RW` exposes the live game objects for debugging and automated tests (`RW.G`, `RW.P`, `RW.world`, `RW.spawnE`, `RW.startGame`).
 - `js/world.js` patches three.js's fog shader chunks at load (ground mist and moon haze for every material), and `js/post.js` reads the scene's depth on High and Ultra (moon shafts, aim focus, Ultra's ambient occlusion). The moon's direction is written in three places (the sky, the fog chunk, `MOON_DIR` in post.js); keep them the same.
+- Shaders must survive iPhone GPUs (WebKit/Metal): keep `pow()` bases at 0 or above (clamp them), and never call `smoothstep()` with edge0 >= edge1 (write `1.0 - smoothstep(lo, hi, x)`). Either mistake gives black pixels there that bloom spreads into boxes, while Chrome looks fine.
 - The world layout (positions of every area) lives in `L` in `js/world.js`; story flags and objectives live in `js/main.js`.
