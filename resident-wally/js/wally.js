@@ -298,6 +298,14 @@ export class Wally {
       else { A[1].sh.rotation.set(sw, 0, 0.08); A[1].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0); }
       A[1].hand.rotation.set(ready ? 0.5 : 0, 0, 0);
     }
+    // sitting at the wheel ('drive') or riding pillion ('ride'): legs forward, hands on the wheel or ready to shoot
+    if (s.sit) {
+      for (let i = 0; i < 2; i++) { const o = i ? 1 : -1; L[i].thigh.rotation.set(-1.42, 0, o * (s.wide ? 0.3 : 0.1)); L[i].knee.rotation.x = s.wide ? 1.25 : 0.95; }
+      this.hips.position.y = 0.95; this.spine.rotation.x = s.sit === 'drive' ? (s.wide ? 0.16 : -0.08) : 0;
+      this.spine.rotation.y = s.twist || 0; this.head.rotation.y = 0;
+      if (s.sit === 'drive') { this.spine.rotation.y = 0; const t = (s.steer || 0) * 0.22; for (let i = 0; i < 2; i++) { const o = i ? 1 : -1; A[i].sh.rotation.set(-1.0 + o * t, 0, -o * (s.wide ? -0.12 : 0.1)); A[i].el.rotation.set(-0.42, 0, 0); A[i].hand.rotation.set(0, 0, 0); } }
+      else if (s.aim) this.head.rotation.y = -0.2;
+    } else for (const l of L) l.thigh.rotation.z = 0;
     // hurt flinch
     this.hurt = Math.max(0, this.hurt - dt * 3);
     this.spine.rotation.x -= this.hurt * 0.35;
@@ -311,6 +319,7 @@ export class Wally {
       pos.array[i * 3] = x * (1 + d * 0.25);
     }
     pos.needsUpdate = true; this.capeGeo.computeVertexNormals();
+    this.cape.visible = !s.cab; // no room for it in the truck's cab
     this.cape.rotation.x = 0.12 + Math.min(0.5, sp * 0.05);
     for (const t of this.tails) t.rotation.x = 0.4 + sp * 0.08 + Math.sin(this.t * 7 + t.position.x * 50) * 0.15;
     // dying: crumple backwards

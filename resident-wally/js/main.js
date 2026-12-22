@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
+import { makeVehicles } from './vehicles.js';
 import { Sky } from './sky.js';
 import { V, halfWidth } from './outlands.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
@@ -55,6 +56,7 @@ const ITEMS = {
   manorKey: { name: 'Manor Key', icon: '🔑', desc: 'A gilded key engraved with a crown.', key: 1 },
   gear: { name: 'Iron Gear', icon: '⚙️', desc: 'A cog from the mill\'s gearbox.', key: 1 },
   supplies: { name: 'Supply Crate', icon: '📦', desc: 'Lost supplies for Pine Halt, in the Lower Vale.', key: 1 },
+  carKey: { name: 'Pickup Key', icon: '🔑', desc: 'For the pickup truck at Pine Halt.', key: 1 }, belt: { name: 'Drive Belt', icon: '⚙️', desc: 'A rubber drive belt. The snowmobile at the logging camp needs one.', key: 1 }, plug: { name: 'Spark Plug', icon: '🔌', desc: 'A clean spark plug. The snowmobile at the logging camp needs one.', key: 1 },
   sorrow: { name: 'Mask of Sorrow', icon: '🎭', desc: 'A pale weeping mask taken from the crypt.', key: 1, mask: 1 },
   toil: { name: 'Mask of Toil', icon: '🎭', desc: 'A soot-black mask from the mill.', key: 1, mask: 1 },
   song: { name: 'Mask of Song', icon: '🎭', desc: 'A blue mask with an open singing mouth, from the chapel.', key: 1, mask: 1 },
@@ -164,7 +166,7 @@ const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens
 if ('ontouchstart' in window) input.touch = new Touch(document.body);
 // switching between touch and a controller redraws the open menu with the right buttons and hints
 if (input.touch) input.touch.onChange = (on) => { if (on) input.lastDevice = 'touch'; if (MENU) renderMenu(); };
-let world, wally, post, sky;
+let world, wally, post, sky, rides;
 
 // ---------------------------------------------------------------- game state
 const G = {
@@ -189,7 +191,7 @@ async function load() {
   wally = new Wally(S.q); scene.add(wally.root);
   wally.setWeapon('pistol');
   buildPlayerLights();
-  buildMags();
+  buildMags(); buildRides();
   await step('LIGHTING THE FIRES', 80);
   post = new Post(renderer, scene, camera, S.q);
   onResize();
@@ -237,6 +239,27 @@ function buildPlayerLights() {
 }
 // Old Mags, the travelling tinker, and her cart
 let mags;
+function buildRides() {
+  rides = makeVehicles({
+    G, P, scene, world, me: () => 0, has, take, flag: (k) => setFlag(k), log: (...a) => log(...a), sub: (...a) => sub(...a, 'wally'), play: (...a) => audio.play(...a), rumble: (k) => input.rumble(k, k, 160),
+    shake: (s) => { G.shake = Math.max(G.shake, s); }, burst: (...a) => burst(...a), particle: (...a) => particle(...a), track: (...a) => footprint(...a), engine: (e) => audio.engine(e), enemies: () => G.enemies,
+    damage: (d) => damagePlayer(d, null, 'crash'),
+    collide: (p, r, v) => { const was = v.col.on; v.col.on = false; world.collide(p, r); v.col.on = was; },
+    clear: (x, z) => { _v.set(x, 0, z); world.collide(_v, 0.42); return Math.hypot(_v.x - x, _v.z - z) < 0.08; },
+    ram: (e, d, v, q) => { const part = 'body'; e.hit(d, part, Math.min(2.5, q / 7), v.x, v.z); audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1, e.pos.z, 'blood', 10); input.rumble(0.8, 0.5, 140); G.shake = Math.max(G.shake, 0.4); if (e.dead && !e.counted) { e.counted = true; killed(e); } },
+    entered: (v, i) => {
+      P.crouch = false; P.vel.set(0, 0, 0); G.reloadT = G.healT = 0; G.aiming = false; if (input.touch) input.touch.setAim(false); P.yaw = v.yaw; P.pitch = -0.12; G.lookT = 0; audio.play('door', P.pos);
+      if (i === 0) wally.setWeapon(null);
+      const pad = input.lastDevice === 'pad', tch = input.touch && input.touch.active;
+      if (!G.flags['drove' + i]) { G.flags['drove' + i] = true; log(i ? 'You ride and shoot.' : tch ? 'The stick drives. RUN is the handbrake. USE gets out.' : pad ? 'RT go · LT brake · left stick steer · B handbrake · A get out' : 'W S drive · A D steer · Space handbrake · E get out', '#fff'); }
+      else log(v.K.name, '#fff');
+    },
+    left: (v, x, z) => { P.pos.set(x, ground(x, z), z); P.vel.set(0, 0, 0); P.model = v.yaw; P.pitch = clamp(P.pitch, -0.3, 0.3); wally.root.rotation.set(0, v.yaw, 0); wally.setWeapon(G.weapon); audio.play('door', P.pos); },
+    fixed: (v) => { log(`The ${v.K.name.toLowerCase()} runs!`, '#6fd07a'); save(); },
+    ease: () => {},
+  });
+  INTER.push(...rides.inter);
+}
 function buildMags() {
   const g = new THREE.Group();
   const cloak = new THREE.MeshPhysicalMaterial({ color: 0x2a2620, roughness: 1, sheen: 0.5 }), skin = new THREE.MeshStandardMaterial({ color: 0xc9a48a, roughness: 0.8 }), wood = world.M.planks, cloth = new THREE.MeshStandardMaterial({ color: 0x5a1a1a, roughness: 1, side: THREE.DoubleSide });
@@ -464,16 +487,18 @@ function killed(e) {
 function damagePlayer(d, from, type) {
   if (P.dead || P.inv > 0 || G.mode !== 'play' || G.god) return;
   if (G.adrenT > 0) d *= 0.5;
+  { const v = rides.mine(); if (v && type !== 'crash') { rides.hurt(v, d * 0.35); d *= rides.seatOf(v) ? Math.max(0.6, v.K.armour) : v.K.armour; } }
   P.hp -= d; P.inv = 0.45; G.hurtFx = Math.min(1, G.hurtFx + 0.6 + d / 40); wally.hurt = 1; G.shake = Math.max(G.shake, 0.35 + d / 60);
   audio.play('hurt'); input.rumble(0.9, 0.6, 220);
-  if (from) { const dx = P.pos.x - from.x, dz = P.pos.z - from.z, l = Math.hypot(dx, dz) || 1; P.vel.x += (dx / l) * (3 + d / 8); P.vel.z += (dz / l) * (3 + d / 8); }
+  const rv = rides.mine();
+  if (from && !rv) { const dx = P.pos.x - from.x, dz = P.pos.z - from.z, l = Math.hypot(dx, dz) || 1; P.vel.x += (dx / l) * (3 + d / 8); P.vel.z += (dz / l) * (3 + d / 8); }
   G.reloadT = 0; wally.reload = 0;
   burst(P.pos.x, P.pos.y + 1.3, P.pos.z, 'blood', 10);
   if (P.hp <= 0) { P.hp = 0; die(); }
 }
 function die() {
   if (input.touch) input.touch.setAim(false);
-  P.dead = true; wally.dead = 0.001; G.stats.deaths++; G.boss = null;
+  rides.leave(true); P.dead = true; wally.dead = 0.001; G.stats.deaths++; G.boss = null;
   audio.play('roar', P.pos, 'hollowed'); input.rumble(1, 1, 700);
   setTimeout(() => { G.mode = 'dead'; input.unlock(); openMenu(deadMenu()); }, 2400);
 }
@@ -504,6 +529,25 @@ function heal(id) {
   audio.play('heal');
 }
 
+// put Wally where his seat is
+function seatWally(v, i, aiming) {
+  rides.pose(v, 0); rides.seat(v, i, wally.root.position);
+  if (i === 1 && v.kind === 'car') { P.pos.copy(wally.root.position); wally.root.rotation.set(0, aiming ? P.yaw : v.yaw, 0); P.model = wally.root.rotation.y; } // on his feet in the back
+  else { wally.root.quaternion.setFromRotationMatrix(v.body.matrixWorld); P.pos.set(wally.root.position.x, wally.root.position.y + 0.05, wally.root.position.z); P.model = v.yaw; }
+}
+// Wally at the wheel: the view swings round behind the vehicle, unless he has just looked about
+function driveSeat(dt, v, I) {
+  if (Math.abs(I.lookX) + Math.abs(I.lookY) + Math.abs(I.rateX) + Math.abs(I.rateY) > 0.002) G.lookT = 1.3; else G.lookT = Math.max(0, (G.lookT || 0) - dt);
+  const back = rides.speed(v) > 0.6 && v.vx * Math.sin(v.yaw) + v.vz * Math.cos(v.yaw) < -0.5 ? 0 : 1;
+  if (!G.lookT && back) { P.yaw = turn(P.yaw, v.yaw, dt * 3.2); P.pitch = lerp(P.pitch, -0.14 - v.pitch * 0.5, Math.min(1, dt * 2.5)); }
+  P.sprinting = rides.speed(v) > 4; P.stam = Math.min(1, P.stam + dt * 0.25); G.aiming = false; G.spread = 1;
+  seatWally(v, 0, false);
+  wally.update(dt, { speed: Math.min(5, rides.speed(v) * 0.35), pitch: 0, sit: 'drive', wide: v.kind === 'sled', cab: v.kind === 'car', steer: v.st });
+  breathe(dt, 1); P.inv = Math.max(0, P.inv - dt); G.aimHold = 0; G.fireT = Math.max(0, G.fireT - dt);
+  if (G.healT > 0) { G.healT -= dt; if (G.healT <= 0) { P.hp = Math.min(P.maxHp, P.hp + G.healAmt); log('Health restored', '#6fd07a'); } }
+  if (I.light) { P.light = !P.light; audio.play('ui'); }
+  if (I.heal) heal();
+}
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _aimDir = new THREE.Vector3(), _v2 = new THREE.Vector3(), spheres = [];
 function updatePlayer(dt, I) {
   if (P.dead) { wally.update(dt, { speed: 0, pitch: 0 }); return; }
@@ -522,9 +566,11 @@ function updatePlayer(dt, I) {
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw), rx = -Math.cos(P.yaw), rz = Math.sin(P.yaw);
   let mx = fx * I.my + rx * I.mx, mz = fz * I.my + rz * I.mx;
   const ml = Math.hypot(mx, mz);
-  if (I.crouch) P.crouch = !P.crouch;
+  if (I.crouch && !rides.mine()) P.crouch = !P.crouch;
+  const rv = rides.mine(), seat = rv ? rides.ride(dt, I) : -1;
+  if (seat === 0) { driveSeat(dt, rv, I); return; }
   const aiming = (I.aim || G.aimHold > 0) && !WEAPONS[G.weapon].melee && G.reloadT <= 0 && G.healT <= 0;
-  const wantSprint = I.sprint && ml > 0.3 && !aiming && P.stam > 0.05 && G.healT <= 0;
+  const wantSprint = !rv && I.sprint && ml > 0.3 && !aiming && P.stam > 0.05 && G.healT <= 0;
   if (wantSprint) P.crouch = false;
   P.sprinting = wantSprint;
   P.stam = clamp(P.stam + (wantSprint ? -dt * 0.16 : dt * (ml > 0.1 ? 0.14 : 0.25)), 0, 1);
@@ -532,17 +578,17 @@ function updatePlayer(dt, I) {
   if (G.healT > 0) speed = 1.2;
   if (ml > 0.01) { mx /= Math.max(1, ml); mz /= Math.max(1, ml); }
   P.vel.multiplyScalar(Math.pow(0.004, dt));
-  P.pos.x += (mx * speed + P.vel.x) * dt; P.pos.z += (mz * speed + P.vel.z) * dt;
-  world.collide(P.pos, 0.42);
-  for (const e of G.enemies) { if (e.dead) continue; const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.radius + 0.4; if (d < m && d > 0.01) { P.pos.x += (dx / d) * (m - d); P.pos.z += (dz / d) * (m - d); } }
-  P.pos.y = ground(P.pos.x, P.pos.z);
+  if (rv) speed = 0; else { P.pos.x += (mx * speed + P.vel.x) * dt; P.pos.z += (mz * speed + P.vel.z) * dt; world.collide(P.pos, 0.42); }
+  if (!rv) for (const e of G.enemies) { if (e.dead) continue; const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.radius + 0.4; if (d < m && d > 0.01) { P.pos.x += (dx / d) * (m - d); P.pos.z += (dz / d) * (m - d); } }
+  if (!rv) P.pos.y = ground(P.pos.x, P.pos.z);
   // face where we go, or where we aim
   if (aiming || G.fireT > 0.05 && !WEAPONS[G.weapon].melee) P.model = turn(P.model, P.yaw, dt * 16);
   else if (ml > 0.1) P.model = turn(P.model, Math.atan2(mx, mz), dt * 10);
-  wally.root.position.copy(P.pos); wally.root.rotation.y = P.model;
+  wally.root.position.copy(P.pos); wally.root.rotation.set(0, P.model, 0);
+  if (rv) seatWally(rv, seat, aiming);
   wally.root.scale.y = P.crouch ? 0.86 : 1;
   const sp = ml * speed;
-  wally.update(dt, { speed: sp, sprint: wantSprint, aim: aiming, pitch: P.pitch });
+  wally.update(dt, { speed: sp, sprint: wantSprint, aim: aiming, pitch: P.pitch, sit: rv && rv.kind === 'sled' ? 'ride' : null, wide: true, twist: rv ? clamp(Math.atan2(Math.sin(P.yaw - rv.yaw), Math.cos(P.yaw - rv.yaw)), -2.4, 2.4) + (aiming ? 0.35 : 0) : 0 });
   // footsteps crunching in the snow
   G.stepT = (G.stepT || 0) - dt * sp;
   if (G.stepT <= 0 && sp > 0.5) { G.stepT = 1.25; audio.play('step', null, P.crouch ? 0.4 : wantSprint ? 1.4 : 1); }
@@ -1052,7 +1098,7 @@ function resetWorld() {
   if (F.spireOpen) openThing('spire', true);
   if (F.queenDead) openThing('pipCage', true);
   ['sorrow', 'toil', 'song', 'pride'].forEach((m, i) => { if (F['placed_' + m]) placeMaskOnAltar(m, i, true); });
-  jobs.reset();
+  jobs.reset(); rides.reset(F.veh);
   mags.visible = !!F.siegeDone;
   world.dyn.altarEye.material.emissiveIntensity = F.spireOpen ? 6 : 1.5;
   G.puzzle.graves = []; G.puzzle.bells = [];
@@ -1099,7 +1145,8 @@ const INTER = [
 ];
 const jobs = makeJobs({
   G, P, get world() { return world; }, spawnE: (...a) => spawnE(...a), sub: (...a) => sub(...a), banner: (...a) => banner(...a), log: (...a) => log(...a), note: (k) => note(k),
-  setFlag, take, save: () => save(), openThing: (...a) => openThing(...a), showCrowns: () => showCrowns(), play: (...a) => audio.play(...a),
+  get rides() { return rides; }, beam: () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 26, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.visible = false; scene.add(m); return m; },
+  setFlag, take, has, save: () => save(), openThing: (...a) => openThing(...a), showCrowns: () => showCrowns(), play: (...a) => audio.play(...a),
   add: (k, n) => { add(k, n); log(`${ITEMS[k].icon} ${ITEMS[k].name}${n > 1 ? ' ×' + n : ''}`, '#c8bfa8'); },
   timer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) text($('timer'), String(t)); },
   // is there room for a creature to stand here?
@@ -1119,6 +1166,7 @@ const jobs = makeJobs({
 });
 INTER.push(...jobs.inter);
 function nearestInteract() {
+  const rv = rides.mine(); if (rv) return rides.speed(rv) < 7 ? { label: () => 'Get out', use: () => rides.leave() } : null;
   let best = null, bd = 1e9;
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   for (const it of INTER) {
@@ -1291,8 +1339,9 @@ function updateCamera(dt) {
   const aim = G.aiming ? 1 : 0;
   G.aimT = lerp(G.aimT, aim, dt * 10);
   const a = G.aimT;
-  const dist = lerp(3.5, 1.9, a), sh = lerp(0.75, 0.78, a), up = lerp(0.32, 0.12, a);
-  const pivot = _o.set(P.pos.x, P.pos.y + (P.crouch ? 1.3 : 1.58), P.pos.z);
+  const rv = rides.mine(), drv = rv && rides.seatOf(rv) === 0;
+  const dist = drv ? rv.K.cam[0] : lerp(rv ? 4.4 : 3.5, 1.9, a), sh = drv ? 0 : lerp(0.75, 0.78, a), up = drv ? rv.K.cam[1] - 1.58 : lerp(rv ? 0.7 : 0.32, 0.12, a);
+  const pivot = drv ? _o.set(rv.x, rv.y + 1.58, rv.z) : _o.set(P.pos.x, P.pos.y + (P.crouch ? 1.3 : 1.58), P.pos.z);
   const cp = Math.cos(P.pitch), d = _d.set(Math.sin(P.yaw) * cp, Math.sin(P.pitch), Math.cos(P.yaw) * cp);
   const rx = -Math.cos(P.yaw), rz = Math.sin(P.yaw);
   // pull in when a wall is behind Wally
@@ -1309,12 +1358,17 @@ function updateCamera(dt) {
   camera.position.copy(camPos);
   camTarget.copy(camPos).add(d);
   camera.lookAt(camTarget);
-  camera.fov = lerp(S.fov, S.fov * ((WEAPONS[G.weapon] || {}).zoom || 0.72), a) * (P.sprinting ? 1.06 : 1); camera.updateProjectionMatrix();
+  camera.fov = lerp(S.fov, S.fov * ((WEAPONS[G.weapon] || {}).zoom || 0.72), a) * (drv ? 1 + Math.min(0.22, rides.speed(rv) * 0.012) : P.sprinting ? 1.06 : 1); camera.updateProjectionMatrix();
   // flashlight from Wally's chest, pointing where you look
   flashlight.position.set(P.pos.x + rx * 0.2, P.pos.y + 1.45, P.pos.z + rz * 0.2);
   flashlight.target.position.copy(flashlight.position).addScaledVector(d, 10);
   flashlight.intensity = P.light ? 38 * (1 - 0.8 * (G.day || 0)) : 0;
   beam.visible = P.light && !P.dead && !(G.day > 0.4); beam.position.copy(flashlight.position).addScaledVector(d, 0.25); beam.quaternion.setFromUnitVectors(_down, d); beam.material.uniforms.t.value = G.t;
+  flashlight.angle = 0.42; flashlight.distance = 32;
+  if (drv) { // its headlights
+    const s = Math.sin(rv.yaw), c = Math.cos(rv.yaw); flashlight.position.set(rv.x + s * rv.K.eye[2], rv.y + rv.K.eye[1], rv.z + c * rv.K.eye[2]); flashlight.target.position.set(rv.x + s * 16, rv.y + 0.2 - Math.sin(rv.pitch) * 12, rv.z + c * 16);
+    flashlight.angle = 0.62; flashlight.distance = 55; flashlight.intensity = 150 * (1 - 0.85 * (G.day || 0)); beam.visible = false;
+  }
   world.followShadow(P.pos);
   fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14;
   // the title's spotlight becomes the wrecked car's headlights once the game starts
@@ -1349,6 +1403,10 @@ function updateHUD(dt) {
   text(HUD.wname, W.name + (G.reloadT > 0 ? ' · RELOADING' : cd <= 0 ? ' · BROKEN' : ''));
   css(HUD.wcond, 'display', WEAR[w] ? 'block' : 'none'); css(HUD.wcondBar, 'width', Math.round(cd) + '%'); css(HUD.wcondBar, 'background', cd > 50 ? '#8a8272' : cd > 25 ? '#e0b040' : '#e03030');
   html(HUD.ammo, W.ammo ? `${G.mag[w]}<small> / ${G.inv[W.ammo] || 0}</small>` : '<small>—</small>');
+  { // at the wheel: speed in place of the weapon
+    const v = rides.mine(), d = !!v && rides.seatOf(v) === 0; css($('wbox'), 'display', d ? 'none' : ''); $('speedo').classList.toggle('hidden', !d); document.body.classList.toggle('driving', d); document.body.classList.toggle('touching', !!(input.touch && input.touch.active));
+    if (d) { text($('speedo').firstChild, String(Math.round(rides.speed(v) * 3.6))); const b = $('speedo').lastChild.firstChild; css(b, 'width', Math.round(v.hp) + '%'); css(b, 'background', v.hp > 50 ? '#6fd07a' : v.hp > 25 ? '#e0b040' : '#e03030'); }
+  }
   // objective
   const [ot, target] = objective();
   const oe = $('obj'); text(oe.lastChild, ot); G.objFlash = Math.max(0, G.objFlash - dt);
@@ -1594,8 +1652,8 @@ function settingsMenu(back) {
   return m;
 }
 function controlsMenu(back) {
-  const pad = [['Left stick', 'Move'], ['Right stick', 'Look'], ['LT', 'Aim'], ['RT', 'Fire'], ['A', 'Interact / pick up'], ['B', 'Quick turn'], ['X', 'Reload'], ['Y', 'Knife'], ['RB / D-pad ◂▸', 'Switch weapon'], ['LB', 'Heal'], ['L3 (click)', 'Sprint'], ['R3 (click)', 'Torch on/off'], ['D-pad ▾', 'Crouch'], ['D-pad ▴', 'Map'], ['View', 'Inventory & crafting'], ['Menu', 'Pause']];
-  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['0–9 / wheel', 'Weapons (4 twice: axe)'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause']];
+  const pad = [['Left stick', 'Move'], ['Right stick', 'Look'], ['LT', 'Aim'], ['RT', 'Fire'], ['A', 'Interact / pick up'], ['B', 'Quick turn'], ['X', 'Reload'], ['Y', 'Knife'], ['RB / D-pad ◂▸', 'Switch weapon'], ['LB', 'Heal'], ['L3 (click)', 'Sprint'], ['R3 (click)', 'Torch on/off'], ['D-pad ▾', 'Crouch'], ['D-pad ▴', 'Map'], ['View', 'Inventory & crafting'], ['Menu', 'Pause'], ['Driving', 'RT go, LT brake, left stick steer, B handbrake']];
+  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['0–9 / wheel', 'Weapons (4 twice: axe)'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause'], ['Driving', 'W A S D, Space handbrake']];
   const grid = (l) => `<div class="ctrl">${l.map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`;
   return { title: 'Controls', html: () => `<div class="cols"><div><div class="sub" style="margin-left:0">XBOX CONTROLLER</div>${grid(pad)}</div><div><div class="sub" style="margin-left:0">KEYBOARD & MOUSE</div>${grid(kb)}</div></div><p style="color:#7a7062;font-size:13px">Controllers work from the moment the game loads: just press a button. On phones, on-screen buttons appear when you touch the screen.</p>`, rows: () => [{ label: 'Back', act: back }], back, desc: false };
 }
@@ -1723,7 +1781,7 @@ function freshState(diff) {
 }
 function save() {
   if (P.dead) return;
-  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, mastCall: false, baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, cond: G.cond, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
+  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, mastCall: false, veh: rides.state(), baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, cond: G.cond, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
   // never save inside a fight: put Wally back at the arena door
   if (G.flags.baronFight && !G.flags.baronDead) sv.pos = [L.manorGate.x, L.manorGate.z + 4];
   if (G.flags.queenFight && !G.flags.queenDead) sv.pos = [0, L.spireGateZ + 4];
@@ -1738,13 +1796,13 @@ function clearActors() {
   G.parts.length = 0; writeParticles(); if (input.touch) input.touch.setAim(false);
   for (const g of G.gibs || []) dropGib(g); G.gibs = []; G.bleeds = []; for (const n of G.nades || []) scene.remove(n.m); G.nades = []; G.adrenT = 0;
   for (const k in MARKS) { MARKS[k].list.length = 0; MARKS[k].next = 0; MARKS[k].m.count = 0; }
-  jobs.clear(); G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
+  jobs.clear(); if (rides.mine()) rides.leave(true); G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
 }
 function loadState(sv) {
   clearActors();
   G.diff = sv.diff; G.flags = { ...sv.flags }; G.inv = { ...sv.inv }; G.up = { ...(sv.up || {}) }; G.crowns = sv.crowns; G.stats = { ...sv.stats }; G.mag = { ...NOMAG, ...sv.mag }; G.cond = { ...(sv.cond || {}) }; G.flags.jarSeed = G.flags.jarSeed || 7; G.flags.jars = [...(G.flags.jars || [])];
   P.maxHp = sv.maxHp || 100; P.hp = Math.max(sv.hp, P.maxHp * 0.6); P.pos.set(sv.pos[0], ground(sv.pos[0], sv.pos[1]), sv.pos[1]); P.yaw = P.model = sv.yaw; P.pitch = -0.08;
-  P.dead = false; wally.dead = 0; wally.hips.position.y = 0.95; P.vel.set(0, 0, 0); P.inv = 1;
+  P.dead = false; wally.dead = 0; wally.root.rotation.set(0, P.yaw, 0); wally.hips.position.y = 0.95; P.vel.set(0, 0, 0); P.inv = 1;
   G.weapon = null; setWeapon(ownsWeapon(sv.weapon) ? sv.weapon : 'pistol');
   resetWorld(); placeItems();
   // put the boss masks back if they were dropped but not picked up
@@ -1924,6 +1982,7 @@ function simulate(dt) {
     e.update(dt, Gx);
     if (!e.dead && e.alert && dist < 25) tension += e.boss ? 1 : 0.3;
   }
+  rides.update(dt);
   aimCheck();
   updateEvents(dt);
   updateOrbs(dt);
@@ -1957,5 +2016,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
