@@ -634,7 +634,7 @@ function shoot() {
 }
 // the Firebrand: a cone of flame that sets creatures alight
 function sprayFire(w, W, from, dir) {
-  for (let i = 0; i < 6; i++) { const v = 9 + Math.random() * 5; particle('fire', from.x, from.y, from.z, dir.x * v + (Math.random() - 0.5) * 2.4, dir.y * v + (Math.random() - 0.5) * 2, dir.z * v + (Math.random() - 0.5) * 2.4, 0.38 + Math.random() * 0.25, 0.75, -2.5); }
+  for (let i = 0; i < 9; i++) { const v = 9 + Math.random() * 5, u = Math.random() * 0.9; particle('flame', from.x + dir.x * u, from.y + dir.y * u, from.z + dir.z * u, dir.x * v + (Math.random() - 0.5) * 2.4, dir.y * v + (Math.random() - 0.5) * 2, dir.z * v + (Math.random() - 0.5) * 2.4, 0.38 + Math.random() * 0.25, 0.75, -2.5); }
   if (Math.random() < 0.25) particle('smoke', from.x + dir.x * 5, from.y + dir.y * 5 + 0.5, from.z + dir.z * 5, dir.x * 2, 1.2, dir.z * 2, 1.2, 0.7, -0.4, true);
   const flat = Math.hypot(dir.x, dir.z) || 1;
   const reaches = (x, y, z, r) => {
@@ -830,7 +830,7 @@ function breakCrate(c) {
 // ---------------------------------------------------------------- particles & effects
 // Particles are drawn in three batches (glowing, plain, smoky), one draw call each, instead of
 // one sprite and draw call per particle: a gunfight near a fire used to add hundreds of calls.
-const PKIND = { blood: [0x5a0505, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'], clay: [0x9a5030, 'gn'], glaze: [0x3a7090, 'gn'], gilt: [0xe0b040, 'gn'] };
+const PKIND = { blood: [0x5a0505, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], flame: [0xff4a08, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'], clay: [0x9a5030, 'gn'], glaze: [0x3a7090, 'gn'], gilt: [0xe0b040, 'gn'] };
 const PCOL = {}; for (const k in PKIND) PCOL[k] = new THREE.Color(PKIND[k][0]);
 const PCAP = 1000, PB = {}, _pv2 = new THREE.Vector2();
 function pbatch(id) {
@@ -903,6 +903,7 @@ function updateParticles(dt) {
     const k = p.life / p.max;
     if (p.kind === 'smoke') p.sz = p.size * (2.2 - k * 1.2);
     else if (p.kind === 'fire') p.sz = p.size * k;
+    else if (p.kind === 'flame') p.sz = p.size * Math.min(1, 0.25 + (1 - k) * 2.2, k * 3); // swells away from the nozzle, then dies
     else if (p.kind === 'breath') { p.sz = p.size * (3.2 - k * 2.2); p.a = 0.2 * Math.min(1, (1 - k) * 6) * k; p.vx *= 1 - dt * 1.5; p.vz *= 1 - dt * 1.5; }
     else if (p.kind === 'ember') { p.vx += Math.sin(G.t * 3 + p.seed) * dt * 1.6; p.vz += Math.cos(G.t * 2.3 + p.seed * 1.7) * dt * 1.6; p.sz = p.size * (0.6 + 0.4 * Math.sin(G.t * 20 + p.seed * 9)) * Math.min(1, k * 3); }
     // only falling particles need the ground height
