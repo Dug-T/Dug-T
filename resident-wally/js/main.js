@@ -1481,7 +1481,7 @@ function trailerSound() {
 function openTrailer(back) {
   const v = $('tvid');
   G.trailerBack = back || null; G.mode = 'trailer'; $('trailer').classList.remove('hidden');
-  if (audio.ctx) audio.ctx.suspend();
+  audio.pause(true);
   try { speechSynthesis.cancel(); } catch (e) {}
   if (!v.src) { v.src = 'trailer.mp4?v=' + VERSION; v.preload = 'auto'; v.load(); }
   v.muted = false; v.controls = false; v.currentTime = 0; v.onended = closeTrailer; $('trailer').querySelector('.tclose').onclick = closeTrailer;
@@ -1497,7 +1497,7 @@ function openTrailer(back) {
 function closeTrailer() {
   if (G.mode !== 'trailer') return;
   const v = $('tvid'); v.pause(); $('trailer').classList.add('hidden');
-  if (audio.ctx) audio.ctx.resume();
+  audio.pause(false);
   if (G.trailerBack) { const b = G.trailerBack; G.trailerBack = null; b(); return; }
   G.mode = 'title'; renderTitle();
 }
@@ -1509,6 +1509,11 @@ function titleVoice() {
   G.introSaid = true; audio.announce(S.voices);
   const l = document.querySelector('#title .logo'); if (l) { l.classList.remove('dread'); void l.offsetWidth; l.classList.add('dread'); }
 }
+// sound that was cut off comes back by itself, or at the latest on the next press of anything
+for (const ev of ['click', 'touchend', 'pointerup', 'mousedown', 'keydown']) addEventListener(ev, () => audio.wake(true), true);
+addEventListener('gamepadconnected', () => audio.wake(false));
+document.addEventListener('visibilitychange', () => audio.wake(false));
+setInterval(() => audio.check(), 1000);
 // only these events count as a tap or click that may start sound and speech (a finger touching
 // down doesn't, so pointerdown is not used); a controller press can't, so the first press waits
 for (const ev of ['click', 'touchend', 'pointerup', 'keydown']) addEventListener(ev, (e) => { if (e.isTrusted) titleVoice(); }, true);

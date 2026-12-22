@@ -16,11 +16,16 @@ export class Audio {
   start() {
     // iPhones mute web audio with the silent switch unless the page says it plays media
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
+    if (this.ctx) { this.wake(true); return; }
+    this.build();
+  }
+  build() {
+    this.timers = []; this.stall = 0; this.bad = 0; this.at = -1;
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = C.createGain(); this.master.gain.value = this.vol.master;
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(C.destination);
+    this.probe = C.createAnalyser(); this.probe.fftSize = 32; this.probeBuf = new Float32Array(32); comp.connect(this.probe);
     this.sfxBus = C.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.master);
     this.musicBus = C.createGain(); this.musicBus.gain.value = this.vol.music; this.musicBus.connect(this.master);
     // reverb from a decaying noise impulse: an outdoor, snowy valley
@@ -29,6 +34,29 @@ export class Audio {
     this.noiseBuf = this.makeNoise(2);
     this.ambient(); this.music();
   }
+  // Phones and browsers can cut a page's sound at any moment (a call, a spoken line, headphones, another
+  // app) and don't always give it back. Every press comes here, and so does the check below.
+  wake(pressed) {
+    const C = this.ctx; if (!C || this.hold || document.hidden) return;
+    if (C.state === 'closed' || (pressed && this.stall >= 3)) { this.rebuild(); return; }
+    if (C.state !== 'running') C.resume().catch(() => {});
+  }
+  rebuild() {
+    const old = this.ctx; for (const t of this.timers) { clearInterval(t); clearTimeout(t); }
+    try { if (old.state !== 'closed') old.close().catch(() => {}); } catch (e) {}
+    this.build(); if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+  // once a second: is the sound still running, its clock still moving, and its output still real numbers?
+  check() {
+    const C = this.ctx; if (!C || this.hold || document.hidden) { this.stall = 0; return; }
+    if (C.state === 'running' && C.currentTime !== this.at) this.stall = 0; else { this.stall++; this.wake(false); }
+    this.at = C.currentTime;
+    this.probe.getFloatTimeDomainData(this.probeBuf);
+    // one broken number would silence the reverb and compressor for good: start them afresh
+    if (!Number.isFinite(this.probeBuf[0] + this.probeBuf[31])) { if (++this.bad >= 2) this.rebuild(); } else this.bad = 0;
+  }
+  // the trailer has its own sound: the game stays quiet until it closes
+  pause(on) { this.hold = on; if (!this.ctx) return; if (on) this.ctx.suspend().catch(() => {}); else this.wake(true); }
   setVol(k, v) { this.vol[k] = v; if (!this.ctx) return; if (k === 'master') this.master.gain.value = v; if (k === 'music') this.musicBus.gain.value = v; if (k === 'sfx') this.sfxBus.gain.value = v; }
   impulse(sec, decay) { const C = this.ctx, n = C.sampleRate * sec, b = C.createBuffer(2, n, C.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); } return b; }
   makeNoise(sec) { const C = this.ctx, n = C.sampleRate * sec, b = C.createBuffer(1, n, C.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.6 + last * 3; } return b; }
@@ -49,6 +77,7 @@ export class Audio {
   play(name, pos, kind) {
     if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime;
+    if (C.state !== 'running') return; // or everything played meanwhile would sound at once when it comes back
     const out = this.place(pos, name === 'bell' ? 160 : name === 'roar' ? 70 : 45); if (!out) return;
     const osc = (type, f, dur, vol, f2, delay = 0) => { const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + delay); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + delay + dur); this.env(g, t + delay, 0.005, vol, dur); o.connect(g); g.connect(out); o.start(t + delay); o.stop(t + delay + dur + 0.05); return o; };
     const nz = (dur, vol, type, f, q = 1, f2, delay = 0) => { const s = this.noise(dur, delay), fl = C.createBiquadFilter(), g = C.createGain(); fl.type = type; fl.frequency.setValueAtTime(f, t + delay); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + delay + dur); fl.Q.value = q; this.env(g, t + delay, 0.004, vol, dur); s.connect(fl); fl.connect(g); g.connect(out); return s; };
@@ -108,7 +137,7 @@ export class Audio {
     s.connect(f); f.connect(g); g.connect(this.master); s.start();
     this.windGain = g;
     const howl = () => {
-      if (this.ctx.state === 'running' && Math.random() < 0.6) {
+      if (C.state === 'running' && Math.random() < 0.6) {
         const t = C.currentTime, o = C.createOscillator(), og = C.createGain(), pan = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
         if (pan.pan) pan.pan.value = Math.random() * 2 - 1;
         const base = 300 + Math.random() * 150; o.type = 'sawtooth';
@@ -117,9 +146,9 @@ export class Audio {
         og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime(0.035, t + 0.6); og.gain.linearRampToValueAtTime(0.0001, t + 3.3);
         o.connect(lp); lp.connect(og); og.connect(pan); pan.connect(this.verb); pan.connect(this.master); o.start(t); o.stop(t + 3.4);
       }
-      setTimeout(howl, 18000 + Math.random() * 25000);
+      this.timers[0] = setTimeout(howl, 18000 + Math.random() * 25000);
     };
-    setTimeout(howl, 9000);
+    this.timers[0] = setTimeout(howl, 9000);
   }
   // layered score: drone always, tension strings in fights, drums for bosses
   music() {
@@ -146,7 +175,7 @@ export class Audio {
         next += 60 / 132 / 4; beat++;
       }
     };
-    setInterval(tick, 80);
+    this.timers[1] = setInterval(tick, 80);
   }
   update(dt, tension, boss, listener, hp) {
     if (!this.ctx) return;

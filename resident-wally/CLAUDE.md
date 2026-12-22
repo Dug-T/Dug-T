@@ -21,3 +21,4 @@
 - In `updateHUD`, write to the page only through `css()`, `text()` and `html()`, which skip writes that change nothing.
 - Weapons: data in `WEAPONS`, `WEAR`, `WORDER`, `START_AMMO`, `WDESC`, `RECIPES`, `SHOP` and `repairPrice` in `js/main.js`, the model in `makeGun` in `js/wally.js`, the sound in `js/audio.js`, the key in `js/input.js`. Condition is `G.cond` (saved). Jars: `World.jarSpots` / `fillJars`; smashed ones are saved in `G.flags.jars`.
 - Spoken lines are English only for now (other languages are planned for later). Pick voices with `englishVoice()` in `js/audio.js` and always set the utterance's `lang`, or the device reads them in its own language.
+- Devices can interrupt the audio context at any time. `Audio.check()` (every second) and `Audio.wake()` (every press) bring it back, rebuilding it if it is stuck; to silence the game on purpose use `audio.pause(true)`, not `ctx.suspend()`, and put any new timer in `this.timers`.
