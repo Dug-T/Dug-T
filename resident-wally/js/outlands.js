@@ -1,6 +1,7 @@
 // The Lower Vale: the open country south of the crash. Everything here is static scenery and hands-off
 // to the story; the jobs in jobs.js use the places in V. Built by World.buildAll.
 import * as THREE from 'three';
+import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { mat, local, boxUV, ground } from './world.js';
 import { glowTexture, engravedTexture } from './textures.js';
 
@@ -105,7 +106,7 @@ export function buildVale(W) {
       const y = ground(g.x, g.z), o = new THREE.Group(); o.position.set(g.x, y, g.z); W.scene.add(o);
       const add = (geo, m, px, py, pz) => { const e = new THREE.Mesh(geo, m); e.position.set(px, py, pz); e.castShadow = true; o.add(e); return e; };
       add(box(1.9, 1.0, 1.0), M.metal, 0, 0.6, 0); add(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 14), M.iron, -0.6, 1.2, 0); add(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), M.iron, 0.7, 1.5, 0.2);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x200404, emissive: 0xff2010, emissiveIntensity: 2 })); lamp.position.set(0, 1.2, 0.45); o.add(lamp);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), standard({ color: 0x200404, emissive: 0xff2010, emissiveIntensity: 2 })); lamp.position.set(0, 1.2, 0.45); o.add(lamp);
       W.box(g.x, g.z, 0.95, 0.5, 0, 1.4); return { ...g, lamp };
     });
   }
@@ -151,7 +152,7 @@ export function buildVale(W) {
     for (let i = 0; i < 90; i++) { const px = R() * 512, py = R() * 512; g.strokeStyle = `rgba(235,246,255,${0.15 + R() * 0.5})`; g.lineWidth = 0.6 + R() * 2; g.beginPath(); g.moveTo(px, py); let a = R() * 6.3, qx = px, qy = py; for (let k = 0; k < 6; k++) { a += (R() - 0.5) * 1.1; qx += Math.cos(a) * 26; qy += Math.sin(a) * 26; g.lineTo(qx, qy); } g.stroke(); }
     for (let i = 0; i < 40; i++) { const px = R() * 512, py = R() * 512, s = 20 + R() * 60, gr = g.createRadialGradient(px, py, 0, px, py, s); gr.addColorStop(0, 'rgba(240,247,255,0.5)'); gr.addColorStop(1, 'rgba(240,247,255,0)'); g.fillStyle = gr; g.fillRect(px - s, py - s, s * 2, s * 2); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3);
-    const ice = new THREE.Mesh(new THREE.CircleGeometry(r + 1, 48), new THREE.MeshStandardMaterial({ map: t, color: 0x9ab4c8, roughness: 0.12, metalness: 0.15 }));
+    const ice = new THREE.Mesh(new THREE.CircleGeometry(r + 1, 48), standard({ map: t, color: 0x9ab4c8, roughness: 0.12, metalness: 0.15 }));
     ice.rotation.x = -PI / 2; ice.position.set(x, -0.27, z); ice.receiveShadow = true; W.scene.add(ice); W.chunks.push({ m: ice, x, z, r: r + 1, far: 200 });
     for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2 + R() * 0.4; if (Math.cos(a - PI) > 0.8) continue; rock(x + Math.cos(a) * (r + 3 + R() * 3), z + Math.sin(a) * (r + 3 + R() * 3), 0.8 + R() * 1.2, 1); }
   }

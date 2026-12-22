@@ -2,6 +2,7 @@
 // the second shoots (standing in the truck's bed, or riding pillion on the snowmobile). Seats hold player
 // ids so that online players can share one. main.js passes in what they need (C).
 import * as THREE from 'three';
+import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { ground, PATHS } from './world.js';
 import { bake } from './enemies.js';
 import { V } from './outlands.js';
@@ -22,9 +23,9 @@ export function surface(x, z) {
 
 function model(kind) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
-  const paint = new THREE.MeshPhysicalMaterial({ color: kind === 'car' ? 0x9a1c14 : 0x1f58c8, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.2 });
-  const dark = std(0x15161a, { roughness: 0.75 }), steel = std(0x9aa2ac, { metalness: 0.8, roughness: 0.35 }), seat = std(0x2a211c, { roughness: 0.9 }), glass = new THREE.MeshPhysicalMaterial({ color: 0x9fc0d8, roughness: 0.05, transparent: true, opacity: 0.18, depthWrite: false });
+  const std = (color, o = {}) => standard({ color, roughness: 0.6, ...o });
+  const paint = physical({ color: kind === 'car' ? 0x9a1c14 : 0x1f58c8, metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.2 });
+  const dark = std(0x15161a, { roughness: 0.75 }), steel = std(0x9aa2ac, { metalness: 0.8, roughness: 0.35 }), seat = std(0x2a211c, { roughness: 0.9 }), glass = physical({ color: 0x9fc0d8, roughness: 0.05, transparent: true, opacity: 0.18, depthWrite: false });
   const lampM = std(0xffffff, { emissive: 0xfff0cc, emissiveIntensity: 0 }), tailM = std(0x400404, { emissive: 0xff1808, emissiveIntensity: 0 });
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, p = body) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = m !== glass; o.receiveShadow = true; p.add(o); return o; };
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 18) => new THREE.CylinderGeometry(a, b, h, n);

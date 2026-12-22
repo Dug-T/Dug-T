@@ -61,7 +61,7 @@ export function makeCoop(C) {
     for (const v of C.rides.list) v.occ.forEach((o, i) => { if (o === id) { v.occ[i] = null; if (!i) v.net = null; } });
     if (C.onLeft) C.onLeft(p);
   }
-  function paint(w, id) { const c = COLORS[id] || COLORS[0], m = w.mats; m.capeOut.color.set(c.cape); m.capeIn.color.set(c.inner); m.capeOut.sheenColor.set(c.cape).lerp(new THREE.Color(0xffffff), 0.35); m.capeIn.sheenColor.copy(m.capeOut.sheenColor); }
+  function paint(w, id) { const c = COLORS[id] || COLORS[0], m = w.mats; m.capeOut.color.set(c.cape); m.capeIn.color.set(c.inner); if (m.capeOut.sheenColor) m.capeOut.sheenColor.set(c.cape).lerp(new THREE.Color(0xffffff), 0.35); m.capeIn.sheenColor.copy(m.capeOut.sheenColor); }
   const all = () => [P, ...others.values()];
   const bits = (p, aim) => (aim ? 1 : 0) | (p.crouch ? 2 : 0) | (p.dead ? 4 : 0) | (p.light ? 8 : 0) | (p.sprinting ? 16 : 0) | (p.busy ? 32 : 0);
   const mineState = () => [n2(P.pos.x), n2(P.pos.y), n2(P.pos.z), n2(P.yaw), n2(P.pitch), n2(P.model), n2(C.speed()), bits(P, G.aiming), C.wally.weapon, n2(P.hp / P.maxHp)];

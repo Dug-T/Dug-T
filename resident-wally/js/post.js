@@ -8,7 +8,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export const MOON_DIR = new THREE.Vector3(-0.45, 0.42, -0.78).normalize();
 
@@ -85,18 +84,32 @@ const Grade = {
     float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
     float hs(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1))) * 15731.743); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
+    vec3 pic(vec2 p){ vec3 t = texture2D(tDiffuse, p).rgb;
+      #ifdef TONE_MAPPING
+        t = toneMapping(t);
+      #endif
+      return linearToOutputTexel(vec4(t, 1.0)).rgb; }
     void main(){
       vec2 c = vUv - 0.5; float r = length(c);
       // frost on the lens: a crystalline rim that bends the picture a little where it's thick
       vec2 fp = vUv * vec2(res.x / res.y, 1.0) * 7.0;
-      float fn = vn(fp) * 0.5 + vn(fp * 2.7) * 0.3 + vn(fp * 7.3) * 0.2;
+      #ifdef SIMPLE
+        float fn = vn(fp * 2.0);
+      #else
+        float fn = vn(fp) * 0.5 + vn(fp * 2.7) * 0.3 + vn(fp * 7.3) * 0.2;
+      #endif
       float fr = smoothstep(0.36, 0.74, length(c * vec2(1.0, 0.8)) + (fn - 0.5) * 0.4) * frost;
-      vec2 uv = vUv + (vec2(vn(fp * 3.1), vn(fp * 3.1 + 7.0)) - 0.5) * 0.012 * fr;
-      float k = ca * (1.0 + hurt * 4.0) * r;
-      vec3 col;
-      col.r = texture2D(tDiffuse, uv - c * k).r;
-      col.g = texture2D(tDiffuse, uv).g;
-      col.b = texture2D(tDiffuse, uv + c * k).b;
+      #ifdef SIMPLE
+        vec3 col = pic(vUv);
+      #else
+        vec2 uv = vUv + (vec2(vn(fp * 3.1), vn(fp * 3.1 + 7.0)) - 0.5) * 0.012 * fr;
+        float k = ca * (1.0 + hurt * 4.0) * r;
+        vec3 col = vec3(texture2D(tDiffuse, uv - c * k).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv + c * k).b);
+        #ifdef TONE_MAPPING
+          col = toneMapping(col);
+        #endif
+        col = linearToOutputTexel(vec4(col, 1.0)).rgb;
+      #endif
       // grade: cool shadows, warm highlights, slightly crushed blacks
       float l = dot(col, vec3(0.299,0.587,0.114));
       vec3 sh = vec3(0.86, 0.98, 1.12), hi = vec3(1.08, 1.0, 0.9);
@@ -104,7 +117,11 @@ const Grade = {
       col = max(col - 0.012, 0.0) * 1.03;
       col = mix(col, vec3(l), low * 0.6);
       // the frost itself: pale blue, with bright sparkling crystal edges
-      float vein = smoothstep(0.62, 0.7, vn(fp * 5.0 + fn)) * smoothstep(0.3, 0.9, fr);
+      #ifdef SIMPLE
+        float vein = 0.0;
+      #else
+        float vein = smoothstep(0.62, 0.7, vn(fp * 5.0 + fn)) * smoothstep(0.3, 0.9, fr);
+      #endif
       col = mix(col, vec3(0.55, 0.66, 0.82) * (0.3 + l), fr * 0.42) + vec3(0.5, 0.6, 0.75) * vein * 0.18;
       // vignette, tighter when aiming
       float v = 1.0 - smoothstep(0.25, 0.85 - aim * 0.12, r);
@@ -153,8 +170,8 @@ export class Post {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.75, 0.55, 0.82);
     this.bloom.enabled = q >= 2;
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
-    this.grade = new ShaderPass(Grade);
+    // the grade also turns the light into screen colours, which used to be a full-screen pass of its own
+    this.grade = new ShaderPass(Grade); if (q < 2) this.grade.material.defines = { ...this.grade.material.defines, SIMPLE: 1 };
     this.composer.addPass(this.grade);
     this.u = this.grade.uniforms;
     this.focus = 8;

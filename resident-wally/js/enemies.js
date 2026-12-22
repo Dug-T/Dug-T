@@ -5,6 +5,7 @@
 //  Bone Baron- a towering skeletal noble guarding the manor; weak spot: his glowing heart
 //  Hollow Queen - the floating witch of the Spire, final boss, in three phases
 import * as THREE from 'three';
+import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { TEX, glowTexture } from './textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -44,21 +45,21 @@ function mats(q) {
   if (MATS) return MATS;
   const planks = TEX.planks(q >= 2 ? 256 : 128), cloth = TEX.plaster(128);
   MATS = {
-    flesh: new THREE.MeshPhysicalMaterial({ color: 0x8a9286, roughness: 0.75, sheen: 0.3, sheenColor: new THREE.Color(0x667766) }),
-    flesh2: new THREE.MeshPhysicalMaterial({ color: 0x9a8f80, roughness: 0.75, sheen: 0.3 }),
-    rag: [0x3a2e26, 0x2c3238, 0x4a3b2a, 0x3b2430, 0x2f3a2c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, normalMap: cloth.normalMap })),
-    fur: new THREE.MeshStandardMaterial({ color: 0x3b3029, roughness: 1, normalMap: TEX.bark(128).normalMap, normalScale: new THREE.Vector2(1.5, 1.5) }),
+    flesh: physical({ color: 0x8a9286, roughness: 0.75, sheen: 0.3, sheenColor: new THREE.Color(0x667766) }),
+    flesh2: physical({ color: 0x9a8f80, roughness: 0.75, sheen: 0.3 }),
+    rag: [0x3a2e26, 0x2c3238, 0x4a3b2a, 0x3b2430, 0x2f3a2c].map((c) => standard({ color: c, roughness: 1, normalMap: cloth.normalMap })),
+    fur: standard({ color: 0x3b3029, roughness: 1, normalMap: TEX.bark(128).normalMap, normalScale: new THREE.Vector2(1.5, 1.5) }),
     eyeY: new THREE.MeshBasicMaterial({ color: 0xffd84a }),
     eyeR: new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
     eyeP: new THREE.MeshBasicMaterial({ color: 0xc06aff }),
-    bone: new THREE.MeshPhysicalMaterial({ color: 0xd8d0bc, roughness: 0.55, clearcoat: 0.2 }),
-    iron: new THREE.MeshStandardMaterial({ color: 0x3a3a3e, metalness: 0.85, roughness: 0.45 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x5b3d25, roughness: 0.8, map: planks.map }),
-    gold: new THREE.MeshPhysicalMaterial({ color: 0xd9a63a, metalness: 1, roughness: 0.25 }),
-    velvet: new THREE.MeshPhysicalMaterial({ color: 0x40101c, roughness: 0.8, sheen: 1, sheenColor: new THREE.Color(0xa03050), side: THREE.DoubleSide }),
-    gown: new THREE.MeshPhysicalMaterial({ color: 0x120c18, roughness: 0.7, sheen: 1, sheenColor: new THREE.Color(0x6a3aa0), side: THREE.DoubleSide }),
-    heart: new THREE.MeshStandardMaterial({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: 4 }),
-    teeth: new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.4 }),
+    bone: physical({ color: 0xd8d0bc, roughness: 0.55, clearcoat: 0.2 }),
+    iron: standard({ color: 0x3a3a3e, metalness: 0.85, roughness: 0.45 }),
+    wood: standard({ color: 0x5b3d25, roughness: 0.8, map: planks.map }),
+    gold: physical({ color: 0xd9a63a, metalness: 1, roughness: 0.25 }),
+    velvet: physical({ color: 0x40101c, roughness: 0.8, sheen: 1, sheenColor: new THREE.Color(0xa03050), side: THREE.DoubleSide }),
+    gown: physical({ color: 0x120c18, roughness: 0.7, sheen: 1, sheenColor: new THREE.Color(0x6a3aa0), side: THREE.DoubleSide }),
+    heart: standard({ color: 0xff3020, emissive: 0xff2010, emissiveIntensity: 4 }),
+    teeth: standard({ color: 0xe8e0c8, roughness: 0.4 }),
   };
   return MATS;
 }

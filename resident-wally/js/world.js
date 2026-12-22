@@ -2,6 +2,7 @@
 // chapel and bell frame, the manor and its courtyard, the Spire, woods, fog, falling snow and lights.
 // Static scenery is merged per material so the whole village draws in a few dozen calls.
 import * as THREE from 'three';
+import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { bake } from './enemies.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX, glowTexture, smokeTexture, fogTexture, windowTexture, symbolTexture, engravedTexture, rng } from './textures.js';
@@ -49,6 +50,10 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * fogLift.x + (fC - fogColor), mist );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fC, fogFactor );
 #endif`;
+// Low: one layer of drifting mist noise instead of two, and a smoother edge to the settled snow
+function simplerMist() {
+  const C = THREE.ShaderChunk; C.fog_fragment = C.fog_fragment.replace('(fogN(fP) * 0.65 + fogN(fP * 2.6 - fogWind.x * 0.03) * 0.35)', 'fogN(fP * 1.4)');
+}
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------- layout ----------
@@ -129,6 +134,11 @@ class Batcher {
 // Patched into a material: surfaces that face up (tops of walls, crates, fences, gravestones, the
 // roofs between their snowcaps) gather snow, in patches, from the same world position as the mist.
 const SNOWY = (sh) => {
+  if (LOW.on) { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  #ifdef USE_FOG
+    vec3 sWp = cameraPosition + vFogRay; float sN = fogN(sWp.xz * 4.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.65, 0.74) * (0.9 + 0.2 * sN), smoothstep(0.58, 0.86, inverseTransformDirection(normal, viewMatrix).y + (sN - 0.5) * 0.36) * 0.88);
+  #endif`); return; }
   sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   #ifdef USE_FOG
     vec3 sWp = cameraPosition + vFogRay;
@@ -136,7 +146,9 @@ const SNOWY = (sh) => {
     float sAmt = smoothstep(0.58, 0.86, sUp + (fogN(sWp.xz * 3.1) - 0.5) * 0.3 + (fogN(sWp.xz * 11.0) - 0.5) * 0.12);
     sAmt *= 0.88;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.65, 0.74) * (0.9 + 0.2 * fogN(sWp.xz * 23.0)), sAmt);
-    roughnessFactor = mix(roughnessFactor, 0.78, sAmt); metalnessFactor = mix(metalnessFactor, 0.0, sAmt);
+    #ifdef STANDARD
+      roughnessFactor = mix(roughnessFactor, 0.78, sAmt); metalnessFactor = mix(metalnessFactor, 0.0, sAmt);
+    #endif
   #endif`);
 };
 export function snowy(m) { m.onBeforeCompile = SNOWY; return m; }
@@ -174,11 +186,12 @@ export function local(base, x, y, z, ry = 0, rx = 0, rz = 0) { return base.clone
 
 export class World {
   constructor(scene, q, renderer) {
+    if (LOW.on) simplerMist();
     this.scene = scene; this.q = q; this.boxes = []; this.circles = []; this.dyn = {}; this.lights = []; this.flames = []; this.crates = []; this.smoke = []; this.anim = []; this.chunks = []; this.doors = []; this.grid = null;
     const ts = q >= 3 ? 512 : q >= 2 ? 256 : 128;
     this.ts = ts;
     const T = (k) => TEX[k](ts);
-    const std = (o) => new THREE.MeshStandardMaterial(o);
+    const std = (o) => standard(o);
     const withRep = (t, r) => { const c = { map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap }; return c; };
     const stone = T('stone'), plaster = T('plaster'), planks = T('planks'), roof = T('roof'), metal = T('metal'), bark = T('bark'), dirt = T('dirt');
     this.M = {
@@ -194,14 +207,14 @@ export class World {
       iron: std({ color: 0x1c1c20, metalness: 0.8, roughness: 0.5 }),
       bark: std({ ...withRep(bark) }),
       snowcap: std({ color: 0xe6edf5, roughness: 0.7, normalMap: T('snow').normalMap }),
-      winLit: new THREE.MeshStandardMaterial({ map: windowTexture(true), emissive: 0xffb060, emissiveMap: windowTexture(true), emissiveIntensity: 2.2 }),
+      winLit: standard({ map: windowTexture(true), emissive: 0xffb060, emissiveMap: windowTexture(true), emissiveIntensity: 2.2 }),
       winDark: std({ map: windowTexture(false), roughness: 0.2, metalness: 0.3 }),
       cobble: std({ ...withRep(dirt), color: 0x9a9690 }),
-      gold: new THREE.MeshPhysicalMaterial({ color: 0xd9a63a, metalness: 1, roughness: 0.25, clearcoat: 0.5 }),
+      gold: physical({ color: 0xd9a63a, metalness: 1, roughness: 0.25, clearcoat: 0.5 }),
       cloth: std({ color: 0x5a1a1a, roughness: 1, side: THREE.DoubleSide }),
-      ember: new THREE.MeshStandardMaterial({ color: 0x220800, emissive: 0xff5a10, emissiveIntensity: 3 }),
+      ember: standard({ color: 0x220800, emissive: 0xff5a10, emissiveIntensity: 3 }),
       blood: std({ color: 0x3a0606, roughness: 0.3 }),
-      ice: new THREE.MeshPhysicalMaterial({ color: 0xcfe4ff, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.85, depthWrite: false }),
+      ice: gloss({ color: 0xcfe4ff, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.85, depthWrite: false }),
     };
     for (const k of ['rock', 'stone', 'dark', 'marble', 'timber', 'planks', 'roof', 'metal', 'iron', 'bark']) snowy(this.M[k]);
     this.M.winLit.userData.noShadow = true; this.M.ice.userData.small = this.M.ice.userData.noShadow = this.M.cobble.userData.noShadow = true;
@@ -351,7 +364,7 @@ export class World {
         }`,
     });
     this.skyMat = m;
-    const sky = new THREE.Mesh(g, m); sky.renderOrder = -1; sky.frustumCulled = false; this.scene.add(sky); this.skyMesh = sky;
+    const sky = new THREE.Mesh(g, m); sky.renderOrder = 2; /* last, at the far end of the view, so only the sky you can see is worked out */ sky.frustumCulled = false; this.scene.add(sky); this.skyMesh = sky;
   }
   terrain(dirt) {
     const size = 420, step = this.q >= 2 ? 2 : 3.5;
@@ -378,21 +391,30 @@ export class World {
     return g; };
     const snow = TEX.snow(this.ts);
     for (const t of [snow.map, snow.normalMap, snow.roughnessMap, dirt.map, dirt.normalMap]) t.repeat.set(1, 1);
-    const m = new THREE.MeshStandardMaterial({ map: snow.map, normalMap: snow.normalMap, roughnessMap: snow.roughnessMap, normalScale: new THREE.Vector2(0.8, 0.8) });
+    const m = standard({ map: snow.map, normalMap: snow.normalMap, roughnessMap: snow.roughnessMap, normalScale: new THREE.Vector2(0.8, 0.8) });
     const rep = size / 4;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.dirtMap = { value: dirt.map }; sh.uniforms.dirtN = { value: dirt.normalMap }; sh.uniforms.rep = { value: rep };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float blend; varying float vBlend; varying vec2 vTU;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvBlend = blend; vTU = uv * ' + rep.toFixed(1) + ';');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D dirtMap; uniform sampler2D dirtN; varying float vBlend; varying vec2 vTU;')
-        .replace('#include <map_fragment>', `
+        .replace('#include <map_fragment>', LOW.on ? `
+          // Low: the ground fills half the screen, so it reads as few textures as it can: the path's only
+          // where there is a path, and the surface detail only close by
+          vec2 gX = dFdx(vTU), gY = dFdy(vTU);
+          vec4 snowC = texture2D(map, vTU); float nz = texture2D(map, vTU * 0.13).r;
+          float bl = smoothstep(0.0, 1.0, vBlend + (nz - 0.85) * 0.8);
+          diffuseColor.rgb *= mix(snowC.rgb, vec3(nz), 0.35) * vec3(0.86, 0.9, 1.0);
+          if (bl > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, textureGrad(dirtMap, vTU * 1.3, gX * 1.3, gY * 1.3).rgb * 1.25, bl);` : `
           vec4 sC = texture2D(map, vTU); vec4 sC2 = texture2D(map, vTU * 0.13);
           vec4 dC = texture2D(dirtMap, vTU * 1.3);
           float nz = texture2D(map, vTU * 0.05).r;
           float bl = smoothstep(0.0, 1.0, vBlend + (nz - 0.85) * 0.8);
           vec4 snowC = mix(sC, sC2, 0.35) * vec4(0.86, 0.9, 1.0, 1.0);
           diffuseColor *= mix(snowC, dC * 1.25, bl);`)
-        .replace('#include <normal_fragment_maps>', `
+        .replace('#include <normal_fragment_maps>', LOW.on ? `
+          float gD = 1.0 - smoothstep(16.0, 28.0, length(vViewPosition));
+          if (gD > 0.0) { vec3 mapN = textureGrad(normalMap, vTU, gX, gY).xyz * 2.0 - 1.0; mapN.xy *= normalScale * gD; normal = normalize( tbn * mapN ); }` : `
           vec3 mapN = mix(texture2D(normalMap, vTU).xyz, texture2D(dirtN, vTU * 1.3).xyz, bl) * 2.0 - 1.0;
           mapN.xy *= normalScale;
           normal = normalize( tbn * mapN );`)
@@ -402,11 +424,11 @@ export class World {
           float gS = fract(sin(dot(floor(vTU * 48.0), vec2(12.9898, 78.233))) * 43758.5453);
           float gT = fract(gS * 91.7 + dot(normalize(vViewPosition), vec3(5.1, 7.3, 3.7)) * 2.5);
           float glint = step(0.9, gS) * smoothstep(0.88, 1.0, gT) * (1.0 - bl) * (1.0 - smoothstep(3.0, 24.0, length(vViewPosition)));
-          reflectedLight.directSpecular += glint * (reflectedLight.directDiffuse * 9.0 + vec3(0.012, 0.014, 0.02));`);
+          reflectedLight.${LOW.on ? 'directDiffuse' : 'directSpecular'} += glint * (reflectedLight.directDiffuse * 9.0 + vec3(0.012, 0.014, 0.02));`);
     };
     // the tbn matrix only exists when the shader thinks it has tangents from uv; normalMap guarantees it
     this.sheets = [];
-    for (const [z0, z1] of [[-223, 106], [106, 435]]) { const mesh = new THREE.Mesh(sheet(z0, z1), m); mesh.receiveShadow = true; this.scene.add(mesh); this.sheets.push(mesh); }
+    for (const [z0, z1] of [[-223, 106], [106, 435]]) { const mesh = new THREE.Mesh(sheet(z0, z1), m); mesh.receiveShadow = true; mesh.renderOrder = 1; /* after the trees and houses, which hide much of it */ this.scene.add(mesh); this.sheets.push(mesh); }
   }
   lighting() {
     const s = this.scene;
@@ -416,7 +438,7 @@ export class World {
     moon.position.set(-45, 42, -78); moon.castShadow = true;
     const ms = this.q >= 3 ? 4096 : this.q >= 2 ? 2048 : 1024;
     moon.shadow.mapSize.set(ms, ms);
-    const c = moon.shadow.camera; c.left = -40; c.right = 40; c.top = 40; c.bottom = -40; c.near = 1; c.far = 220;
+    const c = moon.shadow.camera; const box = this.q >= 2 ? 40 : 30; c.left = -box; c.right = box; c.top = box; c.bottom = -box; c.near = 1; c.far = 220;
     moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.04;
     s.add(moon); s.add(moon.target);
     this.amb = new THREE.AmbientLight(0x2a3448, 0.4); s.add(this.amb);
@@ -448,7 +470,7 @@ export class World {
   }
   followShadow(p) {
     // keep the moon's shadow box centred on Wally, snapped to texels so shadows don't shimmer
-    const step = 80 / this.moon.shadow.mapSize.x;
+    const step = this.moon.shadow.camera.right * 2 / this.moon.shadow.mapSize.x;
     const x = Math.round(p.x / step) * step, z = Math.round(p.z / step) * step;
     this.moon.target.position.set(x, 0, z); this.moon.position.set(x - 45, 60, z - 78);
   }
@@ -473,11 +495,13 @@ export class World {
   }
   // hide the patches of the map that are too far off to be seen through the mist
   cull(p) {
-    if (this.cx != null && this.reach === this.cr && Math.abs(p.x - this.cx) + Math.abs(p.z - this.cz) < 2) return;
-    this.cx = p.x; this.cz = p.z; this.cr = this.reach;
+    // nothing is drawn past the point where the mist has swallowed it (this.cap, set by the weather in sky.js)
+    const cap = this.cap || 1e9;
+    if (this.cx != null && this.reach === this.cr && cap === this.cc && Math.abs(p.x - this.cx) + Math.abs(p.z - this.cz) < 2) return;
+    this.cx = p.x; this.cz = p.z; this.cr = this.reach; this.cc = cap;
     // the toll gate and the hills beside it stand between the village and the Vale, so each side hides sooner from the other
     const south = p.z > 106, k = this.reach || 1;
-    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < ((c.z > 106) === south || c.far > 300 ? c.far * k : 55);
+    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < ((c.z > 106) === south || c.far > 300 ? (c.far > 300 ? c.far : Math.min(c.far * k, cap)) : Math.min(55, cap));
     this.sheets[0].visible = p.z < 200; this.sheets[1].visible = p.z > 15;
   }
   glow(x, y, z, color, size, opacity = 1) {
@@ -693,7 +717,7 @@ export class World {
     B.add(boxUV(new THREE.BoxGeometry(4, 0.9, 2.2), 4, 0.9, 2.2, 2), M.stone, mat(x, gy + 0.85, z));
     B.add(boxUV(new THREE.BoxGeometry(1.6, 4.5, 0.6), 1.6, 4.5, 0.6, 2), M.dark, mat(x, gy + 2.6, z - 1.2));
     B.add(new THREE.ConeGeometry(0.9, 1.2, 4), M.dark, mat(x, gy + 5.4, z - 1.2, PI / 4));
-    const eye = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshStandardMaterial({ map: symbolTexture('eye', '#d86cff'), transparent: true, emissive: 0xb040ff, emissiveMap: symbolTexture('eye', '#d86cff'), emissiveIntensity: 1.5 }));
+    const eye = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), standard({ map: symbolTexture('eye', '#d86cff'), transparent: true, emissive: 0xb040ff, emissiveMap: symbolTexture('eye', '#d86cff'), emissiveIntensity: 1.5 }));
     eye.position.set(x, gy + 3.8, z - 0.89); this.scene.add(eye); this.dyn.altarEye = eye;
     this.box(x, z, 2.5, 1.7, 0, 1.3); this.box(x, z - 1.2, 0.8, 0.3, 0, 5);
     this.dyn.sockets = [-1.5, -0.5, 0.5, 1.5].map((sx) => { const p = new THREE.Vector3(x + sx, gy + 1.32, z + 0.6); B.add(new THREE.CylinderGeometry(0.3, 0.34, 0.12, 12), M.iron, mat(p.x, p.y - 0.04, p.z)); return p; });
@@ -738,7 +762,7 @@ export class World {
     boards.forEach(([t, yaw], i) => {
       const g = new THREE.Group(); g.position.set(x, gy + 2.3 - i * 0.42, z); g.rotation.y = yaw - PI / 2;
       const tex = engravedTexture([t], { w: 512, h: 96, bg: '#5a4330', fg: '#e8dcc0', font: 'bold 52px Georgia, serif', top: 66 });
-      const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.32, 0.05), [M.timber, M.timber, M.timber, M.timber, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: 0x2a1a0a, emissiveMap: tex, emissiveIntensity: 0.6 }), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: 0x2a1a0a, emissiveMap: tex, emissiveIntensity: 0.6 })]);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.32, 0.05), [M.timber, M.timber, M.timber, M.timber, standard({ map: tex, roughness: 0.85, emissive: 0x2a1a0a, emissiveMap: tex, emissiveIntensity: 0.6 }), standard({ map: tex, roughness: 0.85, emissive: 0x2a1a0a, emissiveMap: tex, emissiveIntensity: 0.6 })]);
       board.position.x = 0.7; g.add(board);
       const tip = new THREE.Mesh(new THREE.BoxGeometry(0.226, 0.226, 0.05), M.timber); tip.rotation.z = PI / 4; tip.position.x = 1.45; g.add(tip);
       this.scene.add(g);
@@ -749,7 +773,7 @@ export class World {
     const gy = ground(x, z), M = this.M;
     this.B.add(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 6), M.timber, mat(x, gy + 1.3, z));
     this.B.add(new THREE.BoxGeometry(0.6, 0.07, 0.07), M.timber, mat(x + 0.25, gy + 2.55, z));
-    const cage = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.22), lit ? new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 }) : M.iron);
+    const cage = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.22), lit ? standard({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 }) : M.iron);
     cage.position.set(x + 0.5, gy + 2.3, z); this.scene.add(cage); this.chunks.push({ m: cage, x, z, r: 1, far: 70 });
     if (lit) {
       this.glow(x + 0.5, gy + 2.3, z, 0xffa040, 2.4, 0.8);
@@ -785,7 +809,7 @@ export class World {
     const c = this.circle(x, z, 0.5, 1);
     this.crates.push({ mesh: m, col: c, x, z, y: gy + 0.5, hp: 1, kind }); this.chunks.push({ m, x, z, r: 1, far: 65 });
   }
-  hay(x, z) { const m = this.M; const g = new THREE.CylinderGeometry(0.7, 0.7, 1.1, 14); const hm = this.hayMat || (this.hayMat = new THREE.MeshStandardMaterial({ color: 0x9c8450, roughness: 1, normalMap: TEX.bark(128).normalMap })); const r = this.rand() * 3; this.B.add(g, hm, mat(x, ground(x, z) + 0.7, z, r, 0, PI / 2)); this.B.add(new THREE.CylinderGeometry(0.72, 0.72, 0.6, 14, 1, false, 0, PI), m.snowcap, mat(x, ground(x, z) + 0.75, z, r, 0, PI / 2)); this.circle(x, z, 0.75, 1.4); }
+  hay(x, z) { const m = this.M; const g = new THREE.CylinderGeometry(0.7, 0.7, 1.1, 14); const hm = this.hayMat || (this.hayMat = standard({ color: 0x9c8450, roughness: 1, normalMap: TEX.bark(128).normalMap })); const r = this.rand() * 3; this.B.add(g, hm, mat(x, ground(x, z) + 0.7, z, r, 0, PI / 2)); this.B.add(new THREE.CylinderGeometry(0.72, 0.72, 0.6, 14, 1, false, 0, PI), m.snowcap, mat(x, ground(x, z) + 0.75, z, r, 0, PI / 2)); this.circle(x, z, 0.75, 1.4); }
   cart(x, z, r) {
     const B = this.B, M = this.M, gy = ground(x, z), base = mat(x, gy, z, r);
     B.add(boxUV(new THREE.BoxGeometry(1.6, 0.6, 2.6), 1.6, 0.6, 2.6, 2), M.planks, local(base, 0, 0.9, 0, 0, 0.08));
@@ -796,17 +820,17 @@ export class World {
   stump(x, z) { this.B.add(new THREE.CylinderGeometry(0.35, 0.45, 0.5, 9), this.M.bark, mat(x, ground(x, z) + 0.2, z)); this.circle(x, z, 0.45, 0.5); }
   car() {
     const { x, z } = L.car, gy = ground(x, z), g = new THREE.Group(); g.position.set(x, gy + 0.05, z); g.rotation.set(0.04, -0.5, 0.08); this.scene.add(g);
-    const paint = new THREE.MeshPhysicalMaterial({ color: 0x5b1010, metalness: 0.6, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.15 });
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0x0a0e14, metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.7 });
+    const paint = physical({ color: 0x5b1010, metalness: 0.6, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.15 });
+    const glass = physical({ color: 0x0a0e14, metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.7 });
     const add = (geo, m, px, py, pz, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
     add(new THREE.BoxGeometry(1.8, 0.6, 4.2), paint, 0, 0.6, 0);
     add(new THREE.BoxGeometry(1.6, 0.55, 2.0), glass, 0, 1.15, -0.2);
     add(new THREE.BoxGeometry(1.62, 0.06, 2.0), paint, 0, 1.45, -0.2);
     add(new THREE.BoxGeometry(1.7, 0.4, 0.9), paint, 0, 0.95, 1.7, -0.5); // crumpled bonnet
     for (const [px, pz] of [[-0.9, 1.3], [0.9, 1.3], [-0.9, -1.3], [0.9, -1.3]]) add(new THREE.CylinderGeometry(0.36, 0.36, 0.25, 16), this.M.iron, px, 0.36, pz, 0, 0, PI / 2);
-    const hl = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 5 });
+    const hl = standard({ color: 0xffffff, emissive: 0xfff2d0, emissiveIntensity: 5 });
     for (const s of [-1, 1]) add(new THREE.CircleGeometry(0.13, 12), hl, s * 0.6, 0.7, 2.11);
-    for (const s of [-1, 1]) add(new THREE.CircleGeometry(0.09, 12), new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 3 }), s * 0.7, 0.75, -2.11, 0, PI);
+    for (const s of [-1, 1]) add(new THREE.CircleGeometry(0.09, 12), standard({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 3 }), s * 0.7, 0.75, -2.11, 0, PI);
     // the headlight beams light up the snow in front of the crash
 g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).applyMatrix4(g.matrixWorld), to: new THREE.Vector3(0.3, -0.4, 12).applyMatrix4(g.matrixWorld) };
     for (const s of [-1, 1]) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(1.6); sp.position.set(s * 0.6, 0.7, 2.2); g.add(sp); }
@@ -848,11 +872,11 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
       const g = new THREE.Group(); g.position.set(gx, gy, gz); this.scene.add(g);
       const slab = new THREE.Mesh(boxUV(new THREE.BoxGeometry(1.0, 1.5, 0.25), 1, 1.5, 0.25, 1.5), M.marble); slab.position.y = 0.75; slab.castShadow = true; g.add(slab);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.25, 16, 1, false, 0, PI), M.marble); top.rotation.set(PI / 2, 0, PI / 2); top.position.y = 1.5; g.add(top);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), new THREE.MeshStandardMaterial({ map: engravedTexture([n[0], n[1]], { bg: '#a9a49a', fg: '#2d2a26', font: 'bold 34px Georgia, serif', top: 150, lh: 44 }), roughness: 0.8 }));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.2), standard({ map: engravedTexture([n[0], n[1]], { bg: '#a9a49a', fg: '#2d2a26', font: 'bold 34px Georgia, serif', top: 150, lh: 44 }), roughness: 0.8 }));
       face.position.set(0, 0.8, 0.13); g.add(face);
-      const sym = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), new THREE.MeshStandardMaterial({ map: symbolTexture(n[2], '#2d2a26'), transparent: true })); sym.position.set(0, 1.25, 0.131); g.add(sym);
+      const sym = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), standard({ map: symbolTexture(n[2], '#2d2a26'), transparent: true })); sym.position.set(0, 1.25, 0.131); g.add(sym);
       // a small candle bowl that lights up when this grave is chosen
-      const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0x000000 })); bowl.position.set(0, 0.12, 0.45); g.add(bowl);
+      const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), standard({ color: 0x222222, emissive: 0x000000 })); bowl.position.set(0, 0.12, 0.45); g.add(bowl);
       const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0x80c0ff, blending: THREE.AdditiveBlending, depthWrite: false })); fl.scale.setScalar(0.8); fl.position.set(0, 0.35, 0.45); fl.visible = false; g.add(fl);
       this.circle(gx, gz, 0.55, 1.6);
       return { g, name: n[0], title: n[1], sym: n[2], x: gx, z: gz + 0.9, bowl, fl, lit: false };
@@ -861,7 +885,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     this.dyn.graveClue = { x: x1 - 2, z: z + 3.8 };
     const clue = new THREE.Group(); clue.position.set(x1 - 2, ground(x1 - 2, z + 4.4), z + 4.4); clue.rotation.y = -PI / 2; this.scene.add(clue);
     const cs = new THREE.Mesh(boxUV(new THREE.BoxGeometry(1.2, 1.0, 0.2), 1.2, 1, 0.2, 1.5), M.stone); cs.position.y = 0.5; clue.add(cs);
-    const cf = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.9), new THREE.MeshStandardMaterial({ map: engravedTexture(['HERE LIES', 'A FAMILY', '~'], { bg: '#8a867e', top: 80 }), roughness: 0.9 })); cf.position.set(0, 0.5, 0.11); clue.add(cf);
+    const cf = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.9), standard({ map: engravedTexture(['HERE LIES', 'A FAMILY', '~'], { bg: '#8a867e', top: 80 }), roughness: 0.9 })); cf.position.set(0, 0.5, 0.11); clue.add(cf);
     this.circle(x1 - 2, z + 4.4, 0.6, 1);
     // the crypt: a little stone mausoleum you can walk into
     const c = L.crypt;
@@ -872,7 +896,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     this.B.add(boxUV(new THREE.BoxGeometry(1.2, 0.9, 0.7), 1.2, 0.9, 0.7, 1.5), M.marble, mat(c.x, gy + 0.45, c.z - 1.4));
     this.box(c.x, c.z - 1.4, 0.6, 0.35, 0, 0.9);
     const door = new THREE.Mesh(boxUV(new THREE.BoxGeometry(1.8, 3, 0.25), 1.8, 3, 0.25, 1.5), M.marble); door.position.set(c.x, gy + 1.5, c.z + 2.5); door.castShadow = true; this.scene.add(door);
-    const dsym = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshStandardMaterial({ map: symbolTexture('skull', '#2d2a26'), transparent: true })); dsym.position.z = 0.13; door.add(dsym);
+    const dsym = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), standard({ map: symbolTexture('skull', '#2d2a26'), transparent: true })); dsym.position.z = 0.13; door.add(dsym);
     this.dyn.cryptDoor = { mesh: door, col: this.door(this.box(c.x, c.z + 2.5, 0.9, 0.2, 0, 3), (b) => { b.on = door.position.y > gy + 1.5 - 2.5; }), y0: gy + 1.5 };
     this.dyn.cryptPlinth = new THREE.Vector3(c.x, gy + 0.95, c.z - 1.4);
     this.pointLight(c.x, gy + 2.6, c.z - 0.5, 0x6a8cff, 6, 7, 0.15);
@@ -898,7 +922,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     B.add(new THREE.CylinderGeometry(1.1, 1.1, 0.35, 20), M.stone, mat(c.x + 1.5, gy + 0.6, c.z - 1.5));
     B.add(new THREE.CylinderGeometry(1.1, 1.1, 0.35, 20), M.stone, mat(c.x + 1.5, gy + 0.95, c.z - 1.5));
     this.circle(c.x + 1.5, c.z - 1.5, 1.2, 1.2);
-    const sack = new THREE.MeshStandardMaterial({ color: 0x9a8a68, roughness: 1 });
+    const sack = standard({ color: 0x9a8a68, roughness: 1 });
     for (let i = 0; i < 5; i++) B.add(new THREE.SphereGeometry(0.45, 10, 8), sack, mat(c.x + 2.8, gy + 0.5, c.z + 2.6 - i * 0.9, 0, 0, 0, 1, 0.75, 0.9));
     this.box(c.x + 2.8, c.z + 0.8, 0.5, 2.2, 0, 1);
     B.add(boxUV(new THREE.BoxGeometry(1.6, 0.9, 0.9), 1.6, 0.9, 0.9, 2), M.planks, mat(c.x - 1.2, gy + 0.45, c.z - 2.8));
@@ -958,7 +982,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     const cross = (px, py, pz) => { B.add(new THREE.BoxGeometry(0.15, 1.4, 0.15), M.iron, local(base, px, py, pz)); B.add(new THREE.BoxGeometry(0.8, 0.15, 0.15), M.iron, local(base, px, py + 0.25, pz)); };
     cross(0, 20.6, 8.2);
     // tall lit windows along both sides
-    const stain = new THREE.MeshStandardMaterial({ color: 0x223344, emissive: 0x6080ff, emissiveIntensity: 1.2, map: symbolTexture('eye', '#ffcc66', '#1a2850'), emissiveMap: symbolTexture('eye', '#ffcc66', '#1a2850') });
+    const stain = standard({ color: 0x223344, emissive: 0x6080ff, emissiveIntensity: 1.2, map: symbolTexture('eye', '#ffcc66', '#1a2850'), emissiveMap: symbolTexture('eye', '#ffcc66', '#1a2850') });
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { B.add(new THREE.PlaneGeometry(1.2, 2.8), stain, local(base, s * 5.27, 3.8, -6 + i * 4, s * PI / 2)); B.add(new THREE.PlaneGeometry(1.2, 2.8), stain, local(base, s * 4.73, 3.8, -6 + i * 4, -s * PI / 2)); }
     // pews
     for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { B.add(boxUV(new THREE.BoxGeometry(3, 0.5, 0.8), 3, 0.5, 0.8, 2), M.planks, local(base, s * 2.4, 0.5, 4 - i * 2.4)); this.box(c.x + s * 2.4, c.z + 4 - i * 2.4, 1.5, 0.4, 0, 0.8); }
@@ -970,7 +994,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     const ct = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.05, 5, 20), M.iron); ct.rotation.x = PI / 2; ct.position.y = 2.4; cage.add(ct);
     this.dyn.chapelCage = { mesh: cage, col: this.circle(c.x, c.z - 6.5, 1.0, 2.4), y0: gy + 0.2 };
     // mural with the clue, on the back wall
-    const mural = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.4), new THREE.MeshStandardMaterial({ map: this.muralTex(), roughness: 0.9, emissive: 0x332211, emissiveMap: this.muralTex(), emissiveIntensity: 0.6 }));
+    const mural = new THREE.Mesh(new THREE.PlaneGeometry(4, 2.4), standard({ map: this.muralTex(), roughness: 0.9, emissive: 0x332211, emissiveMap: this.muralTex(), emissiveIntensity: 0.6 }));
     mural.position.set(c.x, gy + 4, c.z - 8.7); this.scene.add(mural);
     this.dyn.mural = { x: c.x, z: c.z - 7.6 };
     // candles
@@ -987,13 +1011,13 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     B.add(new THREE.BoxGeometry(8.6, 0.3, 0.3), M.timber, mat(bf.x, by + 4.4, bf.z));
     B.add(new THREE.BoxGeometry(9.2, 0.15, 1.2), M.roof, mat(bf.x, by + 4.7, bf.z));
     this.box(bf.x - 4, bf.z, 0.2, 0.2, 0, 4.5); this.box(bf.x + 4, bf.z, 0.2, 0.2, 0, 4.5);
-    const bellMat = new THREE.MeshPhysicalMaterial({ color: 0x8a6a30, metalness: 1, roughness: 0.35 });
+    const bellMat = physical({ color: 0x8a6a30, metalness: 1, roughness: 0.35 });
     const syms = ['crown', 'moon', 'wolf'];
     this.dyn.bells = syms.map((sym, i) => {
       const x = bf.x - 2.6 + i * 2.6, pivot = new THREE.Group(); pivot.position.set(x, by + 4.25, bf.z); this.scene.add(pivot);
       const pts = []; for (let k = 0; k <= 10; k++) { const t = k / 10; pts.push(new THREE.Vector2(0.15 + Math.pow(t, 2.2) * 0.65 + (t > 0.9 ? 0.06 : 0), -t * 1.2)); }
       const bell = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), bellMat); bell.material.side = THREE.DoubleSide; bell.castShadow = true; pivot.add(bell);
-      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshStandardMaterial({ map: symbolTexture(sym, '#f0e2b6', '#3a2a1a'), emissive: 0x332200, emissiveIntensity: 0.4, emissiveMap: symbolTexture(sym, '#f0e2b6', '#3a2a1a') }));
+      const plaque = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), standard({ map: symbolTexture(sym, '#f0e2b6', '#3a2a1a'), emissive: 0x332200, emissiveIntensity: 0.4, emissiveMap: symbolTexture(sym, '#f0e2b6', '#3a2a1a') }));
       plaque.position.set(x, by + 1.3, bf.z + 0.35); this.scene.add(plaque);
       B.add(new THREE.BoxGeometry(0.15, 1.0, 0.15), M.timber, mat(x, by + 0.5, bf.z + 0.3));
       return { pivot, sym, x, z: bf.z + 1.3, swing: 0 };
@@ -1049,7 +1073,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     for (const s of [-1, 1]) { const px = s * 4.3; B.add(boxUV(new THREE.BoxGeometry(2, 9, 2.2), 2, 9, 2.2, 2.5), M.dark, mat(px, ground(px, z) + 4.2, z)); B.add(new THREE.ConeGeometry(1.6, 3, 4), M.dark, mat(px, ground(px, z) + 10.2, z, PI / 4)); this.box(px, z, 1, 1.1, 0, 9); }
     const door = new THREE.Group(); door.position.set(0, ground(0, z), z); this.scene.add(door);
     const slab = new THREE.Mesh(boxUV(new THREE.BoxGeometry(6.6, 6.5, 0.5), 6.6, 6.5, 0.5, 2), M.dark); slab.position.y = 3.25; slab.castShadow = true; door.add(slab);
-    const eye = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshStandardMaterial({ map: symbolTexture('eye', '#d86cff'), transparent: true, emissive: 0xb040ff, emissiveMap: symbolTexture('eye', '#d86cff'), emissiveIntensity: 2 })); eye.position.set(0, 3.6, 0.27); door.add(eye);
+    const eye = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), standard({ map: symbolTexture('eye', '#d86cff'), transparent: true, emissive: 0xb040ff, emissiveMap: symbolTexture('eye', '#d86cff'), emissiveIntensity: 2 })); eye.position.set(0, 3.6, 0.27); door.add(eye);
     const sy0 = door.position.y; this.dyn.spireGate = { mesh: door, col: this.door(this.box(0, z, 3.3, 0.4, 0, 6.5), (b) => { b.on = door.position.y > sy0 - 5.9; }), y0: sy0 };
     this.pointLight(0, ground(0, z) + 4, z + 3, 0xb050ff, 10, 12, 0.1);
     // the arena: a ring of broken standing stones
@@ -1059,7 +1083,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     const s = L.spire, sy = ground(s.x, s.z);
     for (let k = 0; k < 6; k++) B.add(new THREE.CylinderGeometry(4.6 - k * 0.6, 5 - k * 0.6, 7, 10), M.dark, mat(s.x, sy + 3.5 + k * 7, s.z, k * 0.2));
     B.add(new THREE.ConeGeometry(1.6, 9, 10), M.dark, mat(s.x, sy + 46, s.z));
-    const vio = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xa040ff, emissiveIntensity: 3 });
+    const vio = standard({ color: 0x000000, emissive: 0xa040ff, emissiveIntensity: 3 });
     for (let k = 0; k < 14; k++) { const ang = k * 1.9, y = sy + 5 + k * 2.8, r = 4.7 - (y - sy) / 7 * 0.6; B.add(new THREE.PlaneGeometry(0.6, 1.2), vio, mat(s.x + Math.sin(ang) * r, y, s.z + Math.cos(ang) * r, ang)); }
     this.circle(s.x, s.z, 5.2, 40);
     this.glow(s.x, sy + 50, s.z, 0xb050ff, 16, 0.6);
@@ -1074,12 +1098,12 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
   }
   // Pip: Wally's little sidekick, in a matching mini suit
   pipModel() {
-    const g = new THREE.Group(), suit = new THREE.MeshPhysicalMaterial({ color: 0x1f66e0, roughness: 0.5, sheen: 0.8 }), skin = new THREE.MeshStandardMaterial({ color: 0xf0c4a8, roughness: 0.6 }), red = new THREE.MeshStandardMaterial({ color: 0xe0381c });
+    const g = new THREE.Group(), suit = physical({ color: 0x1f66e0, roughness: 0.5, sheen: 0.8 }), skin = standard({ color: 0xf0c4a8, roughness: 0.6 }), red = standard({ color: 0xe0381c });
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.35, 4, 10), suit); body.position.y = 0.6; g.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 10), skin); head.position.y = 1.05; g.add(head);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 8, 0, PI * 2, 0, PI * 0.5), new THREE.MeshStandardMaterial({ color: 0x7a4a24 })); hair.position.y = 1.07; g.add(hair);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 8, 0, PI * 2, 0, PI * 0.5), standard({ color: 0x7a4a24 })); hair.position.y = 1.07; g.add(hair);
     const mask = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.05, 16, 1, true), suit); mask.position.y = 1.07; g.add(mask);
-    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.55), new THREE.MeshStandardMaterial({ color: 0xe0381c, side: THREE.DoubleSide })); cape.position.set(0, 0.6, -0.17); cape.rotation.x = 0.15; g.add(cape);
+    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.55), standard({ color: 0xe0381c, side: THREE.DoubleSide })); cape.position.set(0, 0.6, -0.17); cape.rotation.x = 0.15; g.add(cape);
     for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.25, 4, 6), red); l.position.set(s * 0.08, 0.2, 0); g.add(l); }
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     return g;
@@ -1113,7 +1137,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     // how a jar looks: a turned clay pot, a glazed blue one, and a rare gilded one
     const prof = [[0, 0], [0.15, 0], [0.2, 0.06], [0.25, 0.2], [0.25, 0.32], [0.19, 0.45], [0.115, 0.52], [0.11, 0.57], [0.15, 0.62], [0.13, 0.63], [0.085, 0.57], [0.08, 0.5]].map((p) => new THREE.Vector2(p[0], p[1]));
     const g = new THREE.LatheGeometry(prof, this.q >= 2 ? 16 : 10), clay = this.M.plaster;
-    const mats = { jar: new THREE.MeshStandardMaterial({ color: 0x9a5030, roughness: 0.85, normalMap: clay.normalMap, side: THREE.DoubleSide }), glazed: new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.25, metalness: 0.1, side: THREE.DoubleSide }), gilded: new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.9, roughness: 0.3, emissive: 0x3a2404, side: THREE.DoubleSide }) };
+    const mats = { jar: standard({ color: 0x9a5030, roughness: 0.85, normalMap: clay.normalMap, side: THREE.DoubleSide }), glazed: standard({ color: 0x2a5a78, roughness: 0.25, metalness: 0.1, side: THREE.DoubleSide }), gilded: standard({ color: 0xd9a63a, metalness: 0.9, roughness: 0.3, emissive: 0x3a2404, side: THREE.DoubleSide }) };
     this.jarMeshes = {};
     for (const k in mats) { const m = new THREE.InstancedMesh(g, mats[k], k === 'gilded' ? 8 : spots.length); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); this.jarMeshes[k] = m; }
     this.jars = spots.map((s, id) => ({ ...s, jar: true, id, kind: 'jar', hp: 0, y: s.y + 0.32, y0: s.y, rot: this.rand() * 6, sc: 0.85 + this.rand() * 0.45, col: Object.assign(this.circle(s.x, s.z, 0.24, 0.6), { on: false, y0: s.y }) }));
@@ -1177,7 +1201,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
       cg.setAttribute('color', new THREE.BufferAttribute(col, 3)); layers.push(cg);
     }
     const foliageG = mergeGeometries(layers.map((g) => g.toNonIndexed()));
-    const fol = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, normalMap: TEX.bark(128).normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+    const fol = standard({ vertexColors: true, roughness: 0.9, normalMap: TEX.bark(128).normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
     // planted in patches, so only the patches in view are drawn; the ones outside the valley cast no shadow
     const patches = new Map();
     for (const p of pts) { const k = Math.floor(p[0] / CHUNK) + ',' + Math.floor(p[1] / CHUNK); if (!patches.has(k)) patches.set(k, []); patches.get(k).push(p); }
@@ -1197,7 +1221,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
   water() {
     const w = TEX.water();
     w.normalMap.repeat.set(4, 60);
-    const m = new THREE.MeshPhysicalMaterial({ color: 0x0a1620, roughness: 0.06, metalness: 0.1, normalMap: w.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), clearcoat: 1, transparent: true, opacity: 0.92 });
+    const m = gloss({ color: 0x0a1620, roughness: 0.06, metalness: 0.1, normalMap: w.normalMap, normalScale: new THREE.Vector2(0.6, 0.6), clearcoat: 1, transparent: true, opacity: 0.92 });
     const g = new THREE.PlaneGeometry(14, 240, 1, 1); g.rotateX(-PI / 2);
     const river = new THREE.Mesh(g, m); river.position.set(70, -0.75, -10); river.receiveShadow = true; this.scene.add(river);
     this.riverTex = w.normalMap;
@@ -1234,9 +1258,9 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
           p.x = mod(p.x - cam.x + 30.0, 60.0) - 30.0 + cam.x; p.z = mod(p.z - cam.z + 30.0, 60.0) - 30.0 + cam.z; p.y += cam.y - 10.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float on = step(fract(seed * 7.31), amt);
-          gl_PointSize = (2.0 + seed * 3.0) * px * (12.0 / -mv.z) * on;
+          gl_PointSize = min((2.0 + seed * 3.0) * px * (12.0 / max(-mv.z, 0.1)), ${LOW.on ? '14.0' : '60.0'} * px) * on;
           vA = (1.0 - smoothstep(4.0, 40.0, -mv.z)) * (0.5 + seed * 0.5) * on;
-          gl_Position = projectionMatrix * mv;
+          gl_Position = on > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: 'uniform sampler2D map; varying float vA; void main(){ vec4 c = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(0.85,0.9,1.0), c.a * vA * 0.9); }',
     });

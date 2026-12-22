@@ -2,6 +2,7 @@
 // Pip has been snatched from Wally's car on the mountain pass. To reach the Hollow Queen's Spire,
 // Wally must gather four Sigil Masks from the graveyard, the mill, the chapel and the manor.
 import * as THREE from 'three';
+import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
 import { makeVehicles } from './vehicles.js';
@@ -29,6 +30,7 @@ const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, m
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
+setLow(S.q < 2);
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} };
 const readSave = () => { try { return JSON.parse(localStorage.getItem(SAVE) || 'null'); } catch (e) { return null; } };
 
@@ -151,7 +153,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: S.q >= 2, powerPreference:
 // screen's full resolution (100% is every physical pixel, the sharpest and the slowest)
 // Auto also gives way under load: see steadyRes.
 const autoRes = { k: 1, n: 0, t: 0, good: 0, hold: 0, prev: 0, tries: 0 };
-const RES = [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+const RES = [0, 0.25, 0.33, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 function pixelRatio() { return S.res ? Math.max(0.25, Math.min(3, devicePixelRatio * S.res)) : Math.min(devicePixelRatio, S.q >= 3 ? 2 : S.q >= 2 ? 1.5 : 1) * autoRes.k; }
 renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
@@ -159,7 +161,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = S.q >= 2 ? THREE.PC
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
-setAniso(Math.min(renderer.capabilities.getMaxAnisotropy(), S.q >= 3 ? 16 : 8));
+setAniso(Math.min(renderer.capabilities.getMaxAnisotropy(), S.q >= 3 ? 16 : S.q >= 2 ? 8 : 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, 0.08, 1200);
 const audio = new Audio(); audio.vol = { master: S.master, music: S.music, sfx: S.sfx };
@@ -228,11 +230,11 @@ function buildPlayerLights() {
   // the torch's beam, seen in the mist and falling snow
   const bg = new THREE.CylinderGeometry(0.05, 3.4, 11, 24, 1, true); bg.translate(0, -5.5, 0);
   beam = new THREE.Mesh(bg, beamMaterial(0xfff0d8, S.q >= 2 ? 0.075 : 0.06)); beam.renderOrder = 3; beam.frustumCulled = false; scene.add(beam);
-  muzzleLight = new THREE.PointLight(0xffb060, 0, 12, 2); scene.add(muzzleLight);
+  muzzleLight = new THREE.PointLight(0xffb060, 0, 12, 2); if (!LOW.on) scene.add(muzzleLight); // on Low the fill light does its work (see updateCamera)
   muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   muzzleSprite.scale.setScalar(0.6); muzzleSprite.visible = false; scene.add(muzzleSprite);
   // a faint fill so Wally never vanishes into the dark
-  const rim = new THREE.PointLight(0x8090c0, 2.5, 5, 2); rim.position.set(0, 2.2, -1); wally.root.add(rim);
+  const rim = new THREE.PointLight(0x8090c0, 2.5, 5, 2); rim.position.set(0, 2.2, -1); if (!LOW.on) wally.root.add(rim);
   // a soft fill from over the camera, like a film's key light on the hero
   fill = new THREE.PointLight(0xc8d4ff, 14, 8, 2); scene.add(fill);
   // a warm spotlight for the title-screen portrait
@@ -263,14 +265,14 @@ function buildRides() {
 }
 function buildMags() {
   const g = new THREE.Group();
-  const cloak = new THREE.MeshPhysicalMaterial({ color: 0x2a2620, roughness: 1, sheen: 0.5 }), skin = new THREE.MeshStandardMaterial({ color: 0xc9a48a, roughness: 0.8 }), wood = world.M.planks, cloth = new THREE.MeshStandardMaterial({ color: 0x5a1a1a, roughness: 1, side: THREE.DoubleSide });
+  const cloak = physical({ color: 0x2a2620, roughness: 1, sheen: 0.5 }), skin = standard({ color: 0xc9a48a, roughness: 0.8 }), wood = world.M.planks, cloth = standard({ color: 0x5a1a1a, roughness: 1, side: THREE.DoubleSide });
   const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 12), cloak); body.position.y = 0.75; g.add(body);
   const hood = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), cloak); hood.position.set(0, 1.5, 0.1); hood.scale.set(1, 1.1, 1.1); g.add(hood);
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); face.position.set(0, 1.45, 0.24); g.add(face);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 6), skin); nose.rotation.x = PI / 2; nose.position.set(0, 1.44, 0.4); g.add(nose);
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffe0a0 })); e.position.set(s * 0.05, 1.49, 0.37); g.add(e); }
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 6), wood); stick.position.set(0.45, 0.95, 0.2); g.add(stick);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 })); lamp.position.set(0.45, 1.75, 0.3); g.add(lamp);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), standard({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 })); lamp.position.set(0.45, 1.75, 0.3); g.add(lamp);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(2.2); glow.position.copy(lamp.position); g.add(glow);
   g.userData.lamp = world.pointLight(L.tinker.x + 0.6, ground(L.tinker.x, L.tinker.z) + 1.8, L.tinker.z + 0.3, 0xffa040, 0, 10, 0.1);
   // the cart
@@ -278,7 +280,7 @@ function buildMags() {
   const bed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 2.6), wood); bed.position.y = 0.9; cart.add(bed);
   const canopy = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.6, 12, 1, true, 0, PI), cloth); canopy.rotation.set(PI / 2, 0, PI / 2); canopy.rotation.order = 'ZXY'; canopy.position.y = 1.35; cart.add(canopy);
   for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 14), wood); w.rotation.z = PI / 2; w.position.set(s * 0.95, 0.45, z); cart.add(w); }
-  for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshPhysicalMaterial({ color: [0x40a060, 0x8040a0, 0xc08030][i % 3], roughness: 0.1, clearcoat: 1, transparent: true, opacity: 0.8 })); j.position.set(-0.6 + i * 0.24, 1.42, 1.32); cart.add(j); }
+  for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), physical({ color: [0x40a060, 0x8040a0, 0xc08030][i % 3], roughness: 0.1, clearcoat: 1, transparent: true, opacity: 0.8 })); j.position.set(-0.6 + i * 0.24, 1.42, 1.32); cart.add(j); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   bake(g);
   g.position.set(L.tinker.x, ground(L.tinker.x, L.tinker.z), L.tinker.z); g.rotation.y = 0.6; g.visible = false;
@@ -326,10 +328,10 @@ function setFlag(k, v = true) { G.flags[k] = v; G.objFlash = 5; }
 
 // ---------------------------------------------------------------- pickups
 const PICK_MESH = {};
-const pstd = (o) => { const k = JSON.stringify(o); return PICK_MESH[k] || (PICK_MESH[k] = new THREE.MeshStandardMaterial(o)); };
+const pstd = (o) => { const k = JSON.stringify(o); return PICK_MESH[k] || (PICK_MESH[k] = standard(o)); };
 function pickMesh(kind) {
   const g = new THREE.Group();
-  const gold = PICK_MESH.gold || (PICK_MESH.gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b040, metalness: 1, roughness: 0.25 })), iron = world.M.metal;
+  const gold = PICK_MESH.gold || (PICK_MESH.gold = physical({ color: 0xe0b040, metalness: 1, roughness: 0.25 })), iron = world.M.metal;
   const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   let col = 0xffe0a0;
   switch (kind) {
@@ -338,7 +340,7 @@ function pickMesh(kind) {
     case 'shells': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), pstd({ color: 0xb01818, roughness: 0.4 }), i * 0.07 - 0.07, 0.07, 0); col = 0xff8070; break;
     case 'mAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), gold); col = 0xffe070; break;
     case 'herb': for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.05, 0.3, 4), pstd({ color: 0x40a040, emissive: 0x104010 }), Math.cos(i * 1.3) * 0.06, 0.15, Math.sin(i * 1.3) * 0.06, Math.cos(i) * 0.3, Math.sin(i) * 0.3); col = 0x60ff80; break;
-    case 'spirit': add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 10), new THREE.MeshPhysicalMaterial({ color: 0xd0e0ff, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.6 }), 0, 0.11); add(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), world.M.planks, 0, 0.26); col = 0xa0c0ff; break;
+    case 'spirit': add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 10), physical({ color: 0xd0e0ff, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.6 }), 0, 0.11); add(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), world.M.planks, 0, 0.26); col = 0xa0c0ff; break;
     case 'tonic': add(new THREE.SphereGeometry(0.09, 12, 10), pstd({ color: 0x30c060, emissive: 0x108030, emissiveIntensity: 1.5, transparent: true, opacity: 0.85 }), 0, 0.09); add(new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), world.M.planks, 0, 0.2); col = 0x60ff90; break;
     case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), pstd({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
     case 'scrap': for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.1, 0.03, 0.06), iron, i * 0.05, 0.02 + i * 0.03, 0, 0, i); col = 0xc0c8d0; break;
@@ -356,7 +358,7 @@ function pickMesh(kind) {
     case 'fuel': add(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 12), pstd({ color: 0x9a2414, roughness: 0.4 }), 0, 0.1); add(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), world.M.iron, 0.03, 0.22, 0); col = 0xff8050; break;
     case 'repairKit': add(new THREE.BoxGeometry(0.26, 0.12, 0.14), pstd({ color: 0xb03a18, roughness: 0.5 }), 0, 0.06); add(new THREE.BoxGeometry(0.12, 0.05, 0.02), world.M.iron, 0, 0.15, 0); col = 0xffd090; break;
     case 'shotgun': case 'magnum': case 'smg': case 'rifle': case 'launcher': case 'crossbow': case 'carbine': case 'firebrand': case 'axe': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
-    default: add(new THREE.OctahedronGeometry(0.1), new THREE.MeshPhysicalMaterial({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, clearcoat: 1, transparent: kind === 'moonstone' || kind === 'ruby', opacity: kind === 'moonstone' || kind === 'ruby' ? 0.85 : 1, emissive: kind === 'ruby' ? 0x400000 : kind === 'moonstone' ? 0x102040 : 0 }), 0, 0.15); col = 0xffffff;
+    default: add(new THREE.OctahedronGeometry(0.1), physical({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, clearcoat: 1, transparent: kind === 'moonstone' || kind === 'ruby', opacity: kind === 'moonstone' || kind === 'ruby' ? 0.85 : 1, emissive: kind === 'ruby' ? 0x400000 : kind === 'moonstone' ? 0x102040 : 0 }), 0, 0.15); col = 0xffffff;
   }
   bake(g);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.9); s.position.y = 0.15; g.add(s); g.userData.glow = s;
@@ -364,14 +366,14 @@ function pickMesh(kind) {
 }
 function maskMesh(kind) {
   const col = { sorrow: 0xe8eef8, toil: 0x222020, song: 0x2858b8, pride: 0xd9a63a }[kind];
-  const g = new THREE.Group(), m = new THREE.MeshPhysicalMaterial({ color: col, roughness: 0.3, metalness: kind === 'pride' ? 1 : 0.1, clearcoat: 0.8 });
+  const g = new THREE.Group(), m = physical({ color: col, roughness: 0.3, metalness: kind === 'pride' ? 1 : 0.1, clearcoat: 0.8 });
   const face = new THREE.Mesh(new THREE.SphereGeometry(0.2, 18, 14, 0, PI * 2, 0, PI * 0.62), m); face.rotation.x = PI / 2; face.scale.set(0.85, 1, 1.15); g.add(face);
   const dark = new THREE.MeshBasicMaterial({ color: 0x000000 });
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), dark); e.scale.set(1.4, kind === 'sorrow' ? 1.6 : 0.8, 0.4); e.position.set(s * 0.07, 0.04, 0.16); g.add(e); }
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), dark); mouth.scale.set(kind === 'song' ? 0.8 : 1.4, kind === 'song' ? 1.2 : 0.35, 0.4); mouth.position.set(0, -0.09, 0.17); g.add(mouth);
   if (kind === 'pride') for (let i = 0; i < 5; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 4), m); sp.position.set(-0.1 + i * 0.05, 0.22, 0.05); g.add(sp); }
   if (kind === 'sorrow') for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.1, 0.01), new THREE.MeshBasicMaterial({ color: 0x4060a0 })); t.position.set(s * 0.07, -0.04, 0.185); g.add(t); }
-  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.012, 6, 24), new THREE.MeshPhysicalMaterial({ color: 0xc09030, metalness: 1, roughness: 0.3 })); trim.scale.set(0.85, 1.15, 1); trim.position.z = 0.02; g.add(trim);
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.012, 6, 24), physical({ color: 0xc09030, metalness: 1, roughness: 0.3 })); trim.scale.set(0.85, 1.15, 1); trim.position.z = 0.02; g.add(trim);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
@@ -777,7 +779,7 @@ function ammoDrop() {
 }
 // ---------------------------------------------------------------- grenades
 function lobGrenade(from, to, ghost) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: 0x3a4a2a, emissive: 0xff5010, emissiveIntensity: 0.6 }));
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), standard({ color: 0x3a4a2a, emissive: 0xff5010, emissiveIntensity: 0.6 }));
   m.position.copy(from); scene.add(m);
   const d = from.distanceTo(to);
   G.nades.push({ m, a: from.clone(), b: to.clone(), t: 0, dur: Math.max(0.12, d / 45), arc: Math.min(1.5, d * 0.04), ghost });
@@ -1041,7 +1043,7 @@ function updateMarks(dt) {
   for (const k in MARKS) { const M = MARKS[k]; M.acc += dt; if (M.acc < 0.1) continue; for (let i = 0; i < M.list.length; i++) { const d = M.list[i]; if (d.life <= 0) continue; d.life -= M.acc; if (d.life < M.fade) putMark(M, i); } M.acc = 0; }
 }
 function decal(x, z, s) {
-  const M = MARKS.blood || Object.assign(markSet('blood', new THREE.CircleGeometry(1, 14), new THREE.MeshStandardMaterial({ color: 0x4a0606, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 40), { fade: 5 });
+  const M = MARKS.blood || Object.assign(markSet('blood', new THREE.CircleGeometry(1, 14), standard({ color: 0x4a0606, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 40), { fade: 5 });
   addMark(M, { x: x + (Math.random() - 0.5) * 0.4, y: ground(x, z) + 0.04, z: z + (Math.random() - 0.5) * 0.4, sx: s * (0.7 + Math.random() * 0.5), sy: s * (0.5 + Math.random() * 0.4), rot: Math.random() * TAU, life: 60 });
 }
 // boot prints: a soft dark dent in the snow, fading after a while (the alpha map reads the green channel)
@@ -1053,7 +1055,7 @@ function footprint(x, z, yaw, side) {
     const sole = (cx, cy, rx, ry) => { const gr = g.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry)); gr.addColorStop(0, '#fff'); gr.addColorStop(0.7, '#ccc'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.save(); g.translate(cx, cy); g.scale(rx / ry, 1); g.beginPath(); g.arc(0, 0, ry, 0, TAU); g.restore(); g.fill(); };
     sole(32, 40, 22, 34); sole(32, 100, 17, 22);
     const t = new THREE.CanvasTexture(c);
-    M = Object.assign(markSet('prints', new THREE.PlaneGeometry(0.22, 0.38), new THREE.MeshStandardMaterial({ color: 0x141c2e, roughness: 1, alphaMap: t, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), S.q >= 2 ? 90 : 40), { fade: 8 });
+    M = Object.assign(markSet('prints', new THREE.PlaneGeometry(0.22, 0.38), standard({ color: 0x141c2e, roughness: 1, alphaMap: t, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), S.q >= 2 ? 90 : 40), { fade: 8 });
   }
   const ox = Math.cos(yaw) * 0.13 * side, oz = -Math.sin(yaw) * 0.13 * side;
   addMark(M, { x: x + ox, y: ground(x + ox, z + oz) + 0.07, z: z + oz, sx: 1, sy: 1, rot: yaw + PI, life: 30 });
@@ -1203,7 +1205,7 @@ const jobs = makeJobs({
   ground, weather: (k, hold, now) => sky.set(k, hold, now),
   // a villager wrapped up against the cold
   person: (i) => {
-    const g = new THREE.Group(), std = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), coat = std([0x7a3d2e, 0x3d4a38, 0x35445c][i]), skin = std([0xd9a88a, 0xc99878, 0xa8765a][i]), hat = std([0xc9b48a, 0x2c2a28, 0xb0452e][i]), dark = std(0x24201e);
+    const g = new THREE.Group(), std = (color) => standard({ color, roughness: 0.9 }), coat = std([0x7a3d2e, 0x3d4a38, 0x35445c][i]), skin = std([0xd9a88a, 0xc99878, 0xa8765a][i]), hat = std([0xc9b48a, 0x2c2a28, 0xb0452e][i]), dark = std(0x24201e);
     const put = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); };
     put(new THREE.CylinderGeometry(0.2, 0.33, 0.95, 14), coat, 0, 0.95, 0); put(new THREE.SphereGeometry(0.23, 14, 10), coat, 0, 1.4, 0); put(new THREE.TorusGeometry(0.13, 0.06, 8, 16), hat, 0, 1.53, 0, PI / 2);
     put(new THREE.SphereGeometry(0.14, 16, 12), skin, 0, 1.68, 0.02); put(new THREE.SphereGeometry(0.155, 16, 10, 0, TAU, 0, PI * 0.5), hat, 0, 1.71, 0); put(new THREE.TorusGeometry(0.145, 0.03, 8, 18), hat, 0, 1.72, 0, PI / 2); put(new THREE.SphereGeometry(0.022, 8, 6), skin, 0, 1.67, 0.165);
@@ -1439,6 +1441,7 @@ function updateCamera(dt) {
   }
   world.followShadow(P.pos);
   fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14;
+  if (LOW.on) { const m = muzzleLight.intensity > 0; fill.color.setHex(m ? 0xffb060 : 0xc8d4ff); fill.distance = m ? 12 : 8; if (m) { fill.position.copy(muzzleLight.position); fill.intensity = muzzleLight.intensity; } }
   // the title's spotlight becomes the wrecked car's headlights once the game starts
   const hl = world.headlight; titleSpot.intensity = 60 * clamp((P.pos.z - 50) / 15, 0, 1); titleSpot.distance = 35; titleSpot.angle = 0.45; titleSpot.decay = 1.5; titleSpot.position.copy(hl.pos); titleSpot.target.position.copy(hl.to);
 }
@@ -1700,7 +1703,7 @@ function settingsMenu(back) {
     rows: () => [
       { label: 'Graphics', right: '◂ ' + ['', 'Low', 'High', 'Ultra'][S.q] + ' ▸', desc: 'Low suits phones and older laptops. High adds moonlight shafts, smooth edges, soft shadows, bloom and lens focus when aiming. Ultra adds shading in corners and crevices, sharper shadows, bigger textures and more snow. Changing this restarts the game (your progress is saved).', adj: (d) => { S.q = clamp(S.q + d, 1, 3); m.qChanged = true; }, act: () => { S.q = S.q % 3 + 1; m.qChanged = true; } },
       ...(m.qChanged ? [{ label: 'Apply graphics and restart', desc: 'Reloads the game with the new graphics setting.', act: () => { saveSettings(); if (G.mode !== 'title') save(); location.reload(); } }] : []),
-      { label: 'Resolution', right: '◂ ' + (S.res ? pct(S.res) : 'Auto') + ' ▸', desc: `${S.res ? 'A share of your screen\'s full resolution: lower runs faster, higher is sharper.' : 'Auto picks a sharpness that suits the graphics setting, and lowers it for a while when the action gets heavy to keep the game smooth.'} Drawing ${Math.round(innerWidth * pixelRatio())} × ${Math.round(innerHeight * pixelRatio())} pixels.`,
+      { label: 'Resolution', right: '◂ ' + (S.res ? pct(S.res) : 'Auto') + ' ▸', desc: `${S.res ? 'A share of your screen\'s full resolution: lower runs faster, higher is sharper. Auto is often faster on phones, and adjusts itself when the action gets heavy.' : 'Auto picks a sharpness that suits the graphics setting, and lowers it for a while when the action gets heavy to keep the game smooth.'} Drawing ${Math.round(innerWidth * pixelRatio())} × ${Math.round(innerHeight * pixelRatio())} pixels.`,
         adj: (d) => { S.res = RES[clamp(RES.indexOf(S.res) + d, 0, RES.length - 1)]; onResize(); }, act: () => { S.res = RES[(RES.indexOf(S.res) + 1) % RES.length]; onResize(); } },
       S.age === 'adult'
         ? { label: 'Gore', right: S.gore ? 'On' : 'Off', desc: 'Creatures lose limbs and heads to big hits, with flying gibs and bleeding stumps.', act: () => { S.gore = !S.gore; }, adj: () => { S.gore = !S.gore; } }
@@ -2146,10 +2149,11 @@ function tick(dt) {
   sky.update(dt, G.day, post, audio, G.mode === 'play' && !CO.guest, (t) => teamLog(t, '#a9c4e0'));
   world.update(dt, G.t, camera.position, renderer.getPixelRatio(), G.mode === 'title' ? wally.root.position : P.pos);
   // The two shadow maps take turns, one a frame: each is still redrawn 30 times a second at 60 fps.
-  const odd = (G.frame = (G.frame || 0) + 1) & 1, first = G.frame < 4;
+  // On Low only the moon has one, redrawn every third frame.
+  const odd = LOW.on ? (G.frame = (G.frame || 0) + 1) % 3 === 0 : (G.frame = (G.frame || 0) + 1) & 1, first = G.frame < 4;
   world.moon.shadow.autoUpdate = flashlight.shadow.autoUpdate = false;
   if (odd || first) world.moon.shadow.needsUpdate = true;
-  if (first || !odd && flashlight.intensity > 0) flashlight.shadow.needsUpdate = true;
+  if (!LOW.on && (first || !odd && flashlight.intensity > 0)) flashlight.shadow.needsUpdate = true;
   post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0, focus: G.focus || 12, frost: G.mode === 'title' ? 0.45 : lerp(0.6, 0.35, G.day || 0), rays: sky.rays });
 }
 // what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
@@ -2188,7 +2192,7 @@ function simulate(dt) {
     CO.tgt = CO.nearest(e.pos); const far = CO.tgt === P ? dist : e.pos.distanceTo(CO.tgt.pos);
     if (e.gone || (e.dead && e.dead > 10 && !e.boss) || (e.dead && e.dead > 20)) { scene.remove(e.root); disposeEnemy(e); G.enemies.splice(i, 1); continue; }
     if (e.flee && !e.dead) { e.yaw = Math.atan2(e.pos.x - P.pos.x, e.pos.z - P.pos.z); e.move(dt, 4, Gx); e.animate(dt, 4, 'walk'); continue; }
-    e.root.visible = dist < 85 || e.boss;
+    e.root.visible = dist < Math.min(85, world.cap + 6) || e.boss;
     if (far > 70 && !e.boss && !CO.guest) continue;
     const sh = dist < 26 || e.boss; if (e.sh !== sh) { e.sh = sh; e.root.traverse((o) => { if (o.isMesh) { if (o.userData.cs == null) o.userData.cs = o.castShadow; o.castShadow = sh && o.userData.cs; } }); }
     if (CO.guest) CO.puppet(e, dt); else e.update(dt, Gx);
@@ -2204,6 +2208,7 @@ function simulate(dt) {
   // pickups bob and get collected
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const p = G.pickups[i]; p.t += dt;
+    const d2 = (p.x - camera.position.x) ** 2 + (p.z - camera.position.z) ** 2; p.mesh.visible = d2 < 1900; if (!p.mesh.visible && !p.vy) continue; // 44 m
     if (p.vy) { p.vy -= 9 * dt; p.mesh.position.y += p.vy * dt; if (p.mesh.position.y < p.y) { p.mesh.position.y = p.y; p.vy = 0; } }
     else p.mesh.position.y = p.y + 0.06 + Math.sin(p.t * 2.5) * 0.05;
     p.mesh.rotation.y += dt * 1.2; p.mesh.userData.glow.material.opacity = 0.35 + Math.sin(p.t * 4) * 0.2;
