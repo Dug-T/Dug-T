@@ -104,6 +104,7 @@
   #cross .d { width: 4px; height: 4px; border-radius: 50%; left: -2px; top: -2px; }
   #cross .l { width: 8px; height: 2px; top: -1px; } #cross .v { width: 2px; height: 8px; left: -1px; }
   #cross.hot i { background: #ff5040; }
+  #speedo { position: absolute; right: 40px; bottom: 34px; text-align: right; font-size: 13px; letter-spacing: 0.3em; color: var(--dim); text-shadow: 0 2px 8px #000; } #speedo b { font-size: 46px; font-weight: normal; letter-spacing: 0.02em; color: #fff; margin-right: 6px; } #speedo i { display: block; width: 150px; height: 4px; margin: 6px 0 0 auto; background: #0008; } #speedo u { display: block; height: 100%; background: #6fd07a; }
   #hitmark { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; opacity: 0; transition: opacity 0.12s; }
   #hitmark::before, #hitmark::after { content: ''; position: absolute; left: 12px; top: 0; width: 2px; height: 26px; background: #fff; transform: rotate(45deg); }
   #hitmark::after { transform: rotate(-45deg); } #hitmark.head::before, #hitmark.head::after { background: #ff3030; }
@@ -134,6 +135,8 @@
   .tbtns { position: absolute; right: 3vw; bottom: 6vh; display: grid; grid-template-columns: repeat(4, 60px); gap: 10px; }
   .tb.on { background: rgba(200, 40, 30, 0.55); border-color: #ff8a70; box-shadow: 0 0 12px rgba(255, 90, 60, 0.6); }
   .tb { width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.35); color: #fff; font: bold 10px Arial; letter-spacing: 0.05em; }
+  body.driving .tb[data-k="fire"], body.driving .tb[data-k="aim"], body.driving .tb[data-k="reload"], body.driving .tb[data-k="knife"], body.driving .tb[data-k="weapon"] { visibility: hidden; }
+  body.touching #speedo { right: 50%; bottom: 14px; transform: translateX(50%); text-align: center; } body.touching #speedo b { font-size: 30px; } body.touching #speedo i { margin: 2px auto 0; width: 110px; }
   .tb[data-k="fire"] { background: rgba(179, 18, 27, 0.55); } .tb[data-k="aim"] { background: rgba(60, 60, 140, 0.5); }
   .ttop { position: absolute; top: 12px; right: 50%; transform: translateX(50%); display: flex; gap: 10px; } .tb.small { width: 48px; height: 36px; border-radius: 8px; }
   #mapc { width: min(80vw, 820px, (100vh - 240px) * 1.28); height: auto; aspect-ratio: 820 / 640; margin: 0 auto; display: block; background: #15110d; border: 1px solid #3a2a22; }
@@ -158,6 +161,7 @@
   <div id="crowns"></div>
   <div id="cross"><i class="d"></i><i class="l" style="left:-14px"></i><i class="l" style="left:6px"></i><i class="v" style="top:-14px"></i><i class="v" style="top:6px"></i></div>
   <div id="hitmark"></div>
+  <div id="speedo" class="hidden"><b></b> KM/H<i><u></u></i></div>
   <div id="prompt"></div>
   <div id="log"></div>
   <div id="sub"></div>
@@ -184,7 +188,7 @@
 // game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['version', 'main', 'textures', 'wally', 'enemies', 'world', 'outlands', 'jobs', 'sky', 'audio', 'input', 'post'];
+  var files = ['version', 'main', 'textures', 'wally', 'enemies', 'world', 'outlands', 'jobs', 'sky', 'vehicles', 'audio', 'input', 'post'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

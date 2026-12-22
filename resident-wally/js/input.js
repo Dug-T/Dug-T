@@ -4,6 +4,7 @@
 // Xbox controller (standard layout):
 //   Left stick move · Right stick look · LT aim · RT fire · A interact/confirm · B quick turn/back
 //   X reload · Y knife · RB next weapon · LB heal · L3 sprint · R3 flashlight
+//   Driving: left stick steers and drives, RT go, LT brake, B handbrake, A get out
 //   View: inventory · Menu: pause · D-pad up: map · D-pad left/right: weapons · D-pad down: crouch
 const DEAD = 0.16;
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
@@ -84,7 +85,7 @@ export class Input {
       w1: this.was('k:Digit1'), w2: this.was('k:Digit2'), w3: this.was('k:Digit3'), w4: this.was('k:Digit4'), w5: this.was('k:Digit5'), w6: this.was('k:Digit6'), w7: this.was('k:Digit7'), w8: this.was('k:Digit8'), w9: this.was('k:Digit9'), w0: this.was('k:Digit0'),
       light: this.was('k:KeyL', 'p:R3'), crouch: this.was('k:ControlLeft', 'p:DOWN'),
       inv: this.was('k:Tab', 'k:KeyI', 'p:VIEW') || (T && T.tap.inv), map: this.was('k:KeyM', 'p:UP') || (T && T.tap.map), pause: this.was('k:Escape', 'k:KeyP', 'p:MENU') || (T && T.tap.pause),
-      jump: this.was('k:Space'),
+      jump: this.was('k:Space'), hand: !!(k.Space || P && P.B || T && T.btn.sprint), // handbrake
     });
     return s;
   }

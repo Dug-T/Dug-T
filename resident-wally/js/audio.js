@@ -144,8 +144,25 @@ export class Audio {
       case 'repair': for (let i = 0; i < 4; i++) { osc('triangle', 1900 + i * 130, 0.12, 0.16, 1500, i * 0.14); nz(0.03, 0.35, 'bandpass', 2600, 5, null, i * 0.14); } break;
       case 'chop': nz(0.14, 0.7, 'lowpass', 2200, 0.8, 300); osc('sine', 120, 0.14, 0.7, 50); break;
       case 'boom': osc('sine', 80, 0.8, 1, 30); nz(0.8, 0.8, 'lowpass', 1500, 0.8, 100); break;
+      case 'crash': nz(0.5, 1.4, 'lowpass', 1800, 0.8, 200); osc('sine', 80, 0.3, 1.0, 35); nz(0.35, 0.6, 'bandpass', 2600, 4, 900); break;
       case 'type': nz(0.03, 0.4, 'bandpass', 3000, 3); break;
     }
+  }
+  // the engine of the nearest running vehicle: two rough notes that rise with speed, and tyre hiss
+  engine(e) {
+    const C = this.ctx; if (!C || C.state !== 'running' || !e && !this.eng) return;
+    if (!this.eng || this.eng.C !== C) {
+      const E = this.eng = { C, g: C.createGain(), f: C.createBiquadFilter(), o: [], hiss: C.createGain() }; E.f.type = 'lowpass'; E.g.gain.value = 0; E.f.connect(E.g); E.g.connect(this.sfxBus);
+      for (const [type, m, v] of [['sawtooth', 1, 0.5], ['square', 0.5, 0.35], ['sawtooth', 2.02, 0.16]]) { const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.value = 40 * m; g.gain.value = v; o.connect(g); g.connect(E.f); o.start(); E.o.push([o, m]); }
+      const wob = C.createOscillator(), wg = C.createGain(); wob.frequency.value = 23; wg.gain.value = 0.12; wob.connect(wg); wg.connect(E.g.gain); wob.start(); E.wob = wob; E.wg = wg;
+      const n = C.createBufferSource(), nf = C.createBiquadFilter(); n.buffer = this.noiseBuf; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 1500; E.hiss.gain.value = 0; n.connect(nf); nf.connect(E.hiss); E.hiss.connect(this.sfxBus); n.start();
+    }
+    const E = this.eng, t = C.currentTime, on = !!e, v = on ? e.vol * e.vol * (0.09 + e.rpm * 0.1) : 0, sled = on && e.kind === 'sled';
+    // gears: the note climbs, drops back and climbs again
+    const gear = on ? (sled ? e.rpm : (e.rpm * 3.2) % 1 * 0.55 + e.rpm * 0.45) : 0, hz = sled ? 62 + gear * 135 : 34 + gear * 74;
+    E.g.gain.setTargetAtTime(v, t, on ? 0.08 : 0.25); E.wg.gain.setTargetAtTime(v * 0.35, t, 0.1); E.wob.frequency.setTargetAtTime(hz / 2.7, t, 0.1); E.f.frequency.setTargetAtTime((sled ? 900 : 420) + gear * 1500, t, 0.1);
+    for (const [o, m] of E.o) o.frequency.setTargetAtTime(hz * m, t, 0.07);
+    E.hiss.gain.setTargetAtTime(on ? e.vol * (e.rpm * 0.05 + Math.min(1, e.slip / 5) * 0.12) : 0, t, 0.1);
   }
   // how hard the wind blows: 1 is an ordinary night, 3 a blizzard
   wind(v) { this.windV = v; if (this.windGain && this.ctx) this.windGain.gain.setTargetAtTime(0.03 + 0.07 * v, this.ctx.currentTime, 2); }

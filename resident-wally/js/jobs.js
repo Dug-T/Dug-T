@@ -13,6 +13,7 @@ export const JOB_NOTES = {
 export const JOB_ITEMS = [
   { id: 'sup0', kind: 'supplies', n: 1, x: V.camp.x + 1.4, z: V.camp.z - 10, manual: 1 }, { id: 'sup1', kind: 'supplies', n: 1, x: V.farm.x - 6, z: V.farm.z + 7, manual: 1 },
   { id: 'sup2', kind: 'supplies', n: 1, x: V.chapelRuin.x + 0.6, z: V.chapelRuin.z + 1, manual: 1 }, { id: 'sup3', kind: 'supplies', n: 1, x: V.lake.x - V.lake.r - 3, z: V.lake.z + 6, manual: 1 },
+  { id: 'carKey', kind: 'carKey', n: 1, x: V.garage.x - 1.2, z: V.garage.z - 1, manual: 1 }, { id: 'belt', kind: 'belt', n: 1, x: V.farm.x - 8, z: V.farm.z + 4, manual: 1 }, { id: 'plug', kind: 'plug', n: 1, x: V.chapelRuin.x + 1.6, z: V.chapelRuin.z + 2.4, manual: 1 },
   { id: 'va1', kind: 'pAmmo', n: 15, x: V.camp.x + 5, z: V.camp.z + 3 }, { id: 'va2', kind: 'shells', n: 6, x: V.garage.x + 1, z: V.garage.z + 2 }, { id: 'va3', kind: 'pAmmo', n: 15, x: V.farm.x + 1, z: V.farm.z - 8 }, { id: 'va4', kind: 'shells', n: 6, x: V.quarry.x - 22, z: V.quarry.z + 2 },
   { id: 'vh1', kind: 'medkit', n: 1, x: V.mast.x + 6, z: V.mast.z - 4 }, { id: 'vh2', kind: 'tonic', n: 1, x: V.farm.x - 4, z: V.farm.z + 3 }, { id: 'vh3', kind: 'herb', n: 2, x: -14, z: 176 }, { id: 'vh4', kind: 'tonic', n: 1, x: -8, z: 292 }, { id: 'vk1', kind: 'repairKit', n: 1, x: V.garage.x + 1, z: V.garage.z - 2.4 },
   { id: 'vt1', kind: 'locket', n: 1, x: V.lake.x, z: V.lake.z }, { id: 'vt2', kind: 'moonstone', n: 1, x: V.chapelRuin.x - 1.6, z: V.chapelRuin.z - 2.6 }, { id: 'vt3', kind: 'goblet', n: 1, x: V.den.x - 1.6, z: V.den.z + 2 }, { id: 'vt4', kind: 'ruby', n: 1, x: V.quarry.x + 12, z: V.quarry.z },
@@ -40,6 +41,10 @@ export function makeJobs(C) {
       C.spawnE(t, x, z, { alert: true }); return;
     }
   });
+  // the Medicine Run: where to drive, in order, and how long there is for each leg
+  const START = { x: V.garage.x - 6, z: V.garage.z + 1.5 }, STOPS = [[42, 131, 'Drop medicine at the quarry gate.', 28], [36, 262, 'Drop medicine at the farm.', 29], [-38, 240, 'Drop medicine below the radio mast.', 25], [-40, 153, 'Drop medicine at the logging camp.', 26], [2, 206, 'Get back to Pine Halt.', 24]];
+  let beam = null;
+  const endRun = (msg) => { run.stop = null; C.timer(null); if (beam) beam.visible = false; if (msg) C.sub('Wally', msg); };
   const JOBS = [
     { id: 'wire', name: 'Voices on the Wire', at: V.mast, pay: 600, about: 'Get the radio mast on the western hill working and call for help.',
       done: () => G.flags.mastDone,
@@ -56,6 +61,17 @@ export function makeJobs(C) {
         const left = JOB_ITEMS.filter((i) => i.kind === 'supplies' && !G.flags['got_' + i.id]).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z));
         return [`Find the lost supply crates. (${crates()} of 4)`, left[0] || V.garage];
       } },
+    { id: 'wheels', name: 'Back on the Road', at: V.pumps, pay: 300, about: 'Get the pickup at Pine Halt and the snowmobile at the logging camp running.',
+      done: () => G.flags.wheelsDone,
+      step: () => {
+        const F = G.flags, item = (k) => JOB_ITEMS.find((i) => i.id === k), v = (i) => C.rides.list[i];
+        if (!F.carReady) return C.has('carKey') ? ['Unlock the pickup at Pine Halt.', v(0)] : ['Find the key to the pickup, in the garage at Pine Halt.', item('carKey')];
+        const l = ['belt', 'plug'].filter((k) => !C.has(k)).sort((a, b) => Math.hypot(item(a).x - P.pos.x, item(a).z - P.pos.z) - Math.hypot(item(b).x - P.pos.x, item(b).z - P.pos.z))[0];
+        return l === 'belt' ? ['Snowmobile: find a drive belt. Try the farm\'s barn.', item('belt')] : l === 'plug' ? ['Snowmobile: find a spark plug. Someone camped in the ruined chapel.', item('plug')] : ['Fit the parts to the snowmobile at the logging camp.', v(1)];
+      } },
+    { id: 'run', name: 'The Medicine Run', at: V.garage, pay: 700, about: 'Drive medicine round the Vale from Pine Halt before it freezes. The pickup or the snowmobile will do.',
+      done: () => G.flags.runDone,
+      step: () => run.stop == null ? ['Start the Medicine Run at the garage in Pine Halt.', START] : [STOPS[run.stop][2] + ` (${run.stop} of ${STOPS.length})`, { x: STOPS[run.stop][0], z: STOPS[run.stop][1] }] },
     { id: 'folk', day: true, name: 'Home by Dark', at: { x: 38, z: 240 }, pay: 600, about: 'By day: three people are shut in around the Vale. Walk them to Pine Halt.',
       done: () => G.flags.folkDone,
       step: () => {
@@ -83,9 +99,11 @@ export function makeJobs(C) {
       const s = G.flags['safe' + f.i]; f.m.visible = !!(s || day) && near(f, 90); if (!f.m.visible && !f.with) continue;
       const dx = P.pos.x - f.x, dz = P.pos.z - f.z, d = Math.hypot(dx, dz); let v = 0;
       if (f.with) {
+        const ride = C.rides && C.rides.mine(); // a lift in the back of the pickup
+        if (ride && ride.kind === 'car' && (f.up || d < 7)) { f.up = true; const s = Math.sin(ride.yaw), c = Math.cos(ride.yaw), l = (f.i - 1) * 0.55, b = -2.0 + (f.i % 2) * 0.35; f.x = ride.x + c * l + s * b; f.z = ride.z - s * l + c * b; f.y = ride.y + 0.7; f.k = null; } else f.up = false;
         const last = step0 + trail.length - 1; if (f.k == null) f.k = last;
         if (f.k < step0 || last - f.k > 30) { f.k = Math.max(step0, last - 8); f.x = trail[f.k - step0].x; f.z = trail[f.k - step0].z; } // never left behind
-        if (d > 2.4 + f.i * 0.8) {
+        if (!f.up && d > 2.4 + f.i * 0.8) {
           const t = trail[f.k - step0], tx = t.x - f.x, tz = t.z - f.z, td = Math.hypot(tx, tz); v = Math.min(6.4, 2.2 + (d - 2) * 0.9);
           if (td < 0.6) { if (f.k < last) f.k++; else v = 0; } else { const s = Math.min(td, v * dt); f.x += tx / td * s; f.z += tz / td * s; }
         }
@@ -94,7 +112,7 @@ export function makeJobs(C) {
           if (safe() === 3) { C.setFlag('folkDone'); pay('HOME BY DARK', 600, { medkit: 2, shells: 8 }); } else C.save();
         }
       }
-      f.t = (f.t || 0) + dt * v * 2.2; const m = f.m; m.position.set(f.x, C.ground(f.x, f.z) + Math.abs(Math.sin(f.t)) * 0.05, f.z);
+      f.t = (f.t || 0) + dt * v * 2.2; const m = f.m; m.position.set(f.x, (f.with && f.up ? f.y : C.ground(f.x, f.z)) + Math.abs(Math.sin(f.t)) * 0.05, f.z);
       if (d > 0.1) m.rotation.y += Math.atan2(Math.sin(Math.atan2(dx, dz) - m.rotation.y), Math.cos(Math.atan2(dx, dz) - m.rotation.y)) * Math.min(1, dt * 6);
       m.rotation.z = v ? Math.sin(f.t) * 0.05 : 0;
     }
@@ -152,10 +170,25 @@ export function makeJobs(C) {
     } })),
   );
 
+  inter.push({ x: () => START.x, z: () => START.z, r: 2.6, cond: () => !G.flags.runDone && run.stop == null && (G.flags.carReady || G.flags.sledReady), label: () => 'Start the Medicine Run', use: () => {
+    run.stop = 0; run.clock = STOPS[0][3] + 12; C.banner('THE MEDICINE RUN', 'FIVE STOPS  ·  DRIVE'); C.play('solve'); C.sub('Wally', 'Four drops and back again, before this lot turns to ice. Where\'s my ride?');
+  } });
+
   function update(dt) {
     const F = G.flags;
     walkFolk(dt);
     if (!F.valeOpen) return;
+    if (F.carReady && F.sledReady && !F.wheelsDone) { C.setFlag('wheelsDone'); pay('BACK ON THE ROAD', 300, { repairKit: 2 }); }
+    if (run.stop != null) {
+      const s = STOPS[run.stop]; run.clock -= dt; C.timer(Math.ceil(Math.max(0, run.clock)));
+      beam = beam || C.beam(); beam.visible = true; beam.position.set(s[0], C.ground(s[0], s[1]) + 12, s[1]); beam.rotation.y += dt;
+      if (run.clock <= 0) endRun('Frozen solid. I\'ll pick up another box at the garage and drive it like I mean it.');
+      else if (near({ x: s[0], z: s[1] }, 7) && C.rides.mine()) {
+        run.stop++; C.play('coin');
+        if (run.stop >= STOPS.length) { endRun(); C.setFlag('runDone'); C.sub('Wally', 'All delivered. I should put that on a business card.'); pay('THE MEDICINE RUN', 700, { medkit: 2, grenade: 2 }); }
+        else { run.clock += STOPS[run.stop][3]; C.log(`Delivered: ${run.stop} of ${STOPS.length}`, '#6fd07a'); const n = STOPS[run.stop]; ring({ x: (n[0] + s[0]) / 2, z: (n[1] + s[1]) / 2 }, 12, run.stop % 2 ? ['hollowed', 'hollowed', 'howler'] : ['howler', 'howler']); }
+      }
+    }
     if (run.fires != null && !F.firesDone) {
       run.burn -= dt; C.timer(Math.ceil(Math.max(0, run.burn)));
       if (run.burn <= 0) { run.fires = null; C.timer(null); for (let i = 0; i < 5; i++) setFire(i, false); C.weather('snow', 40); C.sub('Wally', 'The wind\'s put them out. Back to the first one, and quicker this time.'); }
@@ -228,16 +261,17 @@ export function makeJobs(C) {
     inter, update, inVale,
     // the job the marker follows: the nearest, sticking with it until another is much nearer
     objective() {
-      const open = JOBS.filter((j) => !j.done() && (!j.day || G.flags.day && G.flags.mastDone)); if (!open.length) return JOBS.some((j) => !j.done()) ? [G.flags.mastDone ? 'Rest until morning in the logging camp\'s bunkhouse.' : '', { x: V.camp.x - 1.9, z: V.camp.z - 9.3 }] : ['The Vale is quiet. Grimhollow is north, through the toll gate.', { x: 1.5, z: 106 }];
+      const open = JOBS.filter((j) => !j.done() && (j.id !== 'run' || G.flags.carReady || G.flags.sledReady) && (!j.day || G.flags.day && G.flags.mastDone)); if (!open.length) return JOBS.some((j) => !j.done()) ? [G.flags.mastDone ? 'Rest until morning in the logging camp\'s bunkhouse.' : '', { x: V.camp.x - 1.9, z: V.camp.z - 9.3 }] : ['The Vale is quiet. Grimhollow is north, through the toll gate.', { x: 1.5, z: 106 }];
       const far = (j) => { const t = j.step()[1]; return Math.hypot(t.x - P.pos.x, t.z - P.pos.z); };
       const best = open.reduce((a, b) => far(b) < far(a) ? b : a);
       if (!open.includes(run.job) || far(best) < far(run.job) * 0.5) run.job = best;
+      if (run.stop != null) return JOBS.find((j) => j.id === 'run').step();
       if (run.fires != null && !G.flags.firesDone) return JOBS.find((j) => j.id === 'fires').step();
       return G.flags.mastCall ? JOBS[0].step() : run.job.step();
     },
     list: () => JOBS.filter((j) => !j.day || G.flags.mastDone).map((j) => ({ name: j.name, done: !!j.done(), at: j.at, pay: j.pay, desc: j.done() ? 'Done.' : `${j.about}<br>${j.day && !G.flags.day ? 'Rest until morning in the logging camp\'s bunkhouse.' : j.step()[0]}` })),
     // a new game, a load or a death: forget what was going on
-    clear() { run = {}; },
+    clear() { run = {}; if (beam) beam.visible = false; },
     reset() {
       const F = G.flags, D = C.world.dyn; run = {}; F.mastCall = false; C.weather(F.day ? 'clear' : 'snow', 0, true);
       D.valeGate.mesh.position.x = D.valeGate.x0; if (F.valeOpen) C.openThing('vale', true);
