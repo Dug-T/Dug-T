@@ -76,6 +76,13 @@ export class Audio {
       case 'rifle': nz(0.9, 1.9, 'lowpass', 6000, 0.5, 200); osc('sine', 110, 0.3, 1.4, 30); nz(0.04, 1.0, 'highpass', 4000); osc('square', 2400, 0.02, 0.06, 1800, 0.5); osc('square', 1600, 0.03, 0.06, 1200, 0.62); break;
       case 'launch': osc('sine', 160, 0.2, 1.2, 50); nz(0.25, 0.9, 'lowpass', 1200, 0.6, 200); break;
       case 'blast': osc('sine', 70, 1.4, 1.8, 22); nz(1.6, 1.8, 'lowpass', 2500, 0.6, 80); nz(0.25, 1.2, 'bandpass', 900, 0.4); osc('square', 40, 0.3, 0.4, 25); break;
+      case 'jar': nz(0.09, 1.0, 'highpass', 2200, 0.8); nz(0.3, 0.6, 'bandpass', 3400, 1.5, 1500, 0.02); [2300, 3100, 1750, 2700].forEach((f, i) => osc('triangle', f * (0.9 + Math.random() * 0.2), 0.09, 0.14, f * 0.7, 0.03 + i * 0.045)); break;
+      case 'bolt': nz(0.06, 0.7, 'bandpass', 1500, 2); osc('triangle', 240, 0.12, 0.6, 90); nz(0.18, 0.25, 'highpass', 4000, 0.7, null, 0.03); break;
+      case 'carbine': nz(0.3, 1.2, 'lowpass', 6500, 0.6, 350); osc('sine', 140, 0.16, 1.0, 45); nz(0.03, 0.7, 'highpass', 4000); break;
+      case 'flame': nz(0.16, 0.5, 'bandpass', 700, 0.6, 350); nz(0.12, 0.18, 'highpass', 2500); break;
+      case 'jam': nz(0.03, 0.6, 'bandpass', 2400, 5); nz(0.04, 0.6, 'bandpass', 1500, 5, null, 0.09); break;
+      case 'repair': for (let i = 0; i < 4; i++) { osc('triangle', 1900 + i * 130, 0.12, 0.16, 1500, i * 0.14); nz(0.03, 0.35, 'bandpass', 2600, 5, null, i * 0.14); } break;
+      case 'chop': nz(0.14, 0.7, 'lowpass', 2200, 0.8, 300); osc('sine', 120, 0.14, 0.7, 50); break;
       case 'boom': osc('sine', 80, 0.8, 1, 30); nz(0.8, 0.8, 'lowpass', 1500, 0.8, 100); break;
       case 'type': nz(0.03, 0.4, 'bandpass', 3000, 3); break;
     }

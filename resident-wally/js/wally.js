@@ -88,6 +88,48 @@ export function makeGun(type) {
     add(new THREE.BoxGeometry(0.035, 0.07, 0.22), wood, 0, -0.005, -0.2, -0.15);
     add(new THREE.BoxGeometry(0.012, 0.03, 0.05), chrome, 0, 0.09, 0.1);
     g.userData.muzzle = new THREE.Vector3(0, 0.04, 0.46);
+  } else if (type === 'crossbow') {
+    // the Huntsman: a hunting crossbow, with a bolt on the rail
+    add(new THREE.BoxGeometry(0.04, 0.05, 0.5), wood, 0, 0.02, 0.14);
+    add(new THREE.BoxGeometry(0.04, 0.085, 0.2), wood, 0, -0.01, -0.2, -0.15);
+    for (const s of [-1, 1]) {
+      const a = add(new THREE.BoxGeometry(0.25, 0.03, 0.02), steel, s * 0.12, 0.045, 0.34); a.rotation.y = s * 0.35;
+      const c = add(new THREE.CylinderGeometry(0.003, 0.003, 0.29, 4), chrome, s * 0.118, 0.055, 0.22); c.rotation.set(0, s * 0.55, Math.PI / 2);
+    }
+    add(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 6), dark, 0, 0.055, 0.26, Math.PI / 2);
+    add(new THREE.ConeGeometry(0.012, 0.04, 6), chrome, 0, 0.055, 0.45, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), dark, 0, 0.1, 0.02, Math.PI / 2);
+    g.userData.muzzle = new THREE.Vector3(0, 0.055, 0.46);
+  } else if (type === 'carbine') {
+    // the Warden: a short semi-automatic carbine
+    add(new THREE.CylinderGeometry(0.011, 0.012, 0.34, 10), steel, 0, 0.045, 0.36, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.042, 0.06, 0.34), steel, 0, 0.03, 0.05);
+    add(new THREE.BoxGeometry(0.046, 0.045, 0.2), wood, 0, 0.025, 0.28);
+    add(new THREE.BoxGeometry(0.026, 0.14, 0.055), dark, 0, -0.055, 0.1, -0.15);
+    add(new THREE.BoxGeometry(0.03, 0.09, 0.04), wood, 0, -0.035, -0.06, 0.3);
+    add(new THREE.BoxGeometry(0.036, 0.075, 0.2), wood, 0, 0.0, -0.22, -0.08);
+    add(new THREE.BoxGeometry(0.01, 0.035, 0.012), dark, 0, 0.075, 0.5);
+    add(new THREE.TorusGeometry(0.014, 0.004, 5, 12), dark, 0, 0.08, 0.0);
+    g.userData.muzzle = new THREE.Vector3(0, 0.045, 0.54);
+  } else if (type === 'firebrand') {
+    // the Firebrand: a flamethrower, with its fuel bottle slung under the barrel
+    const red = new THREE.MeshStandardMaterial({ color: 0x9a2414, metalness: 0.5, roughness: 0.4 });
+    add(new THREE.CylinderGeometry(0.018, 0.022, 0.5, 10), steel, 0, 0.045, 0.26, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.034, 0.024, 0.08, 12), dark, 0, 0.045, 0.52, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 14), red, 0, -0.04, 0.12, Math.PI / 2);
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.05, 12, 8), red, 0, -0.04, 0.12 + s * 0.13);
+    add(new THREE.TorusGeometry(0.052, 0.006, 5, 14), chrome, 0, -0.04, 0.05); add(new THREE.TorusGeometry(0.052, 0.006, 5, 14), chrome, 0, -0.04, 0.19);
+    add(new THREE.BoxGeometry(0.03, 0.1, 0.045), dark, 0, -0.04, -0.06, 0.3);
+    add(new THREE.BoxGeometry(0.034, 0.06, 0.16), dark, 0, 0.02, -0.14);
+    g.userData.muzzle = new THREE.Vector3(0, 0.045, 0.57);
+  } else if (type === 'axe') {
+    // the woodcutter's axe
+    const edge = new THREE.MeshPhysicalMaterial({ color: 0xd0d4da, metalness: 1, roughness: 0.18 });
+    add(new THREE.CylinderGeometry(0.014, 0.017, 0.72, 8), wood, 0, 0, 0.24, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.03, 0.09, 0.08), steel, 0, 0.02, 0.55);
+    add(new THREE.BoxGeometry(0.016, 0.07, 0.11), steel, 0, 0.085, 0.55);
+    add(new THREE.BoxGeometry(0.006, 0.03, 0.15), edge, 0, 0.13, 0.55);
+    g.userData.muzzle = new THREE.Vector3(0, 0.1, 0.55);
   } else if (type === 'knife') {
     const blade = new THREE.MeshPhysicalMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.12 });
     add(new THREE.BoxGeometry(0.006, 0.03, 0.2), blade, 0, 0, 0.12);
@@ -205,7 +247,7 @@ export class Wally {
     for (const sx of [-1, 1]) { const cl = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 16), M.gold); cl.rotation.x = Math.PI / 2 - 0.5; cl.position.set(sx * 0.12, 0.545, 0.09); spine.add(cl); }
     // weapons, hidden until drawn
     this.guns = {};
-    for (const t of ['pistol', 'smg', 'shotgun', 'magnum', 'rifle', 'launcher', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
+    for (const t of ['pistol', 'smg', 'carbine', 'shotgun', 'crossbow', 'magnum', 'rifle', 'firebrand', 'launcher', 'axe', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
     this.weapon = null;
     this.phase = 0; this.t = 0; this.dead = 0; this.hurt = 0; this.swing = 0; this.recoil = 0; this.reload = 0;
     root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -242,7 +284,7 @@ export class Wally {
     } else if (s.aim) {
       const p = s.pitch || 0, r = this.recoil;
       A[1].sh.rotation.set(-Math.PI / 2 - p - r * 0.35, -0.35, 0); A[1].el.rotation.set(-r * 0.25, 0, 0);
-      const two = this.weapon === 'shotgun' || this.weapon === 'smg' || this.weapon === 'rifle' || this.weapon === 'launcher';
+      const two = this.weapon !== 'pistol' && this.weapon !== 'magnum';
       A[0].sh.rotation.set(-Math.PI / 2 - p + (two ? 0.15 : 0.05), 0.9, 0); A[0].el.rotation.set(two ? -0.25 : -0.5, 0, 0);
       A[1].hand.rotation.set(0, 0, 0);
     } else if (this.reload > 0) {
@@ -250,7 +292,7 @@ export class Wally {
       A[0].sh.rotation.set(-0.7 - Math.sin(this.t * 14) * 0.15, 0.5, 0); A[0].el.rotation.set(-1.2, 0, 0);
     } else {
       const sw = Math.sin(P) * amp * 0.9;
-      const ready = this.weapon && this.weapon !== 'knife';
+      const ready = this.weapon && this.weapon !== 'knife' && this.weapon !== 'axe';
       A[0].sh.rotation.set(-sw, 0, -0.08); A[0].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0);
       if (ready) { A[1].sh.rotation.set(-0.55, -0.2, 0.05); A[1].el.rotation.set(-0.6, 0, 0); }
       else { A[1].sh.rotation.set(sw, 0, 0.08); A[1].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0); }

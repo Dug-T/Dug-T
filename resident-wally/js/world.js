@@ -2,6 +2,7 @@
 // chapel and bell frame, the manor and its courtyard, the Spire, woods, fog, falling snow and lights.
 // Static scenery is merged per material so the whole village draws in a few dozen calls.
 import * as THREE from 'three';
+import { bake } from './enemies.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX, glowTexture, smokeTexture, fogTexture, windowTexture, symbolTexture, engravedTexture, rng } from './textures.js';
 
@@ -86,16 +87,37 @@ function boxUV(g, w, h, d, tile) {
   for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / tile, uv.getY(i) * dims[f][1] / tile); }
   return g;
 }
+const SHADE = new THREE.MeshBasicMaterial();
+const CHUNK = 40, FAR = 105; // metres; past FAR the mist has swallowed everything but the tall towers
+const tall = (m) => { if (m.isInstancedMesh || !m.geometry) return false; m.geometry.computeBoundingBox(); return m.geometry.boundingBox.max.y > 20; };
+// what World.cull needs to know about a mesh: where it is, how big, and how far off it can be seen
+function chunkOf(m, far) {
+  if (m.isInstancedMesh) m.computeBoundingSphere(); else m.geometry.computeBoundingSphere();
+  const b = (m.isInstancedMesh ? m : m.geometry).boundingSphere;
+  return { m, x: b.center.x, z: b.center.z, r: b.radius, far: tall(m) ? 1e9 : far };
+}
 class Batcher {
   constructor() { this.groups = new Map(); }
   add(geo, mat, m) { const g = (geo.index ? geo.toNonIndexed() : geo.clone()); g.applyMatrix4(m); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) return; if (!this.groups.has(mat)) this.groups.set(mat, []); this.groups.get(mat).push(g); }
-  build(scene, cast = true) {
+  // One mesh per material per patch of the map (CHUNK metres square), so the camera and the two shadow
+  // passes only draw the patches they can see. Small groups stay whole: splitting them saves nothing.
+  // Shadows don't care what a thing is made of, so each patch casts them from one merged mesh in
+  // `shadows`, a group shown only while the shadow maps are drawn (see main.js).
+  build(scene, shadows, chunks) {
+    const shade = new Map();
     for (const [mat, list] of this.groups) {
-      for (let i = 0; i < list.length; i += 400) {
-        const merged = mergeGeometries(list.slice(i, i + 400), false);
-        const m = new THREE.Mesh(merged, mat); m.castShadow = cast && !mat.userData.noShadow; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+      const tris = list.reduce((a, g) => a + g.attributes.position.count / 3, 0), cells = new Map();
+      for (const g of list) {
+        g.computeBoundingBox(); const b = g.boundingBox, place = Math.floor((b.min.x + b.max.x) / 2 / CHUNK) + ',' + Math.floor((b.min.z + b.max.z) / 2 / CHUNK), key = tris > 300 ? place : 'all';
+        if (!mat.userData.noShadow) { if (!shade.has(place)) shade.set(place, []); const p = new THREE.BufferGeometry(); p.setAttribute('position', g.attributes.position); shade.get(place).push(p); }
+        if (!cells.has(key)) cells.set(key, []); cells.get(key).push(g);
+      }
+      for (const l of cells.values()) {
+        const m = new THREE.Mesh(mergeGeometries(l, false), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+        chunks.push(chunkOf(m, mat.userData.small ? 50 : FAR));
       }
     }
+    for (const l of shade.values()) { const m = new THREE.Mesh(mergeGeometries(l, false), SHADE); m.castShadow = true; m.matrixAutoUpdate = false; shadows.add(m); }
     this.groups.clear();
   }
 }
@@ -148,7 +170,7 @@ function local(base, x, y, z, ry = 0, rx = 0, rz = 0) { return base.clone().mult
 
 export class World {
   constructor(scene, q, renderer) {
-    this.scene = scene; this.q = q; this.boxes = []; this.circles = []; this.dyn = {}; this.lights = []; this.flames = []; this.crates = []; this.smoke = []; this.anim = [];
+    this.scene = scene; this.q = q; this.boxes = []; this.circles = []; this.dyn = {}; this.lights = []; this.flames = []; this.crates = []; this.smoke = []; this.anim = []; this.chunks = []; this.doors = []; this.grid = null;
     const ts = q >= 3 ? 512 : q >= 2 ? 256 : 128;
     this.ts = ts;
     const T = (k) => TEX[k](ts);
@@ -177,14 +199,19 @@ export class World {
       ice: new THREE.MeshPhysicalMaterial({ color: 0xcfe4ff, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.85, depthWrite: false }),
     };
     for (const k of ['stone', 'dark', 'marble', 'timber', 'planks', 'roof', 'metal', 'iron', 'bark']) snowy(this.M[k]);
-    this.M.winLit.userData.noShadow = true;
+    this.M.winLit.userData.noShadow = true; this.M.ice.userData.small = this.M.ice.userData.noShadow = this.M.cobble.userData.noShadow = true;
     const B = this.B = new Batcher();
     this.rand = rng(1234);
     this.sky(); this.terrain(dirt); this.lighting(); this.envMap(renderer);
     this.buildAll();
-    B.build(scene);
+    this.shadows = new THREE.Group(); this.shadows.visible = false; scene.add(this.shadows);
+    B.build(scene, this.shadows, this.chunks);
     this.trees();
+    this.jarSpots();
     this.water();
+    // things that move or light up were built from separate pieces: merge what can be, and hide them when far off
+    const toggled = new Set([this.shadows, this.dyn.winchCrank, this.dyn.gearSlot.mesh]);
+    for (const o of scene.children) if (o.isGroup && !toggled.has(o)) { bake(o); this.chunks.push({ m: o, x: o.position.x, z: o.position.z, r: 8, far: 90 }); }
     this.fog();
     this.snow();
   }
@@ -192,61 +219,82 @@ export class World {
   // ---------- colliders ----------
   box(x, z, hw, hd, rot = 0, h = 3, y0 = null, tag = null) { const b = { x, z, hw, hd, c: Math.cos(rot), s: Math.sin(rot), h, y0: y0 == null ? ground(x, z) - 1 : y0, on: true, tag }; this.boxes.push(b); return b; }
   circle(x, z, r, h = 3, tag = null) { const c = { x, z, r, h, y0: ground(x, z) - 1, on: true, tag }; this.circles.push(c); return c; }
-  collide(p, r) {
-    for (const b of this.boxes) {
-      if (!b.on) continue;
-      const dx = p.x - b.x, dz = p.z - b.z;
-      if (Math.abs(dx) > b.hw + b.hd + r + 1 && Math.abs(dz) > b.hw + b.hd + r + 1) continue;
-      const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c; // into the box's frame
-      const cx = Math.max(-b.hw, Math.min(b.hw, lx)), cz = Math.max(-b.hd, Math.min(b.hd, lz));
-      let ox = lx - cx, oz = lz - cz, d = Math.hypot(ox, oz);
-      if (d < r) {
-        let nx, nz, push;
-        if (d > 1e-5) { nx = ox / d; nz = oz / d; push = r - d; }
-        else { // centre inside: push out the shortest way
-          const px = b.hw - Math.abs(lx), pz = b.hd - Math.abs(lz);
-          if (px < pz) { nx = Math.sign(lx) || 1; nz = 0; push = px + r; } else { nx = 0; nz = Math.sign(lz) || 1; push = pz + r; }
-        }
-        // back to world
-        const wx = nx * b.c + nz * b.s, wz = -nx * b.s + nz * b.c;
-        p.x += wx * push; p.z += wz * push;
-      }
+  // Colliders are looked up by place: each 8 m square lists the ones that reach into it. Built on
+  // first use; anything added later (jars) goes in as it is made, and moving doors are in every lookup.
+  buildGrid() {
+    this.grid = new Map();
+    for (const b of this.boxes) this.addToGrid(b);
+    for (const c of this.circles) this.addToGrid(c);
+  }
+  addToGrid(o) {
+    if (o.moves) return;
+    const box = o.hw != null, rx = box ? Math.abs(o.hw * o.c) + Math.abs(o.hd * o.s) : o.r, rz = box ? Math.abs(o.hw * o.s) + Math.abs(o.hd * o.c) : o.r;
+    for (let i = Math.floor((o.x - rx - 1.6) / 8); i <= Math.floor((o.x + rx + 1.6) / 8); i++) for (let k = Math.floor((o.z - rz - 1.6) / 8); k <= Math.floor((o.z + rz + 1.6) / 8); k++) {
+      const key = i * 4096 + k; let c = this.grid.get(key); if (!c) this.grid.set(key, c = { boxes: [], circles: [] });
+      (box ? c.boxes : c.circles).push(o);
     }
-    for (const c of this.circles) {
+  }
+  collide(p, r) {
+    if (!this.grid) this.buildGrid();
+    const cell = this.grid.get(Math.floor(p.x / 8) * 4096 + Math.floor(p.z / 8));
+    if (cell) for (const b of cell.boxes) this.pushBox(p, r, b);
+    for (const d of this.doors) this.pushBox(p, r, d.col);
+    if (cell) for (const c of cell.circles) {
       if (!c.on) continue;
       const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
       if (d < m && d > 1e-5) { p.x += (dx / d) * (m - d); p.z += (dz / d) * (m - d); }
     }
     p.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, p.x)); p.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, p.z));
   }
+  pushBox(p, r, b) {
+    if (!b.on) return;
+    const dx = p.x - b.x, dz = p.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c; // into the box's frame
+    if (Math.abs(lx) > b.hw + r || Math.abs(lz) > b.hd + r) return;
+    const cx = Math.max(-b.hw, Math.min(b.hw, lx)), cz = Math.max(-b.hd, Math.min(b.hd, lz)), ox = lx - cx, oz = lz - cz, d = Math.hypot(ox, oz);
+    if (d >= r) return;
+    let nx, nz, push;
+    if (d > 1e-5) { nx = ox / d; nz = oz / d; push = r - d; }
+    else { // centre inside: push out the shortest way
+      const px = b.hw - Math.abs(lx), pz = b.hd - Math.abs(lz);
+      if (px < pz) { nx = Math.sign(lx) || 1; nz = 0; push = px + r; } else { nx = 0; nz = Math.sign(lz) || 1; push = pz + r; }
+    }
+    p.x += (nx * b.c + nz * b.s) * push; p.z += (-nx * b.s + nz * b.c) * push; // back to world
+  }
+  // A door's collider goes wherever the door goes, so a gate that swings or slides pushes people out of
+  // its way and stays solid when it is open. `follow` sets the collider from the door's mesh.
+  door(col, follow) { col.moves = true; this.doors.push({ col, follow }); return col; }
+  updateDoors() { for (const d of this.doors) d.follow(d.col); }
   // ray against walls/props (as upright boxes and cylinders) and the ground; returns distance or Infinity
   raycast(o, d, max) {
-    let best = max, nrm = null;
+    let best = max;
+    const flat = Math.hypot(d.x, d.z) || 1e-6;
     for (const b of this.boxes) {
       if (!b.on) continue;
-      const dx = o.x - b.x, dz = o.z - b.z;
-      if (dx * dx + dz * dz > (max + b.hw + b.hd) ** 2) continue;
-      const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ldx = d.x * b.c - d.z * b.s, ldz = d.x * b.s + d.z * b.c;
-      let t0 = 0, t1 = best, ax = 0;
-      const sl = [[lx, ldx, b.hw, 0], [lz, ldz, b.hd, 1], [o.y - b.y0 - b.h / 2, d.y, b.h / 2, 2]];
-      let ok = true;
-      for (const [p, v, e, k] of sl) {
+      const dx = o.x - b.x, dz = o.z - b.z, R = b.hw + b.hd;
+      // skip anything the ray passes well clear of, or that is behind it or beyond the nearest hit
+      if (Math.abs(dx * d.z - dz * d.x) > R * flat) continue;
+      const along = -(dx * d.x + dz * d.z) / flat; if (along < -R || along - R > best * flat) continue;
+      const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c, ldx = d.x * b.c - d.z * b.s, ldz = d.x * b.s + d.z * b.c, ly = o.y - b.y0 - b.h / 2;
+      let t0 = 0, t1 = best, ok = true;
+      for (let k = 0; k < 3; k++) {
+        const p = k === 0 ? lx : k === 1 ? lz : ly, v = k === 0 ? ldx : k === 1 ? ldz : d.y, e = k === 0 ? b.hw : k === 1 ? b.hd : b.h / 2;
         if (Math.abs(v) < 1e-8) { if (Math.abs(p) > e) { ok = false; break; } continue; }
-        let ta = (-e - p) / v, tb = (e - p) / v; if (ta > tb) [ta, tb] = [tb, ta];
-        if (ta > t0) { t0 = ta; ax = k; } if (tb < t1) t1 = tb; if (t0 > t1) { ok = false; break; }
+        let ta = (-e - p) / v, tb = (e - p) / v; if (ta > tb) { const q = ta; ta = tb; tb = q; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) { ok = false; break; }
       }
-      if (ok && t0 < best && t0 > 0) { best = t0; nrm = ax; }
+      if (ok && t0 < best && t0 > 0) best = t0;
     }
-    for (const c of this.circles) {
+    const a = d.x * d.x + d.z * d.z;
+    if (a > 1e-8) for (const c of this.circles) {
       if (!c.on) continue;
-      const fx = o.x - c.x, fz = o.z - c.z, a = d.x * d.x + d.z * d.z; if (a < 1e-8) continue;
-      const bb = 2 * (fx * d.x + fz * d.z), cc = fx * fx + fz * fz - c.r * c.r, disc = bb * bb - 4 * a * cc;
+      const fx = o.x - c.x, fz = o.z - c.z, bb = 2 * (fx * d.x + fz * d.z); if (bb > 0) continue; // behind
+      const cc = fx * fx + fz * fz - c.r * c.r, disc = bb * bb - 4 * a * cc;
       if (disc < 0) continue;
       const t = (-bb - Math.sqrt(disc)) / (2 * a);
       if (t > 0 && t < best) { const y = o.y + d.y * t; if (y > c.y0 && y < c.y0 + c.h + 1) best = t; }
     }
-    // ground: march
-    for (let t = 0.5; t < best; t += 0.5) { const y = o.y + d.y * t; if (y < ground(o.x + d.x * t, o.z + d.z * t)) { best = t - 0.25; break; } }
+    // ground: march (never needed while the ray is above the tallest hill inside the valley and rising)
+    for (let t = 0.5; t < best; t += 0.5) { const y = o.y + d.y * t; if (d.y >= 0 && y > 3) break; if (y < ground(o.x + d.x * t, o.z + d.z * t)) { best = t - 0.25; break; } }
     return best;
   }
 
@@ -378,12 +426,33 @@ export class World {
     this.moon.target.position.set(x, 0, z); this.moon.position.set(x - 45, 60, z - 78);
   }
   pointLight(x, y, z, color, intensity, dist, flicker = 0.25) {
-    const l = new THREE.PointLight(color, intensity, dist, 2); l.position.set(x, y, z); this.scene.add(l);
-    this.lights.push({ l, base: intensity, flicker, seed: Math.random() * 100 }); return l;
+    const L2 = { x, y, z, color: new THREE.Color(color), dist, base: intensity, flicker, seed: Math.random() * 100, d: 0 };
+    this.lights.push(L2); return L2;
+  }
+  // Every light costs every pixel on screen, near it or not. So the fires and lamps share a few real
+  // lights, which go to the ones nearest Wally and fade as he walks from one to the next.
+  updateLights(t, p) {
+    if (!this.pool) { this.pool = []; for (let i = 0; i < (this.q >= 2 ? 3 : 2); i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 2); this.scene.add(l); this.pool.push(l); } }
+    const list = this.lights, n = this.pool.length;
+    for (const a of list) a.d = a.base > 0 ? Math.hypot(a.x - p.x, a.z - p.z) - a.dist * 0.5 : 1e8;
+    list.sort((a, b) => a.d - b.d);
+    const next = list[n] ? list[n].d : 1e9;
+    for (let i = 0; i < n; i++) {
+      const a = list[i], l = this.pool[i]; if (!a) { l.intensity = 0; continue; }
+      const near = Math.min(1, Math.max(0, (next - a.d) / 5)) * Math.min(1, Math.max(0, (55 - a.d) / 15));
+      l.position.set(a.x, a.y, a.z); l.color.copy(a.color); l.distance = a.dist;
+      l.intensity = a.base * near * (1 - a.flicker + a.flicker * (0.6 + 0.4 * Math.sin(t * 11 + a.seed) * Math.sin(t * 7.3 + a.seed * 2)));
+    }
+  }
+  // hide the patches of the map that are too far off to be seen through the mist
+  cull(p) {
+    if (this.cx != null && Math.abs(p.x - this.cx) + Math.abs(p.z - this.cz) < 2) return;
+    this.cx = p.x; this.cz = p.z;
+    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < c.far;
   }
   glow(x, y, z, color, size, opacity = 1) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity, fog: true }));
-    sp.position.set(x, y, z); sp.scale.setScalar(size); this.scene.add(sp); return sp;
+    sp.position.set(x, y, z); sp.scale.setScalar(size); this.scene.add(sp); if (size < 6) this.chunks.push({ m: sp, x, z, r: size, far: 90 }); return sp;
   }
 
   // ---------- buildings ----------
@@ -436,7 +505,7 @@ export class World {
       B.add(new THREE.BoxGeometry(0.95, 0.1, 0.18), M.timber, local(base, px, py - 0.6, pz, ry));
       if (isLit) { const wp = new THREE.Vector3(px, py, pz).applyMatrix4(base); if (this.rand() < 0.5) this.glow(wp.x, wp.y, wp.z, 0xff9a40, 2.2, 0.35); }
     }
-    this.box(x, z, w / 2 + 0.05, d / 2 + 0.05, rot, h + rh, gy);
+    this.box(x, z, w / 2 + 0.05, d / 2 + 0.05, rot, h + rh, gy); (this.houses = this.houses || []).push({ x, z, w, d, rot });
     return base;
   }
   // a room you can walk inside: walls with a doorway gap on the +z side
@@ -572,7 +641,8 @@ export class World {
       const br = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.2, 0.12), M.timber); br.position.set(-s * 1.6, 1.8, 0.24); br.rotation.z = s * 0.55; g.add(br);
       leaves.push(pivot);
     }
-    this.dyn.gate = { leaves, col: this.box(0, z, 3.2, 0.35, 0, 4), open: 0 };
+    this.dyn.gate = { leaves };
+    leaves.forEach((pv, i) => { const s = i ? 1 : -1; this.door(this.box(s * 1.6, z, 1.65, 0.24, 0, 4), (b) => { const a = pv.rotation.y; b.c = Math.cos(a); b.s = Math.sin(a); b.x = pv.position.x - s * 1.6 * b.c; b.z = z + s * 1.6 * b.s; }); });
     // the winch post that needs its crank
     const w = L.winch, wy = ground(w.x, w.z);
     this.B.add(boxUV(new THREE.BoxGeometry(0.5, 1.2, 0.5), 0.5, 1.2, 0.5, 2), M.timber, mat(w.x, wy + 0.6, w.z));
@@ -649,13 +719,13 @@ export class World {
     this.B.add(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 6), M.timber, mat(x, gy + 1.3, z));
     this.B.add(new THREE.BoxGeometry(0.6, 0.07, 0.07), M.timber, mat(x + 0.25, gy + 2.55, z));
     const cage = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.22), lit ? new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 }) : M.iron);
-    cage.position.set(x + 0.5, gy + 2.3, z); this.scene.add(cage);
+    cage.position.set(x + 0.5, gy + 2.3, z); this.scene.add(cage); this.chunks.push({ m: cage, x, z, r: 1, far: 70 });
     if (lit) {
       this.glow(x + 0.5, gy + 2.3, z, 0xffa040, 2.4, 0.8);
       // its light falling through the mist
       if (!this.lampBeam) this.lampBeam = beamMaterial(0xffa050, 0.38);
       const c = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 2.15, 20, 1, true), this.lampBeam);
-      c.position.set(x + 0.5, gy + 2.18 - 1.075, z); c.renderOrder = 3; this.scene.add(c);
+      c.position.set(x + 0.5, gy + 2.18 - 1.075, z); c.renderOrder = 3; this.scene.add(c); this.chunks.push({ m: c, x, z, r: 1, far: 70 });
     }
     this.circle(x, z, 0.15, 2.6);
   }
@@ -682,9 +752,9 @@ export class World {
     if (kind === 'barrel') { const band = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.025, 4, 16), this.M.iron); band.rotation.x = PI / 2; band.position.y = 0.3; m.add(band); const b2 = band.clone(); b2.position.y = -0.3; m.add(b2); }
     m.position.set(x, gy + 0.45, z); m.rotation.y = this.rand() * 3; m.castShadow = m.receiveShadow = true; this.scene.add(m);
     const c = this.circle(x, z, 0.5, 1);
-    this.crates.push({ mesh: m, col: c, x, z, y: gy + 0.5, hp: 1, kind });
+    this.crates.push({ mesh: m, col: c, x, z, y: gy + 0.5, hp: 1, kind }); this.chunks.push({ m, x, z, r: 1, far: 65 });
   }
-  hay(x, z) { const m = this.M; const g = new THREE.CylinderGeometry(0.7, 0.7, 1.1, 14); const hm = new THREE.MeshStandardMaterial({ color: 0x9c8450, roughness: 1, normalMap: TEX.bark(128).normalMap }); const r = this.rand() * 3; this.B.add(g, hm, mat(x, ground(x, z) + 0.7, z, r, 0, PI / 2)); this.B.add(new THREE.CylinderGeometry(0.72, 0.72, 0.6, 14, 1, false, 0, PI), m.snowcap, mat(x, ground(x, z) + 0.75, z, r, 0, PI / 2)); this.circle(x, z, 0.75, 1.4); }
+  hay(x, z) { const m = this.M; const g = new THREE.CylinderGeometry(0.7, 0.7, 1.1, 14); const hm = this.hayMat || (this.hayMat = new THREE.MeshStandardMaterial({ color: 0x9c8450, roughness: 1, normalMap: TEX.bark(128).normalMap })); const r = this.rand() * 3; this.B.add(g, hm, mat(x, ground(x, z) + 0.7, z, r, 0, PI / 2)); this.B.add(new THREE.CylinderGeometry(0.72, 0.72, 0.6, 14, 1, false, 0, PI), m.snowcap, mat(x, ground(x, z) + 0.75, z, r, 0, PI / 2)); this.circle(x, z, 0.75, 1.4); }
   cart(x, z, r) {
     const B = this.B, M = this.M, gy = ground(x, z), base = mat(x, gy, z, r);
     B.add(boxUV(new THREE.BoxGeometry(1.6, 0.6, 2.6), 1.6, 0.6, 2.6, 2), M.planks, local(base, 0, 0.9, 0, 0, 0.08));
@@ -707,7 +777,7 @@ export class World {
     for (const s of [-1, 1]) add(new THREE.CircleGeometry(0.13, 12), hl, s * 0.6, 0.7, 2.11);
     for (const s of [-1, 1]) add(new THREE.CircleGeometry(0.09, 12), new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1010, emissiveIntensity: 3 }), s * 0.7, 0.75, -2.11, 0, PI);
     // the headlight beams light up the snow in front of the crash
-    const spot = new THREE.SpotLight(0xfff0d0, 60, 35, 0.45, 0.6, 1.5); spot.position.set(0, 0.8, 2.2); g.add(spot); const tg = new THREE.Object3D(); tg.position.set(0.3, -0.4, 12); g.add(tg); spot.target = tg;
+g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).applyMatrix4(g.matrixWorld), to: new THREE.Vector3(0.3, -0.4, 12).applyMatrix4(g.matrixWorld) };
     for (const s of [-1, 1]) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false })); sp.scale.setScalar(1.6); sp.position.set(s * 0.6, 0.7, 2.2); g.add(sp); }
     this.smoke.push({ x: x + Math.sin(-0.5) * 1.8, y: gy + 1.2, z: z + Math.cos(-0.5) * 1.8, heavy: true });
     this.box(x, z, 1.0, 2.2, -0.5, 1.6);
@@ -772,7 +842,7 @@ export class World {
     this.box(c.x, c.z - 1.4, 0.6, 0.35, 0, 0.9);
     const door = new THREE.Mesh(boxUV(new THREE.BoxGeometry(1.8, 3, 0.25), 1.8, 3, 0.25, 1.5), M.marble); door.position.set(c.x, gy + 1.5, c.z + 2.5); door.castShadow = true; this.scene.add(door);
     const dsym = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshStandardMaterial({ map: symbolTexture('skull', '#2d2a26'), transparent: true })); dsym.position.z = 0.13; door.add(dsym);
-    this.dyn.cryptDoor = { mesh: door, col: this.box(c.x, c.z + 2.5, 0.9, 0.2, 0, 3), y0: gy + 1.5 };
+    this.dyn.cryptDoor = { mesh: door, col: this.door(this.box(c.x, c.z + 2.5, 0.9, 0.2, 0, 3), (b) => { b.on = door.position.y > gy + 1.5 - 2.5; }), y0: gy + 1.5 };
     this.dyn.cryptPlinth = new THREE.Vector3(c.x, gy + 0.95, c.z - 1.4);
     this.pointLight(c.x, gy + 2.6, c.z - 0.5, 0x6a8cff, 6, 7, 0.15);
     this.glow(c.x, gy + 1.4, c.z - 1.4, 0x6a8cff, 1.8, 0.5);
@@ -807,7 +877,7 @@ export class World {
     const door = new THREE.Group(); door.position.set(c.x - 4, gy, c.z); this.scene.add(door);
     for (let i = 0; i < 7; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3, 5), M.iron); b.position.set(0, 1.5, -1.0 + i * 0.33); door.add(b); }
     for (const yy of [0.6, 1.6, 2.6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.2), M.iron); b.position.y = yy; door.add(b); }
-    this.dyn.millDoor = { mesh: door, col: this.box(c.x - 4, c.z, 0.25, 1.1, 0, 3), y0: gy };
+    this.dyn.millDoor = { mesh: door, col: this.door(this.box(c.x - 4, c.z, 0.25, 1.1, 0, 3), (b) => { b.on = door.position.y < gy + 1.9; }), y0: gy };
     // the water wheel turning in the river
     const w = L.wheel, wheel = new THREE.Group(); wheel.position.set(w.x, gy + 3.2, w.z); this.scene.add(wheel);
     for (const s of [-0.5, 0.5]) { const rim = new THREE.Mesh(new THREE.TorusGeometry(3, 0.12, 6, 32), M.timber); rim.rotation.y = PI / 2; rim.position.x = s; rim.castShadow = true; wheel.add(rim); }
@@ -878,7 +948,7 @@ export class World {
     // the chapel door
     const door = new THREE.Mesh(boxUV(new THREE.BoxGeometry(2.6, 3, 0.2), 2.6, 3, 0.2, 2), M.planks); door.position.set(c.x, gy + 1.5, c.z + 9); door.castShadow = true; this.scene.add(door);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 5, 12), M.iron); ring.position.set(0.5, 0, 0.12); door.add(ring);
-    this.dyn.chapelDoor = { mesh: door, col: this.box(c.x, c.z + 9, 1.3, 0.25, 0, 3), y0: gy + 1.5 };
+    this.dyn.chapelDoor = { mesh: door, col: this.door(this.box(c.x, c.z + 9, 1.3, 0.25, 0, 3), (b) => { b.x = door.position.x; }), y0: gy + 1.5 };
     this.torch(c.x - 2, gy + 2.6, c.z + 9.4); this.torch(c.x + 2, gy + 2.6, c.z + 9.4);
     // bell frame outside, three bells each with a carved symbol
     const bf = L.bells, by = ground(bf.x, bf.z);
@@ -929,7 +999,7 @@ export class World {
     for (let i = 0; i < 10; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.4, 5), M.iron); b.position.set(-2 + i * 0.44, 1.7, 0); gate.add(b); const sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 4), M.iron); sp.position.set(-2 + i * 0.44, 3.45, 0); gate.add(sp); }
     for (const yy of [0.5, 2.8]) { const b = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.08, 0.06), M.iron); b.position.y = yy; gate.add(b); }
     const lock = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.35, 0.15), M.gold); lock.position.set(0, 1.5, 0.08); gate.add(lock);
-    this.dyn.manorGate = { mesh: gate, col: this.box(L.manorGate.x, cz1, 2.2, 0.2, 0, 3.5), y0: gate.position.y, lock };
+    this.dyn.manorGate = { mesh: gate, col: this.door(this.box(L.manorGate.x, cz1, 2.2, 0.2, 0, 3.5), (b) => { b.x = gate.position.x; }), y0: gate.position.y, lock };
     // courtyard: a dry fountain in the middle and statues
     const fx = c.x, fz = (cz0 + cz1) / 2 + 1, fy = ground(fx, fz);
     B.add(new THREE.CylinderGeometry(2.4, 2.6, 0.7, 20, 1, true), M.stone, mat(fx, fy + 0.35, fz)); B.add(new THREE.CylinderGeometry(2.2, 2.2, 0.7, 20, 1, true), M.stone, mat(fx, fy + 0.35, fz, 0, PI));
@@ -949,7 +1019,7 @@ export class World {
     const door = new THREE.Group(); door.position.set(0, ground(0, z), z); this.scene.add(door);
     const slab = new THREE.Mesh(boxUV(new THREE.BoxGeometry(6.6, 6.5, 0.5), 6.6, 6.5, 0.5, 2), M.dark); slab.position.y = 3.25; slab.castShadow = true; door.add(slab);
     const eye = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshStandardMaterial({ map: symbolTexture('eye', '#d86cff'), transparent: true, emissive: 0xb040ff, emissiveMap: symbolTexture('eye', '#d86cff'), emissiveIntensity: 2 })); eye.position.set(0, 3.6, 0.27); door.add(eye);
-    this.dyn.spireGate = { mesh: door, col: this.box(0, z, 3.3, 0.4, 0, 6.5), y0: door.position.y };
+    const sy0 = door.position.y; this.dyn.spireGate = { mesh: door, col: this.door(this.box(0, z, 3.3, 0.4, 0, 6.5), (b) => { b.on = door.position.y > sy0 - 5.9; }), y0: sy0 };
     this.pointLight(0, ground(0, z) + 4, z + 3, 0xb050ff, 10, 12, 0.1);
     // the arena: a ring of broken standing stones
     const a = L.arena;
@@ -982,6 +1052,63 @@ export class World {
     for (const s of [-1, 1]) { const l = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.25, 4, 6), red); l.position.set(s * 0.08, 0.2, 0); g.add(l); }
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     return g;
+  }
+  // ---------- jars ----------
+  // Clay jars stand by doors, round the backs of houses and in the corners of rooms. jarSpots finds every
+  // place one could go; fillJars picks which of them hold a jar this time, from a seed.
+  jarSpots() {
+    const spots = [], add = (x, z, y, rich) => {
+      for (const b of this.boxes) { const dx = x - b.x, dz = z - b.z, lx = Math.abs(dx * b.c - dz * b.s) - b.hw, lz = Math.abs(dx * b.s + dz * b.c) - b.hd; if (lx < 0.2 && lz < 0.2) return; }
+      for (const c of this.circles) if (Math.hypot(x - c.x, z - c.z) < c.r + 0.25) return;
+      spots.push({ x, z, y: y != null ? y : ground(x, z) - 0.03, rich });
+    };
+    const at = (o, lx, lz) => [o.x + lx * Math.cos(o.rot) + lz * Math.sin(o.rot), o.z - lx * Math.sin(o.rot) + lz * Math.cos(o.rot)];
+    // outside each house: either side of the door, and at the corners
+    for (const h of this.houses) for (const s of [-1, 1]) {
+      for (const [lx, lz] of [[s * (h.w / 2 - 0.5), h.d / 2 + 0.42], [s * (h.w / 2 - 1.05), h.d / 2 + 0.46], [s * (h.w / 2 + 0.42), h.d / 2 - 0.8], [s * (h.w / 2 - 0.7), -h.d / 2 - 0.45]]) add(...at(h, lx, lz));
+    }
+    // indoors: the corners of the mill, chapel, crypt and shed
+    const room = (c, w, d, rot, y, list) => { for (const [lx, lz] of list) add(...at({ x: c.x, z: c.z, rot }, lx, lz), y, true); };
+    const fy = (c) => ground(c.x, c.z) - 0.02;
+    room(L.mill, 8, 8, -PI / 2, fy(L.mill), [[-3.2, 3.2], [3.2, 3.2], [-3.2, 2.6], [3.2, -3.1], [0.6, -3.2]]);
+    room(L.chapel, 10, 18, 0, fy(L.chapel), [[-4.3, 8.2], [4.3, 8.2], [-4.3, 7.6], [4.3, 7.6], [-4.3, -8.3], [4.3, -8.3], [-3.7, -8.3], [3.7, -8.3]]);
+    room(L.crypt, 4.6, 5, 0, fy(L.crypt), [[-1.7, 1.8], [1.7, 1.8], [-1.7, -1.9], [1.7, -1.9], [-1.75, 1.25]]);
+    room(L.shed, 6, 5, PI, fy(L.shed), [[-2.4, 1.6], [2.4, 1.6], [-2.4, 1.0], [2.4, -1.9]]);
+    // the hut, the gate towers, the manor yard and round the Spire's standing stones
+    for (const [x, z] of [[L.hut.x + 1.9, L.hut.z - 0.6], [L.hut.x - 1.7, L.hut.z + 0.3], [-6, 60.9], [6, 60.9], [-6.6, 60.9], [6.6, 60.9]]) add(x, z);
+    for (const s of [-1, 1]) for (const dz of [-1.3, -1.9, -14]) add(L.manor.x + s * 14.1, L.manorGate.z + dz, null, true);
+    for (let i = 0; i < 6; i++) { const a = -PI + i / 5 * PI * 1.0 + 0.1; add(L.arena.x + Math.cos(a) * 17.4, L.arena.z - Math.sin(a) * 17.4, null, true); }
+    // how a jar looks: a turned clay pot, a glazed blue one, and a rare gilded one
+    const prof = [[0, 0], [0.15, 0], [0.2, 0.06], [0.25, 0.2], [0.25, 0.32], [0.19, 0.45], [0.115, 0.52], [0.11, 0.57], [0.15, 0.62], [0.13, 0.63], [0.085, 0.57], [0.08, 0.5]].map((p) => new THREE.Vector2(p[0], p[1]));
+    const g = new THREE.LatheGeometry(prof, this.q >= 2 ? 16 : 10), clay = this.M.plaster;
+    const mats = { jar: new THREE.MeshStandardMaterial({ color: 0x9a5030, roughness: 0.85, normalMap: clay.normalMap, side: THREE.DoubleSide }), glazed: new THREE.MeshStandardMaterial({ color: 0x2a5a78, roughness: 0.25, metalness: 0.1, side: THREE.DoubleSide }), gilded: new THREE.MeshStandardMaterial({ color: 0xd9a63a, metalness: 0.9, roughness: 0.3, emissive: 0x3a2404, side: THREE.DoubleSide }) };
+    this.jarMeshes = {};
+    for (const k in mats) { const m = new THREE.InstancedMesh(g, mats[k], k === 'gilded' ? 8 : spots.length); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); this.jarMeshes[k] = m; }
+    this.jars = spots.map((s, id) => ({ ...s, jar: true, id, kind: 'jar', hp: 0, y: s.y + 0.32, y0: s.y, rot: this.rand() * 6, sc: 0.85 + this.rand() * 0.45, col: Object.assign(this.circle(s.x, s.z, 0.24, 0.6), { on: false, y0: s.y }) }));
+    this.crates.push(...this.jars);
+  }
+  // seed: which jars; gone: the ids already smashed; clear: a point to leave empty (Wally must never have one appear on him)
+  fillJars(seed, gone, clear) {
+    const R = rng(seed), dead = new Set(gone); let gold = 3;
+    const order = this.jars.map((j) => [R(), j]).sort((a, b) => a[0] - b[0]);
+    for (const [, j] of order) {
+      const on = R() < (j.rich ? 0.7 : 0.4), k = R();
+      j.kind = on && j.rich && gold > 0 && (gold--, true) ? 'gilded' : k < 0.3 ? 'glazed' : 'jar';
+      j.hp = on && !dead.has(j.id) && !(clear && Math.hypot(j.x - clear.x, j.z - clear.z) < 8) ? 1 : 0;
+      j.col.on = j.hp > 0;
+    }
+    this.jx = null;
+  }
+  // only the jars near the camera are drawn, three draw calls in all
+  drawJars(p) {
+    if (this.jx != null && Math.abs(p.x - this.jx) + Math.abs(p.z - this.jz) < 4) return;
+    this.jx = p.x; this.jz = p.z;
+    const n = { jar: 0, glazed: 0, gilded: 0 };
+    for (const j of this.jars) {
+      if (j.hp <= 0 || Math.hypot(j.x - p.x, j.z - p.z) > 55) continue;
+      this.jarMeshes[j.kind].setMatrixAt(n[j.kind]++, mat(j.x, j.y0, j.z, j.rot, 0, 0, j.sc, j.sc, j.sc));
+    }
+    for (const k in n) { this.jarMeshes[k].count = n[k]; this.jarMeshes[k].instanceMatrix.needsUpdate = true; }
   }
   // ---------- forests ----------
   trees() {
@@ -1016,17 +1143,21 @@ export class World {
     }
     const foliageG = mergeGeometries(layers.map((g) => g.toNonIndexed()));
     const fol = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, normalMap: TEX.bark(128).normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
-    const trunks = new THREE.InstancedMesh(trunkG, this.M.bark, pts.length), crowns = new THREE.InstancedMesh(foliageG, fol, pts.length);
-    trunks.castShadow = crowns.castShadow = true; trunks.receiveShadow = crowns.receiveShadow = true;
-    pts.forEach(([x, z, s, inPlay], i) => {
-      const m = mat(x, ground(x, z) - 0.2, z, R() * PI * 2, (R() - 0.5) * 0.06, (R() - 0.5) * 0.06, s, s * (0.9 + R() * 0.5), s);
-      trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
-      if (inPlay) this.circle(x, z, 0.35 * s, 8);
-    });
-    this.scene.add(trunks); this.scene.add(crowns);
+    // planted in patches, so only the patches in view are drawn; the ones outside the valley cast no shadow
+    const patches = new Map();
+    for (const p of pts) { const k = Math.floor(p[0] / CHUNK) + ',' + Math.floor(p[1] / CHUNK); if (!patches.has(k)) patches.set(k, []); patches.get(k).push(p); }
+    for (const list of patches.values()) {
+      const trunks = new THREE.InstancedMesh(trunkG, this.M.bark, list.length), crowns = new THREE.InstancedMesh(foliageG, fol, list.length), cast = list.some((p) => p[3]);
+      list.forEach(([x, z, s, inPlay], i) => {
+        const m = mat(x, ground(x, z) - 0.2, z, R() * PI * 2, (R() - 0.5) * 0.06, (R() - 0.5) * 0.06, s, s * (0.9 + R() * 0.5), s);
+        trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
+        if (inPlay) this.circle(x, z, 0.35 * s, 8);
+      });
+      for (const m of [trunks, crowns]) { m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; this.scene.add(m); this.chunks.push(chunkOf(m, FAR)); }
+    }
     // a few gnarled dead trees in the village
     for (const [x, z] of [[-30, 50], [28, 52], [-48, -6], [52, -24], [-8, -66], [20, -66], [-26, 60], [40, 8], [-40, 0]]) this.deadTree(x, z, 1 + R() * 0.4);
-    this.B.build(this.scene);
+    this.B.build(this.scene, this.shadows, this.chunks);
   }
   water() {
     const w = TEX.water();
@@ -1076,8 +1207,8 @@ export class World {
     const pts = new THREE.Points(g, m); pts.frustumCulled = false; this.scene.add(pts); this.snowMat = m;
   }
   // per-frame: fire, flicker, water, fog drift, wheel, sky
-  update(dt, t, camPos, px) {
-    for (const L2 of this.lights) L2.l.intensity = L2.base * (1 - L2.flicker + L2.flicker * (0.6 + 0.4 * Math.sin(t * 11 + L2.seed) * Math.sin(t * 7.3 + L2.seed * 2)));
+  update(dt, t, camPos, px, focus) {
+    this.updateLights(t, focus || camPos); this.cull(camPos); this.drawJars(camPos); this.updateDoors();
     if (this.riverTex) this.riverTex.offset.y -= dt * 0.25;
     for (const f of this.fogLayers) { f.position.x = camPos.x; f.position.z = camPos.z; f.position.y = Math.min(ground(camPos.x, camPos.z) + f.userData.h, camPos.y - 0.6); f.material.map.offset.x = (camPos.x / 160 + t * 0.004 * (1 + f.position.y)) * f.material.map.repeat.x; f.material.map.offset.y = (-camPos.z / 160 + t * 0.002) * f.material.map.repeat.y; }
     FOGWIND.x = t; FOGWIND.y = ground(camPos.x, camPos.z);
