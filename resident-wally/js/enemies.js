@@ -283,7 +283,7 @@ export class Enemy {
     const dx = P.x - this.pos.x, dz = P.z - this.pos.z, dist = Math.hypot(dx, dz);
     const want = Math.atan2(dx, dz);
     if (this.state === 'sleep') { this.idleAnim(dt); if (dist < 4) this.state = 'chase'; return; }
-    if (!this.alert && dist < T.aggro * (G.player.sprinting ? 1.3 : G.player.crouch ? 0.5 : 1) * (G.player.light ? 1 : 0.7)) { this.alert = true; G.sfx('growl', this.pos, this.type); }
+    if (!this.alert && dist < T.aggro * (G.player.sprinting ? 1.3 : G.player.crouch ? 0.5 : 1) * (G.player.light || G.day > 0.5 ? 1 : 0.7) * (G.sight || 1)) { this.alert = true; G.sfx('growl', this.pos, this.type); }
     let speed = 0;
     if (this.stagger > 0) { this.stagger -= dt; this.vel.multiplyScalar(Math.pow(0.02, dt)); this.pos.addScaledVector(this.vel, dt); G.collide(this.pos, this.radius); this.animate(dt, 0, 'stagger'); return; }
     if (this.type === 'queen') { this.queenAI(dt, G, dist, want); return; }

@@ -15,9 +15,9 @@ export const MOON_DIR = new THREE.Vector3(-0.45, 0.42, -0.78).normalize();
 const Atmos = {
   defines: { RAYS: 1, AO: 0, DOF: 1, STEPS: 28 },
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, near: { value: 0.08 }, far: { value: 1200 }, res: { value: new THREE.Vector2(1, 1) },
-    moon: { value: new THREE.Vector2(0.5, 0.8) }, moonVis: { value: 0 }, zero: { value: 0 }, aim: { value: 0 }, focus: { value: 8 }, tanFov: { value: 0.6 } },
+    moon: { value: new THREE.Vector2(0.5, 0.8) }, moonVis: { value: 0 }, zero: { value: 0 }, aim: { value: 0 }, focus: { value: 8 }, tanFov: { value: 0.6 }, ray: { value: new THREE.Color(0.4, 0.5, 0.75) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float near, far, moonVis, aim, focus, tanFov, zero; uniform vec2 res, moon; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float near, far, moonVis, aim, focus, tanFov, zero; uniform vec2 res, moon; uniform vec3 ray; varying vec2 vUv;
     // a broken (NaN or infinite) pixel from any shader becomes black here, before bloom could smear it into a box
     vec3 clean(vec3 c){ float s = (c.r + c.g + c.b) * zero; return s == 0.0 ? clamp(c, 0.0, 64000.0) : vec3(0.0); }
     float viewZ(vec2 uv){ float d = texture2D(tDepth, uv).x; return near * far / (far - d * (far - near)); }
@@ -71,7 +71,7 @@ const Atmos = {
         }
         acc /= float(STEPS);
         float fall = exp(-length((vUv - moon) * vec2(res.x / res.y, 1.0)) * 1.2);
-        col += vec3(0.4, 0.5, 0.75) * acc * fall * moonVis * 0.7;
+        col += ray * acc * fall * moonVis * 0.7;
       }
     #endif
       gl_FragColor = vec4(col, 1.0);
@@ -79,9 +79,9 @@ const Atmos = {
 };
 
 const Grade = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, hurt: { value: 0 }, low: { value: 0 }, grain: { value: 0.05 }, ca: { value: 0.0015 }, flash: { value: 0 }, fade: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, aim: { value: 0 }, frost: { value: 0.6 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, hurt: { value: 0 }, low: { value: 0 }, grain: { value: 0.05 }, ca: { value: 0.0015 }, flash: { value: 0 }, fade: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, aim: { value: 0 }, frost: { value: 0.6 }, day: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, hurt, low, grain, ca, flash, fade, aim, frost; uniform vec2 res; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, hurt, low, grain, ca, flash, fade, aim, frost, day; uniform vec2 res; varying vec2 vUv;
     float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time*7.0) * 43758.5453); }
     float hs(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1))) * 15731.743); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
@@ -100,7 +100,7 @@ const Grade = {
       // grade: cool shadows, warm highlights, slightly crushed blacks
       float l = dot(col, vec3(0.299,0.587,0.114));
       vec3 sh = vec3(0.86, 0.98, 1.12), hi = vec3(1.08, 1.0, 0.9);
-      col *= mix(sh, hi, smoothstep(0.05, 0.6, l));
+      col *= mix(mix(sh, hi, smoothstep(0.05, 0.6, l)), vec3(1.02, 1.0, 0.98), day * 0.6);
       col = max(col - 0.012, 0.0) * 1.03;
       col = mix(col, vec3(l), low * 0.6);
       // the frost itself: pale blue, with bright sparkling crystal edges
@@ -108,7 +108,7 @@ const Grade = {
       col = mix(col, vec3(0.55, 0.66, 0.82) * (0.3 + l), fr * 0.42) + vec3(0.5, 0.6, 0.75) * vein * 0.18;
       // vignette, tighter when aiming
       float v = 1.0 - smoothstep(0.25, 0.85 - aim * 0.12, r);
-      col *= mix(0.42, 1.0, v);
+      col *= mix(0.42 + 0.3 * day, 1.0, v);
       // pain
       float edge = smoothstep(0.25, 0.75, r);
       col = mix(col, vec3(0.45, 0.0, 0.0), edge * clamp(hurt + low * (0.35 + 0.15 * sin(time * 5.0)), 0.0, 1.0) * 0.8);

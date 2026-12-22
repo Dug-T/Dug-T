@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
+import { Sky } from './sky.js';
 import { V, halfWidth } from './outlands.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
 import { Wally, makeGun } from './wally.js';
@@ -163,7 +164,7 @@ const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens
 if ('ontouchstart' in window) input.touch = new Touch(document.body);
 // switching between touch and a controller redraws the open menu with the right buttons and hints
 if (input.touch) input.touch.onChange = (on) => { if (on) input.lastDevice = 'touch'; if (MENU) renderMenu(); };
-let world, wally, post;
+let world, wally, post, sky;
 
 // ---------------------------------------------------------------- game state
 const G = {
@@ -180,7 +181,7 @@ async function load() {
   const bar = $('loadbar').firstChild, txt = $('loadtxt');
   const step = async (t, p) => { txt.textContent = t; bar.style.width = p + '%'; await frame(); await frame(); };
   await step('PAINTING THE VILLAGE', 10);
-  world = new World(scene, S.q, renderer);
+  world = new World(scene, S.q, renderer); sky = new Sky(world);
   // the scenery's merged shadow casters are only shown while the shadow maps are being drawn
   const SM = renderer.shadowMap, drawShadows = SM.render;
   SM.render = (...a) => { world.shadows.visible = true; drawShadows.apply(SM, a); world.shadows.visible = false; };
@@ -421,7 +422,7 @@ const Gx = {
   collide: (p, r) => world.collide(p, r),
   ground,
   damagePlayer: (d, from, type) => damagePlayer(d, from, type),
-  sfx: (n, pos, k) => audio.play(n, pos, k),
+  sfx: (n, pos, k) => audio.play(n, pos, k), get day() { return G.day; }, get sight() { return sky.sight; },
   shake: (s, pos) => { const d = pos ? Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) : 0; G.shake = Math.max(G.shake, s * Math.max(0, 1 - d / 20)); },
   queenVolley: (q, ph) => {
     const n = ph === 1 ? 3 : ph === 2 ? 5 : 7;
@@ -923,7 +924,7 @@ function updateParticles(dt) {
   if (G.fireAcc > 0.05) {
     G.fireAcc = 0;
     for (const f of world.flames) {
-      if (Math.abs(f.x - P.pos.x) > 45 || Math.abs(f.z - P.pos.z) > 45) continue;
+      if (f.off || Math.abs(f.x - P.pos.x) > 45 || Math.abs(f.z - P.pos.z) > 45) continue;
       particle('fire', f.x + (Math.random() - 0.5) * 0.3 * f.s, f.y, f.z + (Math.random() - 0.5) * 0.3 * f.s, (Math.random() - 0.5) * 0.3, 1.2 + Math.random(), (Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.3, 0.55 * f.s, -0.5);
       if (Math.random() < (S.q >= 2 ? 0.55 : 0.25)) particle('ember', f.x + (Math.random() - 0.5) * 0.4 * f.s, f.y + 0.3, f.z + (Math.random() - 0.5) * 0.4 * f.s, (Math.random() - 0.5) * 0.8, 1.6 + Math.random() * 2.2, (Math.random() - 0.5) * 0.8, 1.6 + Math.random() * 1.4, 0.045 + Math.random() * 0.04, -0.2);
     }
@@ -1102,9 +1103,19 @@ const jobs = makeJobs({
   add: (k, n) => { add(k, n); log(`${ITEMS[k].icon} ${ITEMS[k].name}${n > 1 ? ' ×' + n : ''}`, '#c8bfa8'); },
   timer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) text($('timer'), String(t)); },
   // is there room for a creature to stand here?
+  ground, weather: (k, hold, now) => sky.set(k, hold, now),
+  // a villager wrapped up against the cold
+  person: (i) => {
+    const g = new THREE.Group(), std = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }), coat = std([0x7a3d2e, 0x3d4a38, 0x35445c][i]), skin = std([0xd9a88a, 0xc99878, 0xa8765a][i]), hat = std([0xc9b48a, 0x2c2a28, 0xb0452e][i]), dark = std(0x24201e);
+    const put = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); };
+    put(new THREE.CylinderGeometry(0.2, 0.33, 0.95, 14), coat, 0, 0.95, 0); put(new THREE.SphereGeometry(0.23, 14, 10), coat, 0, 1.4, 0); put(new THREE.TorusGeometry(0.13, 0.06, 8, 16), hat, 0, 1.53, 0, PI / 2);
+    put(new THREE.SphereGeometry(0.14, 16, 12), skin, 0, 1.68, 0.02); put(new THREE.SphereGeometry(0.155, 16, 10, 0, TAU, 0, PI * 0.5), hat, 0, 1.71, 0); put(new THREE.TorusGeometry(0.145, 0.03, 8, 18), hat, 0, 1.72, 0, PI / 2); put(new THREE.SphereGeometry(0.022, 8, 6), skin, 0, 1.67, 0.165);
+    for (const s of [-1, 1]) { put(new THREE.CapsuleGeometry(0.07, 0.5, 4, 8), coat, s * 0.27, 1.13, 0.05, -0.15, s * 0.16); put(new THREE.SphereGeometry(0.07, 8, 6), dark, s * 0.32, 0.83, 0.1); put(new THREE.CapsuleGeometry(0.085, 0.42, 4, 8), dark, s * 0.11, 0.33, 0); put(new THREE.SphereGeometry(0.016, 6, 5), dark, s * 0.05, 1.7, 0.155); }
+    bake(g); g.visible = false; scene.add(g); return g;
+  },
   clear: (x, z) => { _v.set(x, 0, z); world.collide(_v, 0.7); return Math.hypot(_v.x - x, _v.z - z) < 0.1; },
-  // the Pale Howler: the same beast in white
-  pale: (e) => e.root.traverse((o) => { if (o.isMesh && o.material.color && !(o.material.emissiveIntensity > 1)) { o.material = o.material.clone(); o.material.color.set(0xdfe6ee); } }),
+  // the big ones: the same beast in another colour
+  tint: (e, c) => e.root.traverse((o) => { if (o.isMesh && o.material.color && !(o.material.emissiveIntensity > 1)) { o.material = o.material.clone(); o.material.color.set(c); } }),
 });
 INTER.push(...jobs.inter);
 function nearestInteract() {
@@ -1302,8 +1313,8 @@ function updateCamera(dt) {
   // flashlight from Wally's chest, pointing where you look
   flashlight.position.set(P.pos.x + rx * 0.2, P.pos.y + 1.45, P.pos.z + rz * 0.2);
   flashlight.target.position.copy(flashlight.position).addScaledVector(d, 10);
-  flashlight.intensity = P.light ? 38 : 0;
-  beam.visible = P.light && !P.dead; beam.position.copy(flashlight.position).addScaledVector(d, 0.25); beam.quaternion.setFromUnitVectors(_down, d); beam.material.uniforms.t.value = G.t;
+  flashlight.intensity = P.light ? 38 * (1 - 0.8 * (G.day || 0)) : 0;
+  beam.visible = P.light && !P.dead && !(G.day > 0.4); beam.position.copy(flashlight.position).addScaledVector(d, 0.25); beam.quaternion.setFromUnitVectors(_down, d); beam.material.uniforms.t.value = G.t;
   world.followShadow(P.pos);
   fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14;
   // the title's spotlight becomes the wrecked car's headlights once the game starts
@@ -1319,6 +1330,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const ecg = $('ecg').getContext('2d'); let ecgX = 0; const ecgBuf = new Float32Array(230);
 const HUD = { hp: $('hpbar').firstChild, stam: $('stam').firstChild, wname: $('wname'), ammo: $('ammo'), wcond: $('wcond'), wcondBar: $('wcond').firstChild };
 function updateHUD(dt) {
+  const light = G.day > 0.4; if (light !== HUD.light) { HUD.light = light; $('hud').classList.toggle('day', light); }
   const hpk = P.hp / P.maxHp;
   const col = hpk > 0.6 ? '#6fd07a' : hpk > 0.3 ? '#e0b040' : '#e03030';
   css(HUD.hp, 'width', r1(hpk * 100) + '%'); css(HUD.hp, 'background', col);
@@ -1860,13 +1872,16 @@ function tick(dt) {
   G.fade = Math.max(0, (G.fade || 0) - dt * 0.7);
   G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
   if (G.cine) G.cine(camera, G.t, dt); // a scripted camera (trailer recording)
+  // day comes up over the Vale as Wally walks south from the toll gate; Grimhollow keeps its night
+  G.day = G.flags.day && G.mode !== 'title' ? THREE.MathUtils.smoothstep(camera.position.z, 100, 136) : 0;
+  sky.update(dt, G.day, post, audio, G.mode === 'play', (t) => log(t, '#a9c4e0'));
   world.update(dt, G.t, camera.position, renderer.getPixelRatio(), G.mode === 'title' ? wally.root.position : P.pos);
   // The two shadow maps take turns, one a frame: each is still redrawn 30 times a second at 60 fps.
   const odd = (G.frame = (G.frame || 0) + 1) & 1, first = G.frame < 4;
   world.moon.shadow.autoUpdate = flashlight.shadow.autoUpdate = false;
   if (odd || first) world.moon.shadow.needsUpdate = true;
   if (first || !odd && flashlight.intensity > 0) flashlight.shadow.needsUpdate = true;
-  post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0, focus: G.focus || 12, frost: G.mode === 'title' ? 0.45 : 0.6 });
+  post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0, focus: G.focus || 12, frost: G.mode === 'title' ? 0.45 : lerp(0.6, 0.35, G.day || 0), rays: sky.rays });
 }
 // what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
 // G.hotEnemy: a shot now would hit (red crosshair). G.assistEnemy: close to one (controller aim slows down).
@@ -1942,5 +1957,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
