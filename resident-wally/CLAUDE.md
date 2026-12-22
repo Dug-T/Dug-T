@@ -20,3 +20,4 @@
 - Doors and gates: register the collider with `this.door(col, follow)` so it moves with the mesh. Never just switch a collider off when a door starts to open.
 - In `updateHUD`, write to the page only through `css()`, `text()` and `html()`, which skip writes that change nothing.
 - Weapons: data in `WEAPONS`, `WEAR`, `WORDER`, `START_AMMO`, `WDESC`, `RECIPES`, `SHOP` and `repairPrice` in `js/main.js`, the model in `makeGun` in `js/wally.js`, the sound in `js/audio.js`, the key in `js/input.js`. Condition is `G.cond` (saved). Jars: `World.jarSpots` / `fillJars`; smashed ones are saved in `G.flags.jars`.
+- Spoken lines are English only for now (other languages are planned for later). Pick voices with `englishVoice()` in `js/audio.js` and always set the utterance's `lang`, or the device reads them in its own language.

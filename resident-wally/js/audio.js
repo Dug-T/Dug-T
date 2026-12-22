@@ -1,5 +1,16 @@
 // All sound is synthesised live with Web Audio: wind, a dread drone that swells in fights, boss drums,
 // gunshots with a reverb tail, snow footsteps, growls, bells, chimes and Wally's heartbeat.
+// Picks one of the device's English voices: a favourite by name, else British, else any English one. Goes by
+// the voice's language code, never its name ("UK" would also match uk-UA, Ukrainian).
+const MEN = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft Ryan', 'Microsoft David', 'Arthur', 'Aaron', 'Gordon', 'Ralph', 'Fred'];
+const WOMEN = ['Google UK English Female', 'Microsoft Hazel', 'Microsoft Susan', 'Microsoft Sonia', 'Kate', 'Serena', 'Martha', 'Moira', 'Fiona', 'Karen', 'Samantha', 'Microsoft Zira'];
+const NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox/;
+export function englishVoice(names) {
+  const vs = speechSynthesis.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang) && !NOVELTY.test(v.name));
+  for (const n of names) { const v = vs.find((v) => v.name.includes(n)); if (v) return v; }
+  return vs.find((v) => /^en[-_]GB/i.test(v.lang)) || vs[0] || null;
+}
+
 export class Audio {
   constructor() { this.ctx = null; this.vol = { master: 0.9, music: 0.7, sfx: 1 }; this.tension = 0; this.boss = 0; this.listener = { x: 0, z: 0, yaw: 0 }; }
   start() {
@@ -162,12 +173,9 @@ export class Audio {
     try {
       if (!window.speechSynthesis) return;
       // no cancel() first: in Chrome a speak() straight after cancel() can be dropped silently
-      const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-      // deep male voices first, where the device has them
-      const pick = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft David', 'Ralph', 'Fred', 'Arthur', 'Aaron', 'Gordon', 'Male'];
-      let voice = null; for (const name of pick) { voice = vs.find((v) => v.name.includes(name)); if (voice) break; }
+      const voice = englishVoice(MEN); // deep male voices first, where the device has them
       for (const [w, rate] of [['Resident...', 0.62], ['Wally.', 0.5]]) {
-        const u = new SpeechSynthesisUtterance(w); u.lang = voice ? voice.lang : 'en-GB'; u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
+        const u = new SpeechSynthesisUtterance(w); u.lang = voice ? voice.lang.replace('_', '-') : 'en-GB'; u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
         if (voice) u.voice = voice;
         speechSynthesis.speak(u);
       }
@@ -202,8 +210,10 @@ export class Audio {
       else if (who === 'queen') { u.pitch = 0.3; u.rate = 0.8; }
       else if (who === 'wally') { u.pitch = 1.0; u.rate = 1.05; }
       else if (who === 'pip') { u.pitch = 1.8; u.rate = 1.1; }
-      const vs = speechSynthesis.getVoices().filter((v) => /en[-_]GB|en-gb|Scot|UK/i.test(v.lang + v.name));
-      if (vs.length) u.voice = vs[who === 'queen' || who === 'mags' ? 0 : vs.length - 1];
+      // always English, whatever language the device is set to
+      const voice = englishVoice(who === 'queen' || who === 'mags' ? WOMEN : MEN);
+      if (!voice && speechSynthesis.getVoices().length) return; // no English voice here: the subtitles carry the line
+      u.lang = voice ? voice.lang.replace('_', '-') : 'en-GB'; if (voice) u.voice = voice;
       speechSynthesis.speak(u);
     } catch (e) {}
   }
