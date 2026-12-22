@@ -3,6 +3,7 @@
 // stubble, and a blue cape. Every joint is a Group so he can walk, aim, stab, flinch and fall.
 import * as THREE from 'three';
 import { TEX, emblemTexture } from './textures.js';
+import { bake } from './enemies.js';
 
 function cap(r, len, mat, seg = 12) {
   const g = new THREE.CapsuleGeometry(r, len, 6, seg);
@@ -21,7 +22,7 @@ export function wallyMaterials(q) {
   const stubble = new THREE.MeshStandardMaterial({ color: 0xa88566, roughness: 1, transparent: true, opacity: 0.7 });
   const mask = new THREE.MeshPhysicalMaterial({ color: 0x1d5fd8, roughness: 0.5, sheen: 0.9, sheenColor: new THREE.Color(0x9cc4ff) });
   const frames = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 });
-  const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, transmission: 0.9, transparent: true, opacity: 0.35, thickness: 0.002 });
+  const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.3, depthWrite: false }); // no transmission: it makes three.js draw the whole scene twice a frame
   const white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8 });
   const boot = new THREE.MeshPhysicalMaterial({ color: 0x14306e, roughness: 0.35, clearcoat: 0.6 });
   const lips = new THREE.MeshStandardMaterial({ color: 0xc06a62, roughness: 0.6 });
@@ -160,6 +161,10 @@ export class Wally {
         const tip = new THREE.Group(); tip.position.y = -len - 0.006; tip.rotation.x = 0.8; f.add(tip);
         const tm = mesh(new THREE.CapsuleGeometry(0.009, len * 0.6, 4, 8), M.skin); tm.position.y = -len * 0.35; tip.add(tm);
       }
+      // the fingers never bend, so their pieces move into the hand itself, where bake() can merge them
+      hand.updateMatrixWorld(true);
+      const loose = []; hand.traverse((o) => { if (o.isMesh && o.parent !== hand) loose.push(o); });
+      for (const o of loose) hand.attach(o);
       return { sh, el, hand };
     });
     // cape: hangs from the shoulders, its cloth waved in update()
@@ -177,6 +182,8 @@ export class Wally {
     this.weapon = null;
     this.phase = 0; this.t = 0; this.dead = 0; this.hurt = 0; this.swing = 0; this.recoil = 0; this.reload = 0;
     root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+    // ~105 pieces become ~30 draw calls (the waving cape stays as it is)
+    bake(root, new Set([co, ci]));
   }
   setWeapon(name) { for (const k in this.guns) this.guns[k].visible = k === name; this.weapon = name; }
   muzzleWorld(out) { const g = this.guns[this.weapon]; if (!g) return out.set(0, 0, 0); return g.localToWorld(out.copy(g.userData.muzzle)); }

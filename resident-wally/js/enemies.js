@@ -6,6 +6,34 @@
 //  Hollow Queen - the floating witch of the Spire, final boss, in three phases
 import * as THREE from 'three';
 import { TEX, glowTexture } from './textures.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// A creature is built from ~30 primitives, and each one costs a draw call in the picture and in
+// every shadow map, so a handful of enemies more than doubled the frame's work. Pieces that hang
+// off the same joint and share a material never move apart, so they are merged into one mesh per
+// joint and material. Animated pieces (jaw, heart, gown) are kept separate.
+export function bake(root, keep = new Set()) {
+  const parents = []; root.traverse((o) => { if (o.children.length) parents.push(o); });
+  for (const p of parents) {
+    const sets = new Map();
+    for (const c of p.children) {
+      if (!c.isMesh || c.children.length || keep.has(c) || !c.visible || !c.geometry.index) continue;
+      const k = c.material.uuid + (c.castShadow ? '+' : '-');
+      if (!sets.has(k)) sets.set(k, []); sets.get(k).push(c);
+    }
+    for (const list of sets.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map((c) => { c.updateMatrix(); return c.geometry.clone().applyMatrix4(c.matrix); });
+      const g = mergeGeometries(geos, false); for (const x of geos) x.dispose();
+      if (!g) continue;
+      const m = new THREE.Mesh(g, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.frustumCulled = list[0].frustumCulled;
+      for (const c of list) p.remove(c);
+      p.add(m);
+    }
+  }
+}
+// free an enemy's own geometry when it leaves the scene (materials are shared and stay)
+export function disposeEnemy(e) { e.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
 
 const V = new THREE.Vector3();
 function mesh(g, m, sh = true) { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; return o; }
@@ -175,6 +203,7 @@ export class Enemy {
     this.id = nextId++; this.type = type; this.T = T;
     const r = Math.random;
     this.rig = type === 'hollowed' ? buildHollowed(M, r) : type === 'howler' ? buildHowler(M) : type === 'brute' ? buildBrute(M) : type === 'baron' ? buildBaron(M) : buildQueen(M);
+    bake(this.rig.root, new Set([this.rig.jaw, this.rig.heart, this.rig.gown].filter(Boolean)));
     this.root = this.rig.root; this.root.userData.enemy = this;
     this.pos = this.root.position;
     const diff = opts.diff || 1;

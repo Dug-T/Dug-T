@@ -135,6 +135,39 @@ export class Audio {
     this.hb = (this.hb || 0) - dt;
     if (hp < 0.35 && this.hb <= 0) { this.hb = 0.5 + hp * 1.5; const C = this.ctx, t = C.currentTime; for (const d of [0, 0.16]) { const o = C.createOscillator(), g = C.createGain(); o.frequency.setValueAtTime(70, t + d); o.frequency.exponentialRampToValueAtTime(35, t + d + 0.12); g.gain.setValueAtTime(0.5 * (1 - hp), t + d); g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.15); o.connect(g); g.connect(this.master); o.start(t + d); o.stop(t + d + 0.2); } }
   }
+  // the title announcement: a deep, slow "Resident... Wally" over a boom, a rising rush and a low
+  // drone. The voice is the device's own speech voice, pitched right down.
+  announce(speak) {
+    const C = this.ctx; if (!C) return;
+    const t = C.currentTime + 0.05, out = this.sfxBus;
+    const env = (g, a, peak, hold, rel) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel); };
+    // boom
+    const b = C.createOscillator(), bg = C.createGain(); b.frequency.setValueAtTime(62, t); b.frequency.exponentialRampToValueAtTime(26, t + 2.6);
+    env(bg, 0.02, 0.9, 0.1, 3); b.connect(bg); bg.connect(out); bg.connect(this.verb); b.start(t); b.stop(t + 3.4);
+    // rush of wind rising up to the words
+    const n = this.noise(3.2), bp = C.createBiquadFilter(), ng = C.createGain(); bp.type = 'bandpass'; bp.Q.value = 2;
+    bp.frequency.setValueAtTime(250, t); bp.frequency.exponentialRampToValueAtTime(1800, t + 1.1); bp.frequency.exponentialRampToValueAtTime(300, t + 3);
+    env(ng, 0.9, 0.22, 0.2, 2); n.connect(bp); bp.connect(ng); ng.connect(this.verb); ng.connect(out);
+    // a low, clashing drone and a thin, high whine
+    const lp = C.createBiquadFilter(), dg = C.createGain(); lp.type = 'lowpass'; lp.frequency.value = 420; env(dg, 0.6, 0.14, 1.4, 2.6); lp.connect(dg); dg.connect(out); dg.connect(this.verb);
+    for (const f of [36.7, 38.9, 55, 77.8]) { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 5); }
+    const wg = C.createGain(); env(wg, 1.2, 0.025, 0.8, 2); wg.connect(this.verb);
+    for (const f of [1760, 1865]) { const o = C.createOscillator(); o.frequency.value = f; o.connect(wg); o.start(t); o.stop(t + 4.5); }
+    if (!speak) return;
+    try {
+      if (!window.speechSynthesis) return;
+      speechSynthesis.cancel();
+      const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+      // deep male voices first, where the device has them
+      const pick = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft David', 'Ralph', 'Fred', 'Arthur', 'Aaron', 'Gordon', 'Male'];
+      let voice = null; for (const name of pick) { voice = vs.find((v) => v.name.includes(name)); if (voice) break; }
+      for (const [w, rate] of [['Resident...', 0.62], ['Wally.', 0.5]]) {
+        const u = new SpeechSynthesisUtterance(w); u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
+        if (voice) u.voice = voice; else if (vs.length) u.voice = vs[0];
+        speechSynthesis.speak(u);
+      }
+    } catch (e) {}
+  }
   // spoken lines for Old Mags and the Queen, if the browser has voices
   say(text, who) {
     try {
