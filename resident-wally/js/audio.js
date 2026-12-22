@@ -20,9 +20,10 @@ export class Audio {
     this.build();
   }
   build() {
-    this.timers = []; this.stall = 0; this.bad = 0; this.at = -1;
+    this.timers = []; this.stall = 0; this.lost = 0; this.seen = { t: -1, at: performance.now() }; this.bad = 0; this.at = -1;
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = C.createGain(); this.master.gain.value = this.vol.master;
+    C.onstatechange = () => { if (this.ctx === C && C.state !== 'running') this.regain(); };
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(C.destination);
     this.probe = C.createAnalyser(); this.probe.fftSize = 32; this.probeBuf = new Float32Array(32); comp.connect(this.probe);
@@ -38,13 +39,32 @@ export class Audio {
   // app) and don't always give it back. Every press comes here, and so does the check below.
   wake(pressed) {
     const C = this.ctx; if (!C || this.hold || document.hidden) return;
-    if (C.state === 'closed' || (pressed && this.stall >= 3)) { this.rebuild(); return; }
+    if (C.state === 'closed' || (pressed && (this.stall >= 3 || (this.lost && performance.now() - this.lost > 1200 && !this.talking())))) { this.rebuild(); return; }
     if (C.state !== 'running') C.resume().catch(() => {});
   }
   rebuild() {
     const old = this.ctx; for (const t of this.timers) { clearInterval(t); clearTimeout(t); }
     try { if (old.state !== 'closed') old.close().catch(() => {}); } catch (e) {}
     this.build(); if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+  talking() { try { return !!window.speechSynthesis && speechSynthesis.speaking; } catch (e) { return false; } }
+  // Phones take the page's sound away while the device's own voice speaks. From the first word until a
+  // few seconds after the last, look twenty times a second and take it back the moment it is allowed.
+  mind(u) {
+    const soon = () => { this.mindUntil = performance.now() + 4000; this.regain(); };
+    u.onstart = u.onend = u.onerror = soon; this.mindUntil = performance.now() + 4000;
+    if (!this.minder) this.minder = setInterval(() => {
+      if (!this.talking() && performance.now() > this.mindUntil) { clearInterval(this.minder); this.minder = null; return; }
+      this.regain();
+    }, 50);
+  }
+  regain() {
+    const C = this.ctx, now = performance.now(); if (!C || this.hold || document.hidden) return;
+    if (C.state !== 'running') { this.lost = this.lost || now; this.seen.at = now; this.wake(false); return; }
+    this.lost = 0;
+    // says it is running, but its clock has stopped: a quick off and on sets it going again
+    if (C.currentTime !== this.seen.t) { this.seen.t = C.currentTime; this.seen.at = now; }
+    else if (now - this.seen.at > 400) { this.seen.at = now; C.suspend().then(() => C.resume()).catch(() => {}); }
   }
   // once a second: is the sound still running, its clock still moving, and its output still real numbers?
   check() {
@@ -206,7 +226,7 @@ export class Audio {
       for (const [w, rate] of [['Resident...', 0.62], ['Wally.', 0.5]]) {
         const u = new SpeechSynthesisUtterance(w); u.lang = voice ? voice.lang.replace('_', '-') : 'en-GB'; u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
         if (voice) u.voice = voice;
-        speechSynthesis.speak(u);
+        this.mind(u); speechSynthesis.speak(u);
       }
       if (speechSynthesis.paused) speechSynthesis.resume();
     } catch (e) {}
@@ -243,7 +263,7 @@ export class Audio {
       const voice = englishVoice(who === 'queen' || who === 'mags' ? WOMEN : MEN);
       if (!voice && speechSynthesis.getVoices().length) return; // no English voice here: the subtitles carry the line
       u.lang = voice ? voice.lang.replace('_', '-') : 'en-GB'; if (voice) u.voice = voice;
-      speechSynthesis.speak(u);
+      this.mind(u); speechSynthesis.speak(u);
     } catch (e) {}
   }
 }
