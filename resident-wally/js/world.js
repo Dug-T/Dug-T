@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bake } from './enemies.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX, glowTexture, smokeTexture, fogTexture, windowTexture, symbolTexture, engravedTexture, rng } from './textures.js';
+import { buildVale, valeJars, valeGround, valeBusy, halfWidth, VALE, VALE_PATHS } from './outlands.js';
 
 const PI = Math.PI;
 
@@ -65,13 +66,14 @@ export function ground(x, z) {
   let h = Math.sin(x * 0.045) * Math.cos(z * 0.05) * 0.9 + Math.sin(x * 0.11 + z * 0.07) * 0.35 + Math.cos(x * 0.21 - z * 0.17) * 0.12;
   const dsq = Math.hypot(x - L.square.x, z - L.square.z);
   h *= 0.25 + 0.75 * smooth(14, 26, dsq);
+  if (z > 108) h = valeGround(x, z, h);
   // flat pads under the big buildings and the boss arenas
   for (const p of PADS) { const d = Math.max(Math.abs(x - p[0]) - p[2], Math.abs(z - p[1]) - p[3]); h *= smooth(0, 4, d) * 0.9 + 0.1; }
   // river bed
-  if (x > 62) h -= smooth(62, 66, x) * (1 - smooth(74, 78, x)) * 1.6;
+  if (x > 62 && z < 104) h -= smooth(62, 66, x) * (1 - smooth(74, 78, x)) * 1.6 * (1 - smooth(90, 104, z));
   // mountains outside the bounds
   let out = 0;
-  if (z > 62) { out = Math.max(Math.abs(x) - 24, z - 103); }
+  if (z > 62) { out = Math.max(Math.abs(x) - halfWidth(z), z - 331); }
   else if (z < -75) { out = Math.max(Math.abs(x) - 28, -124 - z); }
   else { out = Math.max(-74 - x, x - 78, -1e9); }
   if (out > 0) h += Math.pow(out, 1.25) * 0.55 + Math.sin(x * 0.3) * Math.cos(z * 0.27) * Math.min(out, 10) * 0.35;
@@ -81,7 +83,7 @@ const PADS = [[0, 15, 14, 14], [57, 4, 6, 6], [-30, -44, 7, 10], [38, -46, 15, 1
 
 // ---------- helpers ----------
 // scale a BoxGeometry's UVs so textures tile at real-world size
-function boxUV(g, w, h, d, tile) {
+export function boxUV(g, w, h, d, tile) {
   const uv = g.attributes.uv;
   const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / tile, uv.getY(i) * dims[f][1] / tile); }
@@ -164,9 +166,9 @@ export function beamMaterial(color, strength) {
 }
 
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(1, 1, 1), P3 = new THREE.Vector3();
-function mat(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) { E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); P3.set(x, y, z); S.set(sx, sy, sz); return M4.clone().compose(P3, Q, S); }
+export function mat(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) { E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); P3.set(x, y, z); S.set(sx, sy, sz); return M4.clone().compose(P3, Q, S); }
 // a child transform inside a rotated building
-function local(base, x, y, z, ry = 0, rx = 0, rz = 0) { return base.clone().multiply(mat(x, y, z, ry, rx, rz)); }
+export function local(base, x, y, z, ry = 0, rx = 0, rz = 0) { return base.clone().multiply(mat(x, y, z, ry, rx, rz)); }
 
 export class World {
   constructor(scene, q, renderer) {
@@ -186,6 +188,7 @@ export class World {
       planks: std({ ...withRep(planks) }),
       roof: std({ ...withRep(roof), normalScale: new THREE.Vector2(1.4, 1.4) }),
       metal: std({ ...withRep(metal), metalness: 0.7 }),
+      rock: std({ color: 0x565a62, roughness: 0.95, normalMap: T('snow').normalMap, normalScale: new THREE.Vector2(1.6, 1.6), flatShading: true }),
       iron: std({ color: 0x1c1c20, metalness: 0.8, roughness: 0.5 }),
       bark: std({ ...withRep(bark) }),
       snowcap: std({ color: 0xe6edf5, roughness: 0.7, normalMap: T('snow').normalMap }),
@@ -198,7 +201,7 @@ export class World {
       blood: std({ color: 0x3a0606, roughness: 0.3 }),
       ice: new THREE.MeshPhysicalMaterial({ color: 0xcfe4ff, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.85, depthWrite: false }),
     };
-    for (const k of ['stone', 'dark', 'marble', 'timber', 'planks', 'roof', 'metal', 'iron', 'bark']) snowy(this.M[k]);
+    for (const k of ['rock', 'stone', 'dark', 'marble', 'timber', 'planks', 'roof', 'metal', 'iron', 'bark']) snowy(this.M[k]);
     this.M.winLit.userData.noShadow = true; this.M.ice.userData.small = this.M.ice.userData.noShadow = this.M.cobble.userData.noShadow = true;
     const B = this.B = new Batcher();
     this.rand = rng(1234);
@@ -244,7 +247,9 @@ export class World {
       const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r;
       if (d < m && d > 1e-5) { p.x += (dx / d) * (m - d); p.z += (dz / d) * (m - d); }
     }
-    p.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, p.x)); p.z = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, p.z));
+    // the edge of the map: the village, the woods road, then the Lower Vale
+    if (p.z > 63) { const w = p.z > 106.4 ? halfWidth(p.z) - 3 : 28; p.x = Math.max(-w, Math.min(w, p.x)); p.z = Math.min(VALE.z1, p.z); }
+    else { p.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, p.x)); p.z = Math.max(BOUNDS.z0, p.z); }
   }
   pushBox(p, r, b) {
     if (!b.on) return;
@@ -294,7 +299,7 @@ export class World {
       if (t > 0 && t < best) { const y = o.y + d.y * t; if (y > c.y0 && y < c.y0 + c.h + 1) best = t; }
     }
     // ground: march (never needed while the ray is above the tallest hill inside the valley and rising)
-    for (let t = 0.5; t < best; t += 0.5) { const y = o.y + d.y * t; if (d.y >= 0 && y > 3) break; if (y < ground(o.x + d.x * t, o.z + d.z * t)) { best = t - 0.25; break; } }
+    for (let t = 0.5; t < best; t += 0.5) { const y = o.y + d.y * t; if (d.y >= 0 && y > 11) break; if (y < ground(o.x + d.x * t, o.z + d.z * t)) { best = t - 0.25; break; } }
     return best;
   }
 
@@ -335,13 +340,15 @@ export class World {
     const sky = new THREE.Mesh(g, m); sky.renderOrder = -1; sky.frustumCulled = false; this.scene.add(sky); this.skyMesh = sky;
   }
   terrain(dirt) {
-    const size = 420, seg = this.q >= 2 ? 210 : 120;
-    const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-PI / 2); g.translate(-6, 0, -10);
-    const pos = g.attributes.position, blend = new Float32Array(pos.count);
+    const size = 420, step = this.q >= 2 ? 2 : 3.5;
+    // two sheets, the village and the Lower Vale, so the camera only draws the one it can see
+    const sheet = (z0, z1) => {
+    const g = new THREE.PlaneGeometry(size, z1 - z0, size / step, (z1 - z0) / step); g.rotateX(-PI / 2); g.translate(-6, 0, (z0 + z1) / 2);
+    const pos = g.attributes.position, uv = g.attributes.uv, blend = new Float32Array(pos.count);
     const paths = PATHS;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, ground(x, z));
+      pos.setY(i, ground(x, z)); uv.setXY(i, x / size, -z / size);
       // dirt where feet and carts have worn through the snow
       let d = 1e9;
       for (const p of paths) for (let k = 0; k < p.length - 1; k++) d = Math.min(d, segDist(x, z, p[k], p[k + 1]));
@@ -352,6 +359,9 @@ export class World {
     }
     g.setAttribute('blend', new THREE.BufferAttribute(blend, 1));
     g.computeVertexNormals();
+    // where the sheets meet, both take the land's true slope, so there is no seam in the light
+    const nm = g.attributes.normal; for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i); if (Math.abs(z - 106) > 0.01) continue; P3.set(ground(x - step, z) - ground(x + step, z), 2 * step, ground(x, z - step) - ground(x, z + step)).normalize(); nm.setXYZ(i, P3.x, P3.y, P3.z); }
+    return g; };
     const snow = TEX.snow(this.ts);
     for (const t of [snow.map, snow.normalMap, snow.roughnessMap, dirt.map, dirt.normalMap]) t.repeat.set(1, 1);
     const m = new THREE.MeshStandardMaterial({ map: snow.map, normalMap: snow.normalMap, roughnessMap: snow.roughnessMap, normalScale: new THREE.Vector2(0.8, 0.8) });
@@ -381,7 +391,8 @@ export class World {
           reflectedLight.directSpecular += glint * (reflectedLight.directDiffuse * 9.0 + vec3(0.012, 0.014, 0.02));`);
     };
     // the tbn matrix only exists when the shader thinks it has tangents from uv; normalMap guarantees it
-    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; this.scene.add(mesh); this.terrainMesh = mesh;
+    this.sheets = [];
+    for (const [z0, z1] of [[-223, 106], [106, 435]]) { const mesh = new THREE.Mesh(sheet(z0, z1), m); mesh.receiveShadow = true; this.scene.add(mesh); this.sheets.push(mesh); }
   }
   lighting() {
     const s = this.scene;
@@ -448,7 +459,10 @@ export class World {
   cull(p) {
     if (this.cx != null && Math.abs(p.x - this.cx) + Math.abs(p.z - this.cz) < 2) return;
     this.cx = p.x; this.cz = p.z;
-    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < c.far;
+    // the toll gate and the hills beside it stand between the village and the Vale, so each side hides sooner from the other
+    const south = p.z > 106;
+    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < ((c.z > 106) === south || c.far > 300 ? c.far : 55);
+    this.sheets[0].visible = p.z < 200; this.sheets[1].visible = p.z > 15;
   }
   glow(x, y, z, color, size, opacity = 1) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity, fog: true }));
@@ -597,6 +611,7 @@ export class World {
       else this.stump(x, z);
     }
     for (const [x, z] of [[-3, 50], [-5, 36], [-6, -12], [8, -40], [-30, 12], [30, 14], [-24, -24], [24, -22], [50, 22], [-52, 26]]) this.lantern(x, z, true);
+    buildVale(this); // last, so the village keeps the layout it has always had
   }
   blocked(x, z, pad, zones = true) {
     for (const b of this.boxes) { const dx = x - b.x, dz = z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c; if (Math.abs(lx) < b.hw + pad && Math.abs(lz) < b.hd + pad) return true; }
@@ -1078,6 +1093,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     for (const [x, z] of [[L.hut.x + 1.9, L.hut.z - 0.6], [L.hut.x - 1.7, L.hut.z + 0.3], [-6, 60.9], [6, 60.9], [-6.6, 60.9], [6.6, 60.9]]) add(x, z);
     for (const s of [-1, 1]) for (const dz of [-1.3, -1.9, -14]) add(L.manor.x + s * 14.1, L.manorGate.z + dz, null, true);
     for (let i = 0; i < 6; i++) { const a = -PI + i / 5 * PI * 1.0 + 0.1; add(L.arena.x + Math.cos(a) * 17.4, L.arena.z - Math.sin(a) * 17.4, null, true); }
+    valeJars(add, (c, rot, list) => room(c, 0, 0, rot, fy(c), list));
     // how a jar looks: a turned clay pot, a glazed blue one, and a rare gilded one
     const prof = [[0, 0], [0.15, 0], [0.2, 0.06], [0.25, 0.2], [0.25, 0.32], [0.19, 0.45], [0.115, 0.52], [0.11, 0.57], [0.15, 0.62], [0.13, 0.63], [0.085, 0.57], [0.08, 0.5]].map((p) => new THREE.Vector2(p[0], p[1]));
     const g = new THREE.LatheGeometry(prof, this.q >= 2 ? 16 : 10), clay = this.M.plaster;
@@ -1089,7 +1105,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
   }
   // seed: which jars; gone: the ids already smashed; clear: a point to leave empty (Wally must never have one appear on him)
   fillJars(seed, gone, clear) {
-    const R = rng(seed), dead = new Set(gone); let gold = 3;
+    const R = rng(seed), dead = new Set(gone); let gold = 5;
     const order = this.jars.map((j) => [R(), j]).sort((a, b) => a[0] - b[0]);
     for (const [, j] of order) {
       const on = R() < (j.rich ? 0.7 : 0.4), k = R();
@@ -1115,7 +1131,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     const R = rng(77), pts = [], dead = [];
     const tryAdd = (x, z, village) => {
       if (this.blocked(x, z, 1.5, village)) return; // keep clear of paths and buildings
-      const inPlay = x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1;
+      const inPlay = z > 104 ? Math.abs(x) < halfWidth(z) && z < VALE.z1 : x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0;
       pts.push([x, z, 0.8 + R() * 0.7, inPlay]);
     };
     // sample each region separately: thick woods round the crash, a dense wall outside the valley, a few in the village
@@ -1123,7 +1139,9 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
       for (let i = 0; i < n * 3 && n > 0; i++) {
         const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0);
         if (kind === 'woods') { if (Math.abs(x - 2) < 4.5 && z < 100) continue; if (Math.hypot(x - L.car.x, z - L.car.z) < 5 || Math.hypot(x - L.hut.x, z - L.hut.z) < 6 || Math.hypot(x - 1, z - 66) < 6) continue; const t = PATHS[1]; let td = 1e9; for (let j = 0; j < t.length - 1; j++) td = Math.min(td, segDist(x, z, t[j], t[j + 1])); if (td < 5.5) continue; }
-        if (kind === 'out') { const inWoods = z > 62 && Math.abs(x) < 24, inSpire = z < -75 && z > -126 && Math.abs(x) < 27, inVillage = z <= 62 && z >= -75 && x > -74 && x < 66; if (inWoods || inSpire || inVillage) continue; if (x > 62 && x < 78 && z < 62) continue; }
+        if (kind === 'out') { const inWoods = z > 62 && Math.abs(x) < 24, inSpire = z < -75 && z > -126 && Math.abs(x) < 27, inVillage = z <= 62 && z >= -75 && x > -74 && x < 66; if (inWoods || inSpire || inVillage || z > 104 && Math.abs(x) < halfWidth(z) + 1) continue; if (x > 62 && x < 78 && z < 62) continue; }
+        if (kind === 'vale' && (Math.abs(x) > halfWidth(z) || valeBusy(x, z, 3) || VALE_PATHS.some((t) => t.slice(1).some((b, j) => segDist(x, z, t[j], b) < 4.5)))) continue;
+        if (kind === 'rim' && Math.abs(x) < halfWidth(z) + 1 && z < VALE.z1 + 2) continue;
         const before = pts.length; tryAdd(x, z, kind === 'village'); if (pts.length > before) n--; if (n <= 0) break;
       }
     };
@@ -1131,6 +1149,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     region(380 * k, -24, 24, 62, 104, 'woods');
     region(1200 * k, -120, 110, -170, 140, 'out');
     region(40, -70, 60, -70, 58, 'village');
+    region(620 * k, VALE.x0, VALE.x1, VALE.z0, VALE.z1, 'vale'); region(900 * k, -150, 150, 140, 380, 'rim');
     // the woods path widens near the hut
     const trunkG = new THREE.CylinderGeometry(0.18, 0.32, 3, 6); trunkG.translate(0, 1.5, 0);
     const layers = [];
@@ -1231,5 +1250,6 @@ export const PATHS = [
   [[6, 4], [22, -16], [38, -30]], // NE to the manor
   [[0, 2], [0, -74]], // north to the Spire gate
   [[0, -76], [0, -100]],
+  ...VALE_PATHS,
 ];
 function segDist(x, z, a, b) { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l)); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); }
