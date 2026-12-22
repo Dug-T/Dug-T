@@ -6,7 +6,7 @@ Play it by opening `resident-wally/index.html` from any web server (GitHub Pages
 
 **Share it:** [`features.html`](features.html) shows the trailer, every feature and the controls, with share buttons; links to it and to the game show a preview picture on Facebook, TikTok and messaging apps.
 
-**Trailer:** [`trailer.mp4`](trailer.mp4) (75 seconds), also playable from **Watch Trailer** on the title screen and in the pause menu. It was filmed in the game itself, with a synthesized soundtrack.
+**Trailer:** [`trailer.mp4`](trailer.mp4) (1 minute 49 seconds), also playable from **Watch Trailer** on the title screen and in the pause menu. It was filmed in the game itself, with a synthesized soundtrack.
 
 ## The story and tasks
 
@@ -43,7 +43,7 @@ Play it by opening `resident-wally/index.html` from any web server (GitHub Pages
 
 Xbox, PS5 (DualSense), PlayStation 4 and Nacon MG-X / MG-X Pro controllers work from the title screen onwards, with vibration where the browser allows it. On a PlayStation controller A, B, X, Y are ✕ ○ □ △, LB/RB are L1/R1, LT/RT are L2/R2, View is Create (or press the touchpad) and Menu is Options; the game shows those names by itself. If a button does the wrong thing, use **Settings > Set up controller**.
 
-Connect the controller to the device over Bluetooth or USB, open the game and press a button. The PS5 controller's adaptive triggers aren't used, as browsers don't offer them.
+Connect the controller to the device over Bluetooth or USB, open the game and press a button. On an iPhone or iPad the Nacon has to be the white "Made for iPhone" MG-X Pro; the black one is for Android phones. The PS5 controller's adaptive triggers aren't used, as browsers don't offer them.
 
 | Xbox / Nacon controller | Keyboard & mouse | Action |
 |---|---|---|
@@ -76,6 +76,7 @@ Choose **Play Together** on the title screen (or in the pause menu). One player 
 
 ## Version history
 
+- **3.0**: A new trailer. Watch Trailer, on the title screen and in the pause menu, now plays a new film of the whole game as it is today: Grimhollow and its secrets, the Lower Vale by day and by night, a blizzard, the new weapons, jars to smash, Old Mags' cart, the pickup and the snowmobile, four players together, and every boss. Set up controller now waits for a controller and starts by itself when one is found, shows what the device calls it, and explains what to check on an iPhone when a paired controller does nothing (the black Nacon MG-X Pro is made for Android; the white one is for iPhone).
 - **2.9**: PS5 and Nacon MG-X Pro controllers. Both work from the title screen on, along with Xbox and PlayStation 4 controllers. With a PlayStation controller the game shows its own button names (✕ ○ □ △, L1, R2, Create, Options), and pressing the touchpad opens the inventory. Controllers whose buttons a browser reports in an unusual order are now sorted out, and if several are connected the game follows the one you press. New in Settings: Controller buttons (choose Xbox or PlayStation names yourself) and Set up controller, which learns any controller by having you press each button in turn.
 - **2.8**: Much faster on Low. The Low setting now takes roughly half the work for each frame and looks almost the same: surfaces use a simpler kind of light, the snowy ground (half the cost of the whole picture) reads far fewer textures, and falling snow, mist, shadows and screen effects are lighter. On every setting, scenery and items hidden by the mist are no longer drawn (about 38% fewer draw calls at the start of the game on Low, 20% on High), the sky and the ground are only worked out where they can be seen, and two full-screen steps are now one. Resolution has new 25%, 33% and 40% steps, for phones with very sharp screens, where 50% was still more than Auto.
 - **2.7**: Play together online. Up to four players, each on their own device, can do the whole story, the jobs and the drives together. Choose Play Together on the title screen or in the pause menu: one player hosts and gets a five-letter code (and an invite link), and friends join with it at any time. Everyone has their own weapons, supplies and crowns, and a cape in their own colour (red, green, gold or purple), with names and health shown over their heads and on the map. Story items, crowns and new weapons found go to everybody; other supplies go to whoever picks them up. Creatures are tougher for a bigger team. If a friend goes down, stand by them and press the interact button to help them up; if everybody is down, the team goes back to the checkpoint. The pickup and the snowmobile take two players: one drives while the other rides and shoots. The host's save holds the story, and guests keep their own gear for next time.
