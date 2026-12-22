@@ -1731,25 +1731,30 @@ function settingsMenu(back) {
 }
 // press each button in turn (see Lesson in js/pads.js); works however scrambled the controller is
 function lessonMenu(back) {
-  const g0 = input.getPad(); let L = null, note = '', shown = '';
+  let L = null, note = '', shown = '', off = false;
+  const start = (g) => { L = new Lesson(g); input.lesson = L; };
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const none = () => `<b>No controller found yet.</b> Press any button on it: this screen starts by itself when one is found.<br><span style="opacity:.7">${apple ? 'Paired but nothing happens? This device only passes on controllers made for it. For Nacon, that is the white MG-X Pro, listed in Bluetooth as “MG-X PRO MFi”; the black one is for Android.' : 'Paired but nothing happens? Turn it off and on again, or reload the page.'}</span>`;
   const stop = () => { input.lesson = null; clearInterval(timer); };
   const m = {
     title: 'Set up controller', desc: true, back: () => { stop(); back(); },
-    html: () => { const w = L && L.what, n = w && w[1]; return `<p class="netp">${note || (L ? `Press <b style="font-size:26px">${n.split(' ').length > 1 ? n : btnName(n, input.style)}</b> &nbsp; <span style="opacity:.6">${L.i + 1} of 20</span><br><span style="opacity:.7">Not on your controller? Wait, or choose Skip: ${Math.max(0, Math.ceil(10 - L.t))}</span>` : 'Connect your controller and press any button on it, then open this screen again.')}</p>`; },
-    rows: () => [...(L ? [{ label: 'Skip this one', act: () => { if (L) L.next(null); } }] : [{ label: 'Forget what it learnt', off: !S.pads[input.padName], act: () => { delete S.pads[input.padName]; saveSettings(); note = 'The usual layout is back.'; } }]), { label: L ? 'Cancel' : 'Back', act: () => m.back() }],
+    html: () => { const w = L && L.what, n = w && w[1]; return `<p class="netp">${note || (L ? `Press <b style="font-size:26px">${n.split(' ').length > 1 ? n : btnName(n, input.style)}</b> &nbsp; <span style="opacity:.6">${L.i + 1} of 20</span><br><span style="opacity:.7">Not on your controller? Wait, or choose Skip: ${Math.max(0, Math.ceil(10 - L.t))}</span>` : none())}</p>${input.getPad() ? `<p class="netp" style="opacity:.55;font-size:12px">Found: ${String(input.getPad().id).replace(/[<>&]/g, '').slice(0, 90)}</p>` : ''}`; },
+    rows: () => [...(L ? [{ label: 'Skip this one', act: () => { if (L) L.next(null); } }] : []), ...(S.pads[input.padName] ? [{ label: 'Forget what it learnt', act: () => { delete S.pads[input.padName]; saveSettings(); note = 'The usual layout is back.'; L = null; off = true; stop(); } }] : []), { label: L ? 'Cancel' : 'Back', act: () => m.back() }],
   };
   let last = performance.now();
   const timer = setInterval(() => {
-    if (MENU !== m) { stop(); return; } if (!L) return;
-    const g = input.getPad(), t = performance.now(); if (!g) { L = null; stop(); note = 'The controller disconnected.'; renderMenu(); return; }
+    if (MENU !== m) { stop(); return; }
+    const g = input.getPad(), t = performance.now();
+    if (!L) { if (g && !off) { start(g); last = t; renderMenu(); } return; }
+    if (!g) { L = null; input.lesson = null; renderMenu(); return; } // gone: wait for it to come back
     L.step(g, Math.min(0.1, (t - last) / 1000)); last = t;
     if (L.done) {
       const ok = ['A', 'B', 'LX', 'LY'].every((k) => L.map[k]); if (ok) { S.pads[g.id] = L.map; saveSettings(); }
-      note = ok ? 'All done. Your controller is ready.' : 'Some of the main buttons were missed, so nothing was changed. Try again.'; L = null; stop(); renderMenu(); return;
+      note = ok ? 'All done. Your controller is ready.' : 'Some of the main buttons were missed, so nothing was changed. Try again.'; L = null; off = true; stop(); renderMenu(); return;
     }
     const k = L.i + ':' + Math.ceil(10 - L.t); if (k !== shown) { shown = k; renderMenu(); }
   }, 30);
-  if (g0) { L = new Lesson(g0); input.lesson = L; }
+  if (input.getPad()) start(input.getPad());
   return m;
 }
 function controlsMenu(back) {
