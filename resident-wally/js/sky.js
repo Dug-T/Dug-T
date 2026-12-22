@@ -4,6 +4,7 @@
 // The sun stands where the moon does, so shadows and light shafts need no second direction.
 import * as THREE from 'three';
 import { FOGWIND } from './world.js';
+import { LOW } from './mats.js';
 
 export const WEATHER = {
   clear: { cloud: 0.12, snow: 0.06, fog: 0.75, wind: 0.6 },
@@ -34,9 +35,9 @@ export class Sky {
     const gloom = Math.max(0, Math.min(1, (n.cloud - 0.3) / 0.7)); // how much the cloud hides the sun
     this.sight = 1 - 0.4 * Math.max(0, Math.min(1, n.fog - 1)); // creatures see less far in thick weather
     const s = W.scene, d = day;
-    mix3(s.fog.color, FOG, d, gloom); s.fog.density = lerp(0.022 * n.fog, 0.0155 * Math.max(0.45, n.fog * 1.25 - 0.5), d); W.reach = d > 0.5 && n.fog < 0.95 ? 1.4 : 1; // a clear day shows more of the valley
+    mix3(s.fog.color, FOG, d, gloom); s.fog.density = lerp(0.022 * n.fog, 0.0155 * Math.max(0.45, n.fog * 1.25 - 0.5), d); if (LOW.on) s.fog.density *= 1.1; W.cap = Math.max(45, Math.round((LOW.on ? 1.7 : 2) / s.fog.density / 4) * 4); /* the mist hides 95% of what stands there (98% on High) */ W.reach = d > 0.5 && n.fog < 0.95 ? 1.4 : 1; // a clear day shows more of the valley
     mix3(W.moon.color, SUN, d, gloom); W.moon.intensity = lerp(1.5 * (1 - 0.3 * gloom), 3.1 * (1 - 0.75 * gloom), d);
-    mix3(W.hemi.color, SKY, d, gloom); mix3(W.hemi.groundColor, GND, d, gloom); W.hemi.intensity = lerp(0.9, 0.7 + 0.45 * gloom, d);
+    mix3(W.hemi.color, SKY, d, gloom); mix3(W.hemi.groundColor, GND, d, gloom); W.hemi.intensity = lerp(0.9, 0.7 + 0.45 * gloom, d) * (LOW.on ? lerp(1.25, 1.5, d) : 1); // Low has no sky reflections to brighten it
     const u = W.skyMat.uniforms; u.day.value = d; u.cloud.value = n.cloud; u.fogC.value.copy(s.fog.color);
     // the haze toward the light (rgb) and how thick the ground mist lies (w)
     const g = 1 - 0.8 * gloom * d; FOGWIND.r = lerp(0.35, 0.5, d) * g; FOGWIND.g = lerp(0.42, 0.4, d) * g; FOGWIND.b = lerp(0.6, 0.26, d) * g; FOGWIND.mist = lerp(0.6 + 0.4 * n.fog, Math.max(0.08, 0.55 * (n.fog - 0.7)), d); FOGWIND.lift = lerp(1.5, 1.04, d);

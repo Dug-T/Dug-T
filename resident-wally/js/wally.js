@@ -2,6 +2,7 @@
 // with "WALLY MAN" in green, a blue mask tied round the eyes, thick black specs, a pale buzz-cut and
 // stubble, and a blue cape. Every joint is a Group so he can walk, aim, stab, flinch and fall.
 import * as THREE from 'three';
+import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { TEX, emblemTexture } from './textures.js';
 import { bake } from './enemies.js';
 
@@ -14,34 +15,34 @@ function mesh(g, mat, shadow = true) { const m = new THREE.Mesh(g, mat); m.castS
 
 export function wallyMaterials(q) {
   const cloth = TEX.cloth(q >= 2 ? 256 : 128);
-  const suit = new THREE.MeshPhysicalMaterial({ color: 0x1f66e0, roughness: 0.45, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x7fb0ff), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: cloth.roughnessMap });
+  const suit = physical({ color: 0x1f66e0, roughness: 0.45, sheen: 0.8, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x7fb0ff), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: cloth.roughnessMap });
   cloth.normalMap.repeat.set(6, 6); cloth.roughnessMap.repeat.set(6, 6);
-  const red = new THREE.MeshPhysicalMaterial({ color: 0xe0381c, roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color(0xff9070), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
-  const skin = new THREE.MeshPhysicalMaterial({ color: 0xf0c4a8, roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color(0xff8a70), clearcoat: 0.08 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0xbfa478, roughness: 1, normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
-  const stubble = new THREE.MeshStandardMaterial({ color: 0xa88566, roughness: 1, transparent: true, opacity: 0.7 });
-  const mask = new THREE.MeshPhysicalMaterial({ color: 0x1d5fd8, roughness: 0.5, sheen: 0.9, sheenColor: new THREE.Color(0x9cc4ff) });
-  const frames = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 });
-  const lens = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.3, depthWrite: false }); // no transmission: it makes three.js draw the whole scene twice a frame
-  const white = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.8 });
-  const boot = new THREE.MeshPhysicalMaterial({ color: 0x14306e, roughness: 0.35, clearcoat: 0.6 });
-  const lips = new THREE.MeshStandardMaterial({ color: 0xc06a62, roughness: 0.6 });
-  const emblem = new THREE.MeshPhysicalMaterial({ map: emblemTexture(), transparent: true, alphaTest: 0.4, roughness: 0.4, sheen: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
-  const capeOut = new THREE.MeshPhysicalMaterial({ color: 0xc81e16, roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xff7a60), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.FrontSide });
-  const capeIn = new THREE.MeshPhysicalMaterial({ color: 0x8a120c, roughness: 0.6, sheen: 0.8, sheenColor: new THREE.Color(0xff6050), side: THREE.BackSide });
-  const belt = new THREE.MeshPhysicalMaterial({ color: 0x0f2a66, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2 });
-  const gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b040, metalness: 1, roughness: 0.22, clearcoat: 0.6 });
-  const sole = new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.85 });
-  const cord = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.6 });
+  const red = physical({ color: 0xe0381c, roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color(0xff9070), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
+  const skin = physical({ color: 0xf0c4a8, roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color(0xff8a70), clearcoat: 0.08 });
+  const hair = standard({ color: 0xbfa478, roughness: 1, normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
+  const stubble = standard({ color: 0xa88566, roughness: 1, transparent: true, opacity: 0.7 });
+  const mask = physical({ color: 0x1d5fd8, roughness: 0.5, sheen: 0.9, sheenColor: new THREE.Color(0x9cc4ff) });
+  const frames = physical({ color: 0x111111, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const lens = physical({ color: 0xffffff, roughness: 0.02, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.3, depthWrite: false }); // no transmission: it makes three.js draw the whole scene twice a frame
+  const white = standard({ color: 0xf2f2f2, roughness: 0.8 });
+  const boot = physical({ color: 0x14306e, roughness: 0.35, clearcoat: 0.6 });
+  const lips = standard({ color: 0xc06a62, roughness: 0.6 });
+  const emblem = physical({ map: emblemTexture(), transparent: true, alphaTest: 0.4, roughness: 0.4, sheen: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+  const capeOut = physical({ color: 0xc81e16, roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xff7a60), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.FrontSide });
+  const capeIn = physical({ color: 0x8a120c, roughness: 0.6, sheen: 0.8, sheenColor: new THREE.Color(0xff6050), side: THREE.BackSide });
+  const belt = physical({ color: 0x0f2a66, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2 });
+  const gold = physical({ color: 0xe0b040, metalness: 1, roughness: 0.22, clearcoat: 0.6 });
+  const sole = standard({ color: 0x18181c, roughness: 0.85 });
+  const cord = standard({ color: 0x0c0c0e, roughness: 0.6 });
   return { suit, red, skin, hair, stubble, mask, frames, lens, white, boot, lips, emblem, capeOut, capeIn, belt, gold, sole, cord };
 }
 
 export function makeGun(type) {
   const g = new THREE.Group();
-  const steel = new THREE.MeshPhysicalMaterial({ color: 0x2a2c30, metalness: 0.9, roughness: 0.32, clearcoat: 0.3 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x141416, metalness: 0.4, roughness: 0.6 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x5a3420, roughness: 0.55 });
-  const chrome = new THREE.MeshPhysicalMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.15 });
+  const steel = physical({ color: 0x2a2c30, metalness: 0.9, roughness: 0.32, clearcoat: 0.3 });
+  const dark = standard({ color: 0x141416, metalness: 0.4, roughness: 0.6 });
+  const wood = standard({ color: 0x5a3420, roughness: 0.55 });
+  const chrome = physical({ color: 0xc9ccd2, metalness: 1, roughness: 0.15 });
   const add = (geo, mat, x, y, z, rx = 0) => { const m = mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
   if (type === 'pistol') {
     add(new THREE.BoxGeometry(0.032, 0.04, 0.2), steel, 0, 0.03, 0.06);
@@ -113,7 +114,7 @@ export function makeGun(type) {
     g.userData.muzzle = new THREE.Vector3(0, 0.045, 0.54);
   } else if (type === 'firebrand') {
     // the Firebrand: a flamethrower, with its fuel bottle slung under the barrel
-    const red = new THREE.MeshStandardMaterial({ color: 0x9a2414, metalness: 0.5, roughness: 0.4 });
+    const red = standard({ color: 0x9a2414, metalness: 0.5, roughness: 0.4 });
     add(new THREE.CylinderGeometry(0.018, 0.022, 0.5, 10), steel, 0, 0.045, 0.26, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.034, 0.024, 0.08, 12), dark, 0, 0.045, 0.52, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 14), red, 0, -0.04, 0.12, Math.PI / 2);
@@ -124,14 +125,14 @@ export function makeGun(type) {
     g.userData.muzzle = new THREE.Vector3(0, 0.045, 0.57);
   } else if (type === 'axe') {
     // the woodcutter's axe
-    const edge = new THREE.MeshPhysicalMaterial({ color: 0xd0d4da, metalness: 1, roughness: 0.18 });
+    const edge = physical({ color: 0xd0d4da, metalness: 1, roughness: 0.18 });
     add(new THREE.CylinderGeometry(0.014, 0.017, 0.72, 8), wood, 0, 0, 0.24, Math.PI / 2);
     add(new THREE.BoxGeometry(0.03, 0.09, 0.08), steel, 0, 0.02, 0.55);
     add(new THREE.BoxGeometry(0.016, 0.07, 0.11), steel, 0, 0.085, 0.55);
     add(new THREE.BoxGeometry(0.006, 0.03, 0.15), edge, 0, 0.13, 0.55);
     g.userData.muzzle = new THREE.Vector3(0, 0.1, 0.55);
   } else if (type === 'knife') {
-    const blade = new THREE.MeshPhysicalMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.12 });
+    const blade = physical({ color: 0xdfe3e8, metalness: 1, roughness: 0.12 });
     add(new THREE.BoxGeometry(0.006, 0.03, 0.2), blade, 0, 0, 0.12);
     add(new THREE.BoxGeometry(0.02, 0.03, 0.1), dark, 0, 0, -0.02);
     add(new THREE.BoxGeometry(0.05, 0.012, 0.012), steel, 0, 0, 0.025);
