@@ -15,13 +15,15 @@ export const MOON_DIR = new THREE.Vector3(-0.45, 0.42, -0.78).normalize();
 const Atmos = {
   defines: { RAYS: 1, AO: 0, DOF: 1, STEPS: 28 },
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, near: { value: 0.08 }, far: { value: 1200 }, res: { value: new THREE.Vector2(1, 1) },
-    moon: { value: new THREE.Vector2(0.5, 0.8) }, moonVis: { value: 0 }, aim: { value: 0 }, focus: { value: 8 }, tanFov: { value: 0.6 } },
+    moon: { value: new THREE.Vector2(0.5, 0.8) }, moonVis: { value: 0 }, zero: { value: 0 }, aim: { value: 0 }, focus: { value: 8 }, tanFov: { value: 0.6 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float near, far, moonVis, aim, focus, tanFov; uniform vec2 res, moon; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float near, far, moonVis, aim, focus, tanFov, zero; uniform vec2 res, moon; varying vec2 vUv;
+    // a broken (NaN or infinite) pixel from any shader becomes black here, before bloom could smear it into a box
+    vec3 clean(vec3 c){ float s = (c.r + c.g + c.b) * zero; return s == 0.0 ? clamp(c, 0.0, 64000.0) : vec3(0.0); }
     float viewZ(vec2 uv){ float d = texture2D(tDepth, uv).x; return near * far / (far - d * (far - near)); }
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     void main(){
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
+      vec3 col = clean(texture2D(tDiffuse, vUv).rgb);
       float z = viewZ(vUv);
     #if DOF
       // when aiming, things well behind the target go soft, like a camera lens
@@ -33,7 +35,7 @@ const Atmos = {
             float a = float(i) * 2.39996 + h(vUv * res) * 0.6, r = (float(i) + 1.0) / 8.0;
             vec2 o = vec2(cos(a), sin(a)) * r * cc * 7.0 / res;
             float w = step(focus * 1.2, viewZ(vUv + o));
-            acc += texture2D(tDiffuse, vUv + o).rgb * w; wsum += w;
+            acc += clean(texture2D(tDiffuse, vUv + o).rgb) * w; wsum += w;
           }
           col = acc / wsum;
         }
@@ -105,7 +107,7 @@ const Grade = {
       float vein = smoothstep(0.62, 0.7, vn(fp * 5.0 + fn)) * smoothstep(0.3, 0.9, fr);
       col = mix(col, vec3(0.55, 0.66, 0.82) * (0.3 + l), fr * 0.42) + vec3(0.5, 0.6, 0.75) * vein * 0.18;
       // vignette, tighter when aiming
-      float v = smoothstep(0.85 - aim * 0.12, 0.25, r);
+      float v = 1.0 - smoothstep(0.25, 0.85 - aim * 0.12, r);
       col *= mix(0.42, 1.0, v);
       // pain
       float edge = smoothstep(0.25, 0.75, r);
@@ -115,6 +117,13 @@ const Grade = {
       col *= 1.0 - fade;
       gl_FragColor = vec4(col, 1.0);
     }`,
+};
+
+// blanks broken pixels before bloom, where there is no atmosphere pass to do it
+const Clean = {
+  uniforms: { tDiffuse: { value: null }, zero: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; uniform float zero; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float s = (c.r + c.g + c.b) * zero; gl_FragColor = vec4(s == 0.0 ? clamp(c, 0.0, 64000.0) : vec3(0.0), 1.0); }',
 };
 
 // a ShaderPass that also gets the depth of whichever buffer holds the scene this frame
@@ -140,7 +149,7 @@ export class Post {
       this.atmos = new DepthPass(Atmos);
       Object.assign(this.atmos.material.defines, { AO: q >= 3 ? 1 : 0, STEPS: q >= 3 ? 40 : 28 });
       this.composer.addPass(this.atmos);
-    }
+    } else if (q >= 2) this.composer.addPass(new ShaderPass(Clean));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.75, 0.55, 0.82);
     this.bloom.enabled = q >= 2;
     this.composer.addPass(this.bloom);
