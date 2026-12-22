@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
+import { V, halfWidth } from './outlands.js';
+import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
 import { Wally, makeGun } from './wally.js';
 import { Enemy, TYPES, turn, bake, disposeEnemy } from './enemies.js';
 import { Audio } from './audio.js';
@@ -51,6 +53,7 @@ const ITEMS = {
   chapelKey: { name: 'Chapel Key', icon: '🗝️', desc: 'A heavy iron key with a bell on its bow.', key: 1 },
   manorKey: { name: 'Manor Key', icon: '🔑', desc: 'A gilded key engraved with a crown.', key: 1 },
   gear: { name: 'Iron Gear', icon: '⚙️', desc: 'A cog from the mill\'s gearbox.', key: 1 },
+  supplies: { name: 'Supply Crate', icon: '📦', desc: 'Lost supplies for Pine Halt, in the Lower Vale.', key: 1 },
   sorrow: { name: 'Mask of Sorrow', icon: '🎭', desc: 'A pale weeping mask taken from the crypt.', key: 1, mask: 1 },
   toil: { name: 'Mask of Toil', icon: '🎭', desc: 'A soot-black mask from the mill.', key: 1, mask: 1 },
   song: { name: 'Mask of Song', icon: '🎭', desc: 'A blue mask with an open singing mouth, from the chapel.', key: 1, mask: 1 },
@@ -128,6 +131,7 @@ const SHOP = [
   { up: 'cDmg', name: 'Warden: Power +25%', price: 600, max: 2, req: 'carbine' }, { up: 'tough', name: 'Tempered Parts: weapons wear 25% slower', price: 500, max: 2 },
 ];
 const NOTES = {
+  ...JOB_NOTES,
   car: ['Road Map', 'A pencil line runs over the pass. Circled, in Pip\'s handwriting: <i>GRIMHOLLOW — REAL SNOW!!</i><br><br>The back door of the car hangs open. Small footprints in the snow, and big ones beside them... dragging.', 'Wally'],
   hut: ['Woodcutter\'s Note', 'The gate stays SHUT after dark. I\'ve taken the winch crank in with me, it\'s on the chopping block.<br><br>If you\'re reading this and the bell is ringing, don\'t open it. They come out when the bell rings.', 'Aldous'],
   grave: ['Weathered Epitaph', 'HERE LIES A FAMILY.<br><br>Light their candles in the order they came to Grimhollow:<br>the father led the way, his wife behind him.<br>Their first son was born that winter,<br>then a daughter,<br>and last of all, the youngest boy.', ''],
@@ -269,6 +273,7 @@ const dmgMul = (w) => (cond(w) <= 25 ? 0.8 : 1) * (1 + (w === 'pistol' ? (G.up.p
 const _wp = new THREE.Vector3();
 function objective() {
   const F = G.flags;
+  if (F.valeOpen && jobs.inVale()) return jobs.objective();
   if (!F.crank && !F.gateOpen) return F.sawGate ? ['The winch has no crank. Search the woodcutter\'s hut: take the lantern trail at the signpost.', L.hut] : ['Follow the tracks to the village.', { x: 0, z: L.gateZ + 3 }];
   if (!F.gateOpen) return ['Fit the crank to the gate winch.', L.winch];
   if (!F.siegeDone) return F.siege ? ['SURVIVE until the bell stops ringing.', null] : ['Find Pip. Head into the village.', L.square];
@@ -365,6 +370,7 @@ const PLACED = [
   { id: 'shotgun', kind: 'shotgun', n: 1, at: () => world.dyn.bench.clone().add(new THREE.Vector3(0.6, 0, 0)), manual: 1 },
   { id: 'toil', kind: 'toil', n: 1, at: () => world.dyn.millTable, manual: 1 },
   { id: 'gear', kind: 'gear', n: 1, at: () => world.dyn.bench.clone().add(new THREE.Vector3(-0.7, 0, 0)), manual: 1, cond: () => !G.flags.gearPlaced },
+  ...JOB_ITEMS,
 ];
 function placeItems() {
   for (const it of PLACED) {
@@ -450,6 +456,7 @@ function killed(e) {
     openThing('manorGate'); save();
   }
   if (e.type === 'queen') queenDefeated(e);
+  if (e.onKill) e.onKill(e);
 }
 
 // ---------------------------------------------------------------- player
@@ -1009,6 +1016,7 @@ function openThing(name, instant) {
     case 'cage': D.chapelCage.col.on = false; T(D.chapelCage.mesh.position, 'y', D.chapelCage.y0 + 2.7, 2.5); break;
     case 'manorGate': T(D.manorGate.mesh.position, 'x', L.manorGate.x - 4.2, 2.5); D.manorGate.lock.visible = false; if (!instant) audio.play('gate', D.manorGate.mesh.position); break;
     case 'spire': T(D.spireGate.mesh.position, 'y', D.spireGate.y0 - 6.6, 5); if (!instant) audio.play('stone', D.spireGate.mesh.position); break;
+    case 'vale': T(D.valeGate.mesh.position, 'x', D.valeGate.x0 - 6.9, 3); if (!instant) audio.play('gate', D.valeGate.mesh.position); break;
     case 'pipCage': D.pipCage.col.on = false; T(D.pipCage.mesh.position, 'y', D.pipCage.mesh.position.y + 3, 2); break;
   }
 }
@@ -1043,6 +1051,7 @@ function resetWorld() {
   if (F.spireOpen) openThing('spire', true);
   if (F.queenDead) openThing('pipCage', true);
   ['sorrow', 'toil', 'song', 'pride'].forEach((m, i) => { if (F['placed_' + m]) placeMaskOnAltar(m, i, true); });
+  jobs.reset();
   mags.visible = !!F.siegeDone;
   world.dyn.altarEye.material.emissiveIntensity = F.spireOpen ? 6 : 1.5;
   G.puzzle.graves = []; G.puzzle.bells = [];
@@ -1087,6 +1096,17 @@ const INTER = [
   { x: () => 0, z: () => L.spireGateZ + 2, r: 3.5, cond: () => !G.flags.spireOpen, label: () => 'Examine the sealed door', use: () => sub('Wally', 'A stone slab with that eye on it, same as the altar in the square.') },
   { x: () => L.cage.x, z: () => L.cage.z + 1.4, r: 2.4, cond: () => G.flags.queenDead, label: () => 'Free Pip', use: () => ending() },
 ];
+const jobs = makeJobs({
+  G, P, get world() { return world; }, spawnE: (...a) => spawnE(...a), sub: (...a) => sub(...a), banner: (...a) => banner(...a), log: (...a) => log(...a), note: (k) => note(k),
+  setFlag, take, save: () => save(), openThing: (...a) => openThing(...a), showCrowns: () => showCrowns(), play: (...a) => audio.play(...a),
+  add: (k, n) => { add(k, n); log(`${ITEMS[k].icon} ${ITEMS[k].name}${n > 1 ? ' ×' + n : ''}`, '#c8bfa8'); },
+  timer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) text($('timer'), String(t)); },
+  // is there room for a creature to stand here?
+  clear: (x, z) => { _v.set(x, 0, z); world.collide(_v, 0.7); return Math.hypot(_v.x - x, _v.z - z) < 0.1; },
+  // the Pale Howler: the same beast in white
+  pale: (e) => e.root.traverse((o) => { if (o.isMesh && o.material.color && !(o.material.emissiveIntensity > 1)) { o.material = o.material.clone(); o.material.color.set(0xdfe6ee); } }),
+});
+INTER.push(...jobs.inter);
 function nearestInteract() {
   let best = null, bd = 1e9;
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
@@ -1176,6 +1196,7 @@ function talkMags() {
       ['Old Mags', 'Aye. The Hollow Queen\'s creatures carried him up to her Spire. She\'s wanting a new heir, and he\'s a bonny wee thing.'],
       ['Old Mags', 'Her door is sealed by four masks: Sorrow, Toil, Song and Pride. Her servants hid them: the graveyard, the mill, the chapel and the manor.'],
       ['Old Mags', 'Put all four on that altar and the Spire will open. I\'m Mags. I trade. Bring me crowns and treasures, and I\'ll keep you in bullets.'],
+      ['Old Mags', 'And the toll gate\'s open to you now, behind that car of yours. The Lower Vale. There\'s paid work down there, if anyone\'s left to pay.'],
     ];
     lines.forEach((l, i) => setTimeout(() => sub(l[0], l[1], l[0] === 'Wally' ? 'wally' : 'mags'), i * 5200));
     setTimeout(() => save(), 1000);
@@ -1183,7 +1204,7 @@ function talkMags() {
   }
   audio.play('ui');
   const greet = ['What\'ll it be, Wally Man?', 'Still breathing? Good for business.', 'Mind the howlers. They like the blue ones.', 'Crowns on the counter, love.'][Math.floor(Math.random() * 4)];
-  sub('Old Mags', greet, 'mags');
+  sub('Old Mags', G.flags.valeOpen || G.flags.valeTold ? greet : 'Short of crowns? There\'s work in the Lower Vale. Through the toll gate, south of your car.', 'mags'); G.flags.valeTold = true;
   G.mode = 'shop'; input.unlock(); openMenu(shopMenu(0));
 }
 function enterBaron() {
@@ -1214,6 +1235,7 @@ function updateEvents(dt) {
   if (!F.sawGate && Math.hypot(x, z - L.gateZ) < 6 && !F.gateOpen) { setFlag('sawGate'); sub('Wally', 'Locked. The winch is missing its crank. That woodcutter\'s hut back down the road might have it. There was a signpost.'); }
   if (F.gateOpen && !F.siege && !F.siegeDone && z < 42) startSiege();
   if (F.siege) updateSiege(dt);
+  jobs.update(dt);
   // area encounters (once each)
   const area = (k, cx, cz, r, fn) => { if (!F[k] && Math.hypot(x - cx, z - cz) < r) { F[k] = true; fn(); } };
   if (F.siegeDone) {
@@ -1226,7 +1248,7 @@ function updateEvents(dt) {
   if (F.manorOpen && !F.baronDead && !F.baronFight && x > L.manor.x - 14 && x < L.manor.x + 14 && z < L.manorGate.z - 2 && z > L.manor.z + 5) enterBaron();
   if (F.spireOpen && !F.queenDead && !F.queenFight && Math.hypot(x - L.arena.x, z - L.arena.z) < 15) enterQueen();
   // roaming Hollowed keep the village dangerous
-  if (F.siegeDone && !G.boss) {
+  if (F.siegeDone && !G.boss && !jobs.inVale()) {
     G.spawnT -= dt;
     const masks = ['sorrow', 'toil', 'song', 'pride'].filter((m) => F['got_' + m]).length;
     const cap = 2 + masks, roam = G.enemies.filter((e) => !e.dead && e.roam).length;
@@ -1582,7 +1604,7 @@ function pauseMenu() {
 }
 function invMenu() {
   const m = {
-    title: 'Inventory', right: () => `👑 ${G.crowns}`, tabs: ['ITEMS', 'CRAFT', 'KEY ITEMS'], back: () => resume(), closeKeys: true,
+    title: 'Inventory', right: () => `👑 ${G.crowns}`, tabs: ['ITEMS', 'CRAFT', 'KEY ITEMS', ...(G.flags.valeOpen ? ['JOBS'] : [])], back: () => resume(), closeKeys: true,
     rows: () => {
       if (m.tab === 0) {
         const r = [{ sep: 'WEAPONS' }];
@@ -1599,6 +1621,7 @@ function invMenu() {
         const ok = Object.entries(c.need).every(([k, n]) => has(k, n));
         return { label: `${ITEMS[c.out].name}${c.n > 1 ? ' ×' + c.n : ''}`, icon: ITEMS[c.out].icon, right: Object.entries(c.need).map(([k, n]) => `${ITEMS[k].icon}${G.inv[k] || 0}/${n}`).join('  '), off: !ok, desc: 'Needs: ' + Object.entries(c.need).map(([k, n]) => `${n} × ${ITEMS[k].name}`).join(', '), act: () => { for (const [k, n] of Object.entries(c.need)) take(k, n); add(c.out, c.n); audio.play('pickup'); log(`Crafted ${ITEMS[c.out].name}${c.n > 1 ? ' ×' + c.n : ''}`, '#fff'); } };
       });
+      if (m.tab === 3) return jobs.list().map((j) => ({ label: j.name, icon: j.done ? '✅' : '📌', right: j.done ? 'Done' : '👑 ' + j.pay, desc: j.desc }));
       const keys = Object.keys(G.inv).filter((k) => ITEMS[k].key && !WEAPONS[k]);
       return keys.length ? keys.map((k) => ({ label: ITEMS[k].name, icon: ITEMS[k].icon, desc: ITEMS[k].desc })) : [{ label: 'No key items.', off: true }];
     },
@@ -1642,17 +1665,20 @@ function quitToTitle() { clearActors(); closeMenu(); $('hud').classList.add('hid
 // ---------------------------------------------------------------- map
 function openMap() {
   G.mode = 'map'; input.unlock();
-  openMenu({ title: 'Grimhollow', html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
+  openMenu({ title: 'Map', tabs: G.flags.valeOpen ? ['GRIMHOLLOW', 'THE LOWER VALE'] : null, tab: G.flags.valeOpen && jobs.inVale() ? 1 : 0, html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
   drawMap();
 }
 function drawMap() {
   const c = $('mapc'); if (!c) return; const x = c.getContext('2d'), W = c.width, H = c.height;
-  const x0 = BOUNDS.x0 - 4, x1 = BOUNDS.x1 + 6, z0 = BOUNDS.z0 - 2, z1 = BOUNDS.z1 + 2, sc = Math.min(W / (x1 - x0), H / (z1 - z0));
+  const vale = MENU && MENU.tab === 1;
+  const x0 = vale ? -106 : BOUNDS.x0 - 4, x1 = vale ? 106 : BOUNDS.x1 + 6, z0 = vale ? 98 : BOUNDS.z0 - 2, z1 = vale ? 334 : BOUNDS.z1 + 2, sc = Math.min(W / (x1 - x0), H / (z1 - z0));
   const ox = (W - (x1 - x0) * sc) / 2, oy = (H - (z1 - z0) * sc) / 2;
   const X = (wx) => ox + (wx - x0) * sc, Y = (wz) => oy + (wz - z0) * sc;
   x.fillStyle = '#1b1712'; x.fillRect(0, 0, W, H);
   // ground region
   x.fillStyle = '#2a251e'; x.fillRect(X(-74), Y(-75), (78 + 64) * sc, (62 + 75) * sc); x.fillRect(X(-24), Y(62), 48 * sc, 42 * sc); x.fillRect(X(-28), Y(-126), 56 * sc, 51 * sc);
+  x.beginPath(); for (let z = 100; z <= 330; z += 5) x.lineTo(X(halfWidth(z)), Y(z)); for (let z = 330; z >= 100; z -= 5) x.lineTo(X(-halfWidth(z)), Y(z)); x.fill();
+  if (vale) { x.fillStyle = '#5a7488'; x.beginPath(); x.arc(X(V.lake.x), Y(V.lake.z), V.lake.r * sc, 0, TAU); x.fill(); }
   x.fillStyle = '#1d2a36'; x.fillRect(X(66), Y(-126), 8 * sc, 188 * sc);
   x.strokeStyle = '#4a3a28'; x.lineWidth = 3 * sc; x.lineCap = 'round';
   for (const p of PATHS) { x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(X(a), Y(b)) : x.moveTo(X(a), Y(b))); x.stroke(); }
@@ -1661,8 +1687,13 @@ function drawMap() {
   x.font = 'bold 13px Georgia'; x.textAlign = 'center';
   const lab = (t, wx, wz, done) => { x.fillStyle = done ? '#6a8a60' : '#d8ccb0'; x.fillText(t, X(wx), Y(wz)); };
   const F = G.flags;
+  if (vale) {
+    lab('TOLL GATE', 0, 103); lab('LOGGING CAMP', V.camp.x, V.camp.z - 16); lab('PINE HALT', V.garage.x, V.garage.z - 13, F.truckDone); lab('FROZEN LAKE', V.lake.x, V.lake.z); lab('RADIO MAST', V.mast.x, V.mast.z - 5, F.mastDone); lab('FARM', V.farm.x, V.farm.z - 12); lab('THE HOLLOW', V.den.x, V.den.z - 12, F.denDone); lab('QUARRY', V.quarry.x, V.quarry.z, F.quarryDone); lab('RUINED CHAPEL', V.chapelRuin.x, V.chapelRuin.z - 8);
+    x.fillStyle = '#d9a63a'; x.font = '15px Georgia'; for (const j of jobs.list()) if (!j.done) x.fillText('★', X(j.at.x), Y(j.at.z) + 18);
+  } else {
   lab('THE WOODS', 0, 86); lab('VILLAGE SQUARE', 0, 6); lab('GRAVEYARD', L.grave.x, L.grave.z + 18, F.got_sorrow); lab('MILL', L.mill.x, L.mill.z - 7, F.got_toil); lab('CHAPEL', L.chapel.x, L.chapel.z - 12, F.got_song); lab('MANOR', L.manor.x, L.manor.z - 8, F.got_pride); lab('THE SPIRE', 0, -116, F.queenDead);
   if (F.siegeDone) { x.fillStyle = '#d9a63a'; x.beginPath(); x.arc(X(L.tinker.x), Y(L.tinker.z), 5, 0, TAU); x.fill(); x.font = '11px Georgia'; x.fillText('Old Mags', X(L.tinker.x), Y(L.tinker.z) + 16); }
+  }
   const [ot, tg] = objective();
   if (tg) { x.strokeStyle = '#ff3030'; x.lineWidth = 2; const t = performance.now() / 300; x.beginPath(); x.arc(X(tg.x), Y(tg.z), 8 + Math.sin(t) * 2, 0, TAU); x.stroke(); }
   // Wally: an arrow pointing the way the camera faces
@@ -1680,7 +1711,7 @@ function freshState(diff) {
 }
 function save() {
   if (P.dead) return;
-  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, cond: G.cond, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
+  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, mastCall: false, baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, cond: G.cond, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
   // never save inside a fight: put Wally back at the arena door
   if (G.flags.baronFight && !G.flags.baronDead) sv.pos = [L.manorGate.x, L.manorGate.z + 4];
   if (G.flags.queenFight && !G.flags.queenDead) sv.pos = [0, L.spireGateZ + 4];
@@ -1695,7 +1726,7 @@ function clearActors() {
   G.parts.length = 0; writeParticles(); if (input.touch) input.touch.setAim(false);
   for (const g of G.gibs || []) dropGib(g); G.gibs = []; G.bleeds = []; for (const n of G.nades || []) scene.remove(n.m); G.nades = []; G.adrenT = 0;
   for (const k in MARKS) { MARKS[k].list.length = 0; MARKS[k].next = 0; MARKS[k].m.count = 0; }
-  G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
+  jobs.clear(); G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
 }
 function loadState(sv) {
   clearActors();
@@ -1911,5 +1942,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
