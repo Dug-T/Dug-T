@@ -3,7 +3,7 @@
 // Wally must gather four Sigil Masks from the graveyard, the mill, the chapel and the manor.
 import * as THREE from 'three';
 import { VERSION } from './version.js';
-import { World, ground, L, BOUNDS, PATHS } from './world.js';
+import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
 import { Wally, makeGun } from './wally.js';
 import { Enemy, TYPES, turn } from './enemies.js';
 import { Audio } from './audio.js';
@@ -20,7 +20,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- settings & save
 const SKEY = 'rw-settings', SAVE = 'rw-save';
-const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true };
+const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
@@ -96,6 +96,8 @@ const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, 0.08
 const audio = new Audio(); audio.vol = { master: S.master, music: S.music, sfx: S.sfx };
 const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens = S.padSens; input.invertY = S.invertY; input.rumbleOn = S.rumble;
 if ('ontouchstart' in window) input.touch = new Touch(document.body);
+// switching between touch and a controller redraws the open menu with the right buttons and hints
+if (input.touch) input.touch.onChange = (on) => { if (on) input.lastDevice = 'touch'; if (MENU) renderMenu(); };
 let world, wally, post;
 
 // ---------------------------------------------------------------- game state
@@ -136,11 +138,15 @@ async function load() {
 }
 
 // ---------------------------------------------------------------- lights that follow Wally
-let flashlight, muzzleLight, muzzleSprite, fill, titleSpot;
+let flashlight, muzzleLight, muzzleSprite, fill, titleSpot, beam;
+const _down = new THREE.Vector3(0, -1, 0);
 function buildPlayerLights() {
   flashlight = new THREE.SpotLight(0xfff4e0, 55, 32, 0.42, 0.55, 1.6);
   flashlight.castShadow = S.q >= 2; flashlight.shadow.mapSize.set(S.q >= 3 ? 1024 : 512, S.q >= 3 ? 1024 : 512); flashlight.shadow.bias = -0.0005; flashlight.shadow.camera.near = 0.3;
   scene.add(flashlight); scene.add(flashlight.target);
+  // the torch's beam, seen in the mist and falling snow
+  const bg = new THREE.CylinderGeometry(0.05, 3.4, 11, 24, 1, true); bg.translate(0, -5.5, 0);
+  beam = new THREE.Mesh(bg, beamMaterial(0xfff0d8, S.q >= 2 ? 0.075 : 0.06)); beam.renderOrder = 3; beam.frustumCulled = false; scene.add(beam);
   muzzleLight = new THREE.PointLight(0xffb060, 0, 12, 2); scene.add(muzzleLight);
   muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc070, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
   muzzleSprite.scale.setScalar(0.6); muzzleSprite.visible = false; scene.add(muzzleSprite);
@@ -943,6 +949,7 @@ function updateCamera(dt) {
   flashlight.position.set(P.pos.x + rx * 0.2, P.pos.y + 1.45, P.pos.z + rz * 0.2);
   flashlight.target.position.copy(flashlight.position).addScaledVector(d, 10);
   flashlight.intensity = P.light ? 38 : 0;
+  beam.visible = P.light && !P.dead; beam.position.copy(flashlight.position).addScaledVector(d, 0.25); beam.quaternion.setFromUnitVectors(_down, d); beam.material.uniforms.t.value = G.t;
   world.followShadow(P.pos);
   fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14; titleSpot.intensity = 0;
 }
@@ -1136,6 +1143,7 @@ function settingsMenu(back) {
       { label: 'Controller look speed', right: '◂ ' + S.padSens.toFixed(1) + ' ▸', adj: (d) => { S.padSens = clamp(+(S.padSens + d * 0.1).toFixed(1), 0.3, 2.5); input.padSens = S.padSens; } },
       { label: 'Invert look up/down', right: S.invertY ? 'On' : 'Off', act: () => { S.invertY = !S.invertY; input.invertY = S.invertY; }, adj: () => { S.invertY = !S.invertY; input.invertY = S.invertY; } },
       { label: 'Controller vibration', right: S.rumble ? 'On' : 'Off', act: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; input.rumble(0.6, 0.6, 200); }, adj: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; } },
+      { label: 'FPS counter', right: S.fps ? 'On' : 'Off', desc: 'Shows how many frames per second the game is drawing, in the top corner. Green is smooth (50 or more), amber is playable, red means try a lower Graphics setting.', act: () => { S.fps = !S.fps; }, adj: () => { S.fps = !S.fps; } },
       { label: 'Objective marker', right: S.marker ? 'On' : 'Off', desc: 'Shows where to go next, and how far it is. Turn it off for a harder hunt.', act: () => { S.marker = !S.marker; }, adj: () => { S.marker = !S.marker; } },
       { label: 'Spoken voices', right: S.voices ? 'On' : 'Off', desc: 'Characters read their lines aloud using your device\'s voices.', act: () => { S.voices = !S.voices; }, adj: () => { S.voices = !S.voices; } },
       { label: 'Master volume', right: '◂ ' + pct(S.master) + ' ▸', adj: (d) => { S.master = clamp(+(S.master + d * 0.1).toFixed(1), 0, 1); audio.setVol('master', S.master); } },
@@ -1328,8 +1336,16 @@ function ending() {
 
 // ---------------------------------------------------------------- main loop
 let last = performance.now();
+// frames per second, shown in the top corner (Settings: FPS counter)
+const fpsEl = $('fps'); let fpsN = 0, fpsT = 0;
+function countFps(dtReal) {
+  fpsN++; fpsT += dtReal;
+  if (fpsT >= 0.5) { const f = Math.round(fpsN / fpsT); fpsEl.textContent = f + ' FPS'; fpsEl.className = f >= 50 ? 'good' : f >= 30 ? 'ok' : 'bad'; fpsN = 0; fpsT = 0; }
+  fpsEl.style.display = S.fps ? 'block' : 'none';
+}
 function loop(now) {
   requestAnimationFrame(loop);
+  countFps(Math.min(1, (now - last) / 1000));
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   // one bad frame must never freeze the controls: always finish the frame's input
   if (G.fixedDt) dt = G.fixedDt; // automated tests only
@@ -1348,7 +1364,7 @@ function tick(dt) {
     camera.position.set(cx, ground(cx, cz) + 1.7, cz); camera.lookAt(wally.root.position.x - 0.6, wally.root.position.y + 1.3, wally.root.position.z);
     camera.fov = 50; camera.updateProjectionMatrix();
     wally.update(dt, { speed: 0, pitch: 0 }); wally.root.rotation.y = t + 0.6;
-    flashlight.intensity = 0;
+    flashlight.intensity = 0; beam.visible = false;
     const wp = wally.root.position; fill.position.set(cx, wp.y + 2.4, cz); fill.intensity = 6;
     titleSpot.intensity = 40; titleSpot.position.set(wp.x + Math.sin(t + 0.9) * 3, wp.y + 3.4, wp.z + Math.cos(t + 0.9) * 3); titleSpot.target.position.set(wp.x, wp.y + 1.2, wp.z);
     world.followShadow(wally.root.position);

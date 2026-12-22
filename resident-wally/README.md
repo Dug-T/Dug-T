@@ -23,7 +23,7 @@ Play it by opening `resident-wally/index.html` from any web server (GitHub Pages
 
 ## Features
 
-- Graphics: physically based materials with painted normal maps, soft moonlight shadows, Wally's torch (it casts shadows too), flickering fire light, bloom, falling snow, low drifting fog, a starry sky with clouds and a moon, an animated river and water wheel, glittering snow, a ground mist that drifts in the wind, Wally's breath and boot prints, swirling embers, frost at the screen edges, and a film-style colour grade with grain and vignette. Three graphics settings: Low, High (adds moonlight shafts, multisampled edges and lens focus when aiming) and Ultra (adds ambient occlusion).
+- Graphics: physically based materials with painted normal maps, soft moonlight shadows, Wally's torch (it casts shadows too), flickering fire light, bloom, falling snow, low drifting fog, a starry sky with clouds and a moon, an animated river and water wheel, glittering snow, snow settling on rooftops and walls, icicles, reflections of the night sky, lantern light and a torch beam glowing in a ground mist that drifts in the wind, Wally's breath and boot prints, swirling embers, frost at the screen edges, and a film-style colour grade with grain and vignette. Three graphics settings: Low, High (adds moonlight shafts, multisampled edges and lens focus when aiming) and Ultra (adds ambient occlusion).
 - Wally is modelled on the reference photo: blue suit, red forearms, the red oval **WALLY MAN** badge, the blue mask tied round his eyes, thick black glasses, a pale buzz cut, stubble and a blue cape lined in red.
 - Weapons: W-9 Pistol, Scattergun, Hand Cannon and knife. Headshots, staggers and weak spots.
 - Crafting: Herb + Grain Spirit make a Tonic; Gunpowder and Scrap make ammunition.
@@ -55,10 +55,11 @@ Xbox controller works from the title screen onwards, with vibration:
 | View | Tab / I | Inventory & crafting |
 | Menu | Esc | Pause |
 
-Phones and tablets get on-screen controls when you touch the screen.
+Phones and tablets get on-screen controls when you touch the screen; they tuck away while you play with a controller.
 
 ## Version history
 
+- **1.7**: Wally Man refined: his cape is now red, his blue mask is a thick tied band that no longer sinks into the back of his head (with a proper knot and tails), and he has fingers, elbows, kneecaps, a belt with a gold buckle, boot soles and cuffs, a V-neck collar with a bow cord, thicker glasses and gold cape clasps. Playing on a phone or tablet with an Xbox controller now hides the on-screen buttons so they don't cover subtitles and notes (touch the screen to bring them back), and menus then show the controller's buttons. New FPS counter in the top corner (Settings: FPS counter). More graphics: shiny things reflect the night sky and moon, snow settles on rooftops, walls, crates and fences, icicles hang from the eaves, and lantern light and Wally's torch beam glow through the mist.
 - **1.6**: Graphics upgrade: moonlight streams through the trees and over the rooftops, a drifting ground mist hangs low over the snow, the snow glitters as you move, Wally's breath clouds in the cold, his boots leave prints in the snow, fires throw up swirling embers, and frost creeps in at the edges of the screen. On High, edges are smoother and the background goes soft when you aim; Ultra adds shading in corners and crevices.
 - **1.5**: A page to share the game on TikTok, Facebook and elsewhere: features.html has the trailer, every feature, the controls and share buttons, and links to the game now show a preview picture.
 - **1.4**: The first trailer: watch it from Watch Trailer on the title screen (B, Esc or ✕ closes it). Also fixes the Bone Baron: his cloak was on back to front and his collar hid his skull, so his ribcage, glowing heart and crowned skull now show from the front.

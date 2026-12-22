@@ -99,6 +99,46 @@ class Batcher {
     this.groups.clear();
   }
 }
+// ---------- snow settling on things ----------
+// Patched into a material: surfaces that face up (tops of walls, crates, fences, gravestones, the
+// roofs between their snowcaps) gather snow, in patches, from the same world position as the mist.
+const SNOWY = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  #ifdef USE_FOG
+    vec3 sWp = cameraPosition + vFogRay;
+    float sUp = inverseTransformDirection(normal, viewMatrix).y;
+    float sAmt = smoothstep(0.58, 0.86, sUp + (fogN(sWp.xz * 3.1) - 0.5) * 0.3 + (fogN(sWp.xz * 11.0) - 0.5) * 0.12);
+    sAmt *= 0.88;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.65, 0.74) * (0.9 + 0.2 * fogN(sWp.xz * 23.0)), sAmt);
+    roughnessFactor = mix(roughnessFactor, 0.78, sAmt); metalnessFactor = mix(metalnessFactor, 0.0, sAmt);
+  #endif`);
+};
+export function snowy(m) { m.onBeforeCompile = SNOWY; return m; }
+
+// ---------- light beams ----------
+// A soft glowing cone for lantern light falling through the mist, and Wally's torch beam: brightest
+// at its source and where you look through its middle, fading along its length and at its edges.
+export function beamMaterial(color, strength) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { color: { value: new THREE.Color(color) }, strength: { value: strength }, t: { value: 0 } },
+    vertexShader: `varying vec3 vN, vV; varying float vY; varying vec3 vW;
+      void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vW = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 color; uniform float strength, t; varying vec3 vN, vV; varying float vY; varying vec3 vW;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main(){
+        float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.2);
+        float along = pow(vY, 1.6) * smoothstep(1.0, 0.9, vY);
+        float dust = 0.6 + 0.8 * n3(vW * 1.3 + vec3(t * 0.3, -t * 0.5, t * 0.2));
+        // fade out as the camera comes close, so walking through a beam never floods the screen
+        float near = smoothstep(0.8, 4.5, length(cameraPosition - vW));
+        gl_FragColor = vec4(color * edge * along * dust * strength * near, 1.0);
+      }`,
+  });
+}
+
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(1, 1, 1), P3 = new THREE.Vector3();
 function mat(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) { E.set(rx, ry, rz, 'YXZ'); Q.setFromEuler(E); P3.set(x, y, z); S.set(sx, sy, sz); return M4.clone().compose(P3, Q, S); }
 // a child transform inside a rotated building
@@ -132,11 +172,13 @@ export class World {
       cloth: std({ color: 0x5a1a1a, roughness: 1, side: THREE.DoubleSide }),
       ember: new THREE.MeshStandardMaterial({ color: 0x220800, emissive: 0xff5a10, emissiveIntensity: 3 }),
       blood: std({ color: 0x3a0606, roughness: 0.3 }),
+      ice: new THREE.MeshPhysicalMaterial({ color: 0xcfe4ff, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.85, depthWrite: false }),
     };
+    for (const k of ['stone', 'dark', 'marble', 'timber', 'planks', 'roof', 'metal', 'iron', 'bark']) snowy(this.M[k]);
     this.M.winLit.userData.noShadow = true;
     const B = this.B = new Batcher();
     this.rand = rng(1234);
-    this.sky(); this.terrain(dirt); this.lighting();
+    this.sky(); this.terrain(dirt); this.lighting(); this.envMap(renderer);
     this.buildAll();
     B.build(scene);
     this.trees();
@@ -304,6 +346,29 @@ export class World {
     s.add(moon); s.add(moon.target);
     this.amb = new THREE.AmbientLight(0x2a3448, 0.4); s.add(this.amb);
   }
+  // a dim night sky for shiny things to reflect: the bright moon, faint cloud light, snow below and
+  // the warm glow of the village fires low on the horizon
+  envMap(renderer) {
+    if (!renderer) return;
+    const s = new THREE.Scene();
+    const m = new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: { moonDir: { value: this.skyMat.uniforms.moonDir.value } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vD; uniform vec3 moonDir;
+        void main(){
+          float y = vD.y, md = max(dot(vD, moonDir), 0.0);
+          vec3 col = mix(vec3(0.03, 0.036, 0.055), vec3(0.008, 0.012, 0.026), smoothstep(0.0, 0.7, y));
+          col = mix(col, vec3(0.045, 0.05, 0.06), smoothstep(0.02, -0.15, y));
+          col += vec3(0.07, 0.035, 0.012) * exp(-abs(y) * 14.0) * (0.6 + 0.4 * sin(vD.x * 9.0 + vD.z * 5.0));
+          col += vec3(0.25, 0.3, 0.42) * pow(md, 12.0) * 0.4 + vec3(1.6, 1.65, 1.8) * smoothstep(0.9975, 0.999, md);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), m));
+    const pm = new THREE.PMREMGenerator(renderer);
+    this.scene.environment = pm.fromScene(s, 0).texture;
+    pm.dispose(); m.dispose();
+  }
   followShadow(p) {
     // keep the moon's shadow box centred on Wally, snapped to texels so shadows don't shimmer
     const step = 80 / this.moon.shadow.mapSize.x;
@@ -341,6 +406,7 @@ export class World {
       B.add(boxUV(new THREE.BoxGeometry(w + 1.0, 0.18, sl), w + 1, 0.18, sl, 2.2), M.roof, local(base, 0, h + rh / 2 + 0.05, s * half / 2, 0, s * ang));
       // snow piled along the eaves
       B.add(new THREE.BoxGeometry(w + 1.0, 0.12, sl * 0.55), M.snowcap, local(base, 0, h + rh * 0.75 + 0.16, s * half * 0.27, 0, s * ang));
+      this.icicles(base, w + 1.0, h - 0.03, s * (half - 0.06));
     }
     // gable ends
     const sh = new THREE.Shape(); sh.moveTo(-d / 2, 0); sh.lineTo(d / 2, 0); sh.lineTo(0, rh); sh.lineTo(-d / 2, 0);
@@ -372,6 +438,16 @@ export class World {
     return base;
   }
   // a room you can walk inside: walls with a doorway gap on the +z side
+  // icicles hanging along an eave: a row across x, at height y and depth z inside a building's frame
+  icicles(base, len, y, z) {
+    const step = this.q >= 2 ? 0.2 : 0.38;
+    if (!this.icGeo) { this.icGeo = new THREE.ConeGeometry(1, 1, 5, 1); this.icGeo.rotateX(PI); this.icGeo.translate(0, -0.5, 0); }
+    for (let x = -len / 2 + 0.1; x < len / 2 - 0.05; x += step * (0.6 + this.rand() * 0.8)) {
+      if (this.rand() < 0.25) continue;
+      const l = 0.08 + Math.pow(this.rand(), 2) * 0.5, r = 0.018 + l * 0.05;
+      this.B.add(this.icGeo, this.M.ice, base.clone().multiply(mat(x, y, z, 0, 0, 0, r, l, r)));
+    }
+  }
   hall(x, z, w, d, h, rot, matW, opts = {}) {
     const B = this.B, gy = opts.y != null ? opts.y : ground(x, z) - 0.2, base = mat(x, gy, z, rot), t = 0.5, door = opts.door || 2.4, tile = 2.5;
     const wall = (gw, gd, px, pz) => {
@@ -572,7 +648,13 @@ export class World {
     this.B.add(new THREE.BoxGeometry(0.6, 0.07, 0.07), M.timber, mat(x + 0.25, gy + 2.55, z));
     const cage = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.22), lit ? new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 }) : M.iron);
     cage.position.set(x + 0.5, gy + 2.3, z); this.scene.add(cage);
-    if (lit) this.glow(x + 0.5, gy + 2.3, z, 0xffa040, 2.4, 0.8);
+    if (lit) {
+      this.glow(x + 0.5, gy + 2.3, z, 0xffa040, 2.4, 0.8);
+      // its light falling through the mist
+      if (!this.lampBeam) this.lampBeam = beamMaterial(0xffa050, 0.38);
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 1.25, 2.15, 20, 1, true), this.lampBeam);
+      c.position.set(x + 0.5, gy + 2.18 - 1.075, z); c.renderOrder = 3; this.scene.add(c);
+    }
     this.circle(x, z, 0.15, 2.6);
   }
   fenceAround(x, z, w, d, rot) {
@@ -997,6 +1079,7 @@ export class World {
     if (this.riverTex) this.riverTex.offset.y -= dt * 0.25;
     for (const f of this.fogLayers) { f.position.x = camPos.x; f.position.z = camPos.z; f.position.y = Math.min(ground(camPos.x, camPos.z) + f.userData.h, camPos.y - 0.6); f.material.map.offset.x = (camPos.x / 160 + t * 0.004 * (1 + f.position.y)) * f.material.map.repeat.x; f.material.map.offset.y = (-camPos.z / 160 + t * 0.002) * f.material.map.repeat.y; }
     FOGWIND.x = t; FOGWIND.y = ground(camPos.x, camPos.z);
+    if (this.lampBeam) this.lampBeam.uniforms.t.value = t;
     this.snowMat.uniforms.t.value = t; this.snowMat.uniforms.cam.value.copy(camPos); this.snowMat.uniforms.px.value = px;
     this.skyMat.uniforms.t.value = t; this.skyMesh.position.copy(camPos);
     const w = this.dyn.wheel; if (w) w.mesh.rotation.x += dt * w.speed;

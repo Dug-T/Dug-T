@@ -41,12 +41,15 @@ export class Input {
       const stick = (i) => { const x = g.axes[i] || 0, y = g.axes[i + 1] || 0, m = Math.hypot(x, y); if (m < DEAD) return [0, 0]; const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m; return [x * k, y * k]; };
       const [lx, ly] = stick(0), [rx, ry] = stick(2);
       const P = { lx, ly, rx, ry, lt: v(BTN.LT), rt: v(BTN.RT) };
-      for (const [k, i] of Object.entries(BTN)) { P[k] = b(i); if (P[k] && !this.prevPad[k]) { this.edge('p:' + k); this.lastDevice = 'pad'; } this.prevPad[k] = P[k]; }
+      let used = false;
+      for (const [k, i] of Object.entries(BTN)) { P[k] = b(i); if (P[k] && !this.prevPad[k]) { this.edge('p:' + k); this.lastDevice = 'pad'; used = true; } this.prevPad[k] = P[k]; }
       // left stick as menu d-pad
       const sy = P.ly < -0.6 ? 'SU' : P.ly > 0.6 ? 'SD' : '', sx = P.lx < -0.6 ? 'SL' : P.lx > 0.6 ? 'SR' : '';
       for (const k of ['SU', 'SD', 'SL', 'SR']) { const on = k === sy || k === sx; if (on && !this.prevPad[k]) { this.edge('p:' + k); this.repeatT = 0.4; } this.prevPad[k] = on; }
       if (sy || sx) { this.repeatT = (this.repeatT || 0.4) - 1 / 60; if (this.repeatT <= 0) { this.edge('p:' + (sy || sx)); this.repeatT = 0.12; } }
-      if (Math.hypot(P.lx, P.ly) > 0.3 || Math.hypot(P.rx, P.ry) > 0.3 || P.lt > 0.3 || P.rt > 0.3) this.lastDevice = 'pad';
+      if (Math.hypot(P.lx, P.ly) > 0.3 || Math.hypot(P.rx, P.ry) > 0.3 || P.lt > 0.3 || P.rt > 0.3) { this.lastDevice = 'pad'; used = true; }
+      // playing with a controller on a phone or tablet: put the on-screen controls away (a touch brings them back)
+      if (used && this.touch && this.touch.active) this.touch.setActive(false);
       this.pad = P; this.padName = g.id; this.gp = g;
     }
   }
@@ -113,7 +116,7 @@ export class Touch {
       <div class="ttop"><button class="tb small" data-k="inv">BAG</button><button class="tb small" data-k="map">MAP</button><button class="tb small" data-k="pause">II</button></div>`;
     const stick = el.querySelector('#tstick'), knob = stick.querySelector('.tknob');
     let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
-    addEventListener('touchstart', () => { if (!this.active) { this.active = true; el.style.display = 'block'; } }, { passive: true });
+    addEventListener('touchstart', () => { if (!this.active) this.setActive(true); }, { passive: true });
     stick.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; sid = t.identifier; const r = stick.getBoundingClientRect(); sx = r.left + r.width / 2; sy = r.top + r.height / 2; e.preventDefault(); }, { passive: false });
     const onMove = (e) => {
       for (const t of e.changedTouches) {
@@ -130,6 +133,15 @@ export class Touch {
       b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.btn[k] = true; this.tap[k] = true; if (k === 'fire') { lid = e.changedTouches[0].identifier; lx = e.changedTouches[0].clientX; ly = e.changedTouches[0].clientY; } }, { passive: false });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.btn[k] = false; }, { passive: false });
     }
+  }
+  // shown while the screen is being touched; hidden while a controller is in use, so they don't cover
+  // subtitles, notes and menus. Menus then show the controller's buttons instead of tap targets.
+  setActive(on) {
+    if (this.active === on) return;
+    this.active = on; this.el.style.display = on ? 'block' : 'none';
+    document.body.classList.toggle('padmode', !on);
+    if (!on) { this.btn = {}; this.move.x = this.move.y = 0; const k = this.el.querySelector('.tknob'); if (k) k.style.transform = ''; }
+    if (this.onChange) this.onChange(on);
   }
   endFrame() { this.look.x = this.look.y = 0; this.tap = {}; }
 }

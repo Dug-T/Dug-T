@@ -17,7 +17,7 @@ export function wallyMaterials(q) {
   cloth.normalMap.repeat.set(6, 6); cloth.roughnessMap.repeat.set(6, 6);
   const red = new THREE.MeshPhysicalMaterial({ color: 0xe0381c, roughness: 0.5, sheen: 0.6, sheenColor: new THREE.Color(0xff9070), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.3, 0.3) });
   const skin = new THREE.MeshPhysicalMaterial({ color: 0xf0c4a8, roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color(0xff8a70), clearcoat: 0.08 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0xd9c4a0, roughness: 0.95 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0xbfa478, roughness: 1, normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.6, 0.6) });
   const stubble = new THREE.MeshStandardMaterial({ color: 0xa88566, roughness: 1, transparent: true, opacity: 0.7 });
   const mask = new THREE.MeshPhysicalMaterial({ color: 0x1d5fd8, roughness: 0.5, sheen: 0.9, sheenColor: new THREE.Color(0x9cc4ff) });
   const frames = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 });
@@ -26,9 +26,13 @@ export function wallyMaterials(q) {
   const boot = new THREE.MeshPhysicalMaterial({ color: 0x14306e, roughness: 0.35, clearcoat: 0.6 });
   const lips = new THREE.MeshStandardMaterial({ color: 0xc06a62, roughness: 0.6 });
   const emblem = new THREE.MeshPhysicalMaterial({ map: emblemTexture(), transparent: true, alphaTest: 0.4, roughness: 0.4, sheen: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
-  const capeOut = new THREE.MeshPhysicalMaterial({ color: 0x1a55c4, roughness: 0.55, sheen: 1, sheenColor: new THREE.Color(0x6fa0ff), side: THREE.FrontSide });
-  const capeIn = new THREE.MeshPhysicalMaterial({ color: 0xc42a18, roughness: 0.6, sheen: 0.8, side: THREE.BackSide });
-  return { suit, red, skin, hair, stubble, mask, frames, lens, white, boot, lips, emblem, capeOut, capeIn };
+  const capeOut = new THREE.MeshPhysicalMaterial({ color: 0xc81e16, roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xff7a60), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.FrontSide });
+  const capeIn = new THREE.MeshPhysicalMaterial({ color: 0x8a120c, roughness: 0.6, sheen: 0.8, sheenColor: new THREE.Color(0xff6050), side: THREE.BackSide });
+  const belt = new THREE.MeshPhysicalMaterial({ color: 0x0f2a66, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2 });
+  const gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b040, metalness: 1, roughness: 0.22, clearcoat: 0.6 });
+  const sole = new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.85 });
+  const cord = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.6 });
+  return { suit, red, skin, hair, stubble, mask, frames, lens, white, boot, lips, emblem, capeOut, capeIn, belt, gold, sole, cord };
 }
 
 export function makeGun(type) {
@@ -79,22 +83,33 @@ export class Wally {
       thigh.add(cap(0.078, 0.32, M.suit));
       const knee = new THREE.Group(); knee.position.y = -0.43; thigh.add(knee);
       knee.add(cap(0.064, 0.32, M.suit));
+      knee.add(mesh(new THREE.SphereGeometry(0.069, 14, 10), M.suit)); // kneecap fills the joint
       const bootTop = cap(0.07, 0.14, M.boot); bootTop.position.y = -0.22; knee.add(bootTop);
-      const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24), M.boot); foot.position.set(0, -0.46, 0.05); knee.add(foot);
-      const toe = mesh(new THREE.SphereGeometry(0.056, 12, 8), M.boot); toe.scale.set(1, 0.72, 1); toe.position.set(0, -0.46, 0.16); knee.add(toe);
+      const cuff = mesh(new THREE.TorusGeometry(0.071, 0.014, 8, 20), M.boot); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.215; knee.add(cuff);
+      const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24, 2, 2, 3), M.boot); foot.position.set(0, -0.46, 0.05); knee.add(foot);
+      const toe = mesh(new THREE.SphereGeometry(0.056, 14, 10), M.boot); toe.scale.set(1, 0.72, 1); toe.position.set(0, -0.46, 0.16); knee.add(toe);
+      const so = mesh(new THREE.BoxGeometry(0.122, 0.028, 0.3), M.sole); so.position.set(0, -0.505, 0.075); knee.add(so);
+      const heel = mesh(new THREE.BoxGeometry(0.11, 0.035, 0.07), M.sole); heel.position.set(0, -0.515, -0.04); knee.add(heel);
       return { thigh, knee };
     });
     // spine + torso
     const spine = this.spine = new THREE.Group(); spine.position.y = 0.05; hips.add(spine);
-    const torsoGeo = new THREE.CapsuleGeometry(0.2, 0.32, 8, 24); torsoGeo.translate(0, 0.27, 0);
+    const torsoGeo = new THREE.CapsuleGeometry(0.2, 0.32, 10, 32); torsoGeo.translate(0, 0.27, 0);
     const torso = mesh(torsoGeo, M.suit); torso.scale.set(1.12, 1, 0.74); spine.add(torso);
     // belly slightly rounder, as in the photo
     const belly = mesh(new THREE.SphereGeometry(0.19, 20, 14), M.suit); belly.scale.set(1.08, 0.9, 0.85); belly.position.set(0, 0.16, 0.025); spine.add(belly);
     // chest badge wrapped round the front of the torso
     const em = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 28, 1, true, -1.15, 2.3), M.emblem);
     em.scale.set(1.15, 1, 0.8); em.position.set(0, 0.3, 0.0); spine.add(em);
-    // collar: white T-shirt neck peeking out, plus the cape's tie cord
-    const collar = mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 20), M.white); collar.rotation.x = Math.PI / 2; collar.position.set(0, 0.56, 0.0); spine.add(collar);
+    // a glossy belt with a gold buckle
+    const beltM = mesh(new THREE.TorusGeometry(0.2, 0.028, 8, 36), M.belt); beltM.rotation.x = Math.PI / 2; beltM.scale.set(1.13, 0.8, 1); beltM.position.y = 0.0; spine.add(beltM);
+    const buckle = mesh(new THREE.BoxGeometry(0.075, 0.055, 0.016), M.gold); buckle.position.set(0, 0.0, 0.165); spine.add(buckle);
+    const pin = mesh(new THREE.BoxGeometry(0.045, 0.028, 0.018), M.belt); pin.position.set(0, 0.0, 0.167); spine.add(pin);
+    // collar: the white T-shirt's V-neck peeking out, and a thin black cord tied in a bow
+    const collar = mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 24), M.white); collar.rotation.x = Math.PI / 2; collar.position.set(0, 0.56, 0.0); spine.add(collar);
+    for (const sx of [-1, 1]) { const v = mesh(new THREE.BoxGeometry(0.022, 0.1, 0.012), M.white); v.position.set(sx * 0.035, 0.52, 0.112); v.rotation.set(-0.35, 0, sx * 0.55); spine.add(v); }
+    for (const sx of [-1, 1]) { const lp = mesh(new THREE.TorusGeometry(0.016, 0.004, 6, 12), M.cord); lp.scale.set(1.4, 0.8, 1); lp.position.set(sx * 0.022, 0.5, 0.135); lp.rotation.set(-0.3, 0, 0); spine.add(lp); }
+    const bk = mesh(new THREE.SphereGeometry(0.007, 8, 6), M.cord); bk.position.set(0, 0.5, 0.138); spine.add(bk);
     const neck = cap(0.06, 0.06, M.skin); neck.position.set(0, 0.66, 0); neck.rotation.x = 0; spine.add(neck);
     // head
     const head = this.head = new THREE.Group(); head.position.set(0, 0.74, 0.01); spine.add(head);
@@ -106,18 +121,26 @@ export class Wally {
     const nose = mesh(new THREE.SphereGeometry(0.022, 10, 8), M.skin); nose.scale.set(0.9, 1, 1.2); nose.position.set(0, 0.04, 0.122); head.add(nose);
     const mouth = mesh(new THREE.SphereGeometry(0.022, 10, 6), M.lips, false); mouth.scale.set(1.5, 0.42, 0.5); mouth.position.set(0, -0.005, 0.11); head.add(mouth);
     // the blue mask band tied round the eyes, with its tails at the back
-    const band = mesh(new THREE.CylinderGeometry(0.125, 0.123, 0.07, 30, 1, true), M.mask); band.scale.set(0.98, 1, 1.07); band.position.set(0, 0.085, 0.002); head.add(band);
-    const bandFront = mesh(new THREE.SphereGeometry(0.127, 24, 8, -Math.PI * 0.35, Math.PI * 0.7, Math.PI * 0.4, Math.PI * 0.2), M.mask); bandFront.scale.set(0.98, 1.08, 1.08); bandFront.position.set(0, 0.06, 0); head.add(bandFront);
-    const knot = mesh(new THREE.SphereGeometry(0.028, 10, 8), M.mask); knot.position.set(0, 0.085, -0.13); head.add(knot);
-    this.tails = [-1, 1].map((s) => { const t = new THREE.Group(); t.position.set(s * 0.015, 0.08, -0.14); const m = mesh(new THREE.BoxGeometry(0.035, 0.18, 0.008), M.mask); m.position.y = -0.09; t.add(m); t.rotation.z = s * 0.15; head.add(t); return t; });
-    // thick black specs over the mask
-    const glasses = new THREE.Group(); glasses.position.set(0, 0.085, 0.128); head.add(glasses);
+    // the blue mask: a thick band of cloth tied round the eyes. It stands clear of the hair all the way
+    // round (wider at the back, where it rides up over the hair) so the back never sinks into his head.
+    const bandG = new THREE.Group(); bandG.position.set(0, 0.08, 0); bandG.rotation.x = 0.14; head.add(bandG);
+    const prof = [[0.123, -0.038], [0.131, -0.036], [0.135, -0.02], [0.136, 0], [0.135, 0.02], [0.131, 0.036], [0.123, 0.038], [0.123, -0.038]].map(([r, y]) => new THREE.Vector2(r, y));
+    const bg = new THREE.LatheGeometry(prof, 48);
+    { const a = bg.attributes.position; for (let i = 0; i < a.count; i++) { const z = a.getZ(i); a.setX(i, a.getX(i) * 0.97); a.setZ(i, z > 0 ? z * 1.01 : z * 1.13); } bg.computeVertexNormals(); }
+    bandG.add(mesh(bg, M.mask));
+    // the knot at the back, with two loops and two tails that flutter
+    const knot = mesh(new THREE.SphereGeometry(0.026, 12, 10), M.mask); knot.scale.set(1.2, 1, 0.8); knot.position.set(0, 0, -0.156); bandG.add(knot);
+    for (const sx of [-1, 1]) { const lp = mesh(new THREE.TorusGeometry(0.022, 0.009, 8, 14), M.mask); lp.scale.set(1.3, 0.75, 1); lp.position.set(sx * 0.03, 0.006, -0.158); lp.rotation.set(0, sx * 0.4, sx * 0.3); bandG.add(lp); }
+    this.tails = [-1, 1].map((s) => { const t = new THREE.Group(); t.position.set(s * 0.016, -0.01, -0.162); const tg = new THREE.BoxGeometry(0.04, 0.26, 0.007, 1, 6, 1); tg.translate(0, -0.13, 0); { const a = tg.attributes.position; for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) * (1 + a.getY(i) * 0.8)); } const m = mesh(tg, M.mask); t.add(m); t.rotation.z = s * 0.18; bandG.add(t); return t; });
+    // thick black specs over the mask, their arms running back over the band to the ears
+    const glasses = new THREE.Group(); glasses.position.set(0, 0.088, 0.142); head.add(glasses);
     for (const s of [-1, 1]) {
-      const rim = mesh(new THREE.TorusGeometry(0.03, 0.0065, 8, 20), M.frames); rim.scale.set(1.2, 0.85, 1); rim.position.x = s * 0.045; glasses.add(rim);
-      const ln = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), M.lens); ln.scale.set(1.2, 0.85, 1); ln.position.set(s * 0.045, 0, 0.002); glasses.add(ln);
-      const arm = mesh(new THREE.BoxGeometry(0.006, 0.008, 0.13), M.frames); arm.position.set(s * 0.083, 0.004, -0.065); glasses.add(arm);
+      const rim = mesh(new THREE.TorusGeometry(0.031, 0.0085, 8, 28), M.frames); rim.scale.set(1.25, 0.82, 1); rim.position.x = s * 0.046; glasses.add(rim);
+      const ln = new THREE.Mesh(new THREE.CircleGeometry(0.031, 20), M.lens); ln.scale.set(1.25, 0.82, 1); ln.position.set(s * 0.046, 0, 0.001); glasses.add(ln);
+      const hinge = mesh(new THREE.BoxGeometry(0.014, 0.014, 0.012), M.frames); hinge.position.set(s * 0.086, 0.008, -0.004); glasses.add(hinge);
+      const al = Math.hypot(0.046, 0.15), arm = mesh(new THREE.BoxGeometry(0.007, 0.01, al), M.frames); arm.position.set(s * 0.115, 0.006, -0.078); arm.rotation.y = s * Math.atan2(0.046, 0.15); glasses.add(arm);
     }
-    const bridge = mesh(new THREE.BoxGeometry(0.03, 0.007, 0.007), M.frames); bridge.position.y = 0.006; glasses.add(bridge);
+    const bridge = mesh(new THREE.BoxGeometry(0.03, 0.009, 0.009), M.frames); bridge.position.y = 0.008; glasses.add(bridge);
     // arms: blue upper arm, red sleeve forearm, bare hands
     this.arms = [-1, 1].map((s) => {
       const sh = new THREE.Group(); sh.position.set(s * 0.255, 0.5, 0); spine.add(sh);
@@ -125,18 +148,29 @@ export class Wally {
       sh.add(cap(0.058, 0.22, M.suit));
       const el = new THREE.Group(); el.position.y = -0.31; sh.add(el);
       el.add(cap(0.054, 0.2, M.red));
+      el.add(mesh(new THREE.SphereGeometry(0.057, 12, 10), M.red)); // elbow
       const cuff = mesh(new THREE.TorusGeometry(0.052, 0.012, 6, 14), M.red); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.26; el.add(cuff);
       const hand = new THREE.Group(); hand.position.y = -0.31; el.add(hand);
       const palm = mesh(new THREE.SphereGeometry(0.045, 12, 10), M.skin); palm.scale.set(0.8, 1.15, 0.6); hand.add(palm);
-      const thumb = mesh(new THREE.CapsuleGeometry(0.014, 0.03, 4, 6), M.skin); thumb.position.set(-s * 0.03, 0.0, 0.025); thumb.rotation.z = s * 0.6; hand.add(thumb);
+      const thumb = mesh(new THREE.CapsuleGeometry(0.013, 0.032, 4, 8), M.skin); thumb.position.set(-s * 0.03, -0.005, 0.024); thumb.rotation.set(0.5, 0, s * 0.6); hand.add(thumb);
+      // four fingers, curled forward as if gripping
+      for (let i = 0; i < 4; i++) {
+        const f = new THREE.Group(); f.position.set((i - 1.5) * 0.017 * -s * 0.9, -0.045, 0.006); f.rotation.x = 0.55; hand.add(f);
+        const len = [0.03, 0.034, 0.032, 0.026][i], fm = mesh(new THREE.CapsuleGeometry(0.0095, len, 4, 8), M.skin); fm.position.y = -len / 2; f.add(fm);
+        const tip = new THREE.Group(); tip.position.y = -len - 0.006; tip.rotation.x = 0.8; f.add(tip);
+        const tm = mesh(new THREE.CapsuleGeometry(0.009, len * 0.6, 4, 8), M.skin); tm.position.y = -len * 0.35; tip.add(tm);
+      }
       return { sh, el, hand };
     });
     // cape: hangs from the shoulders, its cloth waved in update()
-    const capeGeo = new THREE.PlaneGeometry(0.46, 0.82, 8, 14); capeGeo.translate(0, -0.41, 0);
+    const capeGeo = new THREE.PlaneGeometry(0.5, 0.86, 12, 20); capeGeo.translate(0, -0.43, 0);
     this.capeGeo = capeGeo; this.capeBase = capeGeo.attributes.position.array.slice();
     const cape = this.cape = new THREE.Group(); cape.position.set(0, 0.56, -0.15); spine.add(cape);
     const co = mesh(capeGeo, M.capeOut); co.rotation.y = Math.PI; cape.add(co);
     const ci = mesh(capeGeo, M.capeIn); ci.rotation.y = Math.PI; cape.add(ci);
+    // the cape's rolled collar behind the neck, fixed at the front with two gold clasps
+    const roll = mesh(new THREE.TorusGeometry(0.12, 0.022, 8, 24, Math.PI * 1.15), M.capeOut); roll.rotation.set(Math.PI / 2, 0, Math.PI * 1.0 - Math.PI * 0.075); roll.scale.set(1.15, 0.9, 1); roll.position.set(0, 0.565, -0.02); spine.add(roll);
+    for (const sx of [-1, 1]) { const cl = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 16), M.gold); cl.rotation.x = Math.PI / 2 - 0.5; cl.position.set(sx * 0.12, 0.545, 0.09); spine.add(cl); }
     // weapons, hidden until drawn
     this.guns = {};
     for (const t of ['pistol', 'shotgun', 'magnum', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
