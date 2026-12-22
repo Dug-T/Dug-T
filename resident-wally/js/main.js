@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
 import { Wally, makeGun } from './wally.js';
-import { Enemy, TYPES, turn } from './enemies.js';
+import { Enemy, TYPES, turn, disposeEnemy } from './enemies.js';
 import { Audio } from './audio.js';
 import { Input, Touch } from './input.js';
 import { Post } from './post.js';
@@ -20,7 +20,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- settings & save
 const SKEY = 'rw-settings', SAVE = 'rw-save';
-const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true };
+const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true, res: 0 };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
@@ -84,7 +84,11 @@ const DIFF = [{ name: 'Casual', dmg: 0.6, hp: 0.75, loot: 1.4 }, { name: 'Standa
 // ---------------------------------------------------------------- renderer & scene
 const container = $('game');
 const renderer = new THREE.WebGLRenderer({ antialias: S.q >= 2, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, S.q >= 3 ? 2 : S.q >= 2 ? 1.5 : 1));
+// Resolution: Auto picks a sharpness that suits the graphics setting; a percentage is of the
+// screen's full resolution (100% is every physical pixel, the sharpest and the slowest)
+const RES = [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+function pixelRatio() { return S.res ? Math.max(0.25, Math.min(3, devicePixelRatio * S.res)) : Math.min(devicePixelRatio, S.q >= 3 ? 2 : S.q >= 2 ? 1.5 : 1); }
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = S.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.35;
@@ -127,10 +131,11 @@ async function load() {
   // compile shaders up front so the first fight doesn't stutter
   const warm = [new Enemy('hollowed', S.q), new Enemy('howler', S.q), new Enemy('brute', S.q)];
   for (const e of warm) { e.root.position.set(0, -50, 0); scene.add(e.root); }
+  writeParticles(); // makes the three particle batches, so their shaders compile now too
   P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z);
   camera.position.set(0, 10, 40); camera.lookAt(0, 2, 0);
   try { renderer.compile(scene, camera); } catch (e) {}
-  for (const e of warm) scene.remove(e.root);
+  for (const e of warm) { scene.remove(e.root); disposeEnemy(e); }
   await step('READY', 100);
   $('loading').classList.add('hidden');
   showTitle();
@@ -176,7 +181,7 @@ function buildMags() {
   const bed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 2.6), wood); bed.position.y = 0.9; cart.add(bed);
   const canopy = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.6, 12, 1, true, 0, PI), cloth); canopy.rotation.set(PI / 2, 0, PI / 2); canopy.rotation.order = 'ZXY'; canopy.position.y = 1.35; cart.add(canopy);
   for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 14), wood); w.rotation.z = PI / 2; w.position.set(s * 0.95, 0.45, z); cart.add(w); }
-  for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshPhysicalMaterial({ color: [0x40a060, 0x8040a0, 0xc08030][i % 3], transmission: 0.5, roughness: 0.1 })); j.position.set(-0.6 + i * 0.24, 1.42, 1.32); cart.add(j); }
+  for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshPhysicalMaterial({ color: [0x40a060, 0x8040a0, 0xc08030][i % 3], roughness: 0.1, clearcoat: 1, transparent: true, opacity: 0.8 })); j.position.set(-0.6 + i * 0.24, 1.42, 1.32); cart.add(j); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.position.set(L.tinker.x, ground(L.tinker.x, L.tinker.z), L.tinker.z); g.rotation.y = 0.6; g.visible = false;
   scene.add(g); mags = g;
@@ -232,7 +237,7 @@ function pickMesh(kind) {
     case 'shells': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.4 }), i * 0.07 - 0.07, 0.07, 0); col = 0xff8070; break;
     case 'mAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), gold); col = 0xffe070; break;
     case 'herb': for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.05, 0.3, 4), new THREE.MeshStandardMaterial({ color: 0x40a040, emissive: 0x104010 }), Math.cos(i * 1.3) * 0.06, 0.15, Math.sin(i * 1.3) * 0.06, Math.cos(i) * 0.3, Math.sin(i) * 0.3); col = 0x60ff80; break;
-    case 'spirit': add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 10), new THREE.MeshPhysicalMaterial({ color: 0xd0e0ff, transmission: 0.7, roughness: 0.05 }), 0, 0.11); add(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), world.M.planks, 0, 0.26); col = 0xa0c0ff; break;
+    case 'spirit': add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 10), new THREE.MeshPhysicalMaterial({ color: 0xd0e0ff, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.6 }), 0, 0.11); add(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), world.M.planks, 0, 0.26); col = 0xa0c0ff; break;
     case 'tonic': add(new THREE.SphereGeometry(0.09, 12, 10), new THREE.MeshStandardMaterial({ color: 0x30c060, emissive: 0x108030, emissiveIntensity: 1.5, transparent: true, opacity: 0.85 }), 0, 0.09); add(new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), world.M.planks, 0, 0.2); col = 0x60ff90; break;
     case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
     case 'scrap': for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.1, 0.03, 0.06), iron, i * 0.05, 0.02 + i * 0.03, 0, 0, i); col = 0xc0c8d0; break;
@@ -241,7 +246,7 @@ function pickMesh(kind) {
     case 'gear': { const m = world.gearMesh(); m.scale.setScalar(0.5); m.position.y = 0.25; g.add(m); col = 0xd0d8e0; break; }
     case 'sorrow': case 'toil': case 'song': case 'pride': { const m = maskMesh(kind); m.position.y = 0.25; g.add(m); col = { sorrow: 0xd0e0ff, toil: 0xff9050, song: 0x60a0ff, pride: 0xffd040 }[kind]; break; }
     case 'shotgun': case 'magnum': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
-    default: add(new THREE.OctahedronGeometry(0.1), new THREE.MeshPhysicalMaterial({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, transmission: kind === 'moonstone' || kind === 'ruby' ? 0.6 : 0, emissive: kind === 'ruby' ? 0x400000 : 0 }), 0, 0.15); col = 0xffffff;
+    default: add(new THREE.OctahedronGeometry(0.1), new THREE.MeshPhysicalMaterial({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, clearcoat: 1, transparent: kind === 'moonstone' || kind === 'ruby', opacity: kind === 'moonstone' || kind === 'ruby' ? 0.85 : 1, emissive: kind === 'ruby' ? 0x400000 : kind === 'moonstone' ? 0x102040 : 0 }), 0, 0.15); col = 0xffffff;
   }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.9); s.position.y = 0.15; g.add(s); g.userData.glow = s;
   return g;
@@ -552,17 +557,64 @@ function breakCrate(c) {
 }
 
 // ---------------------------------------------------------------- particles & effects
-const PMATS = {};
-function pmat(kind) {
-  if (PMATS[kind]) return PMATS[kind];
-  const c = { blood: 0x8a0a0a, spark: 0xffc060, snow: 0xdde6f0, wood: 0x6a4a2a, fire: 0xff7a2a, smoke: 0x505860, magic: 0xc060ff, ember: 0xff9040, breath: 0xc8d2e2 }[kind];
-  const add = kind === 'spark' || kind === 'fire' || kind === 'magic' || kind === 'ember';
-  return (PMATS[kind] = new THREE.SpriteMaterial({ map: kind === 'smoke' || kind === 'snow' || kind === 'breath' ? smokeTexture() : glowTexture(), color: c, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false, transparent: true, opacity: kind === 'smoke' ? 0.35 : kind === 'breath' ? 0.22 : 1 }));
+// Particles are drawn in three batches (glowing, plain, smoky), one draw call each, instead of
+// one sprite and draw call per particle: a gunfight near a fire used to add hundreds of calls.
+const PKIND = { blood: [0x8a0a0a, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'] };
+const PCOL = {}; for (const k in PKIND) PCOL[k] = new THREE.Color(PKIND[k][0]);
+const PCAP = 1000, PB = {}, _pv2 = new THREE.Vector2();
+function pbatch(id) {
+  if (PB[id]) return PB[id];
+  const g = new THREE.BufferGeometry(), A = {};
+  for (const [n, k] of [['position', 3], ['pcol', 3], ['psize', 1], ['palpha', 1], ['prot', 1]]) { A[n] = new THREE.BufferAttribute(new Float32Array(PCAP * k), k); A[n].setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, A[n]); }
+  g.setDrawRange(0, 0);
+  const add = id === 'ga';
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { map: { value: id === 'sn' ? smokeTexture() : glowTexture() }, hpx: { value: 300 }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
+    defines: add ? { ADD: 1 } : {},
+    vertexShader: `attribute vec3 pcol; attribute float psize, palpha, prot; uniform float hpx, fogDensity; varying vec3 vC; varying float vA, vR, vF;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = max(-mv.z, 0.05);
+        gl_PointSize = clamp(psize * projectionMatrix[1][1] * hpx / d, 0.0, 256.0);
+        vF = 1.0 - exp(-fogDensity * fogDensity * d * d); vC = pcol; vA = palpha; vR = prot;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 fogColor; varying vec3 vC; varying float vA, vR, vF;
+      void main(){
+        vec2 uv = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); uv = mat2(c, -s, s, c) * uv + 0.5;
+        vec4 t = texture2D(map, clamp(uv, 0.0, 1.0));
+        float a = clamp(t.a * vA, 0.0, 1.0);
+        #ifdef ADD
+        gl_FragColor = vec4(vC * t.rgb * (1.0 - vF), a);
+        #else
+        gl_FragColor = vec4(mix(vC * t.rgb, fogColor, vF), a);
+        #endif
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
+  return (PB[id] = { pts, A, m, n: 0 });
+}
+function writeParticles() {
+  for (const id of ['ga', 'gn', 'sn']) pbatch(id).n = 0;
+  for (const p of G.parts) {
+    const B = PB[p.b]; if (B.n >= PCAP) continue; const i = B.n++, c = PCOL[p.kind];
+    B.A.position.array[i * 3] = p.x; B.A.position.array[i * 3 + 1] = p.y; B.A.position.array[i * 3 + 2] = p.z;
+    B.A.pcol.array[i * 3] = c.r; B.A.pcol.array[i * 3 + 1] = c.g; B.A.pcol.array[i * 3 + 2] = c.b;
+    B.A.psize.array[i] = p.sz; B.A.palpha.array[i] = p.a; B.A.prot.array[i] = p.rot;
+  }
+  renderer.getDrawingBufferSize(_pv2);
+  for (const id in PB) {
+    const B = PB[id]; B.pts.geometry.setDrawRange(0, B.n); B.pts.visible = B.n > 0;
+    if (B.n) for (const k in B.A) { B.A[k].clearUpdateRanges?.(); B.A[k].addUpdateRange?.(0, B.n * B.A[k].itemSize); B.A[k].needsUpdate = true; }
+    B.m.uniforms.hpx.value = _pv2.y * 0.5;
+    if (scene.fog) { B.m.uniforms.fogColor.value.copy(scene.fog.color); B.m.uniforms.fogDensity.value = scene.fog.density || 0; }
+  }
 }
 function particle(kind, x, y, z, vx, vy, vz, life, size, grav = 9, own = false) {
   if (G.parts.length > (S.q >= 2 ? 900 : 400)) return;
-  const s = new THREE.Sprite(own ? pmat(kind).clone() : pmat(kind)); s.position.set(x, y, z); s.scale.setScalar(size); if (own) s.material.rotation = Math.random() * TAU; scene.add(s);
-  G.parts.push({ s, vx, vy, vz, life, max: life, size, grav, kind, own, seed: Math.random() * 10 });
+  G.parts.push({ x, y, z, vx, vy, vz, life, max: life, size, sz: size, grav, kind, b: PKIND[kind][1], rot: own ? Math.random() * TAU : 0, a: kind === 'smoke' ? 0.3 : kind === 'breath' ? 0.22 : 1, seed: Math.random() * 10 });
 }
 function burst(x, y, z, kind, n, dir) {
   for (let i = 0; i < n; i++) {
@@ -575,15 +627,17 @@ function burst(x, y, z, kind, n, dir) {
 function updateParticles(dt) {
   for (let i = G.parts.length - 1; i >= 0; i--) {
     const p = G.parts[i]; p.life -= dt;
-    if (p.life <= 0) { scene.remove(p.s); if (p.own) p.s.material.dispose(); G.parts.splice(i, 1); continue; }
-    p.vy -= p.grav * dt; p.s.position.x += p.vx * dt; p.s.position.y += p.vy * dt; p.s.position.z += p.vz * dt;
+    if (p.life <= 0) { G.parts[i] = G.parts[G.parts.length - 1]; G.parts.pop(); continue; }
+    p.vy -= p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     const k = p.life / p.max;
-    if (p.kind === 'smoke') { p.s.scale.setScalar(p.size * (2.2 - k * 1.2)); p.s.material.opacity = 0.3; }
-    else if (p.kind === 'fire') p.s.scale.setScalar(p.size * k);
-    else if (p.kind === 'breath') { p.s.scale.setScalar(p.size * (3.2 - k * 2.2)); p.s.material.opacity = 0.2 * Math.min(1, (1 - k) * 6) * k; p.vx *= 1 - dt * 1.5; p.vz *= 1 - dt * 1.5; }
-    else if (p.kind === 'ember') { p.vx += Math.sin(G.t * 3 + p.seed) * dt * 1.6; p.vz += Math.cos(G.t * 2.3 + p.seed * 1.7) * dt * 1.6; p.s.scale.setScalar(p.size * (0.6 + 0.4 * Math.sin(G.t * 20 + p.seed * 9)) * Math.min(1, k * 3)); }
-    if (p.s.position.y < ground(p.s.position.x, p.s.position.z) && p.grav > 0) { p.vy = 0; p.vx *= 0.3; p.vz *= 0.3; p.grav = 0; p.s.position.y += 0.02; }
+    if (p.kind === 'smoke') p.sz = p.size * (2.2 - k * 1.2);
+    else if (p.kind === 'fire') p.sz = p.size * k;
+    else if (p.kind === 'breath') { p.sz = p.size * (3.2 - k * 2.2); p.a = 0.2 * Math.min(1, (1 - k) * 6) * k; p.vx *= 1 - dt * 1.5; p.vz *= 1 - dt * 1.5; }
+    else if (p.kind === 'ember') { p.vx += Math.sin(G.t * 3 + p.seed) * dt * 1.6; p.vz += Math.cos(G.t * 2.3 + p.seed * 1.7) * dt * 1.6; p.sz = p.size * (0.6 + 0.4 * Math.sin(G.t * 20 + p.seed * 9)) * Math.min(1, k * 3); }
+    // only falling particles need the ground height
+    if (p.grav > 0 && p.vy < 0 && p.y < ground(p.x, p.z)) { p.vy = 0; p.vx *= 0.3; p.vz *= 0.3; p.grav = 0; p.y += 0.02; }
   }
+  writeParticles();
   // fires and chimney smoke, only near the player
   G.fireAcc = (G.fireAcc || 0) + dt;
   if (G.fireAcc > 0.05) {
@@ -1125,6 +1179,7 @@ function openTrailer(back) {
   const v = $('tvid');
   G.trailerBack = back || null; G.mode = 'trailer'; $('trailer').classList.remove('hidden');
   if (audio.ctx) audio.ctx.suspend();
+  try { speechSynthesis.cancel(); } catch (e) {}
   if (!v.src) { v.src = 'trailer.mp4?v=' + VERSION; v.preload = 'auto'; v.load(); }
   v.muted = false; v.controls = false; v.currentTime = 0; v.onended = closeTrailer; $('trailer').querySelector('.tclose').onclick = closeTrailer;
   v.onclick = () => { if (!trailerSound() && v.paused) v.play().catch(() => {}); };
@@ -1143,10 +1198,21 @@ function closeTrailer() {
   if (G.trailerBack) { const b = G.trailerBack; G.trailerBack = null; b(); return; }
   G.mode = 'title'; renderTitle();
 }
+// "Resident... Wally": once a launch, on the first press, click or tap on the title screen (browsers
+// allow no sound before that). The spoken part follows the Spoken voices setting.
+function titleVoice() {
+  if (G.introSaid || G.mode !== 'title') return;
+  audio.start(); if (!audio.ctx || G.introWait) return;
+  // a controller press can't wake the sound: wait for it to run (the next click or tap), then speak
+  if (audio.ctx.state !== 'running') { G.introWait = true; audio.ctx.resume().then(() => { G.introWait = false; titleVoice(); }, () => { G.introWait = false; }); return; }
+  G.introSaid = true; audio.announce(S.voices);
+  const l = document.querySelector('#title .logo'); if (l) { l.classList.remove('dread'); void l.offsetWidth; l.classList.add('dread'); }
+}
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => titleVoice(), true);
 function titleInput() {
   if (MENU) { menuInput(); return; }
   const k = input.menu(), rows = TITLE.rows();
-  if (k.any) audio.start();
+  if (k.any) { audio.start(); titleVoice(); }
   if (k.up) { TITLE.sel = (TITLE.sel - 1 + rows.length) % rows.length; audio.play('ui'); renderTitle(); }
   if (k.down) { TITLE.sel = (TITLE.sel + 1) % rows.length; audio.play('ui'); renderTitle(); }
   if (k.ok && rows[TITLE.sel]) { audio.play('ui'); rows[TITLE.sel].act(); }
@@ -1162,6 +1228,8 @@ function settingsMenu(back) {
     rows: () => [
       { label: 'Graphics', right: '◂ ' + ['', 'Low', 'High', 'Ultra'][S.q] + ' ▸', desc: 'Low suits phones and older laptops. High adds moonlight shafts, smooth edges, soft shadows, bloom and lens focus when aiming. Ultra adds shading in corners and crevices, sharper shadows, bigger textures and more snow. Changing this restarts the game (your progress is saved).', adj: (d) => { S.q = clamp(S.q + d, 1, 3); m.qChanged = true; }, act: () => { S.q = S.q % 3 + 1; m.qChanged = true; } },
       ...(m.qChanged ? [{ label: 'Apply graphics and restart', desc: 'Reloads the game with the new graphics setting.', act: () => { saveSettings(); if (G.mode !== 'title') save(); location.reload(); } }] : []),
+      { label: 'Resolution', right: '◂ ' + (S.res ? pct(S.res) : 'Auto') + ' ▸', desc: `${S.res ? 'A share of your screen\'s full resolution: lower runs faster, higher is sharper.' : 'Auto picks a sharpness that suits the graphics setting.'} Drawing ${Math.round(innerWidth * pixelRatio())} × ${Math.round(innerHeight * pixelRatio())} pixels.`,
+        adj: (d) => { S.res = RES[clamp(RES.indexOf(S.res) + d, 0, RES.length - 1)]; onResize(); }, act: () => { S.res = RES[(RES.indexOf(S.res) + 1) % RES.length]; onResize(); } },
       { label: 'Field of view', right: '◂ ' + S.fov + '° ▸', adj: (d) => { S.fov = clamp(S.fov + d * 2, 50, 90); } },
       { label: 'Mouse sensitivity', right: '◂ ' + S.sens.toFixed(1) + ' ▸', adj: (d) => { S.sens = clamp(+(S.sens + d * 0.1).toFixed(1), 0.2, 3); input.sens = S.sens; } },
       { label: 'Controller look speed', right: '◂ ' + S.padSens.toFixed(1) + ' ▸', adj: (d) => { S.padSens = clamp(+(S.padSens + d * 0.1).toFixed(1), 0.3, 2.5); input.padSens = S.padSens; } },
@@ -1302,10 +1370,10 @@ function save() {
   log('Progress saved', '#7a7062');
 }
 function clearActors() {
-  for (const e of G.enemies) scene.remove(e.root); G.enemies.length = 0;
+  for (const e of G.enemies) { scene.remove(e.root); disposeEnemy(e); } G.enemies.length = 0;
   for (const p of G.pickups) scene.remove(p.mesh); G.pickups.length = 0;
   for (const o of G.orbs) scene.remove(o.s); G.orbs.length = 0;
-  for (const p of G.parts) scene.remove(p.s); G.parts.length = 0;
+  G.parts.length = 0; writeParticles();
   if (G.prints) { for (const d of G.prints) { scene.remove(d.m); d.m.material.dispose(); } G.prints.length = 0; }
   G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
 }
@@ -1458,7 +1526,7 @@ function simulate(dt) {
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i];
     const dist = e.pos.distanceTo(P.pos);
-    if (e.gone || (e.dead && e.dead > 10 && !e.boss) || (e.dead && e.dead > 20)) { scene.remove(e.root); G.enemies.splice(i, 1); continue; }
+    if (e.gone || (e.dead && e.dead > 10 && !e.boss) || (e.dead && e.dead > 20)) { scene.remove(e.root); disposeEnemy(e); G.enemies.splice(i, 1); continue; }
     if (e.flee && !e.dead) { e.yaw = Math.atan2(e.pos.x - P.pos.x, e.pos.z - P.pos.z); e.move(dt, 4, Gx); e.animate(dt, 4, 'walk'); continue; }
     if (dist > 70 && !e.boss) continue;
     e.update(dt, Gx);
@@ -1487,7 +1555,7 @@ function simulate(dt) {
 
 // ---------------------------------------------------------------- misc
 function onResize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight; if (renderer.getPixelRatio() !== pixelRatio()) renderer.setPixelRatio(pixelRatio()); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
   if (post) post.setSize(w, h, renderer.getPixelRatio());
 }
 addEventListener('resize', onResize);

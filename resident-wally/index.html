@@ -109,6 +109,8 @@
   .key.A { background: #3a9a3a; } .key.B { background: #c03030; } .key.X { background: #2f62c8; } .key.Y { background: #c8a020; } .key.sh { border-radius: 6px; background: #444; width: auto; padding: 0 8px; }
   #log { position: absolute; right: 40px; bottom: 150px; text-align: right; font-size: 15px; letter-spacing: 0.06em; }
   #log div { margin-top: 6px; animation: logf 4s forwards; text-shadow: 0 2px 6px #000; }
+  #title .logo.dread { animation: dread 3.2s ease-out; }
+  @keyframes dread { 0% { transform: none; filter: none; } 4% { transform: scale(1.06) translateX(-3px); filter: brightness(1.8) drop-shadow(0 0 18px #c01010); } 8% { transform: scale(1.03) translateX(3px); } 12% { transform: scale(1.05) translateX(-2px); filter: brightness(1.4) drop-shadow(0 0 12px #a00); } 20% { transform: scale(1.02) translateX(1px); } 45% { transform: scale(1.01); filter: drop-shadow(0 0 8px #800); } 100% { transform: none; filter: none; } }
   @keyframes logf { 0% { opacity: 0; transform: translateX(20px); } 8% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
   #sub { position: absolute; bottom: 12%; left: 50%; transform: translateX(-50%); width: min(820px, 90vw); text-align: center; font-size: 19px; line-height: 1.45; text-shadow: 0 2px 6px #000, 0 0 2px #000; transition: opacity 0.4s; }
   #sub b { color: var(--gold); font-weight: normal; letter-spacing: 0.1em; }
