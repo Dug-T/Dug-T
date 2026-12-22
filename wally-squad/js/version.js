@@ -1,8 +1,11 @@
 // Version number and update notes. Bump VERSION and add a new entry at the top of CHANGELOG for every
 // update: players see a "What's New" screen the first time they load a new version.
-export const VERSION = '1.44';
+export const VERSION = '1.44.1';
 
 export const CHANGELOG = [
+  { v: '1.44.1', date: '2026-12-22', title: 'Sound and voices together', items: [
+    '🔊 Fixed: on phones the sound effects could cut out while units were talking - and the voices could cut out when the sound came back. The game sound now wakes up again as soon as a voice line finishes, never interrupts a voice mid-sentence, and on Android the sung song lyrics are spaced out so they don\'t keep stealing the speaker.',
+  ] },
   { v: '1.44', date: '2026-11-23', title: 'Ceilidh Time', items: [
     '🎵 10 new tunes - 29 in all: Ceilidh Chaos, Haggis Hoedown, Loch Ness Lullaby, Tartan Thunder, Irn Bru Boogie, Midge Attack, Goblin Disco Inferno, Zeppelin Raid, Dreadnought Dawn and Caber Toss Shuffle. The Scottish ones have their own sung lyrics and ad-libs ("Hooch!", "Och aye!", "Ya dancer!").',
     '🏴 Loads more Scottish patter: dozens of new Wally Man lines ("Ah am aff like a bride\'s nightie!", "Ah am that hard ah eat cabers fur breakfast!"), new rain, hail, snow and fog lines ("Ah am drookit!", "It is Baltic oot here!", "It is a right haar the day!"), new taunts ("Ye fight like a coo in wellies!"), Scottish last words from your fallen troops, cheekier comebacks from the Wally Squad commander - and a Scottish word of the day on the loading screen.',
