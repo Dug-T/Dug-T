@@ -6,7 +6,7 @@ Play it by opening `resident-wally/index.html` from any web server (GitHub Pages
 
 **Share it:** [`features.html`](features.html) shows the trailer, every feature and the controls, with share buttons; links to it and to the game show a preview picture on Facebook, TikTok and messaging apps.
 
-**Trailer:** [`trailer.mp4`](trailer.mp4) (75 seconds), also playable from **Watch Trailer** on the title screen. It was filmed in the game itself, with a synthesized soundtrack.
+**Trailer:** [`trailer.mp4`](trailer.mp4) (75 seconds), also playable from **Watch Trailer** on the title screen and in the pause menu. It was filmed in the game itself, with a synthesized soundtrack.
 
 ## The story and tasks
 
@@ -59,6 +59,7 @@ Phones and tablets get on-screen controls when you touch the screen; they tuck a
 
 ## Version history
 
+- **1.9**: The trailer now always plays. Browsers only allow a video to start with sound from a click or tap, so when it was opened with the Xbox controller it just sat there; now it starts muted, with a prompt to turn the sound on (click or tap the video, or press A or Enter where the browser allows it). Watch Trailer is also in the pause menu, and closing it takes you straight back to your game.
 - **1.8**: Fix for a black box that could flicker on screen on High and Ultra graphics (in Chrome and Safari), growing, shrinking and vanishing. A few shaders (the lantern light cones and torch beam above all) could produce broken pixels that the glow effect smeared into a box; the shader maths is fixed, and any broken pixel is now blanked before the glow can spread it. The FPS counter also keeps clear of the iPhone's notch and rounded corners and no longer changes width.
 - **1.7**: Wally Man refined: his cape is now red, his blue mask is a thick tied band that no longer sinks into the back of his head (with a proper knot and tails), and he has fingers, elbows, kneecaps, a belt with a gold buckle, boot soles and cuffs, a V-neck collar with a bow cord, thicker glasses and gold cape clasps. Playing on a phone or tablet with an Xbox controller now hides the on-screen buttons so they don't cover subtitles and notes (touch the screen to bring them back), and menus then show the controller's buttons. New FPS counter in the top corner (Settings: FPS counter). More graphics: shiny things reflect the night sky and moon, snow settles on rooftops, walls, crates and fences, icicles hang from the eaves, and lantern light and Wally's torch beam glow through the mist.
 - **1.6**: Graphics upgrade: moonlight streams through the trees and over the rooftops, a drifting ground mist hangs low over the snow, the snow glitters as you move, Wally's breath clouds in the cold, his boots leave prints in the snow, fires throw up swirling embers, and frost creeps in at the edges of the screen. On High, edges are smoother and the background goes soft when you aim; Ultra adds shading in corners and crevices.

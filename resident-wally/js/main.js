@@ -1104,19 +1104,43 @@ function renderTitle() {
 }
 function openTitleSub(m) { if (m) { m.back = m.back || (() => openTitleSub(null)); openMenu(m); } else { closeMenu(); TITLE = titleMenu(); renderTitle(); } }
 // the trailer plays over the title screen; any of B, A, Esc, Enter or a tap on ✕ closes it
-function openTrailer() {
+// Browsers only let a video start with sound from a click or tap (a controller press, or a menu
+// picked with the keyboard, doesn't count, and iPhones are strict). If sound is refused, the trailer
+// starts muted, which is always allowed, with a prompt to turn the sound on.
+function trailerHint() {
+  const v = $('tvid'), touch = input.touch && input.touch.active;
+  const snd = v.muted ? (touch ? '🔇 Tap the video for sound' : `🔇 ${glyph('A', 'Enter')} or click for sound`) : '';
+  $('trailer').querySelector('.thint').innerHTML = [snd, touch ? '' : `${glyph('B', 'Esc')} Close`].filter(Boolean).join(' &nbsp; · &nbsp; ');
+}
+function trailerSound() {
+  const v = $('tvid'); if (!v.muted) return false;
+  v.muted = false;
+  const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.muted = true; v.play().catch(() => {}); trailerHint(); });
+  // some browsers pause a video unmuted without a click or tap: keep it playing, muted
+  setTimeout(() => { if (G.mode === 'trailer' && v.paused && !v.ended) { v.muted = true; v.play().catch(() => {}); } trailerHint(); }, 250);
+  trailerHint(); return true;
+}
+// back: where closing returns to (the title screen if not given)
+function openTrailer(back) {
   const v = $('tvid');
-  G.mode = 'trailer'; $('trailer').classList.remove('hidden');
-  $('trailer').querySelector('.thint').innerHTML = input.touch && input.touch.active ? '' : `${glyph('B', 'Esc')} Close`;
+  G.trailerBack = back || null; G.mode = 'trailer'; $('trailer').classList.remove('hidden');
   if (audio.ctx) audio.ctx.suspend();
-  if (!v.src) v.src = 'trailer.mp4?v=' + VERSION;
-  v.currentTime = 0; v.onended = closeTrailer; $('trailer').querySelector('.tclose').onclick = closeTrailer;
-  const pr = v.play(); if (pr && pr.catch) pr.catch(() => { v.controls = true; });
+  if (!v.src) { v.src = 'trailer.mp4?v=' + VERSION; v.preload = 'auto'; v.load(); }
+  v.muted = false; v.controls = false; v.currentTime = 0; v.onended = closeTrailer; $('trailer').querySelector('.tclose').onclick = closeTrailer;
+  v.onclick = () => { if (!trailerSound() && v.paused) v.play().catch(() => {}); };
+  trailerHint();
+  const pr = v.play();
+  if (pr && pr.catch) pr.catch(() => {
+    if (G.mode !== 'trailer') return;
+    v.muted = true; trailerHint();
+    v.play().catch(() => { v.controls = true; }); // last resort: the browser's own play button
+  });
 }
 function closeTrailer() {
   if (G.mode !== 'trailer') return;
   const v = $('tvid'); v.pause(); $('trailer').classList.add('hidden');
   if (audio.ctx) audio.ctx.resume();
+  if (G.trailerBack) { const b = G.trailerBack; G.trailerBack = null; b(); return; }
   G.mode = 'title'; renderTitle();
 }
 function titleInput() {
@@ -1170,6 +1194,7 @@ function pauseMenu() {
       { label: 'Map', act: () => openMap() },
       { label: 'Settings', act: () => openMenu(settingsMenu(() => openMenu(pauseMenu()))) },
       { label: 'Controls', act: () => openMenu(controlsMenu(() => openMenu(pauseMenu()))) },
+      { label: 'Watch Trailer', act: () => { closeMenu(); openTrailer(() => { G.mode = 'pause'; openMenu(pauseMenu()); }); } },
       { label: 'Quit to title', desc: 'Your progress is saved at the last checkpoint.', act: () => openMenu(confirmMenu('Quit to the title screen? You\'ll continue from your last checkpoint.', () => quitToTitle(), () => openMenu(pauseMenu()))) },
     ],
   };
@@ -1382,7 +1407,7 @@ function tick(dt) {
     }
     simulate(dt);
   } else if (G.mode === 'trailer') {
-    const k = input.menu(); if (k.back || k.ok) closeTrailer();
+    const k = input.menu(); if (k.back) closeTrailer(); else if (k.ok && !trailerSound()) closeTrailer();
     return; // the video covers the screen: no need to draw the scene
   } else if (G.mode === 'note') {
     const k = input.menu();
