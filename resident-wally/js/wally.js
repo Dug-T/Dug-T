@@ -61,6 +61,33 @@ export function makeGun(type) {
     add(new THREE.BoxGeometry(0.028, 0.11, 0.045), wood, 0, -0.04, -0.04, 0.35);
     add(new THREE.BoxGeometry(0.02, 0.02, 0.24), chrome, 0, 0.058, 0.12);
     g.userData.muzzle = new THREE.Vector3(0, 0.04, 0.25);
+  } else if (type === 'smg') {
+    // the Rattler: a stubby submachine gun with a drum magazine
+    add(new THREE.BoxGeometry(0.04, 0.05, 0.26), steel, 0, 0.03, 0.07);
+    add(new THREE.CylinderGeometry(0.011, 0.011, 0.14, 10), dark, 0, 0.035, 0.26, Math.PI / 2);
+    for (let i = 0; i < 4; i++) add(new THREE.TorusGeometry(0.014, 0.003, 4, 10), dark, 0, 0.035, 0.22 + i * 0.03);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 16), dark, 0, -0.025, 0.08, 0).rotation.z = Math.PI / 2;
+    add(new THREE.BoxGeometry(0.028, 0.09, 0.04), wood, 0, -0.035, -0.04, 0.3);
+    add(new THREE.BoxGeometry(0.03, 0.04, 0.16), wood, 0, 0.02, -0.14);
+    g.userData.muzzle = new THREE.Vector3(0, 0.035, 0.34);
+  } else if (type === 'rifle') {
+    // the Longshot: a bolt-action hunting rifle with a scope
+    add(new THREE.CylinderGeometry(0.011, 0.013, 0.7, 10), steel, 0, 0.04, 0.34, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.045, 0.05, 0.62), wood, 0, 0.005, 0.02);
+    add(new THREE.BoxGeometry(0.042, 0.09, 0.22), wood, 0, -0.02, -0.34, -0.12);
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 12), dark, 0, 0.09, 0.08, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.024, 0.02, 0.04, 12), dark, 0, 0.09, 0.2, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.006, 0.006, 0.06, 6), chrome, 0.035, 0.05, -0.05, 0).rotation.z = Math.PI / 2;
+    g.userData.muzzle = new THREE.Vector3(0, 0.04, 0.7);
+  } else if (type === 'launcher') {
+    // the Thumper: a fat single-barrel grenade launcher
+    add(new THREE.CylinderGeometry(0.034, 0.034, 0.44, 14), steel, 0, 0.04, 0.2, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 14), dark, 0, 0.04, 0.42, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 6), dark, 0, 0.04, -0.03, Math.PI / 2);
+    add(new THREE.BoxGeometry(0.03, 0.1, 0.045), dark, 0, -0.04, -0.02, 0.3);
+    add(new THREE.BoxGeometry(0.035, 0.07, 0.22), wood, 0, -0.005, -0.2, -0.15);
+    add(new THREE.BoxGeometry(0.012, 0.03, 0.05), chrome, 0, 0.09, 0.1);
+    g.userData.muzzle = new THREE.Vector3(0, 0.04, 0.46);
   } else if (type === 'knife') {
     const blade = new THREE.MeshPhysicalMaterial({ color: 0xdfe3e8, metalness: 1, roughness: 0.12 });
     add(new THREE.BoxGeometry(0.006, 0.03, 0.2), blade, 0, 0, 0.12);
@@ -178,7 +205,7 @@ export class Wally {
     for (const sx of [-1, 1]) { const cl = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 16), M.gold); cl.rotation.x = Math.PI / 2 - 0.5; cl.position.set(sx * 0.12, 0.545, 0.09); spine.add(cl); }
     // weapons, hidden until drawn
     this.guns = {};
-    for (const t of ['pistol', 'shotgun', 'magnum', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
+    for (const t of ['pistol', 'smg', 'shotgun', 'magnum', 'rifle', 'launcher', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
     this.weapon = null;
     this.phase = 0; this.t = 0; this.dead = 0; this.hurt = 0; this.swing = 0; this.recoil = 0; this.reload = 0;
     root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -215,7 +242,7 @@ export class Wally {
     } else if (s.aim) {
       const p = s.pitch || 0, r = this.recoil;
       A[1].sh.rotation.set(-Math.PI / 2 - p - r * 0.35, -0.35, 0); A[1].el.rotation.set(-r * 0.25, 0, 0);
-      const two = this.weapon === 'shotgun';
+      const two = this.weapon === 'shotgun' || this.weapon === 'smg' || this.weapon === 'rifle' || this.weapon === 'launcher';
       A[0].sh.rotation.set(-Math.PI / 2 - p + (two ? 0.15 : 0.05), 0.9, 0); A[0].el.rotation.set(two ? -0.25 : -0.5, 0, 0);
       A[1].hand.rotation.set(0, 0, 0);
     } else if (this.reload > 0) {

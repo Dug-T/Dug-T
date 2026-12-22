@@ -3,7 +3,9 @@
 export class Audio {
   constructor() { this.ctx = null; this.vol = { master: 0.9, music: 0.7, sfx: 1 }; this.tension = 0; this.boss = 0; this.listener = { x: 0, z: 0, yaw: 0 }; }
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // iPhones mute web audio with the silent switch unless the page says it plays media
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = C.createGain(); this.master.gain.value = this.vol.master;
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
@@ -70,6 +72,10 @@ export class Audio {
       case 'bell': { const f = kind || 220; [1, 2.0, 2.4, 3.0, 4.2, 5.4].forEach((m, i) => { const o = C.createOscillator(), g = C.createGain(); o.frequency.value = f * m; this.env(g, t, 0.003, 0.35 / (i + 1), 4 - i * 0.5); o.connect(g); g.connect(out); o.start(t); o.stop(t + 4.5); }); break; }
       case 'gear': for (let i = 0; i < 6; i++) nz(0.04, 0.5, 'bandpass', 1800, 6, null, i * 0.09); osc('square', 80, 0.6, 0.15, 60); break;
       case 'orb': osc('sine', 600, 0.5, 0.2, 200); osc('triangle', 900, 0.4, 0.1, 300); break;
+      case 'smg': nz(0.12, 0.8, 'lowpass', 6000, 0.7, 500); osc('sine', 170, 0.08, 0.7, 60); nz(0.03, 0.5, 'highpass', 3500); break;
+      case 'rifle': nz(0.9, 1.9, 'lowpass', 6000, 0.5, 200); osc('sine', 110, 0.3, 1.4, 30); nz(0.04, 1.0, 'highpass', 4000); osc('square', 2400, 0.02, 0.06, 1800, 0.5); osc('square', 1600, 0.03, 0.06, 1200, 0.62); break;
+      case 'launch': osc('sine', 160, 0.2, 1.2, 50); nz(0.25, 0.9, 'lowpass', 1200, 0.6, 200); break;
+      case 'blast': osc('sine', 70, 1.4, 1.8, 22); nz(1.6, 1.8, 'lowpass', 2500, 0.6, 80); nz(0.25, 1.2, 'bandpass', 900, 0.4); osc('square', 40, 0.3, 0.4, 25); break;
       case 'boom': osc('sine', 80, 0.8, 1, 30); nz(0.8, 0.8, 'lowpass', 1500, 0.8, 100); break;
       case 'type': nz(0.03, 0.4, 'bandpass', 3000, 3); break;
     }
@@ -138,7 +144,31 @@ export class Audio {
   // the title announcement: a deep, slow "Resident... Wally" over a boom, a rising rush and a low
   // drone. The voice is the device's own speech voice, pitched right down.
   announce(speak) {
+    // the words first, while we are still inside the tap or click: iPhones refuse speech after it
+    if (speak) this.announceVoice();
     const C = this.ctx; if (!C) return;
+    // the sound effects wait for the sound to wake up if it isn't running yet
+    if (C.state !== 'running') { C.resume().then(() => this.announceFx(), () => {}); return; }
+    this.announceFx();
+  }
+  announceVoice() {
+    try {
+      if (!window.speechSynthesis) return;
+      // no cancel() first: in Chrome a speak() straight after cancel() can be dropped silently
+      const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+      // deep male voices first, where the device has them
+      const pick = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft David', 'Ralph', 'Fred', 'Arthur', 'Aaron', 'Gordon', 'Male'];
+      let voice = null; for (const name of pick) { voice = vs.find((v) => v.name.includes(name)); if (voice) break; }
+      for (const [w, rate] of [['Resident...', 0.62], ['Wally.', 0.5]]) {
+        const u = new SpeechSynthesisUtterance(w); u.lang = voice ? voice.lang : 'en-GB'; u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
+        if (voice) u.voice = voice;
+        speechSynthesis.speak(u);
+      }
+      if (speechSynthesis.paused) speechSynthesis.resume();
+    } catch (e) {}
+  }
+  announceFx() {
+    const C = this.ctx;
     const t = C.currentTime + 0.05, out = this.sfxBus;
     const env = (g, a, peak, hold, rel) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(0.0001, t + a + hold + rel); };
     // boom
@@ -153,20 +183,6 @@ export class Audio {
     for (const f of [36.7, 38.9, 55, 77.8]) { const o = C.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(t); o.stop(t + 5); }
     const wg = C.createGain(); env(wg, 1.2, 0.025, 0.8, 2); wg.connect(this.verb);
     for (const f of [1760, 1865]) { const o = C.createOscillator(); o.frequency.value = f; o.connect(wg); o.start(t); o.stop(t + 4.5); }
-    if (!speak) return;
-    try {
-      if (!window.speechSynthesis) return;
-      speechSynthesis.cancel();
-      const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-      // deep male voices first, where the device has them
-      const pick = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft David', 'Ralph', 'Fred', 'Arthur', 'Aaron', 'Gordon', 'Male'];
-      let voice = null; for (const name of pick) { voice = vs.find((v) => v.name.includes(name)); if (voice) break; }
-      for (const [w, rate] of [['Resident...', 0.62], ['Wally.', 0.5]]) {
-        const u = new SpeechSynthesisUtterance(w); u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
-        if (voice) u.voice = voice; else if (vs.length) u.voice = vs[0];
-        speechSynthesis.speak(u);
-      }
-    } catch (e) {}
   }
   // spoken lines for Old Mags and the Queen, if the browser has voices
   say(text, who) {

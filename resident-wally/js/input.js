@@ -81,7 +81,7 @@ export class Input {
       quickTurn: this.was('k:KeyC', 'p:B') && !aim,
       heal: this.was('k:KeyH', 'p:LB') || (T && T.tap.heal),
       nextW: this.was('m:wd', 'p:RB', 'p:RIGHT') || (T && T.tap.weapon), prevW: this.was('m:wu', 'p:LEFT'),
-      w1: this.was('k:Digit1'), w2: this.was('k:Digit2'), w3: this.was('k:Digit3'), w4: this.was('k:Digit4'),
+      w1: this.was('k:Digit1'), w2: this.was('k:Digit2'), w3: this.was('k:Digit3'), w4: this.was('k:Digit4'), w5: this.was('k:Digit5'), w6: this.was('k:Digit6'), w7: this.was('k:Digit7'),
       light: this.was('k:KeyL', 'p:R3'), crouch: this.was('k:ControlLeft', 'p:DOWN'),
       inv: this.was('k:Tab', 'k:KeyI', 'p:VIEW') || (T && T.tap.inv), map: this.was('k:KeyM', 'p:UP') || (T && T.tap.map), pause: this.was('k:Escape', 'k:KeyP', 'p:MENU') || (T && T.tap.pause),
       jump: this.was('k:Space'),
@@ -130,6 +130,8 @@ export class Touch {
     root.querySelector('canvas').addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (t.clientX > innerWidth * 0.35) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } }, { passive: true });
     for (const b of el.querySelectorAll('.tb')) {
       const k = b.dataset.k;
+      // AIM is a switch: tap to aim, and it stays aimed until you tap it again
+      if (k === 'aim') { b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.setAim(!this.btn.aim); }, { passive: false }); b.addEventListener('touchend', (e) => e.preventDefault(), { passive: false }); continue; }
       b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.btn[k] = true; this.tap[k] = true; if (k === 'fire') { lid = e.changedTouches[0].identifier; lx = e.changedTouches[0].clientX; ly = e.changedTouches[0].clientY; } }, { passive: false });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.btn[k] = false; }, { passive: false });
     }
@@ -140,8 +142,9 @@ export class Touch {
     if (this.active === on) return;
     this.active = on; this.el.style.display = on ? 'block' : 'none';
     document.body.classList.toggle('padmode', !on);
-    if (!on) { this.btn = {}; this.move.x = this.move.y = 0; const k = this.el.querySelector('.tknob'); if (k) k.style.transform = ''; }
+    if (!on) { this.setAim(false); this.btn = {}; this.move.x = this.move.y = 0; const k = this.el.querySelector('.tknob'); if (k) k.style.transform = ''; }
     if (this.onChange) this.onChange(on);
   }
+  setAim(on) { this.btn.aim = !!on; const b = this.el.querySelector('.tb[data-k="aim"]'); if (b) b.classList.toggle('on', !!on); }
   endFrame() { this.look.x = this.look.y = 0; this.tap = {}; }
 }
