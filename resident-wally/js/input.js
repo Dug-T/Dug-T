@@ -1,17 +1,18 @@
 // One input layer for keyboard + mouse, Xbox (and other) controllers, and touch.
 // The game reads a single state each frame; menus get up/down/left/right/ok/back edges from any device.
 //
-// Xbox controller (standard layout):
+// Controllers are read by their Xbox names, whatever make they are (js/pads.js finds the buttons):
 //   Left stick move · Right stick look · LT aim · RT fire · A interact/confirm · B quick turn/back
 //   X reload · Y knife · RB next weapon · LB heal · L3 sprint · R3 flashlight
 //   Driving: left stick steers and drives, RT go, LT brake, B handbrake, A get out
 //   View: inventory · Menu: pause · D-pad up: map · D-pad left/right: weapons · D-pad down: crouch
+import { BTN, layoutFor, readControl, padKind, padStyle } from './pads.js';
 const DEAD = 0.16;
-const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 export class Input {
   constructor(canvas) {
     this.canvas = canvas; this.keys = {}; this.mouse = { dx: 0, dy: 0, l: false, r: false }; this.edges = {}; this.prevPad = {}; this.pad = null; this.padName = '';
     this.sens = 1; this.padSens = 1; this.invertY = false; this.lastDevice = 'kbm'; this.touch = null; this.rumbleOn = true;
+    this.styleSet = 'auto'; this.taught = {}; this.seen = {}; this.padIndex = null; this.lesson = null;
     this.locked = false;
     addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT' && !['Enter', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) return; // typing a name or a code
@@ -26,25 +27,37 @@ export class Input {
     addEventListener('wheel', (e) => { this.edge(e.deltaY > 0 ? 'm:wd' : 'm:wu'); }, { passive: true });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
-    addEventListener('gamepadconnected', (e) => { this.padName = e.gamepad.id; this.lastDevice = 'pad'; if (this.onPad) this.onPad(true, e.gamepad.id); });
+    addEventListener('gamepadconnected', (e) => { this.padName = e.gamepad.id; this.padIndex = e.gamepad.index; this.seen = {}; this.lastDevice = 'pad'; if (this.onPad) this.onPad(true, e.gamepad.id); });
     addEventListener('gamepaddisconnected', () => { if (this.onPad) this.onPad(false); });
   }
   lock() { if (this.touch || this.lastDevice === 'pad') return; try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
   edge(k) { this.edges[k] = true; }
-  getPad() { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const g of l) if (g && g.connected && g.buttons.length) return g; return null; }
+  // The controller being played with. Some devices list several (a keyboard's media keys, a pad that shows up twice),
+  // so stay with one until another is pressed while it is idle.
+  getPad() {
+    let l = []; try { l = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter((g) => g && g.connected && g.buttons.length); } catch (e) {}
+    if (!l.length) return null;
+    const busy = (g) => g.buttons.some((x) => x.pressed), now = l.find((g) => g.index === this.padIndex);
+    const to = now && (l.length < 2 || busy(now)) ? now : l.find(busy) || now || l.find((g) => g.mapping === 'standard') || l[0];
+    if (to.index !== this.padIndex) { this.padIndex = to.index; this.seen = {}; }
+    return to;
+  }
+  get style() { return this.styleSet !== 'auto' ? this.styleSet : padStyle(this.padName); }
+  get kind() { return padKind(this.padName); }
   // call once per frame, before reading
   poll() {
     const g = this.getPad(); this.pad = null;
+    if (g && this.lesson) { this.padName = g.id; this.prevPad = Object.fromEntries(Object.keys(BTN).map((k) => [k, true])); return; } // js/pads.js is learning the buttons
     if (g) {
-      const b = (i) => { const x = g.buttons[i]; return x ? (x.value > 0.4 || x.pressed) : false; };
-      const v = (i) => { const x = g.buttons[i]; return x ? x.value || (x.pressed ? 1 : 0) : 0; };
+      const old = this.style, L = layoutFor(g, this.taught[g.id]), v = (k, signed) => readControl(g, L[k], this.seen, signed);
       // a round deadzone per stick: small diagonal aim movements keep their direction instead of snapping to an axis
-      const stick = (i) => { const x = g.axes[i] || 0, y = g.axes[i + 1] || 0, m = Math.hypot(x, y); if (m < DEAD) return [0, 0]; const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m; return [x * k, y * k]; };
-      const [lx, ly] = stick(0), [rx, ry] = stick(2);
-      const P = { lx, ly, rx, ry, lt: v(BTN.LT), rt: v(BTN.RT) };
+      const stick = (s) => { const x = v(s + 'X', true), y = v(s + 'Y', true), m = Math.hypot(x, y); if (m < DEAD) return [0, 0]; const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m; return [x * k, y * k]; };
+      const [lx, ly] = stick('L'), [rx, ry] = stick('R');
+      const P = { lx, ly, rx, ry, lt: v('LT'), rt: v('RT') }; this.padName = g.id;
       let used = false;
-      for (const [k, i] of Object.entries(BTN)) { P[k] = b(i); if (P[k] && !this.prevPad[k]) { this.edge('p:' + k); this.lastDevice = 'pad'; used = true; } this.prevPad[k] = P[k]; }
+      for (const k in BTN) { P[k] = v(k) > 0.4 || k === 'VIEW' && padStyle(g.id) === 'ps' && v('PAD') > 0.4; // a PlayStation touchpad press opens the bag too
+        if (P[k] && !this.prevPad[k]) { this.edge('p:' + k); this.lastDevice = 'pad'; used = true; } this.prevPad[k] = P[k]; }
       // left stick as menu d-pad
       const sy = P.ly < -0.6 ? 'SU' : P.ly > 0.6 ? 'SD' : '', sx = P.lx < -0.6 ? 'SL' : P.lx > 0.6 ? 'SR' : '';
       for (const k of ['SU', 'SD', 'SL', 'SR']) { const on = k === sy || k === sx; if (on && !this.prevPad[k]) { this.edge('p:' + k); this.repeatT = 0.4; } this.prevPad[k] = on; }
@@ -52,7 +65,7 @@ export class Input {
       if (Math.hypot(P.lx, P.ly) > 0.3 || Math.hypot(P.rx, P.ry) > 0.3 || P.lt > 0.3 || P.rt > 0.3) { this.lastDevice = 'pad'; used = true; }
       // playing with a controller on a phone or tablet: put the on-screen controls away (a touch brings them back)
       if (used && this.touch && this.touch.active) this.touch.setActive(false);
-      this.pad = P; this.padName = g.id; this.gp = g;
+      this.pad = P; if (this.style !== old && this.onStyle) this.onStyle();
     }
   }
   was(...names) { return names.some((n) => this.edges[n]); }
@@ -104,7 +117,7 @@ export class Input {
   rumble(strong, weak, ms) {
     if (!this.rumbleOn) return;
     const g = this.getPad(); if (!g) return;
-    try { if (g.vibrationActuator && g.vibrationActuator.playEffect) g.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); else if (g.hapticActuators && g.hapticActuators[0]) g.hapticActuators[0].pulse(strong, ms); } catch (e) {}
+    try { if (g.vibrationActuator && g.vibrationActuator.playEffect) { const p = g.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); if (p && p.catch) p.catch(() => {}); } else if (g.hapticActuators && g.hapticActuators[0]) g.hapticActuators[0].pulse(strong, ms); } catch (e) {}
   }
 }
 

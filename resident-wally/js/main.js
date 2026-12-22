@@ -8,6 +8,7 @@ import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
 import { makeVehicles } from './vehicles.js';
 import { makeCoop, LETTERS, CODE_LEN, COLORS, cleanName } from './coop.js';
 import { Sky } from './sky.js';
+import { btnName, padWords, Lesson } from './pads.js';
 import { V, halfWidth } from './outlands.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
 import { Wally, makeGun } from './wally.js';
@@ -26,7 +27,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- settings & save
 const SKEY = 'rw-settings', SAVE = 'rw-save';
-const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true, res: 0, gore: true, age: null };
+const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true, res: 0, padStyle: 'auto', pads: {}, gore: true, age: null };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
@@ -165,7 +166,7 @@ setAniso(Math.min(renderer.capabilities.getMaxAnisotropy(), S.q >= 3 ? 16 : S.q 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(S.fov, innerWidth / innerHeight, 0.08, 1200);
 const audio = new Audio(); audio.vol = { master: S.master, music: S.music, sfx: S.sfx };
-const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens = S.padSens; input.invertY = S.invertY; input.rumbleOn = S.rumble;
+const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens = S.padSens; input.invertY = S.invertY; input.rumbleOn = S.rumble; input.styleSet = S.padStyle; input.taught = S.pads;
 if ('ontouchstart' in window) input.touch = new Touch(document.body);
 // switching between touch and a controller redraws the open menu with the right buttons and hints
 if (input.touch) input.touch.onChange = (on) => { if (on) input.lastDevice = 'touch'; if (MENU) renderMenu(); };
@@ -246,7 +247,7 @@ function enteredRide(v, i) {
   P.crouch = false; P.vel.set(0, 0, 0); G.reloadT = G.healT = 0; G.aiming = false; if (input.touch) input.touch.setAim(false); P.yaw = v.yaw; P.pitch = -0.12; G.lookT = 0; audio.play('door', P.pos);
   if (i === 0) wally.setWeapon(null);
   const pad = input.lastDevice === 'pad', tch = input.touch && input.touch.active;
-  if (!G.flags['drove' + i]) { G.flags['drove' + i] = true; log(i ? 'You ride and shoot.' : tch ? 'The stick drives. RUN is the handbrake. USE gets out.' : pad ? 'RT go · LT brake · left stick steer · B handbrake · A get out' : 'W S drive · A D steer · Space handbrake · E get out', '#fff'); }
+  if (!G.flags['drove' + i]) { G.flags['drove' + i] = true; log(i ? 'You ride and shoot.' : tch ? 'The stick drives. RUN is the handbrake. USE gets out.' : pad ? `RT go · LT brake · left stick steer · ${btnName('B', input.style)} handbrake · ${btnName('A', input.style)} get out` : 'W S drive · A D steer · Space handbrake · E get out', '#fff'); }
   else log(v.K.name, '#fff');
 }
 function buildRides() {
@@ -1518,12 +1519,13 @@ function updateHUD(dt) {
   if (G.bannerT > 0) { G.bannerT -= dt; if (G.bannerT <= 0) $('banner').style.opacity = 0; }
   G.crownT = (G.crownT || 0) - dt; if (G.crownT <= 0) $('crowns').style.opacity = 0;
 }
+const padHint = (on) => (on ? `${glyph('A', 'Enter')} Select · ${input.kind} connected` : 'Mouse, keyboard or controller (Xbox, PS5, Nacon)');
 function glyph(pad, key) {
-  if (input.lastDevice === 'pad') { const sh = ['LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '✚'].some((s) => pad.startsWith(s)); return `<span class="key pad ${sh ? 'sh' : pad}">${pad}</span>`; }
+  if (input.lastDevice === 'pad') { const sh = ['LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '✚'].some((s) => pad.startsWith(s)); return `<span class="key pad ${sh ? 'sh' : pad} ${input.style}">${btnName(pad, input.style)}</span>`; }
   if (input.touch && input.touch.active) return '';
   return `<span class="key">${key}</span>`;
 }
-function log(t, c = '#ddd') { const d = document.createElement('div'); d.textContent = t; d.style.color = c; $('log').appendChild(d); setTimeout(() => d.remove(), 4000); }
+function log(t, c = '#ddd') { const d = document.createElement('div'); d.textContent = input.lastDevice === 'pad' ? padWords(t, input.style) : t; d.style.color = c; $('log').appendChild(d); setTimeout(() => d.remove(), 4000); }
 const teamLog = (t, c) => { log(t, c); CO.tell('log', t, c); };
 function sub(who, text, voice) { CO.tell('sub', who, text, voice); $('sub').innerHTML = (who ? `<b>${who}:</b> ` : '') + text; $('sub').style.opacity = 1; G.subT = 2.5 + text.length * 0.055; if (S.voices && voice) audio.say(text, voice); }
 function banner(t, small, mine) { if (!mine) CO.tell('banner', t, small); $('banner').innerHTML = t + (small ? `<small>${small}</small>` : ''); $('banner').style.opacity = 1; G.bannerT = 3.2; }
@@ -1555,7 +1557,7 @@ function renderMenu() {
   if (m.tabs) h += `<div class="tabs">${glyph('LB', 'A')}${m.tabs.map((t, i) => `<span class="${i === m.tab ? 'on' : ''}" data-tab="${i}">${t}</span>`).join('')}${glyph('RB', 'D')}</div>`;
   if (m.html) h += m.html();
   h += rows.map((r, i) => r.sep ? `<div class="sub">${r.sep}</div>` : `<div class="row ${i === m.sel ? 'sel' : ''} ${r.off ? 'off' : ''}" data-i="${i}"><span>${r.icon ? `<span class="icon">${r.icon}</span>` : ''}${r.label}</span><span class="r">${r.right == null ? '' : r.adj && /^◂ .* ▸$/.test(r.right) ? `<b class="adj" data-d="-1">◂</b> ${r.right.slice(2, -2)} <b class="adj" data-d="1">▸</b>` : r.right}</span></div>`).join('');
-  if (m.desc !== false) h += `<div class="desc">${sel && sel.desc ? sel.desc : ''}</div>`;
+  if (m.desc !== false) h += `<div class="desc">${sel && sel.desc ? padWords(sel.desc, input.style) : ''}</div>`;
   if (!touch) h += `<div class="foot">${m.foot ? m.foot() : `${glyph('A', 'Enter')} Select &nbsp; ${glyph('B', 'Esc')} Back`}</div>`;
   $('overlay').innerHTML = h + '</div>';
   const x = $('overlay').querySelector('.mclose'); if (x) x.onclick = () => { if (MENU === m && m.back) { audio.play('back'); m.back(); } };
@@ -1616,7 +1618,7 @@ function showTitle() {
   G.mode = 'title'; $('title').classList.remove('hidden'); $('hud').classList.add('hidden'); closeMenu();
   TITLE = titleMenu(); TITLE.sel = 0; renderTitle();
   if (!S.age) openMenu(ageMenu()); else askJoin();
-  $('ver').textContent = 'v' + VERSION; $('thint').innerHTML = input.getPad() ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller';
+  $('ver').textContent = 'v' + VERSION; $('thint').innerHTML = padHint(!!input.getPad());
   wally.setWeapon(null); wally.dead = 0; P.dead = false;
   wally.root.position.set(1, ground(1, 30), 30); wally.root.rotation.y = 0.4;
 }
@@ -1711,6 +1713,8 @@ function settingsMenu(back) {
       { label: 'Field of view', right: '◂ ' + S.fov + '° ▸', adj: (d) => { S.fov = clamp(S.fov + d * 2, 50, 90); } },
       { label: 'Mouse sensitivity', right: '◂ ' + S.sens.toFixed(1) + ' ▸', adj: (d) => { S.sens = clamp(+(S.sens + d * 0.1).toFixed(1), 0.2, 3); input.sens = S.sens; } },
       { label: 'Controller look speed', right: '◂ ' + S.padSens.toFixed(1) + ' ▸', adj: (d) => { S.padSens = clamp(+(S.padSens + d * 0.1).toFixed(1), 0.3, 2.5); input.padSens = S.padSens; } },
+      { label: 'Controller buttons', right: '◂ ' + { auto: 'Auto', xbox: 'Xbox', ps: 'PlayStation' }[S.padStyle] + ' ▸', desc: 'Which button names the game shows. Auto goes by your controller. Choose one yourself if a phone or an adapter hides what it is.', adj: (d) => { const l = ['auto', 'xbox', 'ps']; S.padStyle = input.styleSet = l[(l.indexOf(S.padStyle) + d + 3) % 3]; } },
+      { label: 'Set up controller', right: S.pads[input.padName] ? 'Your own' : '', desc: 'Only needed if buttons do the wrong thing: press each one in turn and the game learns your controller.', act: () => openMenu(lessonMenu(() => openMenu(settingsMenu(back)))) },
       { label: 'Invert look up/down', right: S.invertY ? 'On' : 'Off', act: () => { S.invertY = !S.invertY; input.invertY = S.invertY; }, adj: () => { S.invertY = !S.invertY; input.invertY = S.invertY; } },
       { label: 'Controller vibration', right: S.rumble ? 'On' : 'Off', act: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; input.rumble(0.6, 0.6, 200); }, adj: () => { S.rumble = !S.rumble; input.rumbleOn = S.rumble; } },
       { label: 'FPS counter', right: S.fps ? 'On' : 'Off', desc: 'Shows how many frames per second the game is drawing, in the top corner. Green is smooth (50 or more), amber is playable, red means try a lower Graphics setting.', act: () => { S.fps = !S.fps; }, adj: () => { S.fps = !S.fps; } },
@@ -1725,11 +1729,34 @@ function settingsMenu(back) {
   };
   return m;
 }
+// press each button in turn (see Lesson in js/pads.js); works however scrambled the controller is
+function lessonMenu(back) {
+  const g0 = input.getPad(); let L = null, note = '', shown = '';
+  const stop = () => { input.lesson = null; clearInterval(timer); };
+  const m = {
+    title: 'Set up controller', desc: true, back: () => { stop(); back(); },
+    html: () => { const w = L && L.what, n = w && w[1]; return `<p class="netp">${note || (L ? `Press <b style="font-size:26px">${n.split(' ').length > 1 ? n : btnName(n, input.style)}</b> &nbsp; <span style="opacity:.6">${L.i + 1} of 20</span><br><span style="opacity:.7">Not on your controller? Wait, or choose Skip: ${Math.max(0, Math.ceil(10 - L.t))}</span>` : 'Connect your controller and press any button on it, then open this screen again.')}</p>`; },
+    rows: () => [...(L ? [{ label: 'Skip this one', act: () => { if (L) L.next(null); } }] : [{ label: 'Forget what it learnt', off: !S.pads[input.padName], act: () => { delete S.pads[input.padName]; saveSettings(); note = 'The usual layout is back.'; } }]), { label: L ? 'Cancel' : 'Back', act: () => m.back() }],
+  };
+  let last = performance.now();
+  const timer = setInterval(() => {
+    if (MENU !== m) { stop(); return; } if (!L) return;
+    const g = input.getPad(), t = performance.now(); if (!g) { L = null; stop(); note = 'The controller disconnected.'; renderMenu(); return; }
+    L.step(g, Math.min(0.1, (t - last) / 1000)); last = t;
+    if (L.done) {
+      const ok = ['A', 'B', 'LX', 'LY'].every((k) => L.map[k]); if (ok) { S.pads[g.id] = L.map; saveSettings(); }
+      note = ok ? 'All done. Your controller is ready.' : 'Some of the main buttons were missed, so nothing was changed. Try again.'; L = null; stop(); renderMenu(); return;
+    }
+    const k = L.i + ':' + Math.ceil(10 - L.t); if (k !== shown) { shown = k; renderMenu(); }
+  }, 30);
+  if (g0) { L = new Lesson(g0); input.lesson = L; }
+  return m;
+}
 function controlsMenu(back) {
   const pad = [['Left stick', 'Move'], ['Right stick', 'Look'], ['LT', 'Aim'], ['RT', 'Fire'], ['A', 'Interact / pick up'], ['B', 'Quick turn'], ['X', 'Reload'], ['Y', 'Knife'], ['RB / D-pad ◂▸', 'Switch weapon'], ['LB', 'Heal'], ['L3 (click)', 'Sprint'], ['R3 (click)', 'Torch on/off'], ['D-pad ▾', 'Crouch'], ['D-pad ▴', 'Map'], ['View', 'Inventory & crafting'], ['Menu', 'Pause'], ['Driving', 'RT go, LT brake, left stick steer, B handbrake']];
   const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['0–9 / wheel', 'Weapons (4 twice: axe)'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause'], ['Driving', 'W A S D, Space handbrake']];
   const grid = (l) => `<div class="ctrl">${l.map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`;
-  return { title: 'Controls', html: () => `<div class="cols"><div><div class="sub" style="margin-left:0">XBOX CONTROLLER</div>${grid(pad)}</div><div><div class="sub" style="margin-left:0">KEYBOARD & MOUSE</div>${grid(kb)}</div></div><p style="color:#7a7062;font-size:13px">Controllers work from the moment the game loads: just press a button. On phones, on-screen buttons appear when you touch the screen.</p>`, rows: () => [{ label: 'Back', act: back }], back, desc: false };
+  return { title: 'Controls', html: () => `<div class="cols"><div><div class="sub" style="margin-left:0">${(input.getPad() ? input.kind : input.style === 'ps' ? 'PS5 controller' : 'Xbox / Nacon controller').toUpperCase()}</div>${grid(pad.map(([a, b]) => [padWords(btnName(a, input.style), input.style), a === 'Driving' ? padWords(b, input.style).replace('B hand', btnName('B', input.style) + ' hand') : b]))}</div><div><div class="sub" style="margin-left:0">KEYBOARD & MOUSE</div>${grid(kb)}</div></div><p style="color:#7a7062;font-size:13px">Controllers work from the moment the game loads: just press a button. On phones, on-screen buttons appear when you touch the screen.</p>`, rows: () => [{ label: 'Back', act: back }], back, desc: false };
 }
 function pauseMenu() {
   const m = {
@@ -2232,9 +2259,11 @@ function onResize() {
 }
 addEventListener('pagehide', () => { if (CO.guest) saveGear(); CO.close(true); });
 addEventListener('resize', () => { HUD.cw = 0; onResize(); });
-input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller'; if (on && G.mode !== 'title') log('🎮 Controller connected', '#fff'); else if (!on && G.mode === 'play') { G.mode = 'pause'; openMenu(pauseMenu()); } };
+const redrawHints = () => { if (MENU) renderMenu(); if (G.mode === 'title' && $('thint')) $('thint').innerHTML = padHint(!!input.getPad()); };
+input.onStyle = redrawHints;
+input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = padHint(on); if (on && G.mode !== 'title') log(`🎮 ${input.kind} connected`, '#fff'); else if (!on && G.mode === 'play') { G.mode = 'pause'; openMenu(pauseMenu()); } };
 document.addEventListener('visibilitychange', () => { if (CO.on) CO.away(document.hidden); if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && useIt(G.interact), get CO() { return CO; }, coopMenu, joinMenu, readSave, get MENU() { return MENU; }, tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, settingsMenu, controlsMenu, closeMenu, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && useIt(G.interact), get CO() { return CO; }, coopMenu, joinMenu, readSave, get MENU() { return MENU; }, tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
