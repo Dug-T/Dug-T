@@ -147,11 +147,13 @@ export class Audio {
       case 'type': nz(0.03, 0.4, 'bandpass', 3000, 3); break;
     }
   }
+  // how hard the wind blows: 1 is an ordinary night, 3 a blizzard
+  wind(v) { this.windV = v; if (this.windGain && this.ctx) this.windGain.gain.setTargetAtTime(0.03 + 0.07 * v, this.ctx.currentTime, 2); }
   // wind and the odd distant howl or crow
   ambient() {
     const C = this.ctx, s = C.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
     const f = C.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 400; f.Q.value = 0.6;
-    const g = C.createGain(); g.gain.value = 0.1;
+    const g = C.createGain(); g.gain.value = 0.03 + 0.07 * (this.windV || 1);
     const lfo = C.createOscillator(), lg = C.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 250; lfo.connect(lg); lg.connect(f.frequency); lfo.start();
     const lfo2 = C.createOscillator(), lg2 = C.createGain(); lfo2.frequency.value = 0.11; lg2.gain.value = 0.05; lfo2.connect(lg2); lg2.connect(g.gain); lfo2.start();
     s.connect(f); f.connect(g); g.connect(this.master); s.start();

@@ -14,12 +14,14 @@ const PI = Math.PI;
 // height, patchy and blown by the wind. Patched into every material's fog code, so all of them
 // (snow, houses, sprites, enemies) sit in the same mist. FOGWIND holds the wind's time and the
 // ground height under the camera; it is shared by reference with every material.
-export const FOGWIND = { x: 0, y: 0 };
-for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms.fogColor) THREE.ShaderLib[k].uniforms.fogWind = { value: FOGWIND };
+export const FOGWIND = { x: 0, y: 0, r: 0.35, g: 0.42, b: 0.6, mist: 1, lift: 1.5 };
+// the light in the haze (rgb, and w the mist's thickness): read from FOGWIND, so sky.js sets it all in one place
+const FOGLIT = { get x() { return FOGWIND.r; }, get y() { return FOGWIND.g; }, get z() { return FOGWIND.b; }, get w() { return FOGWIND.mist; } }, FOGLIFT = { get x() { return FOGWIND.lift; }, y: 0 };
+for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms.fogColor) THREE.ShaderLib[k].uniforms.fogWind = { value: FOGWIND }, THREE.ShaderLib[k].uniforms.fogLit = { value: FOGLIT }, THREE.ShaderLib[k].uniforms.fogLift = { value: FOGLIFT };
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogRay;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogRay = mvPosition.xyz * mat3(viewMatrix);\n#endif';
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
-  uniform vec3 fogColor; uniform vec2 fogWind; varying float vFogDepth; varying vec3 vFogRay;
+  uniform vec3 fogColor; uniform vec2 fogWind, fogLift; uniform vec4 fogLit; varying float vFogDepth; varying vec3 vFogRay;
   #ifdef FOG_EXP2
     uniform float fogDensity;
   #else
@@ -40,11 +42,11 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float mist = abs(fY) < 1e-3 ? 0.045 * fE * fT : 0.045 / 0.55 * fE * (1.0 - exp(-clamp(fT * fY * 0.55, -8.0, 8.0))) / fY;
   vec2 fP = (cameraPosition.xz + vFogRay.xz) * 0.07 + vec2(fogWind.x * 0.05, fogWind.x * 0.02);
   mist *= 0.35 + 1.3 * (fogN(fP) * 0.65 + fogN(fP * 2.6 - fogWind.x * 0.03) * 0.35);
-  mist = clamp(mist, 0.0, 0.5);
+  mist = clamp(mist * fogLit.w, 0.0, 0.5);
   // looking toward the moon, the haze glows with its light, as the sky does
   float fMd = max(dot(vFogRay / max(fT, 1e-4), vec3(-0.4529, 0.4227, -0.785)), 0.0);
-  vec3 fC = fogColor + vec3(0.35, 0.42, 0.6) * pow(fMd, 60.0) * 0.6 + vec3(0.2, 0.25, 0.35) * pow(fMd, 8.0) * 0.25;
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * 1.5 + (fC - fogColor), mist );
+  vec3 fC = fogColor + fogLit.rgb * (pow(fMd, 60.0) * 0.6 + pow(fMd, 8.0) * 0.146);
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * fogLift.x + (fC - fogColor), mist );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fC, fogFactor );
 #endif`;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -308,9 +310,9 @@ export class World {
     const g = new THREE.SphereGeometry(900, 32, 16);
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { t: { value: 0 }, moonDir: { value: new THREE.Vector3(-0.45, 0.42, -0.78).normalize() } },
+      uniforms: { t: { value: 0 }, day: { value: 0 }, cloud: { value: 0.6 }, fogC: { value: new THREE.Color() }, moonDir: { value: new THREE.Vector3(-0.45, 0.42, -0.78).normalize() } },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position.z = gl_Position.w; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 moonDir; uniform float t;
+      fragmentShader: `varying vec3 vD; uniform vec3 moonDir, fogC; uniform float t, day, cloud;
         float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
         float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
           return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -323,16 +325,28 @@ export class World {
           // moon glow + disc
           float md = dot(vD, moonDir);
           col += vec3(0.35,0.42,0.6) * pow(max(md,0.), 60.) * 0.6 + vec3(0.2,0.25,0.35) * pow(max(md,0.), 8.) * 0.25;
-          float disc = smoothstep(0.99955, 0.99975, md);
+          float veil = clamp((cloud - 0.35) / 0.65, 0.0, 1.0);
+          float disc = smoothstep(0.99955, 0.99975, md) * (1.0 - veil * 0.9);
           float crater = n3(vD*90.)*0.25 + n3(vD*240.)*0.12;
           col = mix(col, vec3(1.25,1.25,1.15) * (0.85 - crater), disc);
           // drifting clouds
           vec3 cp = vD / max(y, 0.05) * 1.2 + vec3(t*0.01, 0., t*0.004);
           float c = n3(cp) * 0.6 + n3(cp*2.3) * 0.3 + n3(cp*5.1) * 0.1;
-          c = smoothstep(0.45, 0.85, c) * smoothstep(0.0, 0.25, y);
+          c = smoothstep(0.68 - cloud * 0.42, 1.0 - cloud * 0.28, c) * smoothstep(0.0, 0.25, y);
           vec3 cc = mix(vec3(0.05,0.06,0.08), vec3(0.28,0.32,0.42), pow(max(md,0.),4.));
           col = mix(col, cc, c * 0.85);
           col = mix(col, vec3(0.06,0.07,0.1), 1.0 - smoothstep(-0.1, 0.08, y));
+          // the same sky by day: blue overhead, bright at the horizon, sunlit clouds
+          if (day > 0.001) {
+            vec3 dc = mix(vec3(0.36, 0.5, 0.72), vec3(0.09, 0.2, 0.46), smoothstep(-0.05, 0.6, y));
+            dc = mix(dc, vec3(0.4, 0.43, 0.48), veil * 0.85);
+            float m0 = max(md, 0.0);
+            dc += (vec3(0.5, 0.4, 0.26) * pow(m0, 60.0) * 0.6 + vec3(0.5, 0.4, 0.26) * pow(m0, 8.0) * 0.146) * (1.0 - veil * 0.8);
+            dc = mix(dc, vec3(7.0, 6.2, 4.8), smoothstep(0.9988, 0.9995, md) * (1.0 - veil));
+            dc = mix(dc, mix(vec3(0.72, 0.74, 0.78), vec3(0.4, 0.43, 0.48), veil) + vec3(0.25, 0.2, 0.12) * pow(m0, 4.0), c * 0.8);
+            dc = mix(dc, fogC, 1.0 - smoothstep(-0.05, 0.16 + veil * 0.2, y));
+            col = mix(col, dc, day);
+          }
           gl_FragColor = vec4(col, 1.);
         }`,
     });
@@ -397,7 +411,7 @@ export class World {
   lighting() {
     const s = this.scene;
     s.fog = new THREE.FogExp2(0x121826, 0.022);
-    const hemi = new THREE.HemisphereLight(0x7084b8, 0x1c1a22, 0.9); s.add(hemi);
+    const hemi = this.hemi = new THREE.HemisphereLight(0x7084b8, 0x1c1a22, 0.9); s.add(hemi);
     const moon = this.moon = new THREE.DirectionalLight(0xb4c6ff, 1.5);
     moon.position.set(-45, 42, -78); moon.castShadow = true;
     const ms = this.q >= 3 ? 4096 : this.q >= 2 ? 2048 : 1024;
@@ -413,21 +427,23 @@ export class World {
     if (!renderer) return;
     const s = new THREE.Scene();
     const m = new THREE.ShaderMaterial({
-      side: THREE.BackSide, uniforms: { moonDir: { value: this.skyMat.uniforms.moonDir.value } },
+      side: THREE.BackSide, uniforms: { moonDir: { value: this.skyMat.uniforms.moonDir.value }, day: { value: 0 } },
       vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 vD; uniform vec3 moonDir;
+      fragmentShader: `varying vec3 vD; uniform vec3 moonDir; uniform float day;
         void main(){
           float y = vD.y, md = max(dot(vD, moonDir), 0.0);
           vec3 col = mix(vec3(0.03, 0.036, 0.055), vec3(0.008, 0.012, 0.026), smoothstep(0.0, 0.7, y));
           col = mix(col, vec3(0.045, 0.05, 0.06), 1.0 - smoothstep(-0.15, 0.02, y));
           col += vec3(0.07, 0.035, 0.012) * exp(-abs(y) * 14.0) * (0.6 + 0.4 * sin(vD.x * 9.0 + vD.z * 5.0));
           col += vec3(0.25, 0.3, 0.42) * pow(md, 12.0) * 0.4 + vec3(1.6, 1.65, 1.8) * smoothstep(0.9975, 0.999, md);
+          if (day > 0.5) { col = mix(vec3(0.34, 0.42, 0.55), vec3(0.1, 0.18, 0.36), smoothstep(0.0, 0.7, y)); col = mix(col, vec3(0.4, 0.42, 0.46), 1.0 - smoothstep(-0.15, 0.02, y)); col += vec3(0.5, 0.42, 0.3) * pow(md, 12.0) * 0.5; }
           gl_FragColor = vec4(col, 1.0);
         }`,
     });
     s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), m));
     const pm = new THREE.PMREMGenerator(renderer);
-    this.scene.environment = pm.fromScene(s, 0).texture;
+    this.scene.environment = this.envNight = pm.fromScene(s, 0).texture;
+    m.uniforms.day.value = 1; this.envDay = pm.fromScene(s, 0).texture;
     pm.dispose(); m.dispose();
   }
   followShadow(p) {
@@ -457,11 +473,11 @@ export class World {
   }
   // hide the patches of the map that are too far off to be seen through the mist
   cull(p) {
-    if (this.cx != null && Math.abs(p.x - this.cx) + Math.abs(p.z - this.cz) < 2) return;
-    this.cx = p.x; this.cz = p.z;
+    if (this.cx != null && this.reach === this.cr && Math.abs(p.x - this.cx) + Math.abs(p.z - this.cz) < 2) return;
+    this.cx = p.x; this.cz = p.z; this.cr = this.reach;
     // the toll gate and the hills beside it stand between the village and the Vale, so each side hides sooner from the other
-    const south = p.z > 106;
-    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < ((c.z > 106) === south || c.far > 300 ? c.far : 55);
+    const south = p.z > 106, k = this.reach || 1;
+    for (const c of this.chunks) c.m.visible = Math.hypot(c.x - p.x, c.z - p.z) - c.r < ((c.z > 106) === south || c.far > 300 ? c.far * k : 55);
     this.sheets[0].visible = p.z < 200; this.sheets[1].visible = p.z > 15;
   }
   glow(x, y, z, color, size, opacity = 1) {
@@ -1208,17 +1224,18 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
     g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('seed', new THREE.BufferAttribute(s, 1));
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { t: { value: 0 }, cam: { value: new THREE.Vector3() }, map: { value: glowTexture() }, px: { value: 1 } },
-      vertexShader: `attribute float seed; uniform float t; uniform vec3 cam; uniform float px; varying float vA;
+      uniforms: { t: { value: 0 }, cam: { value: new THREE.Vector3() }, map: { value: glowTexture() }, px: { value: 1 }, amt: { value: 0.75 }, drift: { value: 0 } },
+      vertexShader: `attribute float seed; uniform float t, amt, drift; uniform vec3 cam; uniform float px; varying float vA;
         void main(){
           vec3 p = position;
           p.y = mod(p.y - t * (1.2 + seed * 1.2), 30.0);
-          p.x += sin(t * 0.6 + seed * 20.0) * 0.8 + t * 0.9; p.z += cos(t * 0.5 + seed * 13.0) * 0.6;
+          p.x += sin(t * 0.6 + seed * 20.0) * 0.8 + drift * (0.9 + seed * 0.9); p.z += cos(t * 0.5 + seed * 13.0) * 0.6 + drift * seed * 0.5;
           // wrap the flakes around the camera
           p.x = mod(p.x - cam.x + 30.0, 60.0) - 30.0 + cam.x; p.z = mod(p.z - cam.z + 30.0, 60.0) - 30.0 + cam.z; p.y += cam.y - 10.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          gl_PointSize = (2.0 + seed * 3.0) * px * (12.0 / -mv.z);
-          vA = (1.0 - smoothstep(4.0, 40.0, -mv.z)) * (0.5 + seed * 0.5);
+          float on = step(fract(seed * 7.31), amt);
+          gl_PointSize = (2.0 + seed * 3.0) * px * (12.0 / -mv.z) * on;
+          vA = (1.0 - smoothstep(4.0, 40.0, -mv.z)) * (0.5 + seed * 0.5) * on;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: 'uniform sampler2D map; varying float vA; void main(){ vec4 c = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(0.85,0.9,1.0), c.a * vA * 0.9); }',

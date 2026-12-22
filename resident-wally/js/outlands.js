@@ -11,6 +11,9 @@ export const V = {
   quarry: { x: 66, z: 130, r: 17 }, chapelRuin: { x: -28, z: 214 },
   gens: [{ x: -74, z: 246 }, { x: -52, z: 248 }, { x: -64, z: 272 }],
 };
+// signal fires for the Warden's sledges, up the road from the south, and where people are shut in
+export const FIRES = [[3, 312], [6, 284], [15, 256], [8, 226], [-10, 180]];
+export const FOLK = [{ name: 'Ilse', x: 50, z: 281 }, { name: 'Old Tam', x: 27, z: 214 }, { name: 'Brandt', x: -58.5, z: 143.4 }];
 export const VALE = { x0: -99, x1: 99, z0: 110, z1: 328 };
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // half the valley's width: the woods are 24 m either side of the road, the Vale opens out to 100
@@ -106,6 +109,12 @@ export function buildVale(W) {
       W.box(g.x, g.z, 0.95, 0.5, 0, 1.4); return { ...g, lamp };
     });
   }
+  // ----- the signal fires: stacked wood, lit one day by Wally -----
+  W.dyn.fires = FIRES.map(([x, z]) => {
+    const y = ground(x, z); for (let i = 0; i < 7; i++) { const a = i / 7 * PI * 2; put(new THREE.CylinderGeometry(0.07, 0.1, 1.7, 6), M.bark, x + Math.sin(a) * 0.35, y + 0.7, z + Math.cos(a) * 0.35, a + PI, 0.42); }
+    W.circle(x, z, 0.6, 1.6); const f = { x, z, y, flame: { x, y: y + 0.9, z, s: 1.5, off: true }, glow: W.glow(x, y + 1.5, z, 0xff7a2a, 5, 0.6), light: W.pointLight(x, y + 1.8, z, 0xff8030, 0, 16, 0.4) };
+    f.glow.material.opacity = 0; W.flames.push(f.flame); return f;
+  });
   // ----- the farm: a house and a barn -----
   {
     const { x, z } = V.farm; W.house(x + 8, z - 4, 8, 6, 4.4, -0.5, { lit: true }); W.fenceAround(x + 8, z - 4, 8, 6, -0.5);

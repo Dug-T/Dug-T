@@ -87,6 +87,9 @@
   #wname { font-size: 13px; letter-spacing: 0.35em; color: var(--dim); text-transform: uppercase; }
   #wcond { width: 120px; height: 3px; margin: 6px 0 2px auto; background: #0008; } #wcond i { display: block; height: 100%; }
   #ammo { font-size: 46px; color: #fff; letter-spacing: 0.04em; text-shadow: 0 2px 10px #000; } #ammo small { font-size: 22px; color: var(--dim); }
+  /* by day, against bright snow: lighter text on soft dark shading at the corners */
+  #hud::before { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s; background: radial-gradient(ellipse 52vw 24vh at 0 0, rgba(8,12,20,0.72), transparent), radial-gradient(ellipse 44vw 34vh at 0 100%, rgba(8,12,20,0.7), transparent), radial-gradient(ellipse 38vw 40vh at 100% 100%, rgba(8,12,20,0.7), transparent), radial-gradient(ellipse 34vw 14vh at 50% 0, rgba(8,12,20,0.62), transparent); }
+  #hud.day::before { opacity: 1; } #hud.day { --dim: #ded6c6; } #hud.day #obj, #hud.day #prompt, #hud.day #log div, #hud.day #banner { text-shadow: 0 1px 3px #000, 0 0 10px #000; } #hud.day #compass .strip { color: #f0e8d8; }
   #crowns { position: absolute; right: 40px; top: 30px; font-size: 18px; color: var(--gold); letter-spacing: 0.15em; opacity: 0; transition: opacity 0.5s; text-shadow: 0 2px 6px #000; }
   #obj { position: absolute; left: 36px; top: 30px; max-width: 46vw; text-shadow: 0 2px 8px #000; transition: opacity 0.8s; }
   #obj .h { font-size: 11px; letter-spacing: 0.45em; color: var(--red); } #obj .t { font-size: 17px; letter-spacing: 0.06em; margin-top: 4px; }
@@ -181,7 +184,7 @@
 // game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['version', 'main', 'textures', 'wally', 'enemies', 'world', 'outlands', 'jobs', 'audio', 'input', 'post'];
+  var files = ['version', 'main', 'textures', 'wally', 'enemies', 'world', 'outlands', 'jobs', 'sky', 'audio', 'input', 'post'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
