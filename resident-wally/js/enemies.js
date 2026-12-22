@@ -216,6 +216,29 @@ export class Enemy {
     this.radius = T.radius; this.boss = type === 'baron' || type === 'queen' || type === 'brute';
     this.name = { hollowed: 'Hollowed', howler: 'Howler', brute: 'Mallet Brute', baron: 'The Bone Baron', queen: 'The Hollow Queen' }[type];
     if (opts.name) this.name = opts.name;
+    // limbs that can be shot off (the ordinary creatures only; bosses stay in one piece)
+    this.canGore = type === 'hollowed' || type === 'howler';
+    this.limbDmg = { armL: 0, armR: 0, legL: 0, legR: 0 }; this.lost = {};
+  }
+  // Cut a limb (armL/armR at the elbow, legL/legR at the knee) or the head off. The piece is left in
+  // place for the caller to move into the world as a flying gib; an empty joint takes its place in
+  // the skeleton, so the animation code carries on and blood can pour from the stump.
+  sever(part) {
+    if (this.lost[part] || !this.canGore) return null;
+    const R = this.rig; this.root.updateMatrixWorld(true);
+    const swap = (o) => { const d = new THREE.Group(); d.position.copy(o.position); d.rotation.copy(o.rotation); o.parent.add(d); return d; };
+    let piece, stump;
+    if (part === 'head') { piece = R.head; stump = R.head = swap(piece); if (R.jaw) R.jaw = null; }
+    else if (part[0] === 'a') {
+      const a = R.arms[part === 'armL' ? 0 : 1]; piece = a.el; stump = a.el = swap(piece); a.hand = new THREE.Group(); stump.add(a.hand);
+      this.dmgMul *= 0.65;
+    } else {
+      const l = R.legs[part === 'legL' ? 0 : 1]; piece = l.knee; stump = l.knee = swap(piece);
+      if (this.lost.legL || this.lost.legR) { this.crawl = true; this.speedMul *= 0.55; R.body.rotation.x = 1.3; R.hips.position.y *= 0.32; }
+      else this.speedMul *= 0.5;
+    }
+    this.lost[part] = true;
+    return { piece, stump };
   }
   get scale() { return this.root.scale.x; }
   // spheres for bullets: head (crit), body, and the weak heart on bosses
@@ -229,13 +252,22 @@ export class Enemy {
     R.hips.getWorldPosition(V);
     out.push({ x: (V.x * 0.4 + hx * 0.6), y: (V.y * 0.4 + hy * 0.6) - T.headR, z: (V.z * 0.4 + hz * 0.6), r: T.bodyR, part: 'body' });
     out.push({ x: V.x, y: V.y, z: V.z, r: T.bodyR * 0.9, part: 'body' });
+    if (this.canGore) {
+      const s = this.scale;
+      for (let i = 0; i < 2; i++) {
+        const a = R.arms[i], an = i ? 'armR' : 'armL', ln = i ? 'legR' : 'legL';
+        if (!this.lost[an]) { a.el.getWorldPosition(V); const x = V.x, y = V.y, z = V.z; a.hand.getWorldPosition(V); out.push({ x: (x + V.x) / 2, y: (y + V.y) / 2, z: (z + V.z) / 2, r: 0.1 * s, part: an }); }
+        if (!this.lost[ln] && !this.crawl) { R.legs[i].knee.getWorldPosition(V); out.push({ x: V.x, y: V.y - 0.18 * s, z: V.z, r: 0.11 * s, part: ln }); }
+      }
+    }
     return out;
   }
   hit(dmg, part, knock, fromX, fromZ) {
     if (this.dead) return 0;
-    let m = part === 'head' ? 2.2 : part === 'weak' ? (this.T.weak || 1.5) : 1;
+    let m = part === 'head' ? 2.2 : part === 'weak' ? (this.T.weak || 1.5) : part in this.limbDmg ? 0.7 : 1;
     if ((this.type === 'baron' || this.type === 'queen') && part !== 'weak') m *= 0.55;
     const d = dmg * m;
+    if (part in this.limbDmg) this.limbDmg[part] += d;
     this.hp -= d; this.flash = 0.12; this.alert = true; if (this.state === 'sleep' || this.state === 'idle') this.state = 'chase';
     const big = this.boss ? 0.45 : 0.08;
     if (knock > big || part === 'head' && knock > big * 0.5) { this.stagger = Math.min(0.9, 0.3 + knock * 0.6) * (this.boss ? 0.5 : 1); this.atk = 0; }

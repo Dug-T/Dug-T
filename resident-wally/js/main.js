@@ -20,7 +20,7 @@ const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- settings & save
 const SKEY = 'rw-settings', SAVE = 'rw-save';
-const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true, res: 0 };
+const DEF = { q: 2, sens: 1, padSens: 1, invertY: false, fov: 62, master: 0.9, music: 0.6, sfx: 1, rumble: true, voices: true, marker: true, fps: true, res: 0, gore: true, age: null };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) {}
 if (!localStorage.getItem(SKEY) && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) S.q = 1;
@@ -32,8 +32,14 @@ const ITEMS = {
   pAmmo: { name: 'Pistol Rounds', icon: '🔸', desc: 'Ammunition for the W-9 Pistol.' },
   shells: { name: 'Shotgun Shells', icon: '🟥', desc: 'Buckshot for the Scattergun.' },
   mAmmo: { name: 'Magnum Rounds', icon: '🟨', desc: 'Heavy rounds for the Hand Cannon.' },
-  tonic: { name: 'Herbal Tonic', icon: '🧪', desc: 'Restores half of your health. [H] / [LB] to drink.', use: 'heal' },
-  herb: { name: 'Snowbell Herb', icon: '🌿', desc: 'A hardy mountain herb. Eat it for a little health, or mix with Grain Spirit for a Tonic.', use: 'herb' },
+  smgAmmo: { name: 'SMG Rounds', icon: '🔹', desc: 'A box of small rounds for the Rattler SMG. It eats them fast.' },
+  rAmmo: { name: 'Rifle Rounds', icon: '🟫', desc: 'Long brass cartridges for the Longshot Rifle.' },
+  grenade: { name: 'Grenades', icon: '💣', desc: 'Fat explosive shells for the Thumper.' },
+  tonic: { name: 'Herbal Tonic', icon: '🧪', desc: 'Restores half of your health. [H] / [LB] uses the best healing item for your wounds.', use: 'heal', heal: 0.5, t: 1.0 },
+  herb: { name: 'Snowbell Herb', icon: '🌿', desc: 'A hardy mountain herb. Eat it for a little health (20%), or mix with Grain Spirit for a Tonic.', use: 'heal', heal: 0.2, t: 0.8 },
+  bandage: { name: 'Bandage Roll', icon: '🩹', desc: 'Binds a wound. Restores 30% of your health.', use: 'heal', heal: 0.3, t: 0.9 },
+  medkit: { name: 'Field Medkit', icon: '💊', desc: 'Stitches, salve and splints. Restores all of your health.', use: 'heal', heal: 1, t: 1.6 },
+  adrenaline: { name: 'Adrenaline Shot', icon: '💉', desc: 'For 30 seconds you take half damage and heal a little. Use it from the inventory.', use: 'adren' },
   spirit: { name: 'Grain Spirit', icon: '🍶', desc: 'Strong enough to strip paint. Used for crafting Tonics.' },
   powder: { name: 'Gunpowder', icon: '⚫', desc: 'Crafting material for ammunition.' },
   scrap: { name: 'Metal Scrap', icon: '🔩', desc: 'Crafting material for ammunition.' },
@@ -51,26 +57,48 @@ const ITEMS = {
   ruby: { name: 'Blood Ruby', icon: '♦️', desc: 'Treasure. It is warm to the touch.', sell: 1000 },
   shotgun: { name: 'Scattergun', icon: '🔫', desc: 'Weapon.', key: 1 },
   magnum: { name: 'Hand Cannon', icon: '🔫', desc: 'Weapon.', key: 1 },
+  smg: { name: 'Rattler SMG', icon: '🔫', desc: 'Weapon.', key: 1 },
+  rifle: { name: 'Longshot Rifle', icon: '🔫', desc: 'Weapon.', key: 1 },
+  launcher: { name: 'Thumper', icon: '🔫', desc: 'Weapon.', key: 1 },
 };
 const WEAPONS = {
   pistol: { name: 'W-9 Pistol', ammo: 'pAmmo', mag: 10, rate: 0.24, reload: 1.5, dmg: 25, pellets: 1, spread: 0.008, knock: 0.15, range: 90, sfx: 'pistol', recoil: 0.03 },
   shotgun: { name: 'Scattergun', ammo: 'shells', mag: 4, rate: 0.95, reload: 2.4, dmg: 17, pellets: 9, spread: 0.06, knock: 0.11, range: 24, sfx: 'shotgun', recoil: 0.09 },
   magnum: { name: 'Hand Cannon', ammo: 'mAmmo', mag: 6, rate: 0.8, reload: 2.6, dmg: 160, pellets: 1, spread: 0.003, knock: 1.2, range: 110, sfx: 'magnum', recoil: 0.15 },
+  smg: { name: 'Rattler SMG', ammo: 'smgAmmo', mag: 30, rate: 0.085, reload: 1.9, dmg: 13, pellets: 1, spread: 0.014, knock: 0.05, range: 60, sfx: 'smg', recoil: 0.012 },
+  rifle: { name: 'Longshot Rifle', ammo: 'rAmmo', mag: 5, rate: 1.15, reload: 3.0, dmg: 240, pellets: 1, spread: 0.001, knock: 0.9, range: 170, sfx: 'rifle', recoil: 0.13, pierce: 3, zoom: 0.42 },
+  launcher: { name: 'Thumper', ammo: 'grenade', mag: 1, rate: 0.9, reload: 2.2, dmg: 320, pellets: 1, spread: 0.004, knock: 2, range: 70, sfx: 'launch', recoil: 0.16, blast: 4.5 },
   knife: { name: 'Combat Knife', dmg: 22, rate: 0.45 },
 };
-const WORDER = ['pistol', 'shotgun', 'magnum', 'knife'];
+const WORDER = ['pistol', 'smg', 'shotgun', 'magnum', 'rifle', 'launcher', 'knife'];
+const WDESC = {
+  magnum: 'A heavy revolver. Stops almost anything in one shot. Ammunition is rare and dear.',
+  smg: 'The Rattler: a submachine gun that empties a 30-round drum in a few seconds. Hold fire.',
+  rifle: 'The Longshot: a scoped bolt-action rifle. Zooms in when you aim, and one round goes through up to three creatures.',
+  launcher: 'The Thumper: lobs a grenade that blows apart everything near where it lands. Keep your distance.',
+};
 const RECIPES = [
   { out: 'tonic', n: 1, need: { herb: 1, spirit: 1 } },
   { out: 'pAmmo', n: 10, need: { powder: 1, scrap: 1 } },
   { out: 'shells', n: 3, need: { powder: 2, scrap: 1 } },
   { out: 'mAmmo', n: 2, need: { powder: 3, scrap: 2 }, req: 'magnum' },
+  { out: 'smgAmmo', n: 20, need: { powder: 1, scrap: 1 }, req: 'smg' },
+  { out: 'rAmmo', n: 3, need: { powder: 2, scrap: 2 }, req: 'rifle' },
+  { out: 'grenade', n: 1, need: { powder: 3, scrap: 1 }, req: 'launcher' },
+  { out: 'bandage', n: 1, need: { herb: 1, scrap: 1 } },
 ];
 const SHOP = [
   { id: 'pAmmo', n: 10, price: 70 }, { id: 'shells', n: 4, price: 120 }, { id: 'mAmmo', n: 3, price: 260, req: 'magnum' }, { id: 'tonic', n: 1, price: 220 },
-  { id: 'powder', n: 1, price: 50 }, { id: 'scrap', n: 1, price: 40 },
+  { id: 'smgAmmo', n: 30, price: 110, req: 'smg' }, { id: 'rAmmo', n: 5, price: 300, req: 'rifle' }, { id: 'grenade', n: 2, price: 380, req: 'launcher' },
+  { id: 'herb', n: 1, price: 60 }, { id: 'bandage', n: 1, price: 120 }, { id: 'medkit', n: 1, price: 480 }, { id: 'adrenaline', n: 1, price: 320 },
+  { id: 'powder', n: 1, price: 50 }, { id: 'scrap', n: 1, price: 40 }, { id: 'spirit', n: 1, price: 70 },
+  { id: 'smg', n: 1, price: 900, weapon: 1, once: 1 },
   { id: 'magnum', n: 1, price: 1500, weapon: 1, once: 1 },
+  { id: 'rifle', n: 1, price: 1800, weapon: 1, once: 1 },
+  { id: 'launcher', n: 1, price: 2600, weapon: 1, once: 1 },
   { up: 'pDmg', name: 'Pistol: Power +25%', price: 400, max: 3 }, { up: 'pMag', name: 'Pistol: Bigger Magazine (+5)', price: 350, max: 2 },
   { up: 'sDmg', name: 'Scattergun: Power +25%', price: 600, max: 2, req: 'shotgun' }, { up: 'vest', name: 'Wally Vest: Max Health +25', price: 700, max: 2 },
+  { up: 'smgMag', name: 'Rattler: Bigger Drum (+15)', price: 450, max: 2, req: 'smg' }, { up: 'rDmg', name: 'Longshot: Power +25%', price: 700, max: 2, req: 'rifle' },
 ];
 const NOTES = {
   car: ['Road Map', 'A pencil line runs over the pass. Circled, in Pip\'s handwriting: <i>GRIMHOLLOW — REAL SNOW!!</i><br><br>The back door of the car hangs open. Small footprints in the snow, and big ones beside them... dragging.', 'Wally'],
@@ -107,9 +135,9 @@ let world, wally, post;
 // ---------------------------------------------------------------- game state
 const G = {
   mode: 'loading', t: 0, diff: 1, flags: {}, inv: {}, up: {}, crowns: 0, stats: { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 },
-  enemies: [], pickups: [], parts: [], orbs: [], tracers: [], decals: [], anims: [], subs: [],
+  enemies: [], pickups: [], parts: [], gibs: [], bleeds: [], nades: [], adrenT: 0, orbs: [], tracers: [], decals: [], anims: [], subs: [],
   player: { pos: new THREE.Vector3(), yaw: PI, pitch: -0.1, model: PI, hp: 100, maxHp: 100, stam: 1, dead: false, sprinting: false, crouch: false, light: true, vel: new THREE.Vector3(), hurtT: 0, inv: 0 },
-  weapon: 'pistol', mag: { pistol: 10, shotgun: 4, magnum: 6 }, fireT: 0, reloadT: 0, healT: 0, knifeT: 0, aimT: 0, aimHold: 0, spread: 0, shake: 0, flash: 0, hurtFx: 0,
+  weapon: 'pistol', mag: { pistol: 10, shotgun: 4, magnum: 6, smg: 0, rifle: 0, launcher: 0 }, fireT: 0, reloadT: 0, healT: 0, knifeT: 0, aimT: 0, aimHold: 0, spread: 0, shake: 0, flash: 0, hurtFx: 0,
   boss: null, siegeT: 0, objFlash: 0, puzzle: { graves: [], bells: [] }, spawnT: 5, msgT: 0,
 };
 const P = G.player;
@@ -192,8 +220,8 @@ const has = (k, n = 1) => (G.inv[k] || 0) >= n;
 const add = (k, n = 1) => { G.inv[k] = (G.inv[k] || 0) + n; };
 const take = (k, n = 1) => { G.inv[k] = Math.max(0, (G.inv[k] || 0) - n); if (!G.inv[k]) delete G.inv[k]; };
 const ownsWeapon = (w) => w === 'pistol' || w === 'knife' || has(w);
-const magSize = (w) => WEAPONS[w].mag + (w === 'pistol' ? (G.up.pMag || 0) * 5 : 0);
-const dmgMul = (w) => 1 + (w === 'pistol' ? (G.up.pDmg || 0) : w === 'shotgun' ? (G.up.sDmg || 0) : 0) * 0.25;
+const magSize = (w) => WEAPONS[w].mag + (w === 'pistol' ? (G.up.pMag || 0) * 5 : w === 'smg' ? (G.up.smgMag || 0) * 15 : 0);
+const dmgMul = (w) => 1 + (w === 'pistol' ? (G.up.pDmg || 0) : w === 'shotgun' ? (G.up.sDmg || 0) : w === 'rifle' ? (G.up.rDmg || 0) : 0) * 0.25;
 
 // ---------------------------------------------------------------- objectives
 const _wp = new THREE.Vector3();
@@ -245,7 +273,12 @@ function pickMesh(kind) {
     case 'chapelKey': case 'manorKey': add(new THREE.TorusGeometry(0.06, 0.015, 6, 12), gold, 0, 0.2, 0); add(new THREE.BoxGeometry(0.025, 0.25, 0.025), gold, 0, 0.05, 0); add(new THREE.BoxGeometry(0.06, 0.03, 0.02), gold, 0.03, -0.05, 0); col = 0xffe070; break;
     case 'gear': { const m = world.gearMesh(); m.scale.setScalar(0.5); m.position.y = 0.25; g.add(m); col = 0xd0d8e0; break; }
     case 'sorrow': case 'toil': case 'song': case 'pride': { const m = maskMesh(kind); m.position.y = 0.25; g.add(m); col = { sorrow: 0xd0e0ff, toil: 0xff9050, song: 0x60a0ff, pride: 0xffd040 }[kind]; break; }
-    case 'shotgun': case 'magnum': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
+    case 'smgAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), new THREE.MeshStandardMaterial({ color: 0x30506a, roughness: 0.6 })); col = 0x90c0ff; break;
+    case 'rAmmo': for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), gold, i * 0.03 - 0.045, 0.06, 0); col = 0xffe070; break;
+    case 'grenade': add(new THREE.SphereGeometry(0.06, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3a4a2a, roughness: 0.5 }), 0, 0.06); col = 0xffa060; break;
+    case 'bandage': add(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 14), new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.9 }), 0, 0.04); col = 0xffffff; break;
+    case 'medkit': add(new THREE.BoxGeometry(0.22, 0.12, 0.14), new THREE.MeshStandardMaterial({ color: 0xc02020, roughness: 0.5 }), 0, 0.06); add(new THREE.BoxGeometry(0.1, 0.03, 0.145), new THREE.MeshStandardMaterial({ color: 0xffffff }), 0, 0.07); col = 0xff8080; break;
+    case 'shotgun': case 'magnum': case 'smg': case 'rifle': case 'launcher': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
     default: add(new THREE.OctahedronGeometry(0.1), new THREE.MeshPhysicalMaterial({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, clearcoat: 1, transparent: kind === 'moonstone' || kind === 'ruby', opacity: kind === 'moonstone' || kind === 'ruby' ? 0.85 : 1, emissive: kind === 'ruby' ? 0x400000 : kind === 'moonstone' ? 0x102040 : 0 }), 0, 0.15); col = 0xffffff;
   }
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.9); s.position.y = 0.15; g.add(s); g.userData.glow = s;
@@ -357,7 +390,7 @@ function killed(e) {
   const lm = DIFF[G.diff].loot, [a, b] = e.T.crowns;
   if (b) spawnPickup('crowns', Math.round((a + Math.random() * (b - a)) * lm), e.pos.x + (Math.random() - 0.5), e.pos.z + (Math.random() - 0.5), { pop: 1 });
   const r = Math.random();
-  if (!e.boss && r < 0.3 * lm) spawnPickup(Math.random() < 0.7 ? 'pAmmo' : 'shells', Math.random() < 0.7 ? 6 : 3, e.pos.x + 0.6, e.pos.z, { pop: 1 });
+  if (!e.boss && r < 0.3 * lm) { const [k, n] = ammoDrop(); spawnPickup(k, n, e.pos.x + 0.6, e.pos.z, { pop: 1 }); }
   else if (!e.boss && r < 0.4 * lm) spawnPickup(Math.random() < 0.5 ? 'powder' : 'scrap', 1, e.pos.x - 0.5, e.pos.z, { pop: 1 });
   if (e.type === 'brute') { G.boss = null; banner('THREAT ELIMINATED'); spawnPickup('shells', 6, e.pos.x, e.pos.z + 1, { pop: 1 }); }
   if (e.type === 'baron') {
@@ -371,6 +404,7 @@ function killed(e) {
 // ---------------------------------------------------------------- player
 function damagePlayer(d, from, type) {
   if (P.dead || P.inv > 0 || G.mode !== 'play' || G.god) return;
+  if (G.adrenT > 0) d *= 0.5;
   P.hp -= d; P.inv = 0.45; G.hurtFx = Math.min(1, G.hurtFx + 0.6 + d / 40); wally.hurt = 1; G.shake = Math.max(G.shake, 0.35 + d / 60);
   audio.play('hurt'); input.rumble(0.9, 0.6, 220);
   if (from) { const dx = P.pos.x - from.x, dz = P.pos.z - from.z, l = Math.hypot(dx, dz) || 1; P.vel.x += (dx / l) * (3 + d / 8); P.vel.z += (dz / l) * (3 + d / 8); }
@@ -379,6 +413,7 @@ function damagePlayer(d, from, type) {
   if (P.hp <= 0) { P.hp = 0; die(); }
 }
 function die() {
+  if (input.touch) input.touch.setAim(false);
   P.dead = true; wally.dead = 0.001; G.stats.deaths++; G.boss = null;
   audio.play('roar', P.pos, 'hollowed'); input.rumble(1, 1, 700);
   setTimeout(() => { G.mode = 'dead'; input.unlock(); openMenu(deadMenu()); }, 2400);
@@ -400,15 +435,17 @@ function finishReload() {
   const w = G.weapon, W = WEAPONS[w], need = magSize(w) - G.mag[w], got = Math.min(need, G.inv[W.ammo] || 0);
   G.mag[w] += got; take(W.ammo, got);
 }
-function heal() {
+function heal(id) {
   if (G.healT > 0 || P.hp >= P.maxHp) return;
-  if (has('tonic')) { take('tonic'); G.healT = 1.0; G.healAmt = P.maxHp * 0.5; }
-  else if (has('herb')) { take('herb'); G.healT = 0.8; G.healAmt = P.maxHp * 0.2; }
-  else { log('Nothing to heal with.', '#a66'); return; }
+  // the best fit for the wound: the smallest item that heals it all, else the strongest you have
+  const own = ['herb', 'bandage', 'tonic', 'medkit'].filter((k) => has(k)), miss = (P.maxHp - P.hp) / P.maxHp;
+  const k = id && has(id) ? id : own.find((k) => ITEMS[k].heal >= miss - 0.02) || own[own.length - 1];
+  if (!k) { log('Nothing to heal with.', '#a66'); return; }
+  take(k); G.healT = ITEMS[k].t; G.healAmt = P.maxHp * ITEMS[k].heal; log(`${ITEMS[k].icon} ${ITEMS[k].name}`, '#9c9');
   audio.play('heal');
 }
 
-const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _aimDir = new THREE.Vector3(), spheres = [];
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _o = new THREE.Vector3(), _aimDir = new THREE.Vector3(), _v2 = new THREE.Vector3(), spheres = [];
 function updatePlayer(dt, I) {
   if (P.dead) { wally.update(dt, { speed: 0, pitch: 0 }); return; }
   // look
@@ -462,7 +499,7 @@ function updatePlayer(dt, I) {
   G.spread = lerp(G.spread, (aiming ? 0 : 1) + ml * (aiming ? 0.6 : 1) + (wantSprint ? 2 : 0), dt * 6);
   // actions
   if (I.nextW) cycleWeapon(1); if (I.prevW) cycleWeapon(-1);
-  if (I.w1) setWeapon('pistol'); if (I.w2) setWeapon('shotgun'); if (I.w3) setWeapon('magnum'); if (I.w4) setWeapon('knife');
+  if (I.w1) setWeapon('pistol'); if (I.w2) setWeapon('shotgun'); if (I.w3) setWeapon('magnum'); if (I.w4) setWeapon('knife'); if (I.w5) setWeapon('smg'); if (I.w6) setWeapon('rifle'); if (I.w7) setWeapon('launcher');
   if (I.light) { P.light = !P.light; audio.play('ui'); }
   if (I.reload) startReload();
   if (I.heal) heal();
@@ -479,10 +516,11 @@ function shoot() {
   const w = G.weapon, W = WEAPONS[w];
   if (G.mag[w] <= 0) { audio.play('empty'); G.fireT = 0.3; if (has(W.ammo)) startReload(); return; }
   G.mag[w]--; G.fireT = W.rate; G.stats.shots++;
-  audio.play(W.sfx, P.pos); input.rumble(w === 'pistol' ? 0.3 : 0.8, w === 'pistol' ? 0.5 : 1, w === 'pistol' ? 80 : 180);
+  const light = w === 'pistol' || w === 'smg';
+  audio.play(W.sfx, P.pos); input.rumble(light ? 0.3 : 0.8, light ? 0.5 : 1, w === 'smg' ? 50 : light ? 80 : 180);
   wally.recoil = 1; G.shake = Math.max(G.shake, W.recoil * 2.5); const kick = W.recoil * (G.aiming ? 0.6 : 1); P.pitch += kick; G.kick = (G.kick || 0) + kick;
   wally.muzzleWorld(_o);
-  muzzleLight.position.copy(_o); muzzleLight.intensity = w === 'pistol' ? 30 : 60; muzzleSprite.position.copy(_o); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(w === 'pistol' ? 0.5 : 0.9); muzzleSprite.material.rotation = Math.random() * TAU; G.muzzleT = 0.05;
+  muzzleLight.position.copy(_o); muzzleLight.intensity = light ? 30 : 60; muzzleSprite.position.copy(_o); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(light ? 0.5 : 0.9); muzzleSprite.material.rotation = Math.random() * TAU; G.muzzleT = 0.05;
   const base = camera.getWorldDirection(new THREE.Vector3());
   const spread = W.spread * (1 + G.spread * (G.aiming ? 2.5 : 4));
   let anyHit = false, head = false;
@@ -492,42 +530,153 @@ function shoot() {
     _d.x += (Math.random() - 0.5) * 2 * spread; _d.y += (Math.random() - 0.5) * 2 * spread; _d.z += (Math.random() - 0.5) * 2 * spread; _d.normalize();
     const o = camera.position, tMin = camDist * 0.85;
     let best = world.raycast(o, _d, W.range), hit = null;
+    const wall = best, through = [];
     // creatures
     for (const e of G.enemies) {
       if (e.dead) continue;
       if (e.pos.distanceToSquared(o) > (W.range + 4) ** 2) continue;
       e.hitSpheres(spheres);
+      let eb = Infinity, ep = null;
       for (const s of spheres) {
         const ox = o.x - s.x, oy = o.y - s.y, oz = o.z - s.z, b = ox * _d.x + oy * _d.y + oz * _d.z, c = ox * ox + oy * oy + oz * oz - s.r * s.r, disc = b * b - c;
         if (disc < 0) continue; const t = -b - Math.sqrt(disc);
-        if (t > tMin && t < best) { best = t; hit = { e, part: s.part }; }
+        if (t > tMin && t < eb) { eb = t; ep = s.part; }
       }
+      if (ep && eb < wall) through.push({ e, part: ep, t: eb });
+      if (ep && eb < best) { best = eb; hit = { e, part: ep }; }
     }
+    // the rifle's round carries on through the first creatures it hits
+    if (W.pierce && through.length > 1) { through.sort((a, b) => a.t - b.t); for (const h of through.slice(1, W.pierce)) { const rec = hitsBy.get(h.e) || { d: 0, k: 0, part: h.part }; rec.d += W.dmg * dmgMul(w) * 0.8; rec.k += W.knock; if (h.part !== 'body') rec.part = h.part; hitsBy.set(h.e, rec); _v2.copy(o).addScaledVector(_d, h.t); burst(_v2.x, _v2.y, _v2.z, 'blood', 10, _d); } }
     // crates and barrels
     let crate = null;
     for (const c of world.crates) { if (c.hp <= 0) continue; const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; crate = c; hit = null; } }
     // the queen's orbs can be shot down
     for (const orb of G.orbs) { const ox = o.x - orb.pos.x, oy = o.y - orb.pos.y, oz = o.z - orb.pos.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; hit = { orb }; crate = null; } }
     const end = _v.copy(o).addScaledVector(_d, best);
+    if (W.blast) { lobGrenade(_o, end); return; }
     tracer(_o, end);
     if (crate) breakCrate(crate);
     else if (hit && hit.orb) { popOrb(hit.orb); }
     else if (hit) {
       const d = W.dmg * dmgMul(w) * (w === 'shotgun' ? clamp(1.25 - best / W.range, 0.35, 1.2) : 1);
-      const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; hitsBy.set(hit.e, rec);
+      const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; rec.dir = _d.clone(); hitsBy.set(hit.e, rec);
       burst(end.x, end.y, end.z, 'blood', hit.part === 'head' ? 14 : 7, _d);
       anyHit = true; if (hit.part === 'head' || hit.part === 'weak') head = true;
     } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 ? 'snow' : 'spark', 6, _d);
   }
   for (const [e, r] of hitsBy) {
     const was = e.dead;
-    e.hit(r.d, r.part, r.k, P.pos.x, P.pos.z);
+    const dealt = e.hit(r.d, r.part, r.k, P.pos.x, P.pos.z);
     audio.play(r.part === 'head' ? 'head' : 'hit', e.pos);
+    goreHit(e, r.part, dealt, !was && e.dead, r.dir || base, w);
     if (!was && e.dead) { killed(e); if (r.part === 'head') G.stats.heads++; decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.2); }
   }
   if (anyHit) { G.stats.hits++; const hm = $('hitmark'); hm.className = head ? 'head' : ''; hm.style.opacity = 1; G.hitT = 0.12; }
   // noise wakes the neighbourhood
   for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
+}
+// ammunition for one of the guns you own (pistol rounds most often)
+function ammoDrop() {
+  const opts = [['pAmmo', 6, 4], ['shells', 3, 2, 'shotgun'], ['smgAmmo', 15, 2, 'smg'], ['rAmmo', 2, 1, 'rifle'], ['grenade', 1, 0.6, 'launcher']].filter((o) => !o[3] || has(o[3]));
+  let r = Math.random() * opts.reduce((a, o) => a + o[2], 0);
+  for (const o of opts) { r -= o[2]; if (r <= 0) return [o[0], o[1]]; }
+  return ['pAmmo', 6];
+}
+// ---------------------------------------------------------------- grenades
+function lobGrenade(from, to) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: 0x3a4a2a, emissive: 0xff5010, emissiveIntensity: 0.6 }));
+  m.position.copy(from); scene.add(m);
+  const d = from.distanceTo(to);
+  G.nades.push({ m, a: from.clone(), b: to.clone(), t: 0, dur: Math.max(0.12, d / 45), arc: Math.min(1.5, d * 0.04) });
+  for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
+}
+function updateNades(dt) {
+  for (let i = G.nades.length - 1; i >= 0; i--) {
+    const n = G.nades[i]; n.t += dt; const k = Math.min(1, n.t / n.dur);
+    n.m.position.lerpVectors(n.a, n.b, k); n.m.position.y += Math.sin(k * PI) * n.arc;
+    if (Math.random() < 0.6) particle('smoke', n.m.position.x, n.m.position.y, n.m.position.z, 0, 0.2, 0, 0.5, 0.15, -0.2, true);
+    if (k >= 1) { scene.remove(n.m); n.m.geometry.dispose(); n.m.material.dispose(); G.nades.splice(i, 1); explode(n.b.x, n.b.y, n.b.z); }
+  }
+}
+function explode(x, y, z) {
+  const W = WEAPONS.launcher, R = W.blast;
+  audio.play('blast', { x, z }); input.rumble(1, 1, 450);
+  const pd = Math.hypot(P.pos.x - x, P.pos.y + 1 - y, P.pos.z - z);
+  G.shake = Math.max(G.shake, clamp(1.4 - pd / 25, 0.2, 1.2)); G.flash = Math.max(G.flash || 0, clamp(0.5 - pd / 60, 0, 0.4));
+  muzzleLight.position.set(x, y + 0.6, z); muzzleLight.intensity = 260; G.muzzleT = 0.18;
+  burst(x, y + 0.2, z, 'spark', 30); burst(x, y + 0.2, z, 'fire', 18);
+  for (let i = 0; i < 14; i++) particle('smoke', x + (Math.random() - 0.5) * 1.5, y + Math.random(), z + (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), (Math.random() - 0.5) * 1.5, 1.6 + Math.random(), 0.9, -0.3, true);
+  burst(x, ground(x, z) + 0.1, z, 'snow', 20);
+  decal(x, z, 1.6);
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    const d = Math.hypot(e.pos.x - x, e.pos.y + 1 - y, e.pos.z - z); if (d > R + e.radius) continue;
+    const f = clamp(1 - (d - e.radius) / R, 0.15, 1);
+    const dealt = e.hit(W.dmg * f, 'body', W.knock * f, x, z);
+    audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1, e.pos.z, 'blood', 16);
+    if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.4); }
+    goreBlast(e, f, x, z, e.dead);
+  }
+  for (const c of world.crates) if (c.hp > 0 && Math.hypot(c.x - x, c.z - z) < R) breakCrate(c);
+  if (pd < 3.2) damagePlayer(40 * (1 - pd / 3.2) + 5, { x, z });
+}
+
+// ---------------------------------------------------------------- gore (adults only: Settings > Gore)
+const goreOn = () => S.gore && S.age === 'adult';
+const LIMBS = ['armL', 'armR', 'legL', 'legR'];
+// a shot to a limb tears it off once it has taken enough; a big killing shot to the head takes that too
+function goreHit(e, part, dealt, killedNow, dir, w) {
+  if (!goreOn() || !e.canGore) return;
+  const heavy = w === 'shotgun' || w === 'magnum' || w === 'rifle';
+  if (LIMBS.includes(part) && (dealt >= 30 || e.limbDmg[part] >= e.maxHp * 0.5)) dismember(e, part, dir, dealt);
+  else if (part === 'head' && killedNow && (heavy || dealt >= 70)) dismember(e, 'head', dir, dealt);
+  else if (killedNow && heavy && dealt > 60 && Math.random() < 0.35) dismember(e, LIMBS[Math.floor(Math.random() * 4)], dir, dealt);
+}
+function goreBlast(e, f, x, z, killedNow) {
+  if (!goreOn() || !e.canGore) return;
+  const dir = new THREE.Vector3(e.pos.x - x, 0.8, e.pos.z - z).normalize();
+  const n = killedNow ? (f > 0.6 ? 3 : 2) : f > 0.5 ? 1 : 0;
+  const order = LIMBS.slice().sort(() => Math.random() - 0.5);
+  for (let i = 0; i < n; i++) dismember(e, order[i], dir, 120 * f);
+  if (killedNow && f > 0.55 && Math.random() < 0.6) dismember(e, 'head', dir, 150 * f);
+}
+function dismember(e, part, dir, force) {
+  const cut = e.sever(part); if (!cut) return;
+  const { piece, stump } = cut;
+  piece.getWorldPosition(_v2);
+  scene.attach(piece);
+  const k = clamp(force / 60, 0.6, 2.2);
+  const v = new THREE.Vector3(dir.x * 3 * k + (Math.random() - 0.5) * 2, 2 + Math.random() * 2.5 * k, dir.z * 3 * k + (Math.random() - 0.5) * 2);
+  G.gibs.push({ o: piece, v, w: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14), life: 14, rest: false, r: part === 'head' ? 0.12 : 0.06 });
+  if (G.gibs.length > 28) dropGib(G.gibs.shift());
+  G.bleeds.push({ o: stump, t: part === 'head' ? 3 : 2.2 });
+  burst(_v2.x, _v2.y, _v2.z, 'blood', part === 'head' ? 34 : 20, dir);
+  if (part === 'head') for (let i = 0; i < 10; i++) particle('blood', _v2.x, _v2.y, _v2.z, (Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5, 0.6 + Math.random() * 0.4, 0.2, 9);
+  audio.play('head', e.pos); input.rumble(0.5, 0.8, 120);
+}
+function dropGib(g) { scene.remove(g.o); g.o.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+function updateGore(dt) {
+  if (G.adrenT > 0) { G.adrenT -= dt; if (P.hp > 0 && P.hp < P.maxHp) P.hp = Math.min(P.maxHp, P.hp + dt * 1.2); }
+  updateNades(dt);
+  for (let i = G.gibs.length - 1; i >= 0; i--) {
+    const g = G.gibs[i], o = g.o; g.life -= dt;
+    if (g.life <= 0) { dropGib(g); G.gibs.splice(i, 1); continue; }
+    if (g.life < 2) o.position.y -= dt * 0.12; // sinks into the snow before it goes
+    if (g.rest) continue;
+    g.v.y -= 9.8 * dt; o.position.addScaledVector(g.v, dt);
+    o.rotation.x += g.w.x * dt; o.rotation.y += g.w.y * dt; o.rotation.z += g.w.z * dt;
+    if (Math.random() < 0.5) particle('blood', o.position.x, o.position.y, o.position.z, 0, 0, 0, 0.5, 0.07, 6);
+    const gy = ground(o.position.x, o.position.z) + g.r;
+    if (o.position.y < gy) {
+      o.position.y = gy; g.v.y *= -0.3; g.v.x *= 0.45; g.v.z *= 0.45; g.w.multiplyScalar(0.4);
+      if (g.v.lengthSq() < 0.5) { g.rest = true; decal(o.position.x, o.position.z, 0.45); }
+    }
+  }
+  for (let i = G.bleeds.length - 1; i >= 0; i--) {
+    const b = G.bleeds[i]; b.t -= dt;
+    if (b.t <= 0 || !b.o.parent) { G.bleeds.splice(i, 1); continue; }
+    if (Math.random() < 0.8) { b.o.getWorldPosition(_v2); particle('blood', _v2.x, _v2.y, _v2.z, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 1.2 * b.t, (Math.random() - 0.5) * 0.8, 0.6, 0.06 + Math.random() * 0.05, 9); }
+  }
 }
 function knife() {
   if (G.knifeT > 0 || G.healT > 0) return;
@@ -552,14 +701,14 @@ function breakCrate(c) {
   const r = Math.random(), lm = DIFF[G.diff].loot;
   if (r < 0.32) spawnPickup('crowns', Math.round((10 + Math.random() * 40) * lm), c.x, c.z, { pop: 1 });
   else if (r < 0.55) spawnPickup('pAmmo', Math.round(6 * lm), c.x, c.z, { pop: 1 });
-  else if (r < 0.65) spawnPickup(has('shotgun') ? 'shells' : 'pAmmo', has('shotgun') ? 3 : 6, c.x, c.z, { pop: 1 });
+  else if (r < 0.65) { const [k, n] = ammoDrop(); spawnPickup(k, n, c.x, c.z, { pop: 1 }); }
   else if (r < 0.75) spawnPickup(['herb', 'powder', 'scrap', 'spirit'][Math.floor(Math.random() * 4)], 1, c.x, c.z, { pop: 1 });
 }
 
 // ---------------------------------------------------------------- particles & effects
 // Particles are drawn in three batches (glowing, plain, smoky), one draw call each, instead of
 // one sprite and draw call per particle: a gunfight near a fire used to add hundreds of calls.
-const PKIND = { blood: [0x8a0a0a, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'] };
+const PKIND = { blood: [0x5a0505, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'] };
 const PCOL = {}; for (const k in PKIND) PCOL[k] = new THREE.Color(PKIND[k][0]);
 const PCAP = 1000, PB = {}, _pv2 = new THREE.Vector2();
 function pbatch(id) {
@@ -638,6 +787,7 @@ function updateParticles(dt) {
     if (p.grav > 0 && p.vy < 0 && p.y < ground(p.x, p.z)) { p.vy = 0; p.vx *= 0.3; p.vz *= 0.3; p.grav = 0; p.y += 0.02; }
   }
   writeParticles();
+  updateGore(dt);
   // fires and chimney smoke, only near the player
   G.fireAcc = (G.fireAcc || 0) + dt;
   if (G.fireAcc > 0.05) {
@@ -998,7 +1148,7 @@ function updateCamera(dt) {
   camera.position.copy(camPos);
   camTarget.copy(camPos).add(d);
   camera.lookAt(camTarget);
-  camera.fov = lerp(S.fov, S.fov * 0.72, a) * (P.sprinting ? 1.06 : 1); camera.updateProjectionMatrix();
+  camera.fov = lerp(S.fov, S.fov * ((WEAPONS[G.weapon] || {}).zoom || 0.72), a) * (P.sprinting ? 1.06 : 1); camera.updateProjectionMatrix();
   // flashlight from Wally's chest, pointing where you look
   flashlight.position.set(P.pos.x + rx * 0.2, P.pos.y + 1.45, P.pos.z + rz * 0.2);
   flashlight.target.position.copy(flashlight.position).addScaledVector(d, 10);
@@ -1144,9 +1294,23 @@ function titleMenu() {
 function objectiveFor(sv) { const masks = ['sorrow', 'toil', 'song', 'pride'].filter((m) => sv.flags['got_' + m]).length; return sv.flags.queenFight ? 'The Spire' : sv.flags.siegeDone ? `Masks found: ${masks} of 4` : sv.flags.gateOpen ? 'The village' : 'The woods'; }
 // the title screen keeps its own list; sub-pages use the overlay
 let TITLE = null;
+// Asked once, on the very first launch: the gore (limbs blown off) is only for players who say
+// they are 18 or over. The answer is kept on this device.
+function ageMenu() {
+  const pick = (adult) => { S.age = adult ? 'adult' : 'minor'; S.gore = adult; saveSettings(); closeMenu(); renderTitle(); };
+  return {
+    title: 'Before you play', back: null, cls: 'age',
+    html: () => `<p style="color:#c8bfa8;line-height:1.6;margin:4px 18px 16px;max-width:34em">Resident Wally is a horror game with frightening scenes, violence and blood. It can also show <b style="color:#e05040">gore</b>: creatures losing limbs and heads when you shoot them.<br><br>How old are you? You'll only be asked this once.</p>`,
+    rows: () => [
+      { label: "I'm 18 or over", desc: 'Plays with gore on. You can turn it off any time in Settings.', act: () => pick(true) },
+      { label: "I'm under 18", desc: 'Plays without gore. The rest of the game is the same.', act: () => pick(false) },
+    ],
+  };
+}
 function showTitle() {
   G.mode = 'title'; $('title').classList.remove('hidden'); $('hud').classList.add('hidden'); closeMenu();
   TITLE = titleMenu(); TITLE.sel = 0; renderTitle();
+  if (!S.age) openMenu(ageMenu());
   $('ver').textContent = 'v' + VERSION; $('thint').innerHTML = input.getPad() ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller';
   wally.setWeapon(null); wally.dead = 0; P.dead = false;
   wally.root.position.set(1, ground(1, 30), 30); wally.root.rotation.y = 0.4;
@@ -1202,17 +1366,18 @@ function closeTrailer() {
 // allow no sound before that). The spoken part follows the Spoken voices setting.
 function titleVoice() {
   if (G.introSaid || G.mode !== 'title') return;
-  audio.start(); if (!audio.ctx || G.introWait) return;
-  // a controller press can't wake the sound: wait for it to run (the next click or tap), then speak
-  if (audio.ctx.state !== 'running') { G.introWait = true; audio.ctx.resume().then(() => { G.introWait = false; titleVoice(); }, () => { G.introWait = false; }); return; }
+  audio.start(); if (!audio.ctx) return;
   G.introSaid = true; audio.announce(S.voices);
   const l = document.querySelector('#title .logo'); if (l) { l.classList.remove('dread'); void l.offsetWidth; l.classList.add('dread'); }
 }
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => titleVoice(), true);
+// only these events count as a tap or click that may start sound and speech (a finger touching
+// down doesn't, so pointerdown is not used); a controller press can't, so the first press waits
+for (const ev of ['click', 'touchend', 'pointerup', 'keydown']) addEventListener(ev, (e) => { if (e.isTrusted) titleVoice(); }, true);
+try { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); } catch (e) {}
 function titleInput() {
   if (MENU) { menuInput(); return; }
   const k = input.menu(), rows = TITLE.rows();
-  if (k.any) { audio.start(); titleVoice(); }
+  if (k.any) { audio.start(); if (audio.ctx && audio.ctx.state === 'running') titleVoice(); }
   if (k.up) { TITLE.sel = (TITLE.sel - 1 + rows.length) % rows.length; audio.play('ui'); renderTitle(); }
   if (k.down) { TITLE.sel = (TITLE.sel + 1) % rows.length; audio.play('ui'); renderTitle(); }
   if (k.ok && rows[TITLE.sel]) { audio.play('ui'); rows[TITLE.sel].act(); }
@@ -1230,6 +1395,9 @@ function settingsMenu(back) {
       ...(m.qChanged ? [{ label: 'Apply graphics and restart', desc: 'Reloads the game with the new graphics setting.', act: () => { saveSettings(); if (G.mode !== 'title') save(); location.reload(); } }] : []),
       { label: 'Resolution', right: '◂ ' + (S.res ? pct(S.res) : 'Auto') + ' ▸', desc: `${S.res ? 'A share of your screen\'s full resolution: lower runs faster, higher is sharper.' : 'Auto picks a sharpness that suits the graphics setting.'} Drawing ${Math.round(innerWidth * pixelRatio())} × ${Math.round(innerHeight * pixelRatio())} pixels.`,
         adj: (d) => { S.res = RES[clamp(RES.indexOf(S.res) + d, 0, RES.length - 1)]; onResize(); }, act: () => { S.res = RES[(RES.indexOf(S.res) + 1) % RES.length]; onResize(); } },
+      S.age === 'adult'
+        ? { label: 'Gore', right: S.gore ? 'On' : 'Off', desc: 'Creatures lose limbs and heads to big hits, with flying gibs and bleeding stumps.', act: () => { S.gore = !S.gore; }, adj: () => { S.gore = !S.gore; } }
+        : { label: 'Gore', right: 'Off', off: true, desc: 'Off: available to players aged 18 or over.' },
       { label: 'Field of view', right: '◂ ' + S.fov + '° ▸', adj: (d) => { S.fov = clamp(S.fov + d * 2, 50, 90); } },
       { label: 'Mouse sensitivity', right: '◂ ' + S.sens.toFixed(1) + ' ▸', adj: (d) => { S.sens = clamp(+(S.sens + d * 0.1).toFixed(1), 0.2, 3); input.sens = S.sens; } },
       { label: 'Controller look speed', right: '◂ ' + S.padSens.toFixed(1) + ' ▸', adj: (d) => { S.padSens = clamp(+(S.padSens + d * 0.1).toFixed(1), 0.3, 2.5); input.padSens = S.padSens; } },
@@ -1249,7 +1417,7 @@ function settingsMenu(back) {
 }
 function controlsMenu(back) {
   const pad = [['Left stick', 'Move'], ['Right stick', 'Look'], ['LT', 'Aim'], ['RT', 'Fire'], ['A', 'Interact / pick up'], ['B', 'Quick turn'], ['X', 'Reload'], ['Y', 'Knife'], ['RB / D-pad ◂▸', 'Switch weapon'], ['LB', 'Heal'], ['L3 (click)', 'Sprint'], ['R3 (click)', 'Torch on/off'], ['D-pad ▾', 'Crouch'], ['D-pad ▴', 'Map'], ['View', 'Inventory & crafting'], ['Menu', 'Pause']];
-  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['1 2 3 4 / wheel', 'Weapons'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause']];
+  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['1–7 / wheel', 'Weapons'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause']];
   const grid = (l) => `<div class="ctrl">${l.map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`;
   return { title: 'Controls', html: () => `<div class="cols"><div><div class="sub" style="margin-left:0">XBOX CONTROLLER</div>${grid(pad)}</div><div><div class="sub" style="margin-left:0">KEYBOARD & MOUSE</div>${grid(kb)}</div></div><p style="color:#7a7062;font-size:13px">Controllers work from the moment the game loads: just press a button. On phones, on-screen buttons appear when you touch the screen.</p>`, rows: () => [{ label: 'Back', act: back }], back, desc: false };
 }
@@ -1277,7 +1445,7 @@ function invMenu() {
         for (const w of WORDER) if (ownsWeapon(w)) { const W = WEAPONS[w]; r.push({ label: W.name, icon: w === 'knife' ? '🔪' : '🔫', right: (G.weapon === w ? '● ' : '') + (W.ammo ? `${G.mag[w]} / ${G.inv[W.ammo] || 0}` : ''), desc: w === 'knife' ? 'Always at hand. Breaks crates; double damage on staggered foes.' : `Damage ${Math.round(W.dmg * dmgMul(w))}${W.pellets > 1 ? ' × ' + W.pellets : ''} · Magazine ${magSize(w)}. Select to equip.`, act: () => { setWeapon(w); } }); }
         r.push({ sep: 'SUPPLIES' });
         const sup = Object.keys(G.inv).filter((k) => !ITEMS[k].key && !ITEMS[k].sell);
-        for (const k of sup) { const it = ITEMS[k]; r.push({ label: it.name, icon: it.icon, right: '×' + G.inv[k], desc: it.desc, act: it.use === 'heal' ? () => heal() : it.use === 'herb' ? () => { if (P.hp >= P.maxHp) return; take('herb'); P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.2); audio.play('heal'); } : null }); }
+        for (const k of sup) { const it = ITEMS[k]; r.push({ label: it.name, icon: it.icon, right: '×' + G.inv[k], desc: it.desc, act: it.use === 'heal' ? () => heal(k) : it.use === 'adren' ? () => { if (G.adrenT > 0) return; take('adrenaline'); G.adrenT = 30; audio.play('heal'); log('💉 Adrenaline: half damage for 30 seconds', '#e9a'); } : null }); }
         const tr = Object.keys(G.inv).filter((k) => ITEMS[k].sell);
         if (tr.length) { r.push({ sep: 'TREASURE' }); for (const k of tr) r.push({ label: ITEMS[k].name, icon: ITEMS[k].icon, right: '×' + G.inv[k], desc: ITEMS[k].desc + ` (worth 👑 ${ITEMS[k].sell})` }); }
         if (!sup.length && !tr.length) r.push({ label: 'Nothing yet.', off: true });
@@ -1299,8 +1467,8 @@ function shopMenu(tab) {
     rows: () => {
       if (m.tab === 0) return SHOP.filter((s) => !s.up && (!s.req || has(s.req)) && !(s.once && has(s.id))).map((s) => ({
         label: `${ITEMS[s.id].name}${s.n > 1 ? ' ×' + s.n : ''}`, icon: ITEMS[s.id].icon, right: `👑 ${s.price}`, off: G.crowns < s.price,
-        desc: s.weapon ? 'A heavy revolver. Stops almost anything in one shot. Ammunition is rare and dear.' : ITEMS[s.id].desc + (G.inv[s.id] ? ` (You have ${G.inv[s.id]}.)` : ''),
-        act: () => { G.crowns -= s.price; add(s.id, s.n); audio.play('coin'); if (s.weapon) { G.mag.magnum = 6; add('mAmmo', 3); setWeapon('magnum'); sub('Old Mags', 'Mind the kick on that. It\'ll take your arm off.', 'mags'); } },
+        desc: s.weapon ? WDESC[s.id] : ITEMS[s.id].desc + (G.inv[s.id] ? ` (You have ${G.inv[s.id]}.)` : ''),
+        act: () => { G.crowns -= s.price; add(s.id, s.n); audio.play('coin'); if (s.weapon) { const W = WEAPONS[s.id]; G.mag[s.id] = magSize(s.id); add(W.ammo, { magnum: 3, smg: 30, rifle: 5, launcher: 2 }[s.id]); setWeapon(s.id); sub('Old Mags', { magnum: 'Mind the kick on that. It\'ll take your arm off.', smg: 'Rattles like a bag of teeth. Short bursts, love.', rifle: 'Belonged to the last hunter up here. He won\'t be needing it.', launcher: 'Don\'t point that at my cart. Don\'t point it at anything you love.' }[s.id], 'mags'); } },
       }));
       if (m.tab === 1) return SHOP.filter((s) => s.up && (!s.req || has(s.req))).map((s) => {
         const lvl = G.up[s.up] || 0, price = s.price * (lvl + 1), max = lvl >= s.max;
@@ -1356,7 +1524,7 @@ function drawMap() {
 // ---------------------------------------------------------------- start / save / load
 function freshState(diff) {
   G.diff = diff; G.flags = {}; G.inv = { pAmmo: 20, tonic: 1 }; G.up = {}; G.crowns = 0; G.stats = { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 };
-  G.mag = { pistol: 10, shotgun: 0, magnum: 0 }; G.weapon = 'pistol';
+  G.mag = { pistol: 10, shotgun: 0, magnum: 0, smg: 0, rifle: 0, launcher: 0 }; G.weapon = 'pistol';
   P.hp = P.maxHp = 100; P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z); P.yaw = PI; P.model = PI; P.pitch = -0.08;
 }
 function save() {
@@ -1373,13 +1541,14 @@ function clearActors() {
   for (const e of G.enemies) { scene.remove(e.root); disposeEnemy(e); } G.enemies.length = 0;
   for (const p of G.pickups) scene.remove(p.mesh); G.pickups.length = 0;
   for (const o of G.orbs) scene.remove(o.s); G.orbs.length = 0;
-  G.parts.length = 0; writeParticles();
+  G.parts.length = 0; writeParticles(); if (input.touch) input.touch.setAim(false);
+  for (const g of G.gibs || []) dropGib(g); G.gibs = []; G.bleeds = []; for (const n of G.nades || []) scene.remove(n.m); G.nades = []; G.adrenT = 0;
   if (G.prints) { for (const d of G.prints) { scene.remove(d.m); d.m.material.dispose(); } G.prints.length = 0; }
   G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
 }
 function loadState(sv) {
   clearActors();
-  G.diff = sv.diff; G.flags = { ...sv.flags }; G.inv = { ...sv.inv }; G.up = { ...(sv.up || {}) }; G.crowns = sv.crowns; G.stats = { ...sv.stats }; G.mag = { ...sv.mag };
+  G.diff = sv.diff; G.flags = { ...sv.flags }; G.inv = { ...sv.inv }; G.up = { ...(sv.up || {}) }; G.crowns = sv.crowns; G.stats = { ...sv.stats }; G.mag = { pistol: 0, shotgun: 0, magnum: 0, smg: 0, rifle: 0, launcher: 0, ...sv.mag };
   P.maxHp = sv.maxHp || 100; P.hp = Math.max(sv.hp, P.maxHp * 0.6); P.pos.set(sv.pos[0], ground(sv.pos[0], sv.pos[1]), sv.pos[1]); P.yaw = P.model = sv.yaw; P.pitch = -0.08;
   P.dead = false; wally.dead = 0; wally.hips.position.y = 0.95; P.vel.set(0, 0, 0); P.inv = 1;
   G.weapon = null; setWeapon(ownsWeapon(sv.weapon) ? sv.weapon : 'pistol');
@@ -1563,5 +1732,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? 
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, input, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, input, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
