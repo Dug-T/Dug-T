@@ -105,6 +105,9 @@
   #cross .l { width: 8px; height: 2px; top: -1px; } #cross .v { width: 2px; height: 8px; left: -1px; }
   #cross.hot i { background: #ff5040; }
   #speedo { position: absolute; right: 40px; bottom: 34px; text-align: right; font-size: 13px; letter-spacing: 0.3em; color: var(--dim); text-shadow: 0 2px 8px #000; } #speedo b { font-size: 46px; font-weight: normal; letter-spacing: 0.02em; color: #fff; margin-right: 6px; } #speedo i { display: block; width: 150px; height: 4px; margin: 6px 0 0 auto; background: #0008; } #speedo u { display: block; height: 100%; background: #6fd07a; }
+  #down { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 20px; letter-spacing: 0.08em; color: #ffb0a0; text-shadow: 0 2px 8px #000, 0 0 3px #000; white-space: nowrap; }
+  #mates .tag { position: absolute; left: 0; top: 0; font-size: 13px; letter-spacing: 0.06em; text-align: center; text-shadow: 0 1px 4px #000, 0 0 2px #000; white-space: nowrap; } #mates .tag i { display: block; height: 3px; width: 54px; margin: 3px auto 0; background: #0009; } #mates .tag u { display: block; height: 100%; background: currentColor; }
+  .code { font-size: 44px; letter-spacing: 0.3em; text-align: center; color: #fff; margin: 6px 0 4px 0.3em; } .netp { color: #bfb6a4; margin: 6px 18px 12px; line-height: 1.5; } .netp b { color: #fff; } .netin { font: 20px Georgia, serif; letter-spacing: 0.1em; color: #fff; background: #0008; border: 1px solid #6a5a44; padding: 8px 12px; width: 9em; margin: 0 0 0 8px; user-select: text; -webkit-user-select: text; }
   #hitmark { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; opacity: 0; transition: opacity 0.12s; }
   #hitmark::before, #hitmark::after { content: ''; position: absolute; left: 12px; top: 0; width: 2px; height: 26px; background: #fff; transform: rotate(45deg); }
   #hitmark::after { transform: rotate(-45deg); } #hitmark.head::before, #hitmark.head::after { background: #ff3030; }
@@ -163,6 +166,8 @@
   <div id="hitmark"></div>
   <div id="speedo" class="hidden"><b></b> KM/H<i><u></u></i></div>
   <div id="prompt"></div>
+  <div id="down" class="hidden"></div>
+  <div id="mates"></div>
   <div id="log"></div>
   <div id="sub"></div>
   <div id="banner"></div>
@@ -188,7 +193,7 @@
 // game file stamped with that version, so a browser can't mix old and new files.
 // If you add a new file to js/, add its name to this list too.
 (function () {
-  var files = ['version', 'main', 'textures', 'wally', 'enemies', 'world', 'outlands', 'jobs', 'sky', 'vehicles', 'audio', 'input', 'post'];
+  var files = ['version', 'main', 'textures', 'wally', 'enemies', 'world', 'outlands', 'jobs', 'sky', 'vehicles', 'coop', 'audio', 'input', 'post'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

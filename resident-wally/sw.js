@@ -10,7 +10,7 @@ self.addEventListener('install', (e) => {
     const ver = ((await (await fetch('js/version.js', { cache: 'no-store' })).text()).match(/VERSION = '([^']+)'/) || [])[1];
     const files = ((html.match(/var files = \[([^\]]+)\]/) || [])[1] || '').match(/'([^']+)'/g) || [];
     const urls = ['./', 'js/version.js', 'manifest.webmanifest', 'img/icon.png', 'img/icon-512.png', 'img/wally.jpg',
-      'lib/three.module.min.js', 'lib/utils/BufferGeometryUtils.js',
+      'lib/three.module.min.js', 'lib/peerjs.min.js', 'lib/utils/BufferGeometryUtils.js',
       'lib/postprocessing/EffectComposer.js', 'lib/postprocessing/RenderPass.js', 'lib/postprocessing/ShaderPass.js', 'lib/postprocessing/MaskPass.js', 'lib/postprocessing/Pass.js', 'lib/postprocessing/UnrealBloomPass.js', 'lib/postprocessing/OutputPass.js',
       'lib/shaders/CopyShader.js', 'lib/shaders/LuminosityHighPassShader.js', 'lib/shaders/OutputShader.js',
       ...(ver ? files.map((f) => `js/${f.slice(1, -1)}.js?v=${ver}`) : [])];

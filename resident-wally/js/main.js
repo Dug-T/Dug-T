@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
 import { makeVehicles } from './vehicles.js';
+import { makeCoop, LETTERS, CODE_LEN, COLORS, cleanName } from './coop.js';
 import { Sky } from './sky.js';
 import { V, halfWidth } from './outlands.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
@@ -166,7 +167,7 @@ const input = new Input(renderer.domElement); input.sens = S.sens; input.padSens
 if ('ontouchstart' in window) input.touch = new Touch(document.body);
 // switching between touch and a controller redraws the open menu with the right buttons and hints
 if (input.touch) input.touch.onChange = (on) => { if (on) input.lastDevice = 'touch'; if (MENU) renderMenu(); };
-let world, wally, post, sky, rides;
+let world, wally, post, sky, rides, CO = { on: false, host: false, guest: false, ctx: null, story: 0, count: () => 1, tell() {}, actor: () => 0, all: () => [P], at: () => P, nearest: () => P, turn: () => P, as: (p, f) => f(), anyNear: (o, d) => Math.hypot(P.pos.x - o.x, P.pos.z - o.z) < d, show() {}, close() {}, tick() {} };
 
 // ---------------------------------------------------------------- game state
 const G = {
@@ -191,7 +192,7 @@ async function load() {
   wally = new Wally(S.q); scene.add(wally.root);
   wally.setWeapon('pistol');
   buildPlayerLights();
-  buildMags(); buildRides();
+  buildMags(); buildRides(); buildCoop();
   await step('LIGHTING THE FIRES', 80);
   post = new Post(renderer, scene, camera, S.q);
   onResize();
@@ -239,24 +240,24 @@ function buildPlayerLights() {
 }
 // Old Mags, the travelling tinker, and her cart
 let mags;
+function enteredRide(v, i) {
+  P.crouch = false; P.vel.set(0, 0, 0); G.reloadT = G.healT = 0; G.aiming = false; if (input.touch) input.touch.setAim(false); P.yaw = v.yaw; P.pitch = -0.12; G.lookT = 0; audio.play('door', P.pos);
+  if (i === 0) wally.setWeapon(null);
+  const pad = input.lastDevice === 'pad', tch = input.touch && input.touch.active;
+  if (!G.flags['drove' + i]) { G.flags['drove' + i] = true; log(i ? 'You ride and shoot.' : tch ? 'The stick drives. RUN is the handbrake. USE gets out.' : pad ? 'RT go · LT brake · left stick steer · B handbrake · A get out' : 'W S drive · A D steer · Space handbrake · E get out', '#fff'); }
+  else log(v.K.name, '#fff');
+}
 function buildRides() {
   rides = makeVehicles({
-    G, P, scene, world, me: () => 0, has, take, flag: (k) => setFlag(k), log: (...a) => log(...a), sub: (...a) => sub(...a, 'wally'), play: (...a) => audio.play(...a), rumble: (k) => input.rumble(k, k, 160),
+    G, P, scene, world, me: () => CO.actor(), local: () => CO.ctx == null, mended: (v) => { if (CO.guest) CO.ask({ t: 'fix', i: v.i }); }, has, take, flag: (k) => setFlag(k), log: (...a) => { if (CO.ctx == null) log(...a); }, sub: (...a) => sub(...a, 'wally'), play: (...a) => audio.play(...a), rumble: (k) => input.rumble(k, k, 160),
     shake: (s) => { G.shake = Math.max(G.shake, s); }, burst: (...a) => burst(...a), particle: (...a) => particle(...a), track: (...a) => footprint(...a), engine: (e) => audio.engine(e), enemies: () => G.enemies,
     damage: (d) => damagePlayer(d, null, 'crash'),
     collide: (p, r, v) => { const was = v.col.on; v.col.on = false; world.collide(p, r); v.col.on = was; },
     clear: (x, z) => { _v.set(x, 0, z); world.collide(_v, 0.42); return Math.hypot(_v.x - x, _v.z - z) < 0.08; },
-    ram: (e, d, v, q) => { const part = 'body'; e.hit(d, part, Math.min(2.5, q / 7), v.x, v.z); audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1, e.pos.z, 'blood', 10); input.rumble(0.8, 0.5, 140); G.shake = Math.max(G.shake, 0.4); if (e.dead && !e.counted) { e.counted = true; killed(e); } },
-    entered: (v, i) => {
-      P.crouch = false; P.vel.set(0, 0, 0); G.reloadT = G.healT = 0; G.aiming = false; if (input.touch) input.touch.setAim(false); P.yaw = v.yaw; P.pitch = -0.12; G.lookT = 0; audio.play('door', P.pos);
-      if (i === 0) wally.setWeapon(null);
-      const pad = input.lastDevice === 'pad', tch = input.touch && input.touch.active;
-      if (!G.flags['drove' + i]) { G.flags['drove' + i] = true; log(i ? 'You ride and shoot.' : tch ? 'The stick drives. RUN is the handbrake. USE gets out.' : pad ? 'RT go · LT brake · left stick steer · B handbrake · A get out' : 'W S drive · A D steer · Space handbrake · E get out', '#fff'); }
-      else log(v.K.name, '#fff');
-    },
-    left: (v, x, z) => { P.pos.set(x, ground(x, z), z); P.vel.set(0, 0, 0); P.model = v.yaw; P.pitch = clamp(P.pitch, -0.3, 0.3); wally.root.rotation.set(0, v.yaw, 0); wally.setWeapon(G.weapon); audio.play('door', P.pos); },
-    fixed: (v) => { log(`The ${v.K.name.toLowerCase()} runs!`, '#6fd07a'); save(); },
-    ease: () => {},
+    ram: (e, d, v, q) => { const part = 'body'; if (CO.guest) { e.hit(d, part, Math.min(2.5, q / 7), v.x, v.z); G.shake = Math.max(G.shake, 0.4); audio.play('hit', e.pos); return; } e.hit(d, part, Math.min(2.5, q / 7), v.x, v.z); audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1, e.pos.z, 'blood', 10); input.rumble(0.8, 0.5, 140); G.shake = Math.max(G.shake, 0.4); if (e.dead && !e.counted) { e.counted = true; killed(e); } },
+    entered: (v, i) => { if (CO.ctx != null) CO.tellTo(CO.ctx, 'seat', v.i, i); else enteredRide(v, i); },
+    left: (v, x, z) => { if (CO.guest) CO.ask({ t: 'leave' }); P.pos.set(x, ground(x, z), z); P.vel.set(0, 0, 0); P.model = v.yaw; P.pitch = clamp(P.pitch, -0.3, 0.3); wally.root.rotation.set(0, v.yaw, 0); wally.setWeapon(G.weapon); audio.play('door', P.pos); },
+    fixed: (v) => { teamLog(`The ${v.K.name.toLowerCase()} runs!`, '#6fd07a'); save(); },
   });
   INTER.push(...rides.inter);
 }
@@ -374,12 +375,16 @@ function maskMesh(kind) {
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
+let pidN = 1e6;
+const shared = (k) => !!(ITEMS[k] && ITEMS[k].key && !WEAPONS[k]); // story items belong to the whole team
 function spawnPickup(kind, n, x, z, opts = {}) {
   const m = pickMesh(kind), y = opts.y != null ? opts.y : ground(x, z) + 0.15;
   m.position.set(x, y, z); scene.add(m);
-  const p = { kind, n, mesh: m, x, z, y, id: opts.id, auto: !ITEMS[kind] || !ITEMS[kind].key && !opts.manual, t: Math.random() * 6, vy: opts.pop ? 3 : 0 };
+  const p = { kind, n, mesh: m, x, z, y, id: opts.id, auto: !ITEMS[kind] || !ITEMS[kind].key && !opts.manual, t: Math.random() * 6, vy: opts.pop ? 3 : 0, local: !!opts.local, pid: opts.pid };
+  if (CO.host && !p.local) { p.pid = ++pidN; setTimeout(() => { if (G.pickups.includes(p)) CO.tell('pk', pickDesc(p)); }, 0); }
   G.pickups.push(p); return p;
 }
+const pickDesc = (p) => [p.pid, p.kind, p.n, Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100, Math.round(p.y * 100) / 100, p.auto ? 1 : 0];
 // hand-placed items around the village (each only once)
 const PLACED = [
   { id: 'crank', kind: 'crank', n: 1, at: () => world.dyn.crankSpot, cond: () => !G.flags.crank && !G.flags.gateOpen },
@@ -397,6 +402,7 @@ const PLACED = [
   ...JOB_ITEMS,
 ];
 function placeItems() {
+  if (CO.guest) return; // the host says what is where
   for (const it of PLACED) {
     if (G.flags['got_' + it.id]) continue;
     if (it.cond && !it.cond()) continue;
@@ -404,24 +410,36 @@ function placeItems() {
     spawnPickup(it.kind, it.n, at ? at.x : it.x, at ? at.z : it.z, { id: it.id, y: at ? at.y : undefined, manual: it.manual });
   }
 }
+// Online, crowns, story items and weapons go to everyone; supplies go to whoever picks them up.
 function collect(p) {
-  const k = p.kind, it = ITEMS[k];
+  if (CO.guest && p.pid) { if (!(p.asked > G.t)) { p.asked = G.t + 1; CO.ask({ t: 'pick', i: p.pid }); } return; }
+  if (CO.host) { picked(p.pid, P, p); return; }
+  receive(p.kind, p.n); drop(p); story(p.kind, p);
+}
+function drop(p) { scene.remove(p.mesh); const i = G.pickups.indexOf(p); if (i >= 0) G.pickups.splice(i, 1); if (p.id && !CO.guest) G.flags['got_' + p.id] = true; }
+function picked(pid, who, p = G.pickups.find((o) => o.pid === pid)) { // the host decides who gets it
+  if (!p || !G.pickups.includes(p) || Math.hypot(p.x - (who.to || who.pos).x, p.z - (who.to || who.pos).z) > 4) return;
+  const k = p.kind, all = k === 'crowns' || shared(k) || !!WEAPONS[k];
+  drop(p); if (p.pid) CO.tell('took', p.pid, all ? -1 : who.id, k, p.n);
+  if (all || who === P) receive(k, p.n); else log(`${who.name}: ${ITEMS[k].name}`, '#7a7062');
+  CO.as(who, () => story(k, p));
+}
+function receive(k, n) {
+  const p = { n }, it = ITEMS[k];
   if (k === 'crowns') { G.crowns += p.n; log(`+${p.n} 👑 Crowns`, '#d9a63a'); audio.play('coin'); showCrowns(); }
   else {
     add(k, p.n);
     log(`${it.icon} ${it.name}${p.n > 1 ? ' ×' + p.n : ''}`, it.key ? '#fff' : '#c8bfa8');
     audio.play('pickup');
   }
-  if (p.id) G.flags['got_' + p.id] = true;
-  scene.remove(p.mesh); G.pickups.splice(G.pickups.indexOf(p), 1);
-  onCollected(k, p);
+  if (k === 'shotgun') { G.mag.shotgun = 4; add('shells', 4); log('Picked up the Scattergun. [2] / RB to switch.', '#fff'); setWeapon('shotgun'); }
+  else if (WEAPONS[k]) { gainWeapon(k); banner(WEAPONS[k].name.toUpperCase(), 'NEW WEAPON', true); }
 }
 function gainWeapon(w) { const W = WEAPONS[w]; G.cond[w] = 100; if (W.ammo) { G.mag[w] = magSize(w); add(W.ammo, START_AMMO[w]); } setWeapon(w); }
-function onCollected(k, p) {
+function story(k, p) {
   const F = G.flags;
   if (k === 'crank') { setFlag('crank'); sub('Wally', 'A crank handle. That\'ll fit the gate winch.'); spawnE('hollowed', -6, 75, { alert: true }); spawnE('hollowed', -22, 72, { alert: true }); save(); }
-  if (k === 'shotgun') { G.mag.shotgun = 4; add('shells', 4); log('Picked up the Scattergun. [2] / RB to switch.', '#fff'); setWeapon('shotgun'); save(); }
-  if (WEAPONS[k] && k !== 'shotgun') { gainWeapon(k); banner(WEAPONS[k].name.toUpperCase(), 'NEW WEAPON'); if (p.id) save(); }
+  if (WEAPONS[k] && p.id) save();
   if (k === 'gear') { setFlag('gotGear'); banner('SOMETHING IS COMING'); const b = spawnE('brute', 30, 40, { alert: true }); b.boss = true; G.boss = b; spawnE('hollowed', 52, 44, { alert: true }); spawnE('hollowed', 36, 24, { alert: true }); sub('Wally', 'That\'s the gear... and that\'s a very big man with a hammer.'); }
   if (k === 'chapelKey') { sub('Wally', 'A key with a bell on it. The chapel, then.'); save(); }
   if (k === 'manorKey') { sub('Wally', 'The Manor Key. Whoever lives up there won\'t be pleased to see me.'); save(); }
@@ -435,21 +453,21 @@ function onCollected(k, p) {
 
 // ---------------------------------------------------------------- enemies
 function spawnE(type, x, z, opts = {}) {
-  const e = new Enemy(type, S.q, { ...opts, diff: DIFF[G.diff].dmg, hpMul: DIFF[G.diff].hp * (opts.hpMul || 1) });
+  const e = new Enemy(type, S.q, { ...opts, diff: DIFF[G.diff].dmg, hpMul: DIFF[G.diff].hp * (opts.hpMul || 1) * (1 + 0.4 * (CO.count() - 1)) });
   e.pos.set(x, ground(x, z), z); e.yaw = Math.atan2(P.pos.x - x, P.pos.z - z);
   scene.add(e.root); G.enemies.push(e); return e;
 }
 const Gx = {
-  get player() { return P; },
+  get player() { return CO.tgt || P; },
   get enemies() { return G.enemies; },
   collide: (p, r) => world.collide(p, r),
   ground,
-  damagePlayer: (d, from, type) => damagePlayer(d, from, type),
-  sfx: (n, pos, k) => audio.play(n, pos, k), get day() { return G.day; }, get sight() { return sky.sight; },
+  damagePlayer: (d, from, type) => hurtPlayer(CO.tgt || P, d, from, type),
+  sfx: (n, pos, k) => { audio.play(n, pos, k); CO.tell('snd', n, Math.round(pos.x), Math.round(pos.z), k); }, get day() { return G.day; }, get sight() { return sky.sight; },
   shake: (s, pos) => { const d = pos ? Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) : 0; G.shake = Math.max(G.shake, s * Math.max(0, 1 - d / 20)); },
   queenVolley: (q, ph) => {
     const n = ph === 1 ? 3 : ph === 2 ? 5 : 7;
-    for (let i = 0; i < n; i++) setTimeout(() => { if (q.dead) return; const h = new THREE.Vector3(); q.rig.arms[i % 2].hand.getWorldPosition(h); spawnOrb(h, ph); }, i * 220);
+    for (let i = 0; i < n; i++) setTimeout(() => { if (q.dead) return; const h = new THREE.Vector3(); q.rig.arms[i % 2].hand.getWorldPosition(h); const up = CO.all().filter((p) => !p.dead); spawnOrb(h, ph, up[i % up.length] || P); }, i * 220);
     audio.play('orb', q.pos);
   },
   queenSummon: (q, ph) => {
@@ -459,13 +477,14 @@ const Gx = {
   },
   queenSlam: (q) => {
     shockwave(q.pos.x, q.pos.z);
-    const d = Math.hypot(P.pos.x - q.pos.x, P.pos.z - q.pos.z);
-    if (d < 8) damagePlayer(28 * DIFF[G.diff].dmg, q.pos, 'queen');
-    audio.play('boom', q.pos); G.shake = 1;
+    for (const p of CO.all()) if (Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z) < 8) hurtPlayer(p, 28 * DIFF[G.diff].dmg, q.pos, 'queen');
+    CO.tell('wave', q.pos.x, q.pos.z); audio.play('boom', q.pos); G.shake = 1;
   },
   onBossPhase: (q, ph) => { banner(ph === 2 ? 'SHE IS ENRAGED' : 'SHE IS DESPERATE'); sub('The Hollow Queen', ph === 2 ? 'You will NOT take my heir!' : 'Then I shall take you both into the dark!', 'queen'); audio.play('roar', q.pos, 'queen'); },
 };
 function killed(e) {
+  if (CO.guest) return; // the host says so when it is
+  CO.tell('die', e.id);
   G.stats.kills++;
   audio.play('die', e.pos, e.type);
   const lm = DIFF[G.diff].loot, [a, b] = e.T.crowns;
@@ -484,6 +503,7 @@ function killed(e) {
 }
 
 // ---------------------------------------------------------------- player
+const hurtPlayer = (p, d, from, type) => (p === P ? damagePlayer(d, from, type) : CO.tellTo(p.id, 'dmg', d, from.x, from.z, type));
 function damagePlayer(d, from, type) {
   if (P.dead || P.inv > 0 || G.mode !== 'play' || G.god) return;
   if (G.adrenT > 0) d *= 0.5;
@@ -498,9 +518,24 @@ function damagePlayer(d, from, type) {
 }
 function die() {
   if (input.touch) input.touch.setAim(false);
-  rides.leave(true); P.dead = true; wally.dead = 0.001; G.stats.deaths++; G.boss = null;
+  rides.leave(true); P.dead = true; wally.dead = 0.001; G.stats.deaths++; G.aiming = false;
   audio.play('roar', P.pos, 'hollowed'); input.rumble(1, 1, 700);
+  if (CO.count() > 1) { P.downT = 25; banner('YOU ARE DOWN', 'A FRIEND CAN HELP YOU UP', true); if (CO.guest) CO.ask({ t: 'down' }); else CO.tell('log', `${P.name} is down! Help them up.`, '#e66'); return; }
+  G.boss = null;
   setTimeout(() => { G.mode = 'dead'; input.unlock(); openMenu(deadMenu()); }, 2400);
+}
+// back on his feet, where he fell or beside a friend
+function getUp(at) {
+  if (!P.dead) return; P.dead = false; wally.dead = 0; wally.hips.position.y = 0.95; P.hp = P.maxHp * 0.5; P.inv = 2.5; P.vel.set(0, 0, 0); G.wipeT = 0;
+  if (at) { P.pos.set(at.x + 0.9, 0, at.z + 0.9); world.collide(P.pos, 0.42); P.pos.y = ground(P.pos.x, P.pos.z); G.fade = 0.8; }
+  $('down').classList.add('hidden'); audio.play('heal'); log('Back on your feet', '#6fd07a');
+}
+function downTick(dt) {
+  P.downT -= dt; const mate = CO.all().find((p) => p !== P && !p.dead);
+  $('down').classList.remove('hidden'); text($('down'), mate ? `A friend can help you up  ·  ${Math.max(0, Math.ceil(P.downT))}` : 'Everyone is down');
+  if (mate) { G.wipeT = 0; if (P.downT <= 0) getUp(mate.pos); return; }
+  if (CO.guest) return; G.wipeT = (G.wipeT || 0) + dt; // nobody left standing: everyone goes back to the checkpoint
+  if (G.wipeT > 3.5) { G.wipeT = 0; $('down').classList.add('hidden'); const sv = readSave(); if (sv) loadState(sv); else getUp(); CO.tell('banner', 'BACK TO THE CHECKPOINT'); banner('BACK TO THE CHECKPOINT', '', true); }
 }
 function setWeapon(w) {
   if (!ownsWeapon(w) || G.weapon === w) return;
@@ -630,7 +665,7 @@ function shoot() {
   wally.recoil = 1; G.shake = Math.max(G.shake, W.recoil * 2.5); const kick = W.recoil * (G.aiming ? 0.6 : 1); P.pitch += kick; G.kick = (G.kick || 0) + kick;
   wally.muzzleWorld(_o);
   muzzleLight.position.copy(_o); muzzleLight.intensity = W.quiet ? 0 : light ? 30 : 60; muzzleSprite.position.copy(_o); muzzleSprite.visible = !W.quiet; muzzleSprite.scale.setScalar(light ? 0.5 : 0.9); muzzleSprite.material.rotation = Math.random() * TAU; G.muzzleT = 0.05;
-  const base = camera.getWorldDirection(new THREE.Vector3());
+  const base = camera.getWorldDirection(new THREE.Vector3()), ends = [];
   if (W.flame) { sprayFire(w, W, _o, base); return; }
   const spread = W.spread * (1 + G.spread * (G.aiming ? 2.5 : 4));
   let anyHit = false, head = false;
@@ -663,11 +698,11 @@ function shoot() {
     // the queen's orbs can be shot down
     for (const orb of G.orbs) { const ox = o.x - orb.pos.x, oy = o.y - orb.pos.y, oz = o.z - orb.pos.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; hit = { orb }; crate = null; } }
     const end = _v.copy(o).addScaledVector(_d, best);
-    if (W.blast) { lobGrenade(_o, end); return; }
-    tracer(_o, end);
-    if (W.quiet && Math.random() < 0.55 && best < W.range) { const b = Math.max(0, best - 0.5), bx = o.x + _d.x * b, bz = o.z + _d.z * b; spawnPickup('bolts', 1, bx, bz, { pop: 1 }); }
+    if (W.blast) { lobGrenade(_o, end); CO.show('nade', CO.me, w, v3(_o), v3(end)); return; }
+    tracer(_o, end); if (CO.on && ends.length < 5) ends.push(v3(end));
+    if (W.quiet && Math.random() < 0.55 && best < W.range) { const b = Math.max(0, best - 0.5), bx = o.x + _d.x * b, bz = o.z + _d.z * b; spawnPickup('bolts', 1, bx, bz, { pop: 1, local: true }); }
     if (crate) breakCrate(crate);
-    else if (hit && hit.orb) { popOrb(hit.orb); }
+    else if (hit && hit.orb) { popOrb(hit.orb, true); }
     else if (hit) {
       const d = W.dmg * dmgMul(w) * (w === 'shotgun' ? clamp(1.25 - best / W.range, 0.35, 1.2) : 1) * (W.quiet && !hit.e.alert ? 2 : 1);
       const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; rec.dir = _d.clone(); hitsBy.set(hit.e, rec);
@@ -675,9 +710,10 @@ function shoot() {
       anyHit = true; if (hit.part === 'head' || hit.part === 'weak') head = true;
     } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 ? 'snow' : 'spark', 6, _d);
   }
+  if (CO.on) CO.show('shot', CO.me, w, v3(_o), ends);
   for (const [e, r] of hitsBy) {
     const was = e.dead;
-    const dealt = e.hit(r.d, r.part, r.k, P.pos.x, P.pos.z);
+    const dealt = e.hit(r.d, r.part, r.k, P.pos.x, P.pos.z, { w, dir: r.dir || base });
     audio.play(r.part === 'head' ? 'head' : 'hit', e.pos);
     goreHit(e, r.part, dealt, !was && e.dead, r.dir || base, w);
     if (!was && e.dead) { killed(e); if (r.part === 'head') G.stats.heads++; decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.2); }
@@ -687,9 +723,13 @@ function shoot() {
   if (!W.quiet) for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
 }
 // the Firebrand: a cone of flame that sets creatures alight
-function sprayFire(w, W, from, dir) {
+const v3 = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 100) / 100);
+function flames(from, dir) {
   for (let i = 0; i < 9; i++) { const v = 9 + Math.random() * 5, u = Math.random() * 0.9; particle('flame', from.x + dir.x * u, from.y + dir.y * u, from.z + dir.z * u, dir.x * v + (Math.random() - 0.5) * 2.4, dir.y * v + (Math.random() - 0.5) * 2, dir.z * v + (Math.random() - 0.5) * 2.4, 0.38 + Math.random() * 0.25, 0.75, -2.5); }
   if (Math.random() < 0.25) particle('smoke', from.x + dir.x * 5, from.y + dir.y * 5 + 0.5, from.z + dir.z * 5, dir.x * 2, 1.2, dir.z * 2, 1.2, 0.7, -0.4, true);
+}
+function sprayFire(w, W, from, dir) {
+  flames(from, dir); if (CO.on && !(G.flameT > G.t)) { G.flameT = G.t + 0.1; CO.show('flame', CO.me, w, v3(from), v3(dir)); }
   const flat = Math.hypot(dir.x, dir.z) || 1;
   const reaches = (x, y, z, r) => {
     const dx = x - P.pos.x, dz = z - P.pos.z, d = Math.hypot(dx, dz); if (d > W.range + r) return false;
@@ -736,11 +776,12 @@ function ammoDrop() {
   return ['pAmmo', 6];
 }
 // ---------------------------------------------------------------- grenades
-function lobGrenade(from, to) {
+function lobGrenade(from, to, ghost) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshStandardMaterial({ color: 0x3a4a2a, emissive: 0xff5010, emissiveIntensity: 0.6 }));
   m.position.copy(from); scene.add(m);
   const d = from.distanceTo(to);
-  G.nades.push({ m, a: from.clone(), b: to.clone(), t: 0, dur: Math.max(0.12, d / 45), arc: Math.min(1.5, d * 0.04) });
+  G.nades.push({ m, a: from.clone(), b: to.clone(), t: 0, dur: Math.max(0.12, d / 45), arc: Math.min(1.5, d * 0.04), ghost });
+  if (ghost || CO.guest) return;
   for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
 }
 function updateNades(dt) {
@@ -748,10 +789,10 @@ function updateNades(dt) {
     const n = G.nades[i]; n.t += dt; const k = Math.min(1, n.t / n.dur);
     n.m.position.lerpVectors(n.a, n.b, k); n.m.position.y += Math.sin(k * PI) * n.arc;
     if (Math.random() < 0.6) particle('smoke', n.m.position.x, n.m.position.y, n.m.position.z, 0, 0.2, 0, 0.5, 0.15, -0.2, true);
-    if (k >= 1) { scene.remove(n.m); n.m.geometry.dispose(); n.m.material.dispose(); G.nades.splice(i, 1); explode(n.b.x, n.b.y, n.b.z); }
+    if (k >= 1) { scene.remove(n.m); n.m.geometry.dispose(); n.m.material.dispose(); G.nades.splice(i, 1); explode(n.b.x, n.b.y, n.b.z, n.ghost); }
   }
 }
-function explode(x, y, z) {
+function explode(x, y, z, ghost) { // ghost: a friend's grenade, whose harm is worked out on their side
   const W = WEAPONS.launcher, R = W.blast;
   audio.play('blast', { x, z }); input.rumble(1, 1, 450);
   const pd = Math.hypot(P.pos.x - x, P.pos.y + 1 - y, P.pos.z - z);
@@ -760,12 +801,12 @@ function explode(x, y, z) {
   burst(x, y + 0.2, z, 'spark', 30); burst(x, y + 0.2, z, 'fire', 18);
   for (let i = 0; i < 14; i++) particle('smoke', x + (Math.random() - 0.5) * 1.5, y + Math.random(), z + (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), (Math.random() - 0.5) * 1.5, 1.6 + Math.random(), 0.9, -0.3, true);
   burst(x, ground(x, z) + 0.1, z, 'snow', 20);
-  decal(x, z, 1.6);
+  decal(x, z, 1.6); if (ghost) return;
   for (const e of G.enemies) {
     if (e.dead) continue;
     const d = Math.hypot(e.pos.x - x, e.pos.y + 1 - y, e.pos.z - z); if (d > R + e.radius) continue;
     const f = clamp(1 - (d - e.radius) / R, 0.15, 1);
-    const dealt = e.hit(W.dmg * f, 'body', W.knock * f, x, z);
+    e.hit(W.dmg * f, 'body', W.knock * f, x, z, { f });
     audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1, e.pos.z, 'blood', 16);
     if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.4); }
     goreBlast(e, f, x, z, e.dead);
@@ -779,14 +820,14 @@ const goreOn = () => S.gore && S.age === 'adult';
 const LIMBS = ['armL', 'armR', 'legL', 'legR'];
 // a shot to a limb tears it off once it has taken enough; a big killing shot to the head takes that too
 function goreHit(e, part, dealt, killedNow, dir, w) {
-  if (!goreOn() || !e.canGore) return;
+  if (CO.guest || !goreOn() || !e.canGore) return;
   const heavy = w === 'shotgun' || w === 'magnum' || w === 'rifle' || w === 'axe';
   if (LIMBS.includes(part) && (dealt >= 30 || e.limbDmg[part] >= e.maxHp * 0.5)) dismember(e, part, dir, dealt);
   else if (part === 'head' && killedNow && (heavy || dealt >= 70)) dismember(e, 'head', dir, dealt);
   else if (killedNow && heavy && dealt > 60 && Math.random() < 0.35) dismember(e, LIMBS[Math.floor(Math.random() * 4)], dir, dealt);
 }
 function goreBlast(e, f, x, z, killedNow) {
-  if (!goreOn() || !e.canGore) return;
+  if (CO.guest || !goreOn() || !e.canGore) return;
   const dir = new THREE.Vector3(e.pos.x - x, 0.8, e.pos.z - z).normalize();
   const n = killedNow ? (f > 0.6 ? 3 : 2) : f > 0.5 ? 1 : 0;
   const order = LIMBS.slice().sort(() => Math.random() - 0.5);
@@ -794,7 +835,7 @@ function goreBlast(e, f, x, z, killedNow) {
   if (killedNow && f > 0.55 && Math.random() < 0.6) dismember(e, 'head', dir, 150 * f);
 }
 function dismember(e, part, dir, force) {
-  const cut = e.sever(part); if (!cut) return;
+  const cut = e.sever(part); if (!cut) return; CO.tell('sever', e.id, part, v3(dir), Math.round(force || 60));
   const { piece, stump } = cut;
   piece.getWorldPosition(_v2);
   scene.attach(piece);
@@ -835,7 +876,7 @@ function melee(w) {
   if (G.knifeT > 0 || G.healT > 0) return;
   const W = WEAPONS[w], axe = w === 'axe', broken = axe && cond('axe') <= 0;
   G.knifeT = W.rate; wally.swing = 1; G.knifeBack = wally.weapon; wally.setWeapon(w);
-  audio.play('knife', P.pos);
+  audio.play('knife', P.pos); if (CO.on) CO.show('swing', CO.me, w);
   const fx = Math.sin(P.model), fz = Math.cos(P.model);
   setTimeout(() => {
     for (const e of G.enemies) {
@@ -843,7 +884,7 @@ function melee(w) {
       const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
       if (d < W.reach + e.radius && (dx * fx + dz * fz) / (d || 1) > (axe ? 0.2 : 0.35)) {
         const part = axe && Math.random() < 0.4 ? LIMBS[Math.floor(Math.random() * 4)] : 'body';
-        const dealt = e.hit((broken ? 18 : W.dmg * (axe ? dmgMul('axe') : 1)) * (e.stagger > 0 ? axe ? 1.4 : 2 : 1), part, W.knock, P.pos.x, P.pos.z); audio.play(axe ? 'chop' : 'hit', e.pos); burst(e.pos.x, e.pos.y + 1.2, e.pos.z, 'blood', axe ? 16 : 8);
+        const dealt = e.hit((broken ? 18 : W.dmg * (axe ? dmgMul('axe') : 1)) * (e.stagger > 0 ? axe ? 1.4 : 2 : 1), part, W.knock, P.pos.x, P.pos.z, { w: axe ? 'axe' : '', dir: _v2.set(dx, 0.3, dz).normalize() }); audio.play(axe ? 'chop' : 'hit', e.pos); burst(e.pos.x, e.pos.y + 1.2, e.pos.z, 'blood', axe ? 16 : 8);
         if (axe) { _v2.set(dx, 0.3, dz).normalize(); goreHit(e, part, dealt, !!e.dead, _v2.clone(), 'axe'); wear('axe'); input.rumble(0.6, 0.6, 120); }
         if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, 1); }
       }
@@ -852,9 +893,14 @@ function melee(w) {
   }, axe ? 200 : 120);
 }
 // jars: small finds mostly; a gilded one always holds a weapon you don't have yet, or treasure
+const crateKey = (c) => Math.round(c.x * 10) + ',' + Math.round(c.z * 10);
+function smashFx(c) {
+  c.hp = 0; c.col.on = false;
+  if (!c.jar) { scene.remove(c.mesh); audio.play('crate', c.mesh.position); burst(c.x, c.y, c.z, 'wood', 16); return; }
+  world.jx = null; audio.play('jar', { x: c.x, z: c.z }); burst(c.x, c.y, c.z, c.kind === 'glazed' ? 'glaze' : c.kind === 'gilded' ? 'gilt' : 'clay', 22); burst(c.x, c.y - 0.2, c.z, 'snow', 5);
+}
 function breakJar(c) {
-  c.hp = 0; c.col.on = false; world.jx = null; G.flags.jars.push(c.id);
-  audio.play('jar', { x: c.x, z: c.z }); burst(c.x, c.y, c.z, c.kind === 'glazed' ? 'glaze' : c.kind === 'gilded' ? 'gilt' : 'clay', 22); burst(c.x, c.y - 0.2, c.z, 'snow', 5);
+  G.flags.jars.push(c.id);
   G.stats.jars = (G.stats.jars || 0) + 1;
   const lm = DIFF[G.diff].loot, drop = (k, n) => { const p = spawnPickup(k, Math.max(1, Math.round(n)), c.x, c.z, { pop: 1, y: c.y0 + 0.15 }); p.auto = true; };
   if (c.kind === 'gilded') {
@@ -869,11 +915,11 @@ function breakJar(c) {
   else if (r < 0.86) drop(Math.random() < 0.5 ? 'repairKit' : 'tonic', 1);
 }
 // fresh jars turn up as the story moves on
-function refillJars() { G.flags.jarSeed = (G.flags.jarSeed || 7) + 101; G.flags.jars = []; world.fillJars(G.flags.jarSeed, [], P.pos); }
+function refillJars() { G.flags.jarSeed = (G.flags.jarSeed || 7) + 101; G.flags.jars = []; world.fillJars(G.flags.jarSeed, [], P.pos); if (CO.host) CO.tell('jars', G.flags.jarSeed, liveCrates()); }
+const liveCrates = () => world.crates.filter((c) => c.hp > 0).map(crateKey);
 function breakCrate(c) {
-  if (c.jar) { breakJar(c); return; }
-  c.hp = 0; scene.remove(c.mesh); c.col.on = false; audio.play('crate', c.mesh.position);
-  burst(c.x, c.y, c.z, 'wood', 16);
+  smashFx(c); if (CO.guest) { CO.ask({ t: 'smash', k: crateKey(c) }); return; }
+  CO.tell('smash', crateKey(c)); if (c.jar) { breakJar(c); return; }
   const r = Math.random(), lm = DIFF[G.diff].loot;
   if (r < 0.32) spawnPickup('crowns', Math.round((10 + Math.random() * 40) * lm), c.x, c.z, { pop: 1 });
   else if (r < 0.55) spawnPickup('pAmmo', Math.round(6 * lm), c.x, c.z, { pop: 1 });
@@ -1028,23 +1074,24 @@ function shockwave(x, z) {
   G.anims.push({ t: 0, dur: 0.6, fn: (k) => { m.scale.setScalar(1 + k * 7); m.material.opacity = 0.8 * (1 - k); }, done: () => scene.remove(m) });
   burst(x, ground(x, z) + 0.3, z, 'magic', 30);
 }
-function spawnOrb(from, ph) {
+let orbN = 0;
+function spawnOrb(from, ph, who = P, net) { // net: [id, velocity] of an orb the host has made
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xd060ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.setScalar(1.1); s.position.copy(from); scene.add(s);
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe0ff })); s.add(core);
-  const target = new THREE.Vector3(P.pos.x + (Math.random() - 0.5) * 3, P.pos.y + 1.2, P.pos.z + (Math.random() - 0.5) * 3);
-  const vel = target.sub(from).normalize().multiplyScalar(7 + ph * 1.5); vel.y += 2;
-  G.orbs.push({ s, pos: s.position, vel, life: 6, ph });
+  const target = new THREE.Vector3(who.pos.x + (Math.random() - 0.5) * 3, who.pos.y + 1.2, who.pos.z + (Math.random() - 0.5) * 3);
+  const vel = target.sub(from).normalize().multiplyScalar(7 + ph * 1.5); vel.y += 2; if (net) vel.set(...net[1]);
+  const o = { s, pos: s.position, vel, life: 6, ph, id: net ? net[0] : ++orbN, who }; G.orbs.push(o); if (!net) CO.tell('orb', o.id, v3(from), v3(vel), ph, who.id);
 }
-function popOrb(o) { burst(o.pos.x, o.pos.y, o.pos.z, 'magic', 12); scene.remove(o.s); G.orbs.splice(G.orbs.indexOf(o), 1); audio.play('hit', o.pos); }
+function popOrb(o, tell) { if (tell && CO.on) CO.show('pop', o.id); burst(o.pos.x, o.pos.y, o.pos.z, 'magic', 12); scene.remove(o.s); G.orbs.splice(G.orbs.indexOf(o), 1); audio.play('hit', o.pos); }
 function updateOrbs(dt) {
   for (let i = G.orbs.length - 1; i >= 0; i--) {
     const o = G.orbs[i]; o.life -= dt;
     // gently home in on Wally
-    _v.set(P.pos.x - o.pos.x, P.pos.y + 1.1 - o.pos.y, P.pos.z - o.pos.z); const d = _v.length();
+    const T = o.who.pos; _v.set(T.x - o.pos.x, T.y + 1.1 - o.pos.y, T.z - o.pos.z); const d = o.who === P ? _v.length() : Math.hypot(P.pos.x - o.pos.x, P.pos.y + 1.1 - o.pos.y, P.pos.z - o.pos.z);
     _v.normalize().multiplyScalar(dt * (2.5 + o.ph)); o.vel.add(_v); o.vel.clampLength(0, 8 + o.ph * 2);
     o.pos.addScaledVector(o.vel, dt);
     if (Math.random() < 0.5) particle('magic', o.pos.x, o.pos.y, o.pos.z, 0, 0, 0, 0.35, 0.25, 0);
-    if (d < 0.75) { damagePlayer(14 * DIFF[G.diff].dmg, o.pos, 'queen'); popOrb(o); continue; }
+    if (d < 0.75) { damagePlayer(14 * DIFF[G.diff].dmg, o.pos, 'queen'); popOrb(o, true); continue; }
     if (o.life <= 0 || o.pos.y < ground(o.pos.x, o.pos.z)) popOrb(o);
   }
 }
@@ -1052,6 +1099,7 @@ function updateOrbs(dt) {
 // ---------------------------------------------------------------- world state (doors, gates, puzzles)
 function tweenTo(obj, key, to, dur, done) { const from = obj[key]; G.anims.push({ t: 0, dur, fn: (k) => { obj[key] = lerp(from, to, k * k * (3 - 2 * k)); }, done }); }
 function openThing(name, instant) {
+  if (!instant) CO.tell('openThing', name);
   const D = world.dyn;
   const T = (o, k, v, d) => instant ? (o[k] = v) : tweenTo(o, k, v, d);
   switch (name) {
@@ -1068,6 +1116,7 @@ function openThing(name, instant) {
   }
 }
 function closeThing(name) {
+  CO.tell('closeThing', name);
   const D = world.dyn;
   if (name === 'manorGate') { tweenTo(D.manorGate.mesh.position, 'x', L.manorGate.x, 0.6); audio.play('gate', D.manorGate.mesh.position); }
   if (name === 'spire') { tweenTo(D.spireGate.mesh.position, 'y', D.spireGate.y0, 0.8); audio.play('slam', D.spireGate.mesh.position); }
@@ -1098,7 +1147,7 @@ function resetWorld() {
   if (F.spireOpen) openThing('spire', true);
   if (F.queenDead) openThing('pipCage', true);
   ['sorrow', 'toil', 'song', 'pride'].forEach((m, i) => { if (F['placed_' + m]) placeMaskOnAltar(m, i, true); });
-  jobs.reset(); rides.reset(F.veh);
+  jobs.reset(); rides.reset(CO.guest ? null : F.veh);
   mags.visible = !!F.siegeDone;
   world.dyn.altarEye.material.emissiveIntensity = F.spireOpen ? 6 : 1.5;
   G.puzzle.graves = []; G.puzzle.bells = [];
@@ -1106,7 +1155,8 @@ function resetWorld() {
 }
 function placeMaskOnAltar(m, i, instant) {
   const p = world.dyn.sockets[i], mesh = maskMesh(m); mesh.position.copy(p); mesh.position.y += 0.22; mesh.rotation.x = -0.2; scene.add(mesh); altarMasks[m] = mesh;
-  if (!instant) { mesh.scale.setScalar(0.01); tweenTo(mesh.scale, 'x', 1, 0.6); tweenTo(mesh.scale, 'y', 1, 0.6); tweenTo(mesh.scale, 'z', 1, 0.6); burst(p.x, p.y + 0.3, p.z, 'magic', 20); }
+  if (!instant) {
+    CO.tell('mask', m, i); mesh.scale.setScalar(0.01); tweenTo(mesh.scale, 'x', 1, 0.6); tweenTo(mesh.scale, 'y', 1, 0.6); tweenTo(mesh.scale, 'z', 1, 0.6); burst(p.x, p.y + 0.3, p.z, 'magic', 20); }
 }
 
 // ---------------------------------------------------------------- interactables
@@ -1144,10 +1194,10 @@ const INTER = [
   { x: () => L.cage.x, z: () => L.cage.z + 1.4, r: 2.4, cond: () => G.flags.queenDead, label: () => 'Free Pip', use: () => ending() },
 ];
 const jobs = makeJobs({
-  G, P, get world() { return world; }, spawnE: (...a) => spawnE(...a), sub: (...a) => sub(...a), banner: (...a) => banner(...a), log: (...a) => log(...a), note: (k) => note(k),
+  G, P, get world() { return world; }, spawnE: (...a) => spawnE(...a), sub: (...a) => sub(...a), banner: (...a) => banner(...a), log: (...a) => teamLog(...a), note: (k) => note(k),
+  anyNear: (...a) => CO.anyNear(...a), actor: () => CO.actor(), at: (id) => CO.at(id), gain: (n, items) => { gain(n, items); CO.tell('gain', n, items || {}); }, rest: () => { rest(); CO.tell('rest'); },
   get rides() { return rides; }, beam: () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 26, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.visible = false; scene.add(m); return m; },
   setFlag, take, has, save: () => save(), openThing: (...a) => openThing(...a), showCrowns: () => showCrowns(), play: (...a) => audio.play(...a),
-  add: (k, n) => { add(k, n); log(`${ITEMS[k].icon} ${ITEMS[k].name}${n > 1 ? ' ×' + n : ''}`, '#c8bfa8'); },
   timer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) text($('timer'), String(t)); },
   // is there room for a creature to stand here?
   ground, weather: (k, hold, now) => sky.set(k, hold, now),
@@ -1162,9 +1212,20 @@ const jobs = makeJobs({
   },
   clear: (x, z) => { _v.set(x, 0, z); world.collide(_v, 0.7); return Math.hypot(_v.x - x, _v.z - z) < 0.1; },
   // the big ones: the same beast in another colour
-  tint: (e, c) => e.root.traverse((o) => { if (o.isMesh && o.material.color && !(o.material.emissiveIntensity > 1)) { o.material = o.material.clone(); o.material.color.set(c); } }),
+  tint: (e, c) => tint(e, c),
 });
+function gain(n, items) { G.crowns += n; showCrowns(); for (const k in items || {}) { if (!ITEMS[k]) continue; add(k, items[k]); log(`${ITEMS[k].icon} ${ITEMS[k].name}${items[k] > 1 ? ' ×' + items[k] : ''}`, '#c8bfa8'); } }
+function rest() { G.fade = 1.6; if (!P.dead) P.hp = P.maxHp; }
+function tint(e, c) {
+  e.tint = c; e.root.traverse((o) => { if (o.isMesh && o.material.color && !(o.material.emissiveIntensity > 1)) { o.material = o.material.clone(); o.material.color.set(c); } });
+}
 INTER.push(...jobs.inter);
+// Online, the host carries out whatever anyone presses, so it happens once and everyone sees it
+function useIt(it) {
+  const i = INTER.indexOf(it);
+  if (CO.guest && i >= 0) { if (!(it.pre && it.pre())) CO.ask({ t: 'use', i }); }
+  else if (CO.host && i >= 0) CO.as(P, it.use); else it.use();
+}
 function nearestInteract() {
   const rv = rides.mine(); if (rv) return rides.speed(rv) < 7 ? { label: () => 'Get out', use: () => rides.leave() } : null;
   let best = null, bd = 1e9;
@@ -1174,6 +1235,7 @@ function nearestInteract() {
     const x = it.x(), z = it.z(), d = Math.hypot(x - P.pos.x, z - P.pos.z);
     if (d < it.r && d < bd) { bd = d; best = it; }
   }
+  for (const p of CO.all()) if (p !== P && p.dead) { const d = Math.hypot(p.pos.x - P.pos.x, p.pos.z - P.pos.z); if (d < 2.3) return { label: () => `Help ${p.name} up`, use: () => { audio.play('heal', P.pos); CO.revive(p.id); } }; }
   for (const p of G.pickups) {
     if (p.auto) continue;
     const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
@@ -1198,7 +1260,7 @@ function lightGrave(i) {
 }
 function ringBell(i) {
   const b = world.dyn.bells[i]; if (b.swing > 0.2) return;
-  b.swing = 1; audio.play('bell', { x: b.x, z: b.z }, [196, 247, 165][i]); G.shake = 0.15;
+  b.swing = 1; CO.tell('bell', i); audio.play('bell', { x: b.x, z: b.z }, [196, 247, 165][i]); G.shake = 0.15;
   G.puzzle.bells.push(b.sym);
   const want = ['wolf', 'moon', 'crown'], k = G.puzzle.bells.length - 1;
   if (G.puzzle.bells[k] !== want[k]) { setTimeout(() => audio.play('fail'), 700); G.puzzle.bells = []; if (Math.random() < 0.5) spawnE('hollowed', L.bells.x + 14, L.bells.z + 10, { alert: true }); return; }
@@ -1232,7 +1294,7 @@ function updateSiege(dt) {
   $('timer').textContent = Math.ceil(Math.max(0, G.siegeT));
   G.spawnT -= dt;
   const alive = G.enemies.filter((e) => !e.dead).length;
-  if (G.spawnT <= 0 && alive < 7 && G.siegeT > 6) {
+  if (G.spawnT <= 0 && alive < 5 + 2 * CO.count() && G.siegeT > 6) {
     G.spawnT = 2.6;
     const a = Math.random() * TAU, r = 26 + Math.random() * 6; let x = L.square.x + Math.cos(a) * r, z = L.square.z + Math.sin(a) * r;
     _v.set(x, 0, z); world.collide(_v, 0.6);
@@ -1264,17 +1326,22 @@ function talkMags() {
   audio.play('ui');
   const greet = ['What\'ll it be, Wally Man?', 'Still breathing? Good for business.', 'Mind the howlers. They like the blue ones.', 'Crowns on the counter, love.'][Math.floor(Math.random() * 4)];
   sub('Old Mags', G.flags.valeOpen || G.flags.valeTold ? greet : 'Short of crowns? There\'s work in the Lower Vale. Through the toll gate, south of your car.', 'mags'); G.flags.valeTold = true;
-  G.mode = 'shop'; input.unlock(); openMenu(shopMenu(0));
+  openShop();
 }
+function openShop() { if (CO.ctx != null) { CO.tellTo(CO.ctx, 'shop'); return; } G.mode = 'shop'; input.unlock(); openMenu(shopMenu(0)); }
+// a boss shuts the way behind it: bring in anyone still outside
+function gather(x, z, r) { CO.tell('gather', x, z, r); if (CO.on && Math.hypot(P.pos.x - x, P.pos.z - z) > r) pulled(x, z); }
+function pulled(x, z) { if (rides.mine()) rides.leave(true); const a = CO.me * 1.6; P.pos.set(x + Math.cos(a) * 1.6, 0, z + Math.sin(a) * 1.6); world.collide(P.pos, 0.42); P.pos.y = ground(P.pos.x, P.pos.z); G.fade = 0.8; }
+// run once nobody is standing in for anybody (CO.as moves P about)
+const dueList = []; const due = (fn) => { if (CO.host) dueList.push(fn); };
 function enterBaron() {
-  setFlag('baronFight'); closeThing('manorGate');
-  const c = world.dyn.courtyard;
+  setFlag('baronFight'); const c = world.dyn.courtyard; due(() => gather(c.x, c.z + 4, 13)); closeThing('manorGate');
   const b = spawnE('baron', c.x, c.z - 7, { alert: true }); G.boss = b;
   banner('THE BONE BARON', 'MASTER OF THE MANOR'); audio.play('roar', b.pos, 'baron');
   sub('The Bone Baron', 'A guest! How DELIGHTFUL. Stay for supper... you ARE supper.', 'queen');
 }
 function enterQueen() {
-  setFlag('queenFight'); closeThing('spire');
+  setFlag('queenFight'); due(() => gather(L.arena.x, L.arena.z + 9, 24)); closeThing('spire');
   const q = spawnE('queen', L.arena.x, L.arena.z - 10, { alert: true }); G.boss = q;
   banner('THE HOLLOW QUEEN');
   sub('The Hollow Queen', 'So, the little hero in blue. The boy is MINE now. He will be my heir, and you will be dust.', 'queen');
@@ -1320,7 +1387,7 @@ function updateEvents(dt) {
           if ((Math.cos(a) * fwdx + Math.sin(a) * fwdz) > 0.3) continue; // spawn out of sight
           if (sx < BOUNDS.x0 + 3 || sx > BOUNDS.x1 - 3 || sz > L.gateZ - 4 || sz < L.spireGateZ + 4) continue;
           if (sx > L.manor.x - 16 && sx < L.manor.x + 16 && sz < L.manorGate.z && sz > L.manor.z - 6) continue;
-          _v.set(sx, 0, sz); world.collide(_v, 0.6); if (Math.hypot(_v.x - sx, _v.z - sz) > 0.1) continue;
+          _v.set(sx, 0, sz); world.collide(_v, 0.6); if (Math.hypot(_v.x - sx, _v.z - sz) > 0.1 || CO.anyNear({ x: sx, z: sz }, 20)) continue;
           const e = spawnE(masks >= 2 && Math.random() < 0.3 ? 'howler' : 'hollowed', sx, sz, {}); e.roam = true; e.home = { x: sx, z: sz }; break;
         }
       }
@@ -1328,7 +1395,8 @@ function updateEvents(dt) {
   }
   // enemies that fled the siege
   for (const e of G.enemies) if (e.flee && !e.dead) { e.flee -= dt; if (e.flee <= 0) { e.dead = 1; e.gone = true; } }
-  // bell swing
+}
+function swingBells(dt) {
   for (const b of world.dyn.bells) { b.swing = Math.max(0, b.swing - dt * 0.35); b.pivot.rotation.x = Math.sin(G.t * 5) * b.swing * 0.6; }
 }
 
@@ -1453,11 +1521,13 @@ function glyph(pad, key) {
   return `<span class="key">${key}</span>`;
 }
 function log(t, c = '#ddd') { const d = document.createElement('div'); d.textContent = t; d.style.color = c; $('log').appendChild(d); setTimeout(() => d.remove(), 4000); }
-function sub(who, text, voice) { $('sub').innerHTML = (who ? `<b>${who}:</b> ` : '') + text; $('sub').style.opacity = 1; G.subT = 2.5 + text.length * 0.055; if (S.voices && voice) audio.say(text, voice); }
-function banner(t, small) { $('banner').innerHTML = t + (small ? `<small>${small}</small>` : ''); $('banner').style.opacity = 1; G.bannerT = 3.2; }
+const teamLog = (t, c) => { log(t, c); CO.tell('log', t, c); };
+function sub(who, text, voice) { CO.tell('sub', who, text, voice); $('sub').innerHTML = (who ? `<b>${who}:</b> ` : '') + text; $('sub').style.opacity = 1; G.subT = 2.5 + text.length * 0.055; if (S.voices && voice) audio.say(text, voice); }
+function banner(t, small, mine) { if (!mine) CO.tell('banner', t, small); $('banner').innerHTML = t + (small ? `<small>${small}</small>` : ''); $('banner').style.opacity = 1; G.bannerT = 3.2; }
 function showCrowns() { $('crowns').textContent = '👑 ' + G.crowns; $('crowns').style.opacity = 1; G.crownT = 3; }
 function closeNote() { $('note').classList.add('hidden'); G.mode = 'play'; input.lock(); }
 function note(k) {
+  if (CO.ctx != null) { CO.tellTo(CO.ctx, 'note', k); return; }
   const n = NOTES[k]; if (!n) return;
   G.mode = 'note'; input.unlock(); audio.play('type');
   $('note').classList.remove('hidden');
@@ -1516,6 +1586,7 @@ function titleMenu() {
     cls: 'title-menu', sel: 0, rows: () => [
       ...(sv ? [{ label: 'Continue', desc: `${DIFF[sv.diff || 1].name} · ${objectiveFor(sv)}`, act: () => startGame(sv) }] : []),
       { label: 'New Game', act: () => openTitleSub(diffMenu()) },
+      { label: 'Play Together', desc: 'Online, for up to four players', act: () => openTitleSub(coopMenu(() => openTitleSub(null))) },
       { label: 'Settings', act: () => openTitleSub(settingsMenu(() => openTitleSub(null))) },
       { label: 'Controls', act: () => openTitleSub(controlsMenu(() => openTitleSub(null))) },
       { label: 'Watch Trailer', act: () => openTrailer() },
@@ -1528,7 +1599,7 @@ let TITLE = null;
 // Asked once, on the very first launch: the gore (limbs blown off) is only for players who say
 // they are 18 or over. The answer is kept on this device.
 function ageMenu() {
-  const pick = (adult) => { S.age = adult ? 'adult' : 'minor'; S.gore = adult; saveSettings(); closeMenu(); renderTitle(); };
+  const pick = (adult) => { S.age = adult ? 'adult' : 'minor'; S.gore = adult; saveSettings(); closeMenu(); renderTitle(); askJoin(); };
   return {
     title: 'Before you play', back: null, cls: 'age',
     html: () => `<p style="color:#c8bfa8;line-height:1.6;margin:4px 18px 16px;max-width:34em">Resident Wally is a horror game with frightening scenes, violence and blood. It can also show <b style="color:#e05040">gore</b>: creatures losing limbs and heads when you shoot them.<br><br>How old are you? You'll only be asked this once.</p>`,
@@ -1541,7 +1612,7 @@ function ageMenu() {
 function showTitle() {
   G.mode = 'title'; $('title').classList.remove('hidden'); $('hud').classList.add('hidden'); closeMenu();
   TITLE = titleMenu(); TITLE.sel = 0; renderTitle();
-  if (!S.age) openMenu(ageMenu());
+  if (!S.age) openMenu(ageMenu()); else askJoin();
   $('ver').textContent = 'v' + VERSION; $('thint').innerHTML = input.getPad() ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller';
   wally.setWeapon(null); wally.dead = 0; P.dead = false;
   wally.root.position.set(1, ground(1, 30), 30); wally.root.rotation.y = 0.4;
@@ -1618,8 +1689,8 @@ function titleInput() {
   if (k.down) { TITLE.sel = (TITLE.sel + 1) % rows.length; audio.play('ui'); renderTitle(); }
   if (k.ok && rows[TITLE.sel]) { audio.play('ui'); rows[TITLE.sel].act(); }
 }
-function diffMenu() {
-  return { title: 'New Game', rows: () => DIFF.map((d, i) => ({ label: d.name, desc: ['For a story-focused trip. Creatures hit softer and drop more supplies.', 'The intended experience. Ammunition is precious.', 'Grimhollow at its cruellest. Every bullet counts.'][i], act: () => { if (readSave()) { openMenu(confirmMenu('Start a new game? Your saved game will be replaced.', () => startGame(null, i), () => openTitleSub(diffMenu()))); } else startGame(null, i); } })) };
+function diffMenu(then = () => {}) {
+  return { title: 'New Game', rows: () => DIFF.map((d, i) => ({ label: d.name, desc: ['For a story-focused trip. Creatures hit softer and drop more supplies.', 'The intended experience. Ammunition is precious.', 'Grimhollow at its cruellest. Every bullet counts.'][i], act: () => { if (readSave()) { openMenu(confirmMenu('Start a new game? Your saved game will be replaced.', () => { startGame(null, i); then(); }, () => openTitleSub(diffMenu(then)))); } else { startGame(null, i); then(); } } })) };
 }
 function confirmMenu(q, yes, no) { return { title: 'Are you sure?', html: () => `<p style="color:#bfb6a4">${q}</p>`, rows: () => [{ label: 'Yes', act: yes }, { label: 'No', act: no }], back: no, desc: false }; }
 function settingsMenu(back) {
@@ -1664,6 +1735,7 @@ function pauseMenu() {
       { label: 'Resume', act: () => resume() },
       { label: 'Inventory & Crafting', act: () => openMenu(invMenu()) },
       { label: 'Map', act: () => openMap() },
+      { label: 'Play Together', right: CO.on ? `${CO.count()} of 4` : '', desc: 'Up to four players online, doing the missions together.', act: () => openMenu(coopMenu(() => openMenu(pauseMenu()))) },
       { label: 'Settings', act: () => openMenu(settingsMenu(() => openMenu(pauseMenu()))) },
       { label: 'Controls', act: () => openMenu(controlsMenu(() => openMenu(pauseMenu()))) },
       { label: 'Watch Trailer', act: () => { closeMenu(); openTrailer(() => { G.mode = 'pause'; openMenu(pauseMenu()); }); } },
@@ -1730,7 +1802,7 @@ function deadMenu() {
   ], back: null, desc: false };
 }
 function resume() { closeMenu(); $('note').classList.add('hidden'); G.mode = 'play'; input.lock(); }
-function quitToTitle() { clearActors(); closeMenu(); $('hud').classList.add('hidden'); G.boss = null; showTitle(); }
+function quitToTitle() { if (CO.guest) saveGear(); CO.close(); CO.paint && CO.paint(wally, 0); $('down').classList.add('hidden'); clearActors(); closeMenu(); $('hud').classList.add('hidden'); G.boss = null; showTitle(); }
 
 // ---------------------------------------------------------------- map
 function openMap() {
@@ -1766,6 +1838,8 @@ function drawMap() {
   }
   const [ot, tg] = objective();
   if (tg) { x.strokeStyle = '#ff3030'; x.lineWidth = 2; const t = performance.now() / 300; x.beginPath(); x.arc(X(tg.x), Y(tg.z), 8 + Math.sin(t) * 2, 0, TAU); x.stroke(); }
+  for (const p of CO.all()) if (p !== P) { x.fillStyle = COLORS[p.id].css; x.beginPath(); x.arc(X(p.pos.x), Y(p.pos.z), 6, 0, TAU); x.fill(); x.font = '12px Georgia'; x.fillText(p.name, X(p.pos.x), Y(p.pos.z) - 10); }
+  if (F.valeOpen) for (const v of rides.list) if (rides.ready(v)) { x.fillStyle = '#e0d8c8'; x.font = '14px Georgia'; x.fillText(v.kind === 'car' ? '🛻' : '🛷', X(v.x), Y(v.z) + 5); }
   // Wally: an arrow pointing the way the camera faces
   x.save(); x.translate(X(P.pos.x), Y(P.pos.z)); x.rotate(PI - P.yaw);
   x.fillStyle = '#4a90ff'; x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.restore();
@@ -1780,7 +1854,9 @@ function freshState(diff) {
   P.hp = P.maxHp = 100; P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z); P.yaw = PI; P.model = PI; P.pitch = -0.08;
 }
 function save() {
-  if (P.dead) return;
+  if (CO.guest) { saveGear(); return; }
+  if (CO.ctx != null) { G.saveDue = true; return; } // once P is himself again
+  if (P.dead && CO.count() < 2) return;
   const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, mastCall: false, veh: rides.state(), baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, cond: G.cond, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
   // never save inside a fight: put Wally back at the arena door
   if (G.flags.baronFight && !G.flags.baronDead) sv.pos = [L.manorGate.x, L.manorGate.z + 4];
@@ -1806,11 +1882,12 @@ function loadState(sv) {
   G.weapon = null; setWeapon(ownsWeapon(sv.weapon) ? sv.weapon : 'pistol');
   resetWorld(); placeItems();
   // put the boss masks back if they were dropped but not picked up
-  if (G.flags.baronDead && !G.flags.got_pride && !has('pride') && !G.flags.placed_pride) spawnPickup('pride', 1, world.dyn.courtyard.x, world.dyn.courtyard.z - 4, { manual: 1 });
+  if (!CO.guest && G.flags.baronDead && !G.flags.got_pride && !has('pride') && !G.flags.placed_pride) spawnPickup('pride', 1, world.dyn.courtyard.x, world.dyn.courtyard.z - 4, { manual: 1 });
   if (G.flags.gotGear && !has('gear') && !G.flags.gearPlaced) { /* the gear is in the bag */ }
   G.mode = 'play'; G.spawnT = 6; G.fade = 1;
   $('hud').classList.remove('hidden'); $('title').classList.add('hidden'); closeMenu();
   input.lock();
+  if (CO.host) CO.reinit();
 }
 function startGame(sv, diff = 1) {
   audio.start(); closeMenu(); $('title').classList.add('hidden');
@@ -1833,7 +1910,7 @@ function startGame(sv, diff = 1) {
   save();
 }
 function ending() {
-  setFlag('pipFreed'); G.mode = 'ending'; input.unlock();
+  CO.tell('ending'); setFlag('pipFreed'); G.mode = 'ending'; input.unlock();
   $('fade').style.opacity = 1;
   sub('Pip', 'You came for me! You\'re the best hero EVER, Wally!', 'pip');
   setTimeout(() => {
@@ -1841,11 +1918,143 @@ function ending() {
     const s = G.stats, acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0, mins = Math.floor(s.time / 60);
     const score = (s.time < 45 * 60 ? 2 : s.time < 75 * 60 ? 1 : 0) + (s.deaths === 0 ? 2 : s.deaths < 4 ? 1 : 0) + (acc > 60 ? 1 : 0) + G.diff;
     const rank = score >= 6 ? 'S' : score >= 4 ? 'A' : score >= 2 ? 'B' : 'C';
-    try { localStorage.removeItem(SAVE); localStorage.setItem('rw-cleared', '1'); } catch (e) {}
+    if (!CO.guest) try { localStorage.removeItem(SAVE); localStorage.setItem('rw-cleared', '1'); } catch (e) {}
     openMenu({ cls: 'ending', html: () => `<div class="big">THE END</div><p style="color:#bfb6a4;max-width:520px;margin:0 auto;line-height:1.6">Wally carried Pip down the mountain as the sun came up over Grimhollow. The bell never rang again.</p>
       <div class="stats"><span>Difficulty</span><b>${DIFF[G.diff].name}</b><span>Time</span><b>${mins}m ${Math.floor(s.time % 60)}s</b><span>Creatures defeated</span><b>${s.kills}</b><span>Headshots</span><b>${s.heads}</b><span>Accuracy</span><b>${acc}%</b><span>Deaths</span><b>${s.deaths}</b></div>
       <div class="rank">${rank}</div><p style="color:#7a7062">RANK</p>`, rows: () => [{ label: 'Back to title', act: () => { $('fade').style.opacity = 0; quitToTitle(); } }], desc: false, back: null });
   }, 2500);
+}
+
+// ---------------------------------------------------------------- playing together online (js/coop.js)
+const IDLE = { mx: 0, my: 0, lookX: 0, lookY: 0, rateX: 0, rateY: 0 }, GEAR = 'rw-coop-gear';
+const vec = (a) => new THREE.Vector3(...[0, 1, 2].map((i) => (Number.isFinite(a && a[i]) ? a[i] : 0)));
+// a guest's own things: weapons, ammunition, supplies, crowns and upgrades. Never the host's story items.
+function saveGear() {
+  const inv = Object.fromEntries(Object.entries(G.inv).filter(([k]) => !shared(k)));
+  try { localStorage.setItem(GEAR, JSON.stringify({ inv, up: G.up, crowns: G.crowns, mag: G.mag, cond: G.cond, weapon: G.weapon, maxHp: P.maxHp })); } catch (e) {}
+}
+function readGear() {
+  let g = null; try { g = JSON.parse(localStorage.getItem(GEAR) || 'null'); } catch (e) {}
+  g = g || readSave() || { inv: { pAmmo: 40, tonic: 2, shells: 6 }, up: {}, crowns: 0, mag: { ...NOMAG, pistol: 10 }, cond: {}, weapon: 'pistol', maxHp: 100 };
+  return { ...g, inv: Object.fromEntries(Object.entries(g.inv || {}).filter(([k]) => ITEMS[k] && !shared(k))) };
+}
+// what the host can make happen here
+const FX = {
+  sub: (w, t, v) => sub(w, t, v), banner: (t, s) => banner(t, s || ''), log: (t, c) => log(t, /^#[0-9a-f]{3,6}$/i.test(c) ? c : '#ddd'), note: (k) => { if (NOTES[k] && G.mode === 'play') note(k); }, shop: () => { if (G.mode === 'play') openShop(); },
+  openThing: (n) => openThing(n), closeThing: (n) => closeThing(n), mask: (m, i) => { if (ITEMS[m] && world.dyn.sockets[i] && !altarMasks[m]?.parent) placeMaskOnAltar(m, i); }, bell: (i) => { const b = world.dyn.bells[i]; if (b) b.swing = 1; },
+  flags: (f, keys) => {
+    for (const k in f) { if (f[k] == null) delete G.flags[k]; else { if (G.flags[k] !== f[k]) G.objFlash = 5; G.flags[k] = f[k]; } }
+    for (const k of Object.keys(G.inv)) if (shared(k) && !(k in keys)) delete G.inv[k]; for (const k in keys) if (shared(k)) G.inv[k] = +keys[k] || 0;
+    mags.visible = !!G.flags.siegeDone; if (G.flags.gateOpen) world.dyn.winchCrank.visible = true; world.dyn.altarEye.material.emissiveIntensity = G.flags.spireOpen ? 6 : 1.5;
+  },
+  pk: (a) => { const [pid, kind, n, x, z, y, auto] = a || []; if (!(ITEMS[kind] || kind === 'crowns') || ![pid, n, x, z, y].every(Number.isFinite) || G.pickups.some((p) => p.pid === pid)) return; spawnPickup(kind, n, x, z, { y, pid, pop: 1 }).auto = !!auto; },
+  took: (pid, who, k, n) => { const p = G.pickups.find((o) => o.pid === pid); if (p) drop(p); if ((who === -1 || who === CO.me) && (ITEMS[k] || k === 'crowns') && Number.isFinite(n)) { receive(k, n); saveGear(); } },
+  smash: (key) => { const c = world.crates.find((o) => o.hp > 0 && crateKey(o) === key); if (c) smashFx(c); },
+  jars: (seed, live) => { world.fillJars(+seed || 7, [], null); onlyCrates(live); },
+  sever: (id, part, dir, force) => { const e = G.enemies.find((o) => o.id === id); if (e && goreOn() && [...LIMBS, 'head'].includes(part)) dismember(e, part, vec(dir), +force || 60); },
+  die: (id) => { const e = G.enemies.find((o) => o.id === id); G.stats.kills++; if (e) { audio.play('die', e.pos, e.type); decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.2); } },
+  orb: (id, from, vel, ph, who) => spawnOrb(vec(from), +ph || 1, CO.at(who), [id, vec(vel).toArray()]), pop: (id) => { const o = G.orbs.find((q) => q.id === id); if (o) popOrb(o); },
+  wave: (x, z) => { if (Number.isFinite(x + z)) { shockwave(x, z); audio.play('boom', { x, z }); } }, snd: (n, x, z, k) => { if (typeof n === 'string') audio.play(n, Number.isFinite(x) ? { x, z } : null, k); },
+  dmg: (d, x, z, type) => { if (Number.isFinite(d)) damagePlayer(clamp(d, 0, 200), { x: +x || 0, z: +z || 0 }, type); }, gain: (n, items) => { gain(clamp(+n || 0, 0, 5000), items); saveGear(); }, rest: () => rest(),
+  seat: (vi, i) => { const v = rides.list[vi]; if (!v) return; v.occ[i ? 1 : 0] = CO.me; v.on = true; v.satT = G.t + 1.5; v.leftT = 0; v.vx = v.vz = 0; if (!i) v.net = null; enteredRide(v, i ? 1 : 0); },
+  gather: (x, z, r) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) > r) pulled(x, z); }, up: () => getUp(), ending: () => ending(),
+  // what the other players do
+  shot: (id, w, from, ends) => { const p = CO.others.get(id), W = WEAPONS[w]; if (!p || !W) return; const f = vec(from); p.av.recoil = 1; audio.play(W.sfx, p.pos); for (const e of (ends || []).slice(0, 5)) tracer(f, vec(e)); if (!W.quiet) { muzzleLight.position.copy(f); muzzleLight.intensity = 30; muzzleSprite.position.copy(f); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(0.6); G.muzzleT = 0.05; } },
+  swing: (id, w) => { const p = CO.others.get(id); if (!p || !(w === 'axe' || w === 'knife')) return; p.av.swing = 1; p.av.setWeapon(w); p.swingT = 0.45; audio.play('knife', p.pos); },
+  nade: (id, w, from, to) => { const p = CO.others.get(id); if (p) audio.play(WEAPONS.launcher.sfx, p.pos); lobGrenade(vec(from), vec(to), true); },
+  flame: (id, w, from, dir) => { const p = CO.others.get(id); if (p) audio.play(WEAPONS.firebrand.sfx, p.pos); flames(vec(from), vec(dir)); },
+};
+function onlyCrates(live) { const on = new Set(Array.isArray(live) ? live : []); for (const c of world.crates) if (c.hp > 0 && !on.has(crateKey(c))) { c.hp = 0; c.col.on = false; if (!c.jar) scene.remove(c.mesh); } world.jx = null; }
+function buildCoop() {
+  CO = makeCoop({
+    G, P, q: S.q, scene, inter: INTER, jobs, fx: FX, shared, pickDesc, liveCrates, tint, log, get rides() { return rides; }, get wally() { return wally; }, name: () => S.name || '',
+    speed: () => { const a = CO.lastPos || (CO.lastPos = P.pos.clone()), d = Math.hypot(P.pos.x - a.x, P.pos.z - a.z), t = Math.max(0.03, G.t - (CO.lastT || 0)); a.copy(P.pos); CO.lastT = G.t; return P.dead ? 0 : Math.min(7, d / t); },
+    guns: () => WORDER.filter((w) => has(w)), footprint: (...a) => footprint(...a),
+    graves: () => world.dyn.graves.reduce((n, g, i) => n | (g.lit ? 1 << i : 0), 0), setGraves: (n) => world.dyn.graves.forEach((g, i) => { const on = !!(n >> i & 1); if (g.lit !== on) { g.lit = on; g.fl.visible = on; g.bowl.material.emissive.setHex(on ? 0x3050a0 : 0); } }),
+    timerText: () => ($('timer').classList.contains('hidden') ? null : $('timer').textContent), setTimer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) $('timer').textContent = t.slice(0, 6); },
+    weather: () => sky.kind, setWeather: (k) => { if (['clear', 'snow', 'storm', 'mist'].includes(k) && sky.kind !== k) sky.set(k, 1e6); },
+    picked: (pid, p) => picked(pid, p), smash: (key, p) => { const c = world.crates.find((o) => o.hp > 0 && crateKey(o) === key && Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < 90); if (c) breakCrate(c); },
+    // a guest's shot landed: do here what it would have done to the creature
+    guestHit: (e, h, p) => {
+      const blast = h.f != null, part = ['head', 'body', 'weak', ...LIMBS].includes(h.part) ? h.part : 'body', dir = h.dir || new THREE.Vector3(e.pos.x - p.pos.x, 0, e.pos.z - p.pos.z).normalize(), dealt = e.hit(h.d, part, h.k, h.x, h.z);
+      burst(e.pos.x, e.pos.y + 1.1, e.pos.z, 'blood', 6, dir); if (blast) goreBlast(e, h.f, h.x, h.z, !!e.dead); else goreHit(e, part, dealt, !!e.dead, dir, h.w);
+      if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.2); }
+    },
+    noise: (p, w) => { if (WEAPONS[w] && WEAPONS[w].quiet) return; for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(p.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; } },
+    begin: (m) => {
+      const g = m.again ? { inv: Object.fromEntries(Object.entries(G.inv).filter(([k]) => !shared(k))), up: G.up, crowns: G.crowns, mag: G.mag, cond: G.cond, weapon: G.weapon, maxHp: P.maxHp, stats: G.stats } : readGear();
+      const inv = { ...g.inv }, mag = { ...NOMAG, ...g.mag }; for (const k in m.keys) if (shared(k)) inv[k] = +m.keys[k] || 0;
+      // Old Mags lends a newcomer whatever weapons the host carries
+      for (const w of Array.isArray(m.guns) ? m.guns : []) if (WEAPONS[w] && ITEMS[w] && !inv[w]) { inv[w] = 1; const W = WEAPONS[w]; if (W.ammo) { mag[w] = W.mag; inv[W.ammo] = (inv[W.ammo] || 0) + (START_AMMO[w] || 6); } }
+      m.flags.jarSeed = m.seed; $('down').classList.add('hidden');
+      loadState({ diff: clamp(+m.diff || 0, 0, 2), flags: m.flags, inv, up: g.up, crowns: g.crowns || 0, stats: g.stats && m.again ? g.stats : { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 }, mag, cond: g.cond, weapon: g.weapon, hp: g.maxHp || 100, maxHp: g.maxHp || 100, pos: [m.x + 1.2 * CO.me, m.z + 1], yaw: m.yaw });
+      world.collide(P.pos, 0.42); onlyCrates(m.crates); CO.paint(wally, CO.me); if (!m.again) banner('PLAYING TOGETHER', 'YOU ARE ' + (P.name || '').toUpperCase()); saveGear();
+    },
+    onJoin: (p) => { log(`${p.name} has joined`, COLORS[p.id].css); audio.play('solve'); if (MENU && MENU.net) renderMenu(); }, onLeft: (p) => { log(`${p.name} has left`, '#a99'); if (MENU && MENU.net) renderMenu(); },
+    onLost: (why) => { saveGear(); quitToTitle(); openTitleSub({ title: 'Disconnected', html: () => `<p class="netp">${why}<br>Your weapons and supplies are kept for next time.</p>`, rows: () => [{ label: 'OK', act: () => openTitleSub(null) }], desc: false }); },
+  });
+  CO.afterAs = () => { if (G.saveDue) { G.saveDue = false; save(); } };
+  // sounds the story makes on the host are heard by everyone
+  const play = audio.play.bind(audio); audio.play = (n, pos, k) => { if (CO.host && CO.story) CO.tell('snd', n, pos ? pos.x : null, pos ? pos.z : null, k); return play(n, pos, k); };
+}
+// name and health over each friend's head, or at the edge of the screen towards them
+const _mt = new THREE.Vector3();
+function mates() {
+  const box = $('mates'); for (const el of [...box.children]) if (!CO.others.has(+el.dataset.id)) el.remove();
+  for (const p of CO.others.values()) {
+    let el = box.querySelector(`[data-id="${p.id}"]`); if (!el) { el = document.createElement('div'); el.className = 'tag'; el.dataset.id = p.id; el.style.color = COLORS[p.id].css; el.innerHTML = '<span></span><i><u></u></i>'; box.appendChild(el); }
+    const d = p.pos.distanceTo(P.pos); _mt.set(p.pos.x, p.pos.y + (p.dead ? 0.9 : 2.1), p.pos.z).project(camera); let x = _mt.x, y = _mt.y; if (_mt.z > 1) { x = x > 0 ? -1 : 1; y = -0.3; }
+    const mx = 1 - 170 / innerWidth; x = clamp(x, -mx, mx); y = clamp(y, -0.5, 0.66);
+    text(el.firstChild, p.name + (p.dead ? ' · DOWN' : '') + (d > 12 ? ` · ${Math.round(d)} m` : '')); css(el.lastChild.firstChild, 'width', Math.round(p.hp * 100) + '%');
+    css(el, 'transform', `translate(-50%, -100%) translate(${Math.round((x * 0.5 + 0.5) * innerWidth)}px, ${Math.round((-y * 0.5 + 0.5) * innerHeight)}px)`);
+  }
+  if (CO.guest && (CO.hostAway || CO.heard > 2.5)) { $('down').classList.remove('hidden'); text($('down'), 'Waiting for the host…'); G.waiting = true; } else if (G.waiting) { G.waiting = false; $('down').classList.add('hidden'); }
+}
+const inviteLink = () => location.origin + location.pathname + '?join=' + CO.code;
+function invite() {
+  const url = inviteLink(), t = 'Play Resident Wally with me. Code: ' + CO.code;
+  const copy = () => navigator.clipboard.writeText(url).then(() => log('Invite link copied', '#9c9'), () => log(url, '#fff'));
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'Resident Wally', text: t, url }).catch(() => {}); else if (navigator.clipboard) copy(); else log(url, '#fff');
+}
+const netError = (e) => e.why || (e.type === 'peer-unavailable' ? 'No game was found with that code. Check the letters, and that your friend still has the game open.' : e.message === 'timeout' || e.message === 'closed' ? 'Could not get through to your friend\'s game. Some networks block it: try again, or try another Wi-Fi or mobile data.' : 'Could not reach the online service. Check your internet connection and try again.');
+const nameHtml = () => `<p class="netp">Your name <input class="netin" id="netname" maxlength="12" autocomplete="off" value="${cleanName(S.name)}" placeholder="Wally"></p>`;
+const bindName = () => { const el = $('netname'); if (el) el.oninput = () => { S.name = cleanName(el.value); saveSettings(); }; };
+let hostErr = '';
+async function hostNow() {
+  hostErr = ''; G.mode = 'pause'; input.unlock(); openMenu(coopMenu(() => openMenu(pauseMenu())));
+  try { await CO.open(); } catch (e) { hostErr = netError(e); } if (MENU && MENU.net) renderMenu();
+}
+function coopMenu(back) {
+  const m = {
+    net: true, title: 'Play Together', back, desc: true,
+    html: () => {
+      if (CO.on) return `${CO.host ? `<p class="netp">Your friends choose <b>Play Together</b>, then <b>Join</b>, and enter this code:</p><div class="code">${CO.code}</div>` : ''}<p class="netp">${CO.all().sort((a, b) => a.id - b.id).map((p) => `<b style="color:${COLORS[p.id].css}">${cleanName(p.name)}</b>${p.id === 0 ? ' (host)' : ''}${p === P ? ' (you)' : ''}`).join(' &nbsp;·&nbsp; ')}</p>`;
+      return `<p class="netp">Up to four players, each on their own device, doing the missions together. One player hosts, and their story and save are the ones used. Players connect directly to each other, so play with people you know. ${CO.state === 'connecting' ? '<br><b>Connecting…</b>' : ''}${hostErr ? `<br><b style="color:#ff8a70">${hostErr}</b>` : ''}</p>${nameHtml()}`;
+    },
+    rows: () => {
+      if (CO.host) return [{ label: 'Send an invite link', desc: 'A link that opens the game with your code filled in.', act: invite }, { label: 'Play', act: () => resume() }, { label: 'Stop playing online', desc: 'Your friends go back to the title screen. Your own game carries on.', act: () => { CO.close(); } }];
+      if (CO.guest) return [{ label: 'Play', act: () => resume() }, { label: 'Leave this game', desc: 'You keep your weapons, supplies and crowns for the next time you join.', act: () => quitToTitle() }];
+      const busy = CO.state === 'connecting', sv = readSave();
+      if (G.mode !== 'title') return [{ label: 'Open this game to friends', off: busy, desc: 'Gives you a code to share. Friends can join and leave at any time.', act: hostNow }, { label: 'Back', act: back }];
+      return [...(sv ? [{ label: 'Host your saved game', off: busy, desc: `${DIFF[sv.diff || 1].name} · ${objectiveFor(sv)}`, act: () => { startGame(sv); hostNow(); } }] : []), { label: 'Host a new game', off: busy, act: () => openTitleSub(Object.assign(diffMenu(hostNow), { back: () => openTitleSub(coopMenu(back)) })) }, { label: 'Join a friend\'s game', off: busy, act: () => openTitleSub(joinMenu('', () => openTitleSub(coopMenu(back)))) }, { label: 'Back', act: back }];
+    },
+  };
+  setTimeout(bindName, 0); return m;
+}
+let askedJoin = false;
+function askJoin() { if (askedJoin) return; askedJoin = true; const c = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LEN); if (c.length === CODE_LEN) openTitleSub(joinMenu(c, () => openTitleSub(null))); }
+function joinMenu(code, back) {
+  let c = (code || '').padEnd(CODE_LEN, 'A').split(''), err = '', busy = false, typed = code || '';
+  const go = async () => {
+    if (busy) return; audio.start(); busy = true; err = ''; renderMenu();
+    try { await CO.join(c.join('')); busy = false; } catch (e) { busy = false; err = netError(e); if (MENU === m) { renderMenu(); } }
+  };
+  const m = {
+    net: true, title: 'Join a game', back: () => { if (!busy) back(); }, sel: code ? 0 : 1,
+    html: () => { setTimeout(() => { bindName(); const el = $('netcode'); if (el) el.oninput = () => { typed = el.value = el.value.toUpperCase().replace(/[^A-Z]/g, ''); if (typed.length === CODE_LEN) { c = typed.split(''); m.sel = 0; el.blur(); renderMenu(); } }; }, 0); return `<p class="netp">Type the code from your friend's screen, or set each letter below. <input class="netin" id="netcode" maxlength="${CODE_LEN}" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${typed}" placeholder="CODE"></p>${nameHtml()}${busy ? '<p class="netp"><b>Connecting…</b></p>' : err ? `<p class="netp"><b style="color:#ff8a70">${err}</b></p>` : ''}`; },
+    rows: () => [{ label: `Join ${c.join('')}`, off: busy, act: go }, ...c.map((l, i) => ({ label: `Letter ${i + 1}`, right: `◂ ${l} ▸`, adj: (d) => { c[i] = LETTERS[(LETTERS.indexOf(l) + d + LETTERS.length) % LETTERS.length]; typed = c.join(''); } })), { label: 'Back', off: busy, act: back }],
+  };
+  return m;
 }
 
 // ---------------------------------------------------------------- main loop
@@ -1908,7 +2117,7 @@ function tick(dt) {
     else if (I.inv) { G.mode = 'inv'; input.unlock(); openMenu(invMenu()); }
     else if (I.map) openMap();
     else {
-      if (I.interact && G.interact) G.interact.use();
+      if (I.interact && G.interact && !P.dead) useIt(G.interact);
       if (I.fire || I.aim) input.lock();
       updatePlayer(dt, I);
       G.stats.time += dt;
@@ -1920,19 +2129,21 @@ function tick(dt) {
   } else if (G.mode === 'note') {
     const k = input.menu();
     if (k.back || k.ok || input.was('m:l')) closeNote();
-    simulate(0);
+    simulate(CO.on ? dt : 0);
   } else if (['pause', 'inv', 'shop', 'map', 'dead', 'ending'].includes(G.mode)) {
     menuInput();
     if (G.mode === 'map' && MENU) drawMap();
-    simulate(G.mode === 'dead' ? dt : 0);
+    if (CO.on && G.mode !== 'ending') updatePlayer(dt, IDLE); // online, the game goes on behind a menu
+    simulate(CO.on || G.mode === 'dead' ? dt : 0);
   }
+  if (CO.on) { if (P.dead) downTick(dt); while (dueList.length) dueList.shift()(); CO.tick(dt); mates(); }
   // render
   G.fade = Math.max(0, (G.fade || 0) - dt * 0.7);
   G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
   if (G.cine) G.cine(camera, G.t, dt); // a scripted camera (trailer recording)
   // day comes up over the Vale as Wally walks south from the toll gate; Grimhollow keeps its night
   G.day = G.flags.day && G.mode !== 'title' ? THREE.MathUtils.smoothstep(camera.position.z, 100, 136) : 0;
-  sky.update(dt, G.day, post, audio, G.mode === 'play', (t) => log(t, '#a9c4e0'));
+  sky.update(dt, G.day, post, audio, G.mode === 'play' && !CO.guest, (t) => teamLog(t, '#a9c4e0'));
   world.update(dt, G.t, camera.position, renderer.getPixelRatio(), G.mode === 'title' ? wally.root.position : P.pos);
   // The two shadow maps take turns, one a frame: each is still redrawn 30 times a second at 60 fps.
   const odd = (G.frame = (G.frame || 0) + 1) & 1, first = G.frame < 4;
@@ -1974,17 +2185,20 @@ function simulate(dt) {
   for (let i = G.enemies.length - 1; i >= 0; i--) {
     const e = G.enemies[i];
     const dist = e.pos.distanceTo(P.pos);
+    CO.tgt = CO.nearest(e.pos); const far = CO.tgt === P ? dist : e.pos.distanceTo(CO.tgt.pos);
     if (e.gone || (e.dead && e.dead > 10 && !e.boss) || (e.dead && e.dead > 20)) { scene.remove(e.root); disposeEnemy(e); G.enemies.splice(i, 1); continue; }
     if (e.flee && !e.dead) { e.yaw = Math.atan2(e.pos.x - P.pos.x, e.pos.z - P.pos.z); e.move(dt, 4, Gx); e.animate(dt, 4, 'walk'); continue; }
     e.root.visible = dist < 85 || e.boss;
-    if (dist > 70 && !e.boss) continue;
+    if (far > 70 && !e.boss && !CO.guest) continue;
     const sh = dist < 26 || e.boss; if (e.sh !== sh) { e.sh = sh; e.root.traverse((o) => { if (o.isMesh) { if (o.userData.cs == null) o.userData.cs = o.castShadow; o.castShadow = sh && o.userData.cs; } }); }
-    e.update(dt, Gx);
+    if (CO.guest) CO.puppet(e, dt); else e.update(dt, Gx);
     if (!e.dead && e.alert && dist < 25) tension += e.boss ? 1 : 0.3;
   }
+  CO.tgt = null;
   rides.update(dt);
   aimCheck();
-  updateEvents(dt);
+  if (!CO.guest) CO.as(CO.turn(), () => updateEvents(dt));
+  jobs.walk(dt); swingBells(dt);
   updateOrbs(dt);
   updateParticles(dt);
   // pickups bob and get collected
@@ -2011,10 +2225,11 @@ function onResize() {
   const w = innerWidth, h = innerHeight; if (renderer.getPixelRatio() !== pixelRatio()) renderer.setPixelRatio(pixelRatio()); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
   if (post) post.setSize(w, h, renderer.getPixelRatio());
 }
+addEventListener('pagehide', () => { if (CO.guest) saveGear(); CO.close(true); });
 addEventListener('resize', () => { HUD.cw = 0; onResize(); });
 input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller'; if (on && G.mode !== 'title') log('🎮 Controller connected', '#fff'); else if (!on && G.mode === 'play') { G.mode = 'pause'; openMenu(pauseMenu()); } };
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
+document.addEventListener('visibilitychange', () => { if (CO.on) CO.away(document.hidden); if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && useIt(G.interact), get CO() { return CO; }, coopMenu, joinMenu, readSave, get MENU() { return MENU; }, tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });

@@ -399,6 +399,10 @@ export class Enemy {
       if (prev > 0.4 && this.atk <= 0.4) { G.queenSlam(this); }
     }
     this.special = Math.max(0, this.special - dt);
+    this.queenAnim(dt);
+  }
+  queenAnim(dt) {
+    const R = this.rig;
     for (const a of R.arms) { a.sh.rotation.x = this.special > 0 ? -2.2 : this.atk > 0.4 ? -2.8 : -0.4 + Math.sin(this.t * 1.5) * 0.2; a.sh.rotation.z = (a === R.arms[0] ? -1 : 1) * (0.5 + (this.special > 0 ? 0.5 : 0)); }
     R.tendrils.forEach((t, i) => { for (let k = 0; k < 5; k++) { const j = t.userData['j' + k]; if (j) j.rotation.x = Math.sin(this.t * 2 + i + k * 0.7) * 0.35; } });
     if (R.heart) R.heart.scale.setScalar(1 + Math.sin(this.t * 8) * 0.18);

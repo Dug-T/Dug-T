@@ -14,6 +14,7 @@ export class Input {
     this.sens = 1; this.padSens = 1; this.invertY = false; this.lastDevice = 'kbm'; this.touch = null; this.rumbleOn = true;
     this.locked = false;
     addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'INPUT' && !['Enter', 'Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) return; // typing a name or a code
       if (e.repeat) return; this.keys[e.code] = true; this.edge('k:' + e.code); this.lastDevice = 'kbm';
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && document.activeElement === document.body) e.preventDefault();
     });
