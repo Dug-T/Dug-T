@@ -85,6 +85,7 @@
   #stam { height: 2px; background: rgba(255, 255, 255, 0.06); margin-top: 3px; } #stam div { height: 100%; background: #c8c0a8; }
   #wbox { position: absolute; right: 40px; bottom: 34px; text-align: right; }
   #wname { font-size: 13px; letter-spacing: 0.35em; color: var(--dim); text-transform: uppercase; }
+  #wcond { width: 120px; height: 3px; margin: 6px 0 2px auto; background: #0008; } #wcond i { display: block; height: 100%; }
   #ammo { font-size: 46px; color: #fff; letter-spacing: 0.04em; text-shadow: 0 2px 10px #000; } #ammo small { font-size: 22px; color: var(--dim); }
   #crowns { position: absolute; right: 40px; top: 30px; font-size: 18px; color: var(--gold); letter-spacing: 0.15em; opacity: 0; transition: opacity 0.5s; text-shadow: 0 2px 6px #000; }
   #obj { position: absolute; left: 36px; top: 30px; max-width: 46vw; text-shadow: 0 2px 8px #000; transition: opacity 0.8s; }
@@ -159,7 +160,7 @@
   <div id="sub"></div>
   <div id="banner"></div>
   <div id="hpbox"><div class="lbl">CONDITION</div><canvas id="ecg" width="460" height="92"></canvas><div id="hpbar"><div></div></div><div id="stam"><div></div></div></div>
-  <div id="wbox"><div id="wname"></div><div id="ammo"></div></div>
+  <div id="wbox"><div id="wname"></div><div id="wcond"><i></i></div><div id="ammo"></div></div>
 </div>
 <div id="loading" class="screen"><div class="big">RESIDENT WALLY</div><div id="loadtxt">PAINTING THE VILLAGE</div><div id="loadbar"><div></div></div></div>
 <div id="title" class="screen hidden">

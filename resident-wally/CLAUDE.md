@@ -15,3 +15,10 @@
 - Sound and speech can only start from a click, tap (touchend/click, not pointerdown) or key press. A controller press doesn't count. Speak inside the event handler itself: iPhones refuse speech started later.
 - On touch, the AIM button is a toggle (`Touch.setAim`); reset it when the game is cleared or Wally dies.
 - The world layout (positions of every area) lives in `L` in `js/world.js`; story flags and objectives live in `js/main.js`.
+- The static map is split into patches by `Batcher.build` and hidden by distance in `World.cull`; add anything new and static through `this.B.add(...)`, or push it to `this.chunks`. Static shadows come from `this.shadows` only (shown just while shadow maps draw), and the moon and torch shadow maps update on alternate frames.
+- Don't add real lights: use `world.pointLight(...)`, which registers a light in the shared pool (`World.updateLights`). Changing the number of lights in the scene makes three.js rebuild every shader.
+- Doors and gates: register the collider with `this.door(col, follow)` so it moves with the mesh. Never just switch a collider off when a door starts to open.
+- In `updateHUD`, write to the page only through `css()`, `text()` and `html()`, which skip writes that change nothing.
+- Weapons: data in `WEAPONS`, `WEAR`, `WORDER`, `START_AMMO`, `WDESC`, `RECIPES`, `SHOP` and `repairPrice` in `js/main.js`, the model in `makeGun` in `js/wally.js`, the sound in `js/audio.js`, the key in `js/input.js`. Condition is `G.cond` (saved). Jars: `World.jarSpots` / `fillJars`; smashed ones are saved in `G.flags.jars`.
+- Spoken lines are English only for now (other languages are planned for later). Pick voices with `englishVoice()` in `js/audio.js` and always set the utterance's `lang`, or the device reads them in its own language.
+- Devices can interrupt the audio context at any time. `Audio.check()` (every second) and `Audio.wake()` (every press) bring it back, rebuilding it if it is stuck; to silence the game on purpose use `audio.pause(true)`, not `ctx.suspend()`, and put any new timer in `this.timers`.

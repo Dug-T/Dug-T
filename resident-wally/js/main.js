@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { VERSION } from './version.js';
 import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
 import { Wally, makeGun } from './wally.js';
-import { Enemy, TYPES, turn, disposeEnemy } from './enemies.js';
+import { Enemy, TYPES, turn, bake, disposeEnemy } from './enemies.js';
 import { Audio } from './audio.js';
 import { Input, Touch } from './input.js';
 import { Post } from './post.js';
@@ -35,6 +35,10 @@ const ITEMS = {
   smgAmmo: { name: 'SMG Rounds', icon: '🔹', desc: 'A box of small rounds for the Rattler SMG. It eats them fast.' },
   rAmmo: { name: 'Rifle Rounds', icon: '🟫', desc: 'Long brass cartridges for the Longshot Rifle.' },
   grenade: { name: 'Grenades', icon: '💣', desc: 'Fat explosive shells for the Thumper.' },
+  bolts: { name: 'Crossbow Bolts', icon: '🏹', desc: 'Bolts for the Huntsman crossbow. Some can be picked up again from what they hit.' },
+  cAmmo: { name: 'Carbine Rounds', icon: '🔶', desc: 'Rounds for the Warden Carbine.' },
+  fuel: { name: 'Lamp Oil', icon: '🛢️', desc: 'Fuel for the Firebrand.' },
+  repairKit: { name: 'Repair Kit', icon: '🧰', desc: 'Oil, files and spare springs. Restores 50% of a weapon\'s condition: the one in your hands, or your most worn one.', use: 'repair' },
   tonic: { name: 'Herbal Tonic', icon: '🧪', desc: 'Restores half of your health. [H] / [LB] uses the best healing item for your wounds.', use: 'heal', heal: 0.5, t: 1.0 },
   herb: { name: 'Snowbell Herb', icon: '🌿', desc: 'A hardy mountain herb. Eat it for a little health (20%), or mix with Grain Spirit for a Tonic.', use: 'heal', heal: 0.2, t: 0.8 },
   bandage: { name: 'Bandage Roll', icon: '🩹', desc: 'Binds a wound. Restores 30% of your health.', use: 'heal', heal: 0.3, t: 0.9 },
@@ -60,6 +64,10 @@ const ITEMS = {
   smg: { name: 'Rattler SMG', icon: '🔫', desc: 'Weapon.', key: 1 },
   rifle: { name: 'Longshot Rifle', icon: '🔫', desc: 'Weapon.', key: 1 },
   launcher: { name: 'Thumper', icon: '🔫', desc: 'Weapon.', key: 1 },
+  crossbow: { name: 'Huntsman Crossbow', icon: '🏹', desc: 'Weapon.', key: 1 },
+  carbine: { name: 'Warden Carbine', icon: '🔫', desc: 'Weapon.', key: 1 },
+  firebrand: { name: 'Firebrand', icon: '🔥', desc: 'Weapon.', key: 1 },
+  axe: { name: 'Woodcutter\'s Axe', icon: '🪓', desc: 'Weapon.', key: 1 },
 };
 const WEAPONS = {
   pistol: { name: 'W-9 Pistol', ammo: 'pAmmo', mag: 10, rate: 0.24, reload: 1.5, dmg: 25, pellets: 1, spread: 0.008, knock: 0.15, range: 90, sfx: 'pistol', recoil: 0.03 },
@@ -68,10 +76,20 @@ const WEAPONS = {
   smg: { name: 'Rattler SMG', ammo: 'smgAmmo', mag: 30, rate: 0.085, reload: 1.9, dmg: 13, pellets: 1, spread: 0.014, knock: 0.05, range: 60, sfx: 'smg', recoil: 0.012 },
   rifle: { name: 'Longshot Rifle', ammo: 'rAmmo', mag: 5, rate: 1.15, reload: 3.0, dmg: 240, pellets: 1, spread: 0.001, knock: 0.9, range: 170, sfx: 'rifle', recoil: 0.13, pierce: 3, zoom: 0.42 },
   launcher: { name: 'Thumper', ammo: 'grenade', mag: 1, rate: 0.9, reload: 2.2, dmg: 320, pellets: 1, spread: 0.004, knock: 2, range: 70, sfx: 'launch', recoil: 0.16, blast: 4.5 },
-  knife: { name: 'Combat Knife', dmg: 22, rate: 0.45 },
+  crossbow: { name: 'Huntsman Crossbow', ammo: 'bolts', mag: 1, rate: 0.3, reload: 1.25, dmg: 130, pellets: 1, spread: 0.002, knock: 0.6, range: 90, sfx: 'bolt', recoil: 0.03, quiet: 1 },
+  carbine: { name: 'Warden Carbine', ammo: 'cAmmo', mag: 15, rate: 0.17, reload: 2.0, dmg: 44, pellets: 1, spread: 0.005, knock: 0.2, range: 120, sfx: 'carbine', recoil: 0.028, light: 1, zoom: 0.62 },
+  firebrand: { name: 'Firebrand', ammo: 'fuel', mag: 80, rate: 0.07, reload: 2.8, dmg: 9, pellets: 1, spread: 0.02, knock: 0.02, range: 9, sfx: 'flame', recoil: 0.004, light: 1, flame: 1 },
+  axe: { name: 'Woodcutter\'s Axe', dmg: 85, rate: 0.85, melee: 1, reach: 2.2, knock: 0.7 },
+  knife: { name: 'Combat Knife', dmg: 22, rate: 0.45, melee: 1, reach: 1.7, knock: 0.3 },
 };
-const WORDER = ['pistol', 'smg', 'shotgun', 'magnum', 'rifle', 'launcher', 'knife'];
+// Condition lost with each shot (or each creature an axe bites), out of 100. The knife never wears.
+const WEAR = { pistol: 0.4, smg: 0.16, carbine: 0.35, shotgun: 1.1, crossbow: 0.9, magnum: 1.3, rifle: 1.5, firebrand: 0.14, launcher: 2.5, axe: 1.2 };
+const WORDER = ['pistol', 'smg', 'carbine', 'shotgun', 'crossbow', 'magnum', 'rifle', 'firebrand', 'launcher', 'axe', 'knife'];
+const START_AMMO = { shotgun: 4, magnum: 3, smg: 30, rifle: 5, launcher: 2, crossbow: 6, carbine: 15, firebrand: 60 }; // spare ammunition that comes with each gun
 const WDESC = {
+  crossbow: 'The Huntsman: silent, so nothing else hears it, and a bolt in something that hasn\'t seen you does double damage. Bolts can often be picked up again.',
+  carbine: 'The Warden: a quick, accurate carbine with a 15-round magazine. Hold to fire.',
+  firebrand: 'The Firebrand: a short, wide jet of burning lamp oil. Creatures keep burning after you let go.',
   magnum: 'A heavy revolver. Stops almost anything in one shot. Ammunition is rare and dear.',
   smg: 'The Rattler: a submachine gun that empties a 30-round drum in a few seconds. Hold fire.',
   rifle: 'The Longshot: a scoped bolt-action rifle. Zooms in when you aim, and one round goes through up to three creatures.',
@@ -85,13 +103,21 @@ const RECIPES = [
   { out: 'smgAmmo', n: 20, need: { powder: 1, scrap: 1 }, req: 'smg' },
   { out: 'rAmmo', n: 3, need: { powder: 2, scrap: 2 }, req: 'rifle' },
   { out: 'grenade', n: 1, need: { powder: 3, scrap: 1 }, req: 'launcher' },
+  { out: 'bolts', n: 5, need: { scrap: 1, powder: 1 }, req: 'crossbow' },
+  { out: 'cAmmo', n: 12, need: { powder: 2, scrap: 1 }, req: 'carbine' },
+  { out: 'fuel', n: 50, need: { spirit: 1, powder: 1 }, req: 'firebrand' },
   { out: 'bandage', n: 1, need: { herb: 1, scrap: 1 } },
+  { out: 'repairKit', n: 1, need: { scrap: 3 } },
 ];
 const SHOP = [
   { id: 'pAmmo', n: 10, price: 70 }, { id: 'shells', n: 4, price: 120 }, { id: 'mAmmo', n: 3, price: 260, req: 'magnum' }, { id: 'tonic', n: 1, price: 220 },
   { id: 'smgAmmo', n: 30, price: 110, req: 'smg' }, { id: 'rAmmo', n: 5, price: 300, req: 'rifle' }, { id: 'grenade', n: 2, price: 380, req: 'launcher' },
   { id: 'herb', n: 1, price: 60 }, { id: 'bandage', n: 1, price: 120 }, { id: 'medkit', n: 1, price: 480 }, { id: 'adrenaline', n: 1, price: 320 },
   { id: 'powder', n: 1, price: 50 }, { id: 'scrap', n: 1, price: 40 }, { id: 'spirit', n: 1, price: 70 },
+  { id: 'repairKit', n: 1, price: 180 }, { id: 'bolts', n: 6, price: 130, req: 'crossbow' }, { id: 'cAmmo', n: 15, price: 150, req: 'carbine' }, { id: 'fuel', n: 60, price: 160, req: 'firebrand' },
+  { id: 'crossbow', n: 1, price: 800, weapon: 1, once: 1 },
+  { id: 'carbine', n: 1, price: 1300, weapon: 1, once: 1 },
+  { id: 'firebrand', n: 1, price: 2100, weapon: 1, once: 1 },
   { id: 'smg', n: 1, price: 900, weapon: 1, once: 1 },
   { id: 'magnum', n: 1, price: 1500, weapon: 1, once: 1 },
   { id: 'rifle', n: 1, price: 1800, weapon: 1, once: 1 },
@@ -99,6 +125,7 @@ const SHOP = [
   { up: 'pDmg', name: 'Pistol: Power +25%', price: 400, max: 3 }, { up: 'pMag', name: 'Pistol: Bigger Magazine (+5)', price: 350, max: 2 },
   { up: 'sDmg', name: 'Scattergun: Power +25%', price: 600, max: 2, req: 'shotgun' }, { up: 'vest', name: 'Wally Vest: Max Health +25', price: 700, max: 2 },
   { up: 'smgMag', name: 'Rattler: Bigger Drum (+15)', price: 450, max: 2, req: 'smg' }, { up: 'rDmg', name: 'Longshot: Power +25%', price: 700, max: 2, req: 'rifle' },
+  { up: 'cDmg', name: 'Warden: Power +25%', price: 600, max: 2, req: 'carbine' }, { up: 'tough', name: 'Tempered Parts: weapons wear 25% slower', price: 500, max: 2 },
 ];
 const NOTES = {
   car: ['Road Map', 'A pencil line runs over the pass. Circled, in Pip\'s handwriting: <i>GRIMHOLLOW — REAL SNOW!!</i><br><br>The back door of the car hangs open. Small footprints in the snow, and big ones beside them... dragging.', 'Wally'],
@@ -107,15 +134,17 @@ const NOTES = {
   mural: ['Chapel Mural', 'THE WOLF SANG FIRST,<br>THE MOON ROSE AFTER,<br>AND THE CROWN FELL LAST.<br><br><i>Three bells hang in the frame outside, each carved with a sign.</i>', ''],
   altar: ['The Altar', 'Four faces sealed the Queen\'s door:<br><b>Sorrow</b>, <b>Toil</b>, <b>Song</b> and <b>Pride</b>.<br><br>Return the faces, and the Spire will open.', ''],
 };
-const DIFF = [{ name: 'Casual', dmg: 0.6, hp: 0.75, loot: 1.4 }, { name: 'Standard', dmg: 1, hp: 1, loot: 1 }, { name: 'Nightmare', dmg: 1.5, hp: 1.3, loot: 0.75 }];
+const DIFF = [{ name: 'Casual', dmg: 0.6, hp: 0.75, loot: 1.4, wear: 0.6 }, { name: 'Standard', dmg: 1, hp: 1, loot: 1, wear: 1 }, { name: 'Nightmare', dmg: 1.5, hp: 1.3, loot: 0.75, wear: 1.3 }];
 
 // ---------------------------------------------------------------- renderer & scene
 const container = $('game');
 const renderer = new THREE.WebGLRenderer({ antialias: S.q >= 2, powerPreference: 'high-performance' });
 // Resolution: Auto picks a sharpness that suits the graphics setting; a percentage is of the
 // screen's full resolution (100% is every physical pixel, the sharpest and the slowest)
+// Auto also gives way under load: see steadyRes.
+const autoRes = { k: 1, n: 0, t: 0, good: 0, hold: 0, prev: 0, tries: 0 };
 const RES = [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
-function pixelRatio() { return S.res ? Math.max(0.25, Math.min(3, devicePixelRatio * S.res)) : Math.min(devicePixelRatio, S.q >= 3 ? 2 : S.q >= 2 ? 1.5 : 1); }
+function pixelRatio() { return S.res ? Math.max(0.25, Math.min(3, devicePixelRatio * S.res)) : Math.min(devicePixelRatio, S.q >= 3 ? 2 : S.q >= 2 ? 1.5 : 1) * autoRes.k; }
 renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = S.q >= 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -137,7 +166,7 @@ const G = {
   mode: 'loading', t: 0, diff: 1, flags: {}, inv: {}, up: {}, crowns: 0, stats: { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 },
   enemies: [], pickups: [], parts: [], gibs: [], bleeds: [], nades: [], adrenT: 0, orbs: [], tracers: [], decals: [], anims: [], subs: [],
   player: { pos: new THREE.Vector3(), yaw: PI, pitch: -0.1, model: PI, hp: 100, maxHp: 100, stam: 1, dead: false, sprinting: false, crouch: false, light: true, vel: new THREE.Vector3(), hurtT: 0, inv: 0 },
-  weapon: 'pistol', mag: { pistol: 10, shotgun: 4, magnum: 6, smg: 0, rifle: 0, launcher: 0 }, fireT: 0, reloadT: 0, healT: 0, knifeT: 0, aimT: 0, aimHold: 0, spread: 0, shake: 0, flash: 0, hurtFx: 0,
+  weapon: 'pistol', mag: { pistol: 10 }, cond: {}, fireT: 0, reloadT: 0, healT: 0, knifeT: 0, aimT: 0, aimHold: 0, spread: 0, shake: 0, flash: 0, hurtFx: 0,
   boss: null, siegeT: 0, objFlash: 0, puzzle: { graves: [], bells: [] }, spawnT: 5, msgT: 0,
 };
 const P = G.player;
@@ -148,6 +177,9 @@ async function load() {
   const step = async (t, p) => { txt.textContent = t; bar.style.width = p + '%'; await frame(); await frame(); };
   await step('PAINTING THE VILLAGE', 10);
   world = new World(scene, S.q, renderer);
+  // the scenery's merged shadow casters are only shown while the shadow maps are being drawn
+  const SM = renderer.shadowMap, drawShadows = SM.render;
+  SM.render = (...a) => { world.shadows.visible = true; drawShadows.apply(SM, a); world.shadows.visible = false; };
   await step('SEWING WALLY\'S CAPE', 60);
   wally = new Wally(S.q); scene.add(wally.root);
   wally.setWeapon('pistol');
@@ -157,13 +189,21 @@ async function load() {
   post = new Post(renderer, scene, camera, S.q);
   onResize();
   // compile shaders up front so the first fight doesn't stutter
-  const warm = [new Enemy('hollowed', S.q), new Enemy('howler', S.q), new Enemy('brute', S.q)];
-  for (const e of warm) { e.root.position.set(0, -50, 0); scene.add(e.root); }
-  writeParticles(); // makes the three particle batches, so their shaders compile now too
+  // Draw one of everything behind the loading screen. Shaders are built, and textures sent to the graphics
+  // chip, the first time something is drawn: done here, the first fight, gib or explosion doesn't stutter.
+  const warm = ['hollowed', 'howler', 'brute', 'baron', 'queen'].map((t) => new Enemy(t, S.q));
+  for (const k of Object.keys(ITEMS)) if (!ITEMS[k].mask && k !== 'gear') warm.push({ root: pickMesh(k), pick: true });
+  warm.forEach((e, i) => { e.root.position.set((i % 7 - 3) * 1.5, ground(0, 30) + (e.pick ? 1 : 0), 30 - Math.floor(i / 7)); scene.add(e.root); });
+  writeParticles(); decal(0, 32, 1); footprint(0, 33, 0, 1);
+  burst(0, 2, 33, 'fire', 2); burst(0, 2, 33, 'snow', 2); burst(0, 2, 33, 'blood', 2); writeParticles();
+  tracer(new THREE.Vector3(0, 1, 33), new THREE.Vector3(1, 1, 33)); shockwave(0, 33); muzzleSprite.visible = true; muzzleSprite.position.set(0, 1, 34);
   P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z);
-  camera.position.set(0, 10, 40); camera.lookAt(0, 2, 0);
-  try { renderer.compile(scene, camera); } catch (e) {}
-  for (const e of warm) { scene.remove(e.root); disposeEnemy(e); }
+  camera.position.set(0, 4, 40); camera.lookAt(0, 1, 28); camera.updateMatrixWorld();
+  try { renderer.compile(scene, camera); world.update(0.01, 0, camera.position, 1, camera.position); for (const c of world.chunks) c.m.visible = true; post.render(0.01, {}); world.cx = null; } catch (e) { console.error(e); }
+  for (const e of warm) { scene.remove(e.root); if (!e.pick) disposeEnemy(e); }
+  G.parts.length = 0; muzzleSprite.visible = false; for (const t of G.tracers) scene.remove(t.line); G.tracers.length = 0; for (const a of G.anims) a.done && a.done(); G.anims.length = 0;
+  for (const k in MARKS) { MARKS[k].list.length = 0; MARKS[k].next = 0; MARKS[k].m.count = 0; }
+  world.fillJars(7, [], null);
   await step('READY', 100);
   $('loading').classList.add('hidden');
   showTitle();
@@ -203,7 +243,7 @@ function buildMags() {
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 6), wood); stick.position.set(0.45, 0.95, 0.2); g.add(stick);
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), new THREE.MeshStandardMaterial({ color: 0x302010, emissive: 0xffa040, emissiveIntensity: 3 })); lamp.position.set(0.45, 1.75, 0.3); g.add(lamp);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffa040, blending: THREE.AdditiveBlending, depthWrite: false })); glow.scale.setScalar(2.2); glow.position.copy(lamp.position); g.add(glow);
-  const ml = new THREE.PointLight(0xffa040, 8, 10, 2); ml.position.set(0.45, 1.8, 0.5); g.add(ml);
+  g.userData.lamp = world.pointLight(L.tinker.x + 0.6, ground(L.tinker.x, L.tinker.z) + 1.8, L.tinker.z + 0.3, 0xffa040, 0, 10, 0.1);
   // the cart
   const cart = new THREE.Group(); cart.position.set(-1.8, 0, -0.6); g.add(cart);
   const bed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 2.6), wood); bed.position.y = 0.9; cart.add(bed);
@@ -211,6 +251,7 @@ function buildMags() {
   for (const s of [-1, 1]) for (const z of [-0.9, 0.9]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 14), wood); w.rotation.z = PI / 2; w.position.set(s * 0.95, 0.45, z); cart.add(w); }
   for (let i = 0; i < 6; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshPhysicalMaterial({ color: [0x40a060, 0x8040a0, 0xc08030][i % 3], roughness: 0.1, clearcoat: 1, transparent: true, opacity: 0.8 })); j.position.set(-0.6 + i * 0.24, 1.42, 1.32); cart.add(j); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  bake(g);
   g.position.set(L.tinker.x, ground(L.tinker.x, L.tinker.z), L.tinker.z); g.rotation.y = 0.6; g.visible = false;
   scene.add(g); mags = g;
 }
@@ -221,7 +262,8 @@ const add = (k, n = 1) => { G.inv[k] = (G.inv[k] || 0) + n; };
 const take = (k, n = 1) => { G.inv[k] = Math.max(0, (G.inv[k] || 0) - n); if (!G.inv[k]) delete G.inv[k]; };
 const ownsWeapon = (w) => w === 'pistol' || w === 'knife' || has(w);
 const magSize = (w) => WEAPONS[w].mag + (w === 'pistol' ? (G.up.pMag || 0) * 5 : w === 'smg' ? (G.up.smgMag || 0) * 15 : 0);
-const dmgMul = (w) => 1 + (w === 'pistol' ? (G.up.pDmg || 0) : w === 'shotgun' ? (G.up.sDmg || 0) : w === 'rifle' ? (G.up.rDmg || 0) : 0) * 0.25;
+const cond = (w) => G.cond[w] == null ? 100 : G.cond[w]; // 100 new, 0 broken
+const dmgMul = (w) => (cond(w) <= 25 ? 0.8 : 1) * (1 + (w === 'pistol' ? (G.up.pDmg || 0) : w === 'shotgun' ? (G.up.sDmg || 0) : w === 'rifle' ? (G.up.rDmg || 0) : w === 'carbine' ? (G.up.cDmg || 0) : 0) * 0.25);
 
 // ---------------------------------------------------------------- objectives
 const _wp = new THREE.Vector3();
@@ -254,33 +296,39 @@ function setFlag(k, v = true) { G.flags[k] = v; G.objFlash = 5; }
 
 // ---------------------------------------------------------------- pickups
 const PICK_MESH = {};
+const pstd = (o) => { const k = JSON.stringify(o); return PICK_MESH[k] || (PICK_MESH[k] = new THREE.MeshStandardMaterial(o)); };
 function pickMesh(kind) {
   const g = new THREE.Group();
-  const gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b040, metalness: 1, roughness: 0.25 }), iron = world.M.metal;
+  const gold = PICK_MESH.gold || (PICK_MESH.gold = new THREE.MeshPhysicalMaterial({ color: 0xe0b040, metalness: 1, roughness: 0.25 })), iron = world.M.metal;
   const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); return o; };
   let col = 0xffe0a0;
   switch (kind) {
     case 'crowns': for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 14), gold, (i % 2) * 0.05, i * 0.022, 0); col = 0xffd060; break;
-    case 'pAmmo': add(new THREE.BoxGeometry(0.2, 0.12, 0.14), new THREE.MeshStandardMaterial({ color: 0x6a6a30, roughness: 0.6 })); col = 0xffd090; break;
-    case 'shells': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0xb01818, roughness: 0.4 }), i * 0.07 - 0.07, 0.07, 0); col = 0xff8070; break;
+    case 'pAmmo': add(new THREE.BoxGeometry(0.2, 0.12, 0.14), pstd({ color: 0x6a6a30, roughness: 0.6 })); col = 0xffd090; break;
+    case 'shells': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 8), pstd({ color: 0xb01818, roughness: 0.4 }), i * 0.07 - 0.07, 0.07, 0); col = 0xff8070; break;
     case 'mAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), gold); col = 0xffe070; break;
-    case 'herb': for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.05, 0.3, 4), new THREE.MeshStandardMaterial({ color: 0x40a040, emissive: 0x104010 }), Math.cos(i * 1.3) * 0.06, 0.15, Math.sin(i * 1.3) * 0.06, Math.cos(i) * 0.3, Math.sin(i) * 0.3); col = 0x60ff80; break;
+    case 'herb': for (let i = 0; i < 5; i++) add(new THREE.ConeGeometry(0.05, 0.3, 4), pstd({ color: 0x40a040, emissive: 0x104010 }), Math.cos(i * 1.3) * 0.06, 0.15, Math.sin(i * 1.3) * 0.06, Math.cos(i) * 0.3, Math.sin(i) * 0.3); col = 0x60ff80; break;
     case 'spirit': add(new THREE.CylinderGeometry(0.06, 0.07, 0.22, 10), new THREE.MeshPhysicalMaterial({ color: 0xd0e0ff, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.6 }), 0, 0.11); add(new THREE.CylinderGeometry(0.02, 0.03, 0.08, 6), world.M.planks, 0, 0.26); col = 0xa0c0ff; break;
-    case 'tonic': add(new THREE.SphereGeometry(0.09, 12, 10), new THREE.MeshStandardMaterial({ color: 0x30c060, emissive: 0x108030, emissiveIntensity: 1.5, transparent: true, opacity: 0.85 }), 0, 0.09); add(new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), world.M.planks, 0, 0.2); col = 0x60ff90; break;
-    case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
+    case 'tonic': add(new THREE.SphereGeometry(0.09, 12, 10), pstd({ color: 0x30c060, emissive: 0x108030, emissiveIntensity: 1.5, transparent: true, opacity: 0.85 }), 0, 0.09); add(new THREE.CylinderGeometry(0.025, 0.03, 0.08, 6), world.M.planks, 0, 0.2); col = 0x60ff90; break;
+    case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), pstd({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
     case 'scrap': for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.1, 0.03, 0.06), iron, i * 0.05, 0.02 + i * 0.03, 0, 0, i); col = 0xc0c8d0; break;
     case 'crank': add(new THREE.BoxGeometry(0.05, 0.4, 0.05), world.M.iron, 0, 0.2); add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), world.M.planks, 0.08, 0.4, 0, 0, PI / 2); col = 0xffe0a0; break;
     case 'chapelKey': case 'manorKey': add(new THREE.TorusGeometry(0.06, 0.015, 6, 12), gold, 0, 0.2, 0); add(new THREE.BoxGeometry(0.025, 0.25, 0.025), gold, 0, 0.05, 0); add(new THREE.BoxGeometry(0.06, 0.03, 0.02), gold, 0.03, -0.05, 0); col = 0xffe070; break;
     case 'gear': { const m = world.gearMesh(); m.scale.setScalar(0.5); m.position.y = 0.25; g.add(m); col = 0xd0d8e0; break; }
     case 'sorrow': case 'toil': case 'song': case 'pride': { const m = maskMesh(kind); m.position.y = 0.25; g.add(m); col = { sorrow: 0xd0e0ff, toil: 0xff9050, song: 0x60a0ff, pride: 0xffd040 }[kind]; break; }
-    case 'smgAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), new THREE.MeshStandardMaterial({ color: 0x30506a, roughness: 0.6 })); col = 0x90c0ff; break;
+    case 'smgAmmo': add(new THREE.BoxGeometry(0.16, 0.1, 0.12), pstd({ color: 0x30506a, roughness: 0.6 })); col = 0x90c0ff; break;
     case 'rAmmo': for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), gold, i * 0.03 - 0.045, 0.06, 0); col = 0xffe070; break;
-    case 'grenade': add(new THREE.SphereGeometry(0.06, 12, 10), new THREE.MeshStandardMaterial({ color: 0x3a4a2a, roughness: 0.5 }), 0, 0.06); col = 0xffa060; break;
-    case 'bandage': add(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 14), new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.9 }), 0, 0.04); col = 0xffffff; break;
-    case 'medkit': add(new THREE.BoxGeometry(0.22, 0.12, 0.14), new THREE.MeshStandardMaterial({ color: 0xc02020, roughness: 0.5 }), 0, 0.06); add(new THREE.BoxGeometry(0.1, 0.03, 0.145), new THREE.MeshStandardMaterial({ color: 0xffffff }), 0, 0.07); col = 0xff8080; break;
-    case 'shotgun': case 'magnum': case 'smg': case 'rifle': case 'launcher': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
+    case 'grenade': add(new THREE.SphereGeometry(0.06, 12, 10), pstd({ color: 0x3a4a2a, roughness: 0.5 }), 0, 0.06); col = 0xffa060; break;
+    case 'bandage': add(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 14), pstd({ color: 0xe8e2d0, roughness: 0.9 }), 0, 0.04); col = 0xffffff; break;
+    case 'medkit': add(new THREE.BoxGeometry(0.22, 0.12, 0.14), pstd({ color: 0xc02020, roughness: 0.5 }), 0, 0.06); add(new THREE.BoxGeometry(0.1, 0.03, 0.145), pstd({ color: 0xffffff }), 0, 0.07); col = 0xff8080; break;
+    case 'bolts': for (let i = 0; i < 3; i++) add(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 6), world.M.iron, i * 0.03 - 0.03, 0.05, 0, PI / 2, 0); col = 0xffe0a0; break;
+    case 'cAmmo': add(new THREE.BoxGeometry(0.18, 0.1, 0.12), pstd({ color: 0x7a4a20, roughness: 0.6 })); col = 0xffb070; break;
+    case 'fuel': add(new THREE.CylinderGeometry(0.08, 0.08, 0.2, 12), pstd({ color: 0x9a2414, roughness: 0.4 }), 0, 0.1); add(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), world.M.iron, 0.03, 0.22, 0); col = 0xff8050; break;
+    case 'repairKit': add(new THREE.BoxGeometry(0.26, 0.12, 0.14), pstd({ color: 0xb03a18, roughness: 0.5 }), 0, 0.06); add(new THREE.BoxGeometry(0.12, 0.05, 0.02), world.M.iron, 0, 0.15, 0); col = 0xffd090; break;
+    case 'shotgun': case 'magnum': case 'smg': case 'rifle': case 'launcher': case 'crossbow': case 'carbine': case 'firebrand': case 'axe': { const m = makeGun(kind); m.rotation.set(0, PI / 2, PI / 2); m.position.y = 0.08; g.add(m); col = 0xffe0a0; break; }
     default: add(new THREE.OctahedronGeometry(0.1), new THREE.MeshPhysicalMaterial({ color: { moonstone: 0xc0d8ff, locket: 0xd0d0d8, goblet: 0xe0b040, ruby: 0xd01020 }[kind] || 0xffffff, metalness: kind === 'goblet' || kind === 'locket' ? 1 : 0, roughness: 0.05, clearcoat: 1, transparent: kind === 'moonstone' || kind === 'ruby', opacity: kind === 'moonstone' || kind === 'ruby' ? 0.85 : 1, emissive: kind === 'ruby' ? 0x400000 : kind === 'moonstone' ? 0x102040 : 0 }), 0, 0.15); col = 0xffffff;
   }
+  bake(g);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); s.scale.setScalar(0.9); s.position.y = 0.15; g.add(s); g.userData.glow = s;
   return g;
 }
@@ -313,6 +361,7 @@ const PLACED = [
   { id: 'tr2', kind: 'locket', n: 1, x: -70, z: 22 }, { id: 'tr3', kind: 'goblet', n: 1, x: 27, z: -40 }, { id: 'tr4', kind: 'ruby', n: 1, x: 14, z: -110 }, { id: 'tr5', kind: 'moonstone', n: 1, x: 61, z: 1, },
   { id: 'h5', kind: 'herb', n: 1, x: -34, z: -48 }, { id: 'h6', kind: 'tonic', n: 1, x: 44, z: 34 }, { id: 'h7', kind: 'herb', n: 1, x: -6, z: -86 }, { id: 'h8', kind: 'tonic', n: 1, x: 6, z: -86 },
   { id: 'a3', kind: 'shells', n: 4, x: -56, z: 20 }, { id: 'a4', kind: 'pAmmo', n: 10, x: -27, z: -38 }, { id: 'a5', kind: 'shells', n: 4, x: 30, z: -36 }, { id: 'a6', kind: 'pAmmo', n: 15, x: -8, z: -80 }, { id: 'a7', kind: 'shells', n: 6, x: 8, z: -80 },
+  { id: 'axe', kind: 'axe', n: 1, x: L.hut.x + 2.6, z: L.hut.z + 0.6, manual: 1 }, { id: 'kit1', kind: 'repairKit', n: 1, x: 47.5, z: 30.8 },
   { id: 'shotgun', kind: 'shotgun', n: 1, at: () => world.dyn.bench.clone().add(new THREE.Vector3(0.6, 0, 0)), manual: 1 },
   { id: 'toil', kind: 'toil', n: 1, at: () => world.dyn.millTable, manual: 1 },
   { id: 'gear', kind: 'gear', n: 1, at: () => world.dyn.bench.clone().add(new THREE.Vector3(-0.7, 0, 0)), manual: 1, cond: () => !G.flags.gearPlaced },
@@ -337,10 +386,12 @@ function collect(p) {
   scene.remove(p.mesh); G.pickups.splice(G.pickups.indexOf(p), 1);
   onCollected(k, p);
 }
+function gainWeapon(w) { const W = WEAPONS[w]; G.cond[w] = 100; if (W.ammo) { G.mag[w] = magSize(w); add(W.ammo, START_AMMO[w]); } setWeapon(w); }
 function onCollected(k, p) {
   const F = G.flags;
   if (k === 'crank') { setFlag('crank'); sub('Wally', 'A crank handle. That\'ll fit the gate winch.'); spawnE('hollowed', -6, 75, { alert: true }); spawnE('hollowed', -22, 72, { alert: true }); save(); }
   if (k === 'shotgun') { G.mag.shotgun = 4; add('shells', 4); log('Picked up the Scattergun. [2] / RB to switch.', '#fff'); setWeapon('shotgun'); save(); }
+  if (WEAPONS[k] && k !== 'shotgun') { gainWeapon(k); banner(WEAPONS[k].name.toUpperCase(), 'NEW WEAPON'); if (p.id) save(); }
   if (k === 'gear') { setFlag('gotGear'); banner('SOMETHING IS COMING'); const b = spawnE('brute', 30, 40, { alert: true }); b.boss = true; G.boss = b; spawnE('hollowed', 52, 44, { alert: true }); spawnE('hollowed', 36, 24, { alert: true }); sub('Wally', 'That\'s the gear... and that\'s a very big man with a hammer.'); }
   if (k === 'chapelKey') { sub('Wally', 'A key with a bell on it. The chapel, then.'); save(); }
   if (k === 'manorKey') { sub('Wally', 'The Manor Key. Whoever lives up there won\'t be pleased to see me.'); save(); }
@@ -464,7 +515,7 @@ function updatePlayer(dt, I) {
   let mx = fx * I.my + rx * I.mx, mz = fz * I.my + rz * I.mx;
   const ml = Math.hypot(mx, mz);
   if (I.crouch) P.crouch = !P.crouch;
-  const aiming = (I.aim || G.aimHold > 0) && G.weapon !== 'knife' && G.reloadT <= 0 && G.healT <= 0;
+  const aiming = (I.aim || G.aimHold > 0) && !WEAPONS[G.weapon].melee && G.reloadT <= 0 && G.healT <= 0;
   const wantSprint = I.sprint && ml > 0.3 && !aiming && P.stam > 0.05 && G.healT <= 0;
   if (wantSprint) P.crouch = false;
   P.sprinting = wantSprint;
@@ -478,7 +529,7 @@ function updatePlayer(dt, I) {
   for (const e of G.enemies) { if (e.dead) continue; const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz), m = e.radius + 0.4; if (d < m && d > 0.01) { P.pos.x += (dx / d) * (m - d); P.pos.z += (dz / d) * (m - d); } }
   P.pos.y = ground(P.pos.x, P.pos.z);
   // face where we go, or where we aim
-  if (aiming || G.fireT > 0.05 && G.weapon !== 'knife') P.model = turn(P.model, P.yaw, dt * 16);
+  if (aiming || G.fireT > 0.05 && !WEAPONS[G.weapon].melee) P.model = turn(P.model, P.yaw, dt * 16);
   else if (ml > 0.1) P.model = turn(P.model, Math.atan2(mx, mz), dt * 10);
   wally.root.position.copy(P.pos); wally.root.rotation.y = P.model;
   wally.root.scale.y = P.crouch ? 0.86 : 1;
@@ -499,12 +550,13 @@ function updatePlayer(dt, I) {
   G.spread = lerp(G.spread, (aiming ? 0 : 1) + ml * (aiming ? 0.6 : 1) + (wantSprint ? 2 : 0), dt * 6);
   // actions
   if (I.nextW) cycleWeapon(1); if (I.prevW) cycleWeapon(-1);
-  if (I.w1) setWeapon('pistol'); if (I.w2) setWeapon('shotgun'); if (I.w3) setWeapon('magnum'); if (I.w4) setWeapon('knife'); if (I.w5) setWeapon('smg'); if (I.w6) setWeapon('rifle'); if (I.w7) setWeapon('launcher');
+  if (I.w1) setWeapon('pistol'); if (I.w2) setWeapon('shotgun'); if (I.w3) setWeapon('magnum'); if (I.w4) setWeapon(G.weapon === 'knife' && ownsWeapon('axe') ? 'axe' : 'knife'); if (I.w8) setWeapon('crossbow'); if (I.w9) setWeapon('carbine'); if (I.w0) setWeapon('firebrand'); if (I.w5) setWeapon('smg'); if (I.w6) setWeapon('rifle'); if (I.w7) setWeapon('launcher');
   if (I.light) { P.light = !P.light; audio.play('ui'); }
   if (I.reload) startReload();
   if (I.heal) heal();
-  if (I.knife || (G.weapon === 'knife' && I.fireTap)) knife();
-  else if ((I.fire && G.weapon !== 'knife') && G.healT <= 0) {
+  if (I.knife) melee('knife');
+  else if (WEAPONS[G.weapon].melee) { if (I.fireTap || I.fire && G.weapon === 'axe') melee(G.weapon); }
+  else if (I.fire && G.healT <= 0) {
     if (!aiming) G.aimHold = 0.5;
     if (G.fireT <= 0 && G.reloadT <= 0 && (aiming || G.aimHold < 0.42)) shoot();
   }
@@ -514,14 +566,18 @@ function updatePlayer(dt, I) {
 // ---------------------------------------------------------------- shooting
 function shoot() {
   const w = G.weapon, W = WEAPONS[w];
+  if (cond(w) <= 0) { audio.play('jam', P.pos); G.fireT = 0.6; log(`${W.name} is broken. Use a Repair Kit, or take it to Old Mags.`, '#e66'); return; }
+  // a badly worn gun sometimes jams
+  if (cond(w) < 25 && G.mag[w] > 0 && !W.flame && Math.random() < (25 - cond(w)) / 25 * 0.14) { audio.play('jam', P.pos); G.fireT = 0.7; log('Jammed!', '#e96'); return; }
   if (G.mag[w] <= 0) { audio.play('empty'); G.fireT = 0.3; if (has(W.ammo)) startReload(); return; }
-  G.mag[w]--; G.fireT = W.rate; G.stats.shots++;
-  const light = w === 'pistol' || w === 'smg';
-  audio.play(W.sfx, P.pos); input.rumble(light ? 0.3 : 0.8, light ? 0.5 : 1, w === 'smg' ? 50 : light ? 80 : 180);
+  G.mag[w]--; G.fireT = W.rate; G.stats.shots++; wear(w);
+  const light = w === 'pistol' || w === 'smg' || !!W.light || !!W.quiet;
+  audio.play(W.sfx, P.pos); input.rumble(light ? 0.3 : 0.8, light ? 0.5 : 1, w === 'smg' || W.flame ? 50 : light ? 80 : 180);
   wally.recoil = 1; G.shake = Math.max(G.shake, W.recoil * 2.5); const kick = W.recoil * (G.aiming ? 0.6 : 1); P.pitch += kick; G.kick = (G.kick || 0) + kick;
   wally.muzzleWorld(_o);
-  muzzleLight.position.copy(_o); muzzleLight.intensity = light ? 30 : 60; muzzleSprite.position.copy(_o); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(light ? 0.5 : 0.9); muzzleSprite.material.rotation = Math.random() * TAU; G.muzzleT = 0.05;
+  muzzleLight.position.copy(_o); muzzleLight.intensity = W.quiet ? 0 : light ? 30 : 60; muzzleSprite.position.copy(_o); muzzleSprite.visible = !W.quiet; muzzleSprite.scale.setScalar(light ? 0.5 : 0.9); muzzleSprite.material.rotation = Math.random() * TAU; G.muzzleT = 0.05;
   const base = camera.getWorldDirection(new THREE.Vector3());
+  if (W.flame) { sprayFire(w, W, _o, base); return; }
   const spread = W.spread * (1 + G.spread * (G.aiming ? 2.5 : 4));
   let anyHit = false, head = false;
   const hitsBy = new Map();
@@ -549,16 +605,17 @@ function shoot() {
     if (W.pierce && through.length > 1) { through.sort((a, b) => a.t - b.t); for (const h of through.slice(1, W.pierce)) { const rec = hitsBy.get(h.e) || { d: 0, k: 0, part: h.part }; rec.d += W.dmg * dmgMul(w) * 0.8; rec.k += W.knock; if (h.part !== 'body') rec.part = h.part; hitsBy.set(h.e, rec); _v2.copy(o).addScaledVector(_d, h.t); burst(_v2.x, _v2.y, _v2.z, 'blood', 10, _d); } }
     // crates and barrels
     let crate = null;
-    for (const c of world.crates) { if (c.hp <= 0) continue; const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; crate = c; hit = null; } }
+    for (const c of world.crates) { if (c.hp <= 0) continue; const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - (c.jar ? 0.13 : 0.3), disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; crate = c; hit = null; } }
     // the queen's orbs can be shot down
     for (const orb of G.orbs) { const ox = o.x - orb.pos.x, oy = o.y - orb.pos.y, oz = o.z - orb.pos.z, b = ox * _d.x + oy * _d.y + oz * _d.z, cc = ox * ox + oy * oy + oz * oz - 0.3, disc = b * b - cc; if (disc < 0) continue; const t = -b - Math.sqrt(disc); if (t > tMin && t < best) { best = t; hit = { orb }; crate = null; } }
     const end = _v.copy(o).addScaledVector(_d, best);
     if (W.blast) { lobGrenade(_o, end); return; }
     tracer(_o, end);
+    if (W.quiet && Math.random() < 0.55 && best < W.range) { const b = Math.max(0, best - 0.5), bx = o.x + _d.x * b, bz = o.z + _d.z * b; spawnPickup('bolts', 1, bx, bz, { pop: 1 }); }
     if (crate) breakCrate(crate);
     else if (hit && hit.orb) { popOrb(hit.orb); }
     else if (hit) {
-      const d = W.dmg * dmgMul(w) * (w === 'shotgun' ? clamp(1.25 - best / W.range, 0.35, 1.2) : 1);
+      const d = W.dmg * dmgMul(w) * (w === 'shotgun' ? clamp(1.25 - best / W.range, 0.35, 1.2) : 1) * (W.quiet && !hit.e.alert ? 2 : 1);
       const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; rec.dir = _d.clone(); hitsBy.set(hit.e, rec);
       burst(end.x, end.y, end.z, 'blood', hit.part === 'head' ? 14 : 7, _d);
       anyHit = true; if (hit.part === 'head' || hit.part === 'weak') head = true;
@@ -573,11 +630,53 @@ function shoot() {
   }
   if (anyHit) { G.stats.hits++; const hm = $('hitmark'); hm.className = head ? 'head' : ''; hm.style.opacity = 1; G.hitT = 0.12; }
   // noise wakes the neighbourhood
-  for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
+  if (!W.quiet) for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 35) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
+}
+// the Firebrand: a cone of flame that sets creatures alight
+function sprayFire(w, W, from, dir) {
+  for (let i = 0; i < 9; i++) { const v = 9 + Math.random() * 5, u = Math.random() * 0.9; particle('flame', from.x + dir.x * u, from.y + dir.y * u, from.z + dir.z * u, dir.x * v + (Math.random() - 0.5) * 2.4, dir.y * v + (Math.random() - 0.5) * 2, dir.z * v + (Math.random() - 0.5) * 2.4, 0.38 + Math.random() * 0.25, 0.75, -2.5); }
+  if (Math.random() < 0.25) particle('smoke', from.x + dir.x * 5, from.y + dir.y * 5 + 0.5, from.z + dir.z * 5, dir.x * 2, 1.2, dir.z * 2, 1.2, 0.7, -0.4, true);
+  const flat = Math.hypot(dir.x, dir.z) || 1;
+  const reaches = (x, y, z, r) => {
+    const dx = x - P.pos.x, dz = z - P.pos.z, d = Math.hypot(dx, dz); if (d > W.range + r) return false;
+    if (d > 1 && (dx * dir.x + dz * dir.z) / (d * flat) < Math.cos(0.24 + r / d)) return false;
+    _v2.set(dx, y - from.y, dz); const l = _v2.length() || 1; _v2.divideScalar(l); _d.set(P.pos.x, from.y, P.pos.z);
+    return world.raycast(_d, _v2, l) > l - r - 0.6;
+  };
+  for (const e of G.enemies) {
+    if (e.dead || !reaches(e.pos.x, e.pos.y + 1, e.pos.z, e.radius)) continue;
+    e.hit(W.dmg * dmgMul(w), 'body', W.knock, P.pos.x, P.pos.z); e.flash = 0; e.burn = 3.5; G.stats.hits++;
+    if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, 1.2); }
+  }
+  for (const c of world.crates) if (c.hp > 0 && reaches(c.x, c.y, c.z, 0.4) && Math.random() < 0.15) breakCrate(c);
+  for (const e of G.enemies) if (!e.alert && e.pos.distanceTo(P.pos) < 22) { e.alert = true; if (e.state === 'sleep') e.state = 'chase'; }
+}
+function updateBurning(dt) {
+  for (const e of G.enemies) {
+    if (!(e.burn > 0)) continue;
+    e.burn -= dt; e.burnT = (e.burnT || 0) - dt;
+    if (Math.random() < dt * 26) particle('fire', e.pos.x + (Math.random() - 0.5) * e.radius * 1.6, e.pos.y + 0.4 + Math.random() * 1.3, e.pos.z + (Math.random() - 0.5) * e.radius * 1.6, 0, 1.4, 0, 0.45, 0.5, -1);
+    if (e.dead || e.burnT > 0) continue;
+    e.burnT = 0.35; e.hit(8, 'body', 0, P.pos.x, P.pos.z); if (e.dead) killed(e);
+  }
+}
+// ---------------------------------------------------------------- weapon wear and repair
+function wear(w, n = 1) {
+  if (!WEAR[w]) return;
+  const was = cond(w), now = Math.max(0, was - WEAR[w] * n * DIFF[G.diff].wear * Math.pow(0.75, G.up.tough || 0)); G.cond[w] = now;
+  if (was > 25 && now <= 25) { log(`${WEAPONS[w].name} is badly worn: it hits softer and may jam. Repair it soon.`, '#e0b040'); audio.play('jam'); }
+  if (was > 0 && now <= 0) log(`${WEAPONS[w].name} has broken!`, '#e66');
+}
+const wornWeapons = () => WORDER.filter((w) => ownsWeapon(w) && WEAR[w] && cond(w) < 99.5);
+const repairPrice = (w) => Math.max(10, Math.round((100 - cond(w)) * { pistol: 1.2, axe: 1, smg: 2, crossbow: 2, carbine: 2.5, shotgun: 2.2, magnum: 3.5, rifle: 4, firebrand: 4, launcher: 5 }[w] / 5) * 5);
+function useRepairKit() {
+  const worn = wornWeapons().sort((a, b) => cond(a) - cond(b)); if (!worn.length) { log('Nothing needs repair.', '#a66'); return; }
+  const w = worn.includes(G.weapon) ? G.weapon : worn[0];
+  take('repairKit'); G.cond[w] = Math.min(100, cond(w) + 50); audio.play('repair'); log(`🧰 ${WEAPONS[w].name} repaired to ${Math.round(cond(w))}%`, '#9c9');
 }
 // ammunition for one of the guns you own (pistol rounds most often)
 function ammoDrop() {
-  const opts = [['pAmmo', 6, 4], ['shells', 3, 2, 'shotgun'], ['smgAmmo', 15, 2, 'smg'], ['rAmmo', 2, 1, 'rifle'], ['grenade', 1, 0.6, 'launcher']].filter((o) => !o[3] || has(o[3]));
+  const opts = [['pAmmo', 6, 4], ['shells', 3, 2, 'shotgun'], ['smgAmmo', 15, 2, 'smg'], ['rAmmo', 2, 1, 'rifle'], ['grenade', 1, 0.6, 'launcher'], ['cAmmo', 8, 2, 'carbine'], ['bolts', 3, 1.5, 'crossbow'], ['fuel', 25, 1.2, 'firebrand']].filter((o) => !o[3] || has(o[3]));
   let r = Math.random() * opts.reduce((a, o) => a + o[2], 0);
   for (const o of opts) { r -= o[2]; if (r <= 0) return [o[0], o[1]]; }
   return ['pAmmo', 6];
@@ -627,7 +726,7 @@ const LIMBS = ['armL', 'armR', 'legL', 'legR'];
 // a shot to a limb tears it off once it has taken enough; a big killing shot to the head takes that too
 function goreHit(e, part, dealt, killedNow, dir, w) {
   if (!goreOn() || !e.canGore) return;
-  const heavy = w === 'shotgun' || w === 'magnum' || w === 'rifle';
+  const heavy = w === 'shotgun' || w === 'magnum' || w === 'rifle' || w === 'axe';
   if (LIMBS.includes(part) && (dealt >= 30 || e.limbDmg[part] >= e.maxHp * 0.5)) dismember(e, part, dir, dealt);
   else if (part === 'head' && killedNow && (heavy || dealt >= 70)) dismember(e, 'head', dir, dealt);
   else if (killedNow && heavy && dealt > 60 && Math.random() < 0.35) dismember(e, LIMBS[Math.floor(Math.random() * 4)], dir, dealt);
@@ -678,24 +777,47 @@ function updateGore(dt) {
     if (Math.random() < 0.8) { b.o.getWorldPosition(_v2); particle('blood', _v2.x, _v2.y, _v2.z, (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 1.2 * b.t, (Math.random() - 0.5) * 0.8, 0.6, 0.06 + Math.random() * 0.05, 9); }
   }
 }
-function knife() {
+function melee(w) {
   if (G.knifeT > 0 || G.healT > 0) return;
-  G.knifeT = WEAPONS.knife.rate; wally.swing = 1; const prev = wally.weapon; wally.setWeapon('knife'); G.knifeBack = prev;
+  const W = WEAPONS[w], axe = w === 'axe', broken = axe && cond('axe') <= 0;
+  G.knifeT = W.rate; wally.swing = 1; G.knifeBack = wally.weapon; wally.setWeapon(w);
   audio.play('knife', P.pos);
   const fx = Math.sin(P.model), fz = Math.cos(P.model);
   setTimeout(() => {
     for (const e of G.enemies) {
       if (e.dead) continue;
       const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
-      if (d < 1.7 + e.radius && (dx * fx + dz * fz) / (d || 1) > 0.35) {
-        const was = e.dead; e.hit(WEAPONS.knife.dmg * (e.stagger > 0 ? 2 : 1), 'body', 0.3, P.pos.x, P.pos.z); audio.play('hit', e.pos); burst(e.pos.x, e.pos.y + 1.2, e.pos.z, 'blood', 8);
-        if (!was && e.dead) { killed(e); decal(e.pos.x, e.pos.z, 1); }
+      if (d < W.reach + e.radius && (dx * fx + dz * fz) / (d || 1) > (axe ? 0.2 : 0.35)) {
+        const part = axe && Math.random() < 0.4 ? LIMBS[Math.floor(Math.random() * 4)] : 'body';
+        const dealt = e.hit((broken ? 18 : W.dmg * (axe ? dmgMul('axe') : 1)) * (e.stagger > 0 ? axe ? 1.4 : 2 : 1), part, W.knock, P.pos.x, P.pos.z); audio.play(axe ? 'chop' : 'hit', e.pos); burst(e.pos.x, e.pos.y + 1.2, e.pos.z, 'blood', axe ? 16 : 8);
+        if (axe) { _v2.set(dx, 0.3, dz).normalize(); goreHit(e, part, dealt, !!e.dead, _v2.clone(), 'axe'); wear('axe'); input.rumble(0.6, 0.6, 120); }
+        if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, 1); }
       }
     }
     for (const c of world.crates) if (c.hp > 0 && Math.hypot(c.x - P.pos.x - fx * 0.8, c.z - P.pos.z - fz * 0.8) < 1.3) breakCrate(c);
-  }, 120);
+  }, axe ? 200 : 120);
 }
+// jars: small finds mostly; a gilded one always holds a weapon you don't have yet, or treasure
+function breakJar(c) {
+  c.hp = 0; c.col.on = false; world.jx = null; G.flags.jars.push(c.id);
+  audio.play('jar', { x: c.x, z: c.z }); burst(c.x, c.y, c.z, c.kind === 'glazed' ? 'glaze' : c.kind === 'gilded' ? 'gilt' : 'clay', 22); burst(c.x, c.y - 0.2, c.z, 'snow', 5);
+  G.stats.jars = (G.stats.jars || 0) + 1;
+  const lm = DIFF[G.diff].loot, drop = (k, n) => { const p = spawnPickup(k, Math.max(1, Math.round(n)), c.x, c.z, { pop: 1, y: c.y0 + 0.15 }); p.auto = true; };
+  if (c.kind === 'gilded') {
+    const guns = ['crossbow', 'smg', 'carbine'].filter((w) => !has(w));
+    if (guns.length) drop(guns[Math.floor(Math.random() * guns.length)], 1); else drop(['moonstone', 'locket', 'goblet'][Math.floor(Math.random() * 3)], 1);
+    return;
+  }
+  const r = Math.random() * (c.kind === 'glazed' ? 0.86 : 1); // the blue glazed ones are never empty
+  if (r < 0.36) { const [k, n] = ammoDrop(); drop(k, n * lm); }
+  else if (r < 0.58) drop('crowns', (8 + Math.random() * 30) * lm);
+  else if (r < 0.82) drop(['powder', 'scrap', 'scrap', 'herb', 'spirit'][Math.floor(Math.random() * 5)], 1);
+  else if (r < 0.86) drop(Math.random() < 0.5 ? 'repairKit' : 'tonic', 1);
+}
+// fresh jars turn up as the story moves on
+function refillJars() { G.flags.jarSeed = (G.flags.jarSeed || 7) + 101; G.flags.jars = []; world.fillJars(G.flags.jarSeed, [], P.pos); }
 function breakCrate(c) {
+  if (c.jar) { breakJar(c); return; }
   c.hp = 0; scene.remove(c.mesh); c.col.on = false; audio.play('crate', c.mesh.position);
   burst(c.x, c.y, c.z, 'wood', 16);
   const r = Math.random(), lm = DIFF[G.diff].loot;
@@ -708,7 +830,7 @@ function breakCrate(c) {
 // ---------------------------------------------------------------- particles & effects
 // Particles are drawn in three batches (glowing, plain, smoky), one draw call each, instead of
 // one sprite and draw call per particle: a gunfight near a fire used to add hundreds of calls.
-const PKIND = { blood: [0x5a0505, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'] };
+const PKIND = { blood: [0x5a0505, 'gn'], spark: [0xffc060, 'ga'], snow: [0xdde6f0, 'sn'], wood: [0x6a4a2a, 'gn'], fire: [0xff7a2a, 'ga'], flame: [0xff4a08, 'ga'], smoke: [0x505860, 'sn'], magic: [0xc060ff, 'ga'], ember: [0xff9040, 'ga'], breath: [0xc8d2e2, 'sn'], clay: [0x9a5030, 'gn'], glaze: [0x3a7090, 'gn'], gilt: [0xe0b040, 'gn'] };
 const PCOL = {}; for (const k in PKIND) PCOL[k] = new THREE.Color(PKIND[k][0]);
 const PCAP = 1000, PB = {}, _pv2 = new THREE.Vector2();
 function pbatch(id) {
@@ -781,13 +903,14 @@ function updateParticles(dt) {
     const k = p.life / p.max;
     if (p.kind === 'smoke') p.sz = p.size * (2.2 - k * 1.2);
     else if (p.kind === 'fire') p.sz = p.size * k;
+    else if (p.kind === 'flame') p.sz = p.size * Math.min(1, 0.25 + (1 - k) * 2.2, k * 3); // swells away from the nozzle, then dies
     else if (p.kind === 'breath') { p.sz = p.size * (3.2 - k * 2.2); p.a = 0.2 * Math.min(1, (1 - k) * 6) * k; p.vx *= 1 - dt * 1.5; p.vz *= 1 - dt * 1.5; }
     else if (p.kind === 'ember') { p.vx += Math.sin(G.t * 3 + p.seed) * dt * 1.6; p.vz += Math.cos(G.t * 2.3 + p.seed * 1.7) * dt * 1.6; p.sz = p.size * (0.6 + 0.4 * Math.sin(G.t * 20 + p.seed * 9)) * Math.min(1, k * 3); }
     // only falling particles need the ground height
     if (p.grav > 0 && p.vy < 0 && p.y < ground(p.x, p.z)) { p.vy = 0; p.vx *= 0.3; p.vz *= 0.3; p.grav = 0; p.y += 0.02; }
   }
   writeParticles();
-  updateGore(dt);
+  updateGore(dt); updateBurning(dt);
   // fires and chimney smoke, only near the player
   G.fireAcc = (G.fireAcc || 0) + dt;
   if (G.fireAcc > 0.05) {
@@ -801,38 +924,39 @@ function updateParticles(dt) {
   }
   // tracers fade
   for (let i = G.tracers.length - 1; i >= 0; i--) { const t = G.tracers[i]; t.life -= dt; t.line.material.opacity = Math.max(0, t.life / 0.07) * 0.8; if (t.life <= 0) { scene.remove(t.line); t.line.geometry.dispose(); G.tracers.splice(i, 1); } }
-  // blood on the snow fades slowly
-  for (let i = G.decals.length - 1; i >= 0; i--) { const d = G.decals[i]; d.life -= dt; if (d.life < 5) d.mesh.material.opacity = d.life / 5 * 0.85; if (d.life <= 0) { scene.remove(d.mesh); G.decals.splice(i, 1); } }
-  if (G.prints) for (let i = G.prints.length - 1; i >= 0; i--) { const d = G.prints[i]; d.life -= dt; if (d.life < 8) d.m.material.opacity = d.life / 8 * 0.8; if (d.life <= 0) { scene.remove(d.m); d.m.material.dispose(); G.prints.splice(i, 1); } }
+  updateMarks(dt);
   // shockwaves
   for (let i = G.anims.length - 1; i >= 0; i--) { const a = G.anims[i]; a.t += dt; const k = Math.min(1, a.t / a.dur); a.fn(k); if (k >= 1) { if (a.done) a.done(); G.anims.splice(i, 1); } }
   if (G.muzzleT > 0) { G.muzzleT -= dt; if (G.muzzleT <= 0) { muzzleSprite.visible = false; muzzleLight.intensity = 0; } }
 }
 const tracerMat = new THREE.LineBasicMaterial({ color: 0xffd8a0, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
 function tracer(a, b) { const g = new THREE.BufferGeometry().setFromPoints([a.clone(), b.clone()]); const l = new THREE.Line(g, tracerMat.clone()); scene.add(l); G.tracers.push({ line: l, life: 0.07 }); }
-const decalGeo = new THREE.CircleGeometry(1, 14);
+// Marks on the snow (blood, boot prints) are instances of one mesh per kind, a ring buffer of the newest
+// ones; they shrink away at the end of their life.
+const MARKS = {}, _mm = new THREE.Matrix4(), _mq = new THREE.Quaternion(), _me = new THREE.Euler(), _ms = new THREE.Vector3(), _mp = new THREE.Vector3();
+function markSet(name, geo, mat, cap) { const m = new THREE.InstancedMesh(geo, mat, cap); m.frustumCulled = false; m.receiveShadow = true; m.count = 0; scene.add(m); return (MARKS[name] = { m, cap, list: [], next: 0, acc: 0 }); }
+function putMark(M, i) { const d = M.list[i], k = d.life <= 0 ? 0 : Math.min(1, d.life / M.fade); _mq.setFromEuler(_me.set(-PI / 2, 0, d.rot)); M.m.setMatrixAt(i, _mm.compose(_mp.set(d.x, d.y, d.z), _mq, _ms.set(d.sx * k, d.sy * k, 1))); M.m.instanceMatrix.needsUpdate = true; }
+function addMark(M, d) { const i = M.next; M.next = (i + 1) % M.cap; M.list[i] = d; M.m.count = M.list.length; putMark(M, i); }
+function updateMarks(dt) {
+  for (const k in MARKS) { const M = MARKS[k]; M.acc += dt; if (M.acc < 0.1) continue; for (let i = 0; i < M.list.length; i++) { const d = M.list[i]; if (d.life <= 0) continue; d.life -= M.acc; if (d.life < M.fade) putMark(M, i); } M.acc = 0; }
+}
 function decal(x, z, s) {
-  const m = new THREE.Mesh(decalGeo, new THREE.MeshStandardMaterial({ color: 0x4a0606, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-  m.rotation.x = -PI / 2; m.position.set(x + (Math.random() - 0.5) * 0.4, ground(x, z) + 0.04, z + (Math.random() - 0.5) * 0.4); m.scale.set(s * (0.7 + Math.random() * 0.5), s * (0.5 + Math.random() * 0.4), 1); m.rotation.z = Math.random() * TAU;
-  scene.add(m); G.decals.push({ mesh: m, life: 60 }); if (G.decals.length > 40) { const d = G.decals.shift(); scene.remove(d.mesh); }
+  const M = MARKS.blood || Object.assign(markSet('blood', new THREE.CircleGeometry(1, 14), new THREE.MeshStandardMaterial({ color: 0x4a0606, roughness: 0.25, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), 40), { fade: 5 });
+  addMark(M, { x: x + (Math.random() - 0.5) * 0.4, y: ground(x, z) + 0.04, z: z + (Math.random() - 0.5) * 0.4, sx: s * (0.7 + Math.random() * 0.5), sy: s * (0.5 + Math.random() * 0.4), rot: Math.random() * TAU, life: 60 });
 }
 // boot prints: a soft dark dent in the snow, fading after a while (the alpha map reads the green channel)
-let printMat;
-const printGeo = new THREE.PlaneGeometry(0.22, 0.38);
 function footprint(x, z, yaw, side) {
-  if (!printMat) {
+  let M = MARKS.prints;
+  if (!M) {
     const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
     g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128); g.globalCompositeOperation = 'lighter';
     const sole = (cx, cy, rx, ry) => { const gr = g.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry)); gr.addColorStop(0, '#fff'); gr.addColorStop(0.7, '#ccc'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.save(); g.translate(cx, cy); g.scale(rx / ry, 1); g.beginPath(); g.arc(0, 0, ry, 0, TAU); g.restore(); g.fill(); };
     sole(32, 40, 22, 34); sole(32, 100, 17, 22);
     const t = new THREE.CanvasTexture(c);
-    printMat = new THREE.MeshStandardMaterial({ color: 0x141c2e, roughness: 1, alphaMap: t, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+    M = Object.assign(markSet('prints', new THREE.PlaneGeometry(0.22, 0.38), new THREE.MeshStandardMaterial({ color: 0x141c2e, roughness: 1, alphaMap: t, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), S.q >= 2 ? 90 : 40), { fade: 8 });
   }
-  const m = new THREE.Mesh(printGeo, printMat.clone());
   const ox = Math.cos(yaw) * 0.13 * side, oz = -Math.sin(yaw) * 0.13 * side;
-  m.position.set(x + ox, ground(x + ox, z + oz) + 0.07, z + oz); m.rotation.set(-PI / 2, 0, yaw + PI); m.receiveShadow = true;
-  scene.add(m); G.prints = G.prints || []; G.prints.push({ m, life: 30 });
-  if (G.prints.length > (S.q >= 2 ? 70 : 30)) { const d = G.prints.shift(); scene.remove(d.m); d.m.material.dispose(); }
+  addMark(M, { x: x + ox, y: ground(x + ox, z + oz) + 0.07, z: z + oz, sx: 1, sy: 1, rot: yaw + PI, life: 30 });
 }
 // Wally's breath clouds in the cold air
 const _mouth = new THREE.Vector3();
@@ -877,37 +1001,39 @@ function openThing(name, instant) {
   const D = world.dyn;
   const T = (o, k, v, d) => instant ? (o[k] = v) : tweenTo(o, k, v, d);
   switch (name) {
-    case 'gate': D.gate.col.on = false; T(D.gate.leaves[0].rotation, 'y', -1.7, 3); T(D.gate.leaves[1].rotation, 'y', 1.7, 3); if (!instant) { audio.play('gate', { x: 0, z: L.gateZ }); } break;
-    case 'crypt': D.cryptDoor.col.on = false; T(D.cryptDoor.mesh.position, 'y', D.cryptDoor.y0 - 3.1, 2.5); if (!instant) audio.play('stone', D.cryptDoor.mesh.position); break;
-    case 'mill': D.millDoor.col.on = false; T(D.millDoor.mesh.position, 'y', D.millDoor.y0 + 2.8, 3); D.wheel.speed = 0.55; D.gearSlot.mesh.visible = true; break;
-    case 'chapel': D.chapelDoor.col.on = false; T(D.chapelDoor.mesh.position, 'x', L.chapel.x - 2.4, 2); if (!instant) audio.play('door', D.chapelDoor.mesh.position); break;
+    // the leaves swing inwards, away from the winch; their colliders move with them (World.door)
+    case 'gate': T(D.gate.leaves[0].rotation, 'y', 1.62, 3); T(D.gate.leaves[1].rotation, 'y', -1.62, 3); if (!instant) { audio.play('gate', { x: 0, z: L.gateZ }); } break;
+    case 'crypt': T(D.cryptDoor.mesh.position, 'y', D.cryptDoor.y0 - 3.1, 2.5); if (!instant) audio.play('stone', D.cryptDoor.mesh.position); break;
+    case 'mill': T(D.millDoor.mesh.position, 'y', D.millDoor.y0 + 2.8, 3); D.wheel.speed = 0.55; D.gearSlot.mesh.visible = true; break;
+    case 'chapel': T(D.chapelDoor.mesh.position, 'x', L.chapel.x - 2.4, 2); if (!instant) audio.play('door', D.chapelDoor.mesh.position); break;
     case 'cage': D.chapelCage.col.on = false; T(D.chapelCage.mesh.position, 'y', D.chapelCage.y0 + 2.7, 2.5); break;
-    case 'manorGate': D.manorGate.col.on = false; T(D.manorGate.mesh.position, 'x', L.manorGate.x - 4.2, 2.5); D.manorGate.lock.visible = false; if (!instant) audio.play('gate', D.manorGate.mesh.position); break;
-    case 'spire': D.spireGate.col.on = false; T(D.spireGate.mesh.position, 'y', D.spireGate.y0 - 6.6, 5); if (!instant) audio.play('stone', D.spireGate.mesh.position); break;
+    case 'manorGate': T(D.manorGate.mesh.position, 'x', L.manorGate.x - 4.2, 2.5); D.manorGate.lock.visible = false; if (!instant) audio.play('gate', D.manorGate.mesh.position); break;
+    case 'spire': T(D.spireGate.mesh.position, 'y', D.spireGate.y0 - 6.6, 5); if (!instant) audio.play('stone', D.spireGate.mesh.position); break;
     case 'pipCage': D.pipCage.col.on = false; T(D.pipCage.mesh.position, 'y', D.pipCage.mesh.position.y + 3, 2); break;
   }
 }
 function closeThing(name) {
   const D = world.dyn;
-  if (name === 'manorGate') { D.manorGate.col.on = true; tweenTo(D.manorGate.mesh.position, 'x', L.manorGate.x, 0.6); audio.play('gate', D.manorGate.mesh.position); }
-  if (name === 'spire') { D.spireGate.col.on = true; tweenTo(D.spireGate.mesh.position, 'y', D.spireGate.y0, 0.8); audio.play('slam', D.spireGate.mesh.position); }
+  if (name === 'manorGate') { tweenTo(D.manorGate.mesh.position, 'x', L.manorGate.x, 0.6); audio.play('gate', D.manorGate.mesh.position); }
+  if (name === 'spire') { tweenTo(D.spireGate.mesh.position, 'y', D.spireGate.y0, 0.8); audio.play('slam', D.spireGate.mesh.position); }
 }
 const altarMasks = {};
 function resetWorld() {
   const D = world.dyn, F = G.flags;
   G.anims.length = 0;
-  D.gate.col.on = true; D.gate.leaves[0].rotation.y = 0; D.gate.leaves[1].rotation.y = 0;
+  D.gate.leaves[0].rotation.y = 0; D.gate.leaves[1].rotation.y = 0;
   D.winchCrank.visible = !!F.gateOpen;
-  D.cryptDoor.col.on = true; D.cryptDoor.mesh.position.y = D.cryptDoor.y0;
-  D.millDoor.col.on = true; D.millDoor.mesh.position.y = D.millDoor.y0; D.wheel.speed = 0; D.gearSlot.mesh.visible = false;
-  D.chapelDoor.col.on = true; D.chapelDoor.mesh.position.x = L.chapel.x;
+  D.cryptDoor.mesh.position.y = D.cryptDoor.y0;
+  D.millDoor.mesh.position.y = D.millDoor.y0; D.wheel.speed = 0; D.gearSlot.mesh.visible = false;
+  D.chapelDoor.mesh.position.x = L.chapel.x;
   D.chapelCage.col.on = true; D.chapelCage.mesh.position.y = D.chapelCage.y0;
-  D.manorGate.col.on = true; D.manorGate.mesh.position.x = L.manorGate.x; D.manorGate.lock.visible = true;
-  D.spireGate.col.on = true; D.spireGate.mesh.position.y = D.spireGate.y0;
+  D.manorGate.mesh.position.x = L.manorGate.x; D.manorGate.lock.visible = true;
+  D.spireGate.mesh.position.y = D.spireGate.y0;
   D.pipCage.col.on = true; D.pipCage.mesh.position.y = ground(L.cage.x, L.cage.z);
   for (const g of D.graves) { g.lit = false; g.fl.visible = false; g.bowl.material.emissive.setHex(0); }
   for (const m of Object.values(altarMasks)) scene.remove(m);
-  for (const c of world.crates) if (c.hp <= 0) { c.hp = 1; c.col.on = true; scene.add(c.mesh); }
+  world.fillJars(F.jarSeed || 7, F.jars || [], null);
+  for (const c of world.crates) if (!c.jar && c.hp <= 0) { c.hp = 1; c.col.on = true; scene.add(c.mesh); }
   if (F.gateOpen) openThing('gate', true);
   if (F.graveSolved) openThing('crypt', true);
   if (F.gearPlaced) openThing('mill', true);
@@ -920,6 +1046,7 @@ function resetWorld() {
   mags.visible = !!F.siegeDone;
   world.dyn.altarEye.material.emissiveIntensity = F.spireOpen ? 6 : 1.5;
   G.puzzle.graves = []; G.puzzle.bells = [];
+  world.updateDoors();
 }
 function placeMaskOnAltar(m, i, instant) {
   const p = world.dyn.sockets[i], mesh = maskMesh(m); mesh.position.copy(p); mesh.position.y += 0.22; mesh.rotation.x = -0.2; scene.add(mesh); altarMasks[m] = mesh;
@@ -1010,6 +1137,7 @@ function useAltar() {
     setTimeout(() => { openThing('spire'); banner('THE SPIRE IS OPEN', 'NORTH OF THE VILLAGE'); }, 1500);
     sub('Wally', 'That\'s all four. Hold on, Pip!');
   } else { banner(`${placed} OF 4 MASKS PLACED`); }
+  refillJars();
   save();
 }
 
@@ -1155,61 +1283,72 @@ function updateCamera(dt) {
   flashlight.intensity = P.light ? 38 : 0;
   beam.visible = P.light && !P.dead; beam.position.copy(flashlight.position).addScaledVector(d, 0.25); beam.quaternion.setFromUnitVectors(_down, d); beam.material.uniforms.t.value = G.t;
   world.followShadow(P.pos);
-  fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14; titleSpot.intensity = 0;
+  fill.position.set(P.pos.x - d.x * 4.5 + rx * 1.5, P.pos.y + 2.6, P.pos.z - d.z * 4.5 + rz * 1.5); fill.intensity = 14;
+  // the title's spotlight becomes the wrecked car's headlights once the game starts
+  const hl = world.headlight; titleSpot.intensity = 60 * clamp((P.pos.z - 50) / 15, 0, 1); titleSpot.distance = 35; titleSpot.angle = 0.45; titleSpot.decay = 1.5; titleSpot.position.copy(hl.pos); titleSpot.target.position.copy(hl.to);
 }
 
 // ---------------------------------------------------------------- HUD
+// Writing to the page costs layout time even when nothing changes, so these remember what is already there.
+const css = (el, k, v) => { const c = el._css || (el._css = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } };
+const html = (el, v) => { if (el._html !== v) { el._html = v; el.innerHTML = v; } };
+const text = (el, v) => { if (el._text !== v) { el._text = v; el.textContent = v; } };
+const r1 = (v) => Math.round(v * 10) / 10;
 const ecg = $('ecg').getContext('2d'); let ecgX = 0; const ecgBuf = new Float32Array(230);
+const HUD = { hp: $('hpbar').firstChild, stam: $('stam').firstChild, wname: $('wname'), ammo: $('ammo'), wcond: $('wcond'), wcondBar: $('wcond').firstChild };
 function updateHUD(dt) {
   const hpk = P.hp / P.maxHp;
   const col = hpk > 0.6 ? '#6fd07a' : hpk > 0.3 ? '#e0b040' : '#e03030';
-  $('hpbar').firstChild.style.width = hpk * 100 + '%'; $('hpbar').firstChild.style.background = col;
-  $('stam').firstChild.style.width = P.stam * 100 + '%';
+  css(HUD.hp, 'width', r1(hpk * 100) + '%'); css(HUD.hp, 'background', col);
+  css(HUD.stam, 'width', Math.round(P.stam * 100) + '%');
   // heart trace: faster and more ragged when hurt
   const rate = 1.2 + (1 - hpk) * 1.8; G.ecgP = (G.ecgP || 0) + dt * rate;
   const ph = G.ecgP % 1, beat = ph < 0.06 ? Math.sin(ph / 0.06 * PI) * -1 : ph < 0.12 ? Math.sin((ph - 0.06) / 0.06 * PI) * 0.4 : ph > 0.3 && ph < 0.4 ? Math.sin((ph - 0.3) / 0.1 * PI) * -0.15 : 0;
+  G.ecgN = (G.ecgN || 0) + 1;
   for (let k = 0; k < 3; k++) { ecgBuf[ecgX] = beat * (0.6 + hpk * 0.4) + (Math.random() - 0.5) * 0.03 * (2 - hpk); ecgX = (ecgX + 1) % 230; }
-  ecg.clearRect(0, 0, 460, 92); ecg.strokeStyle = col; ecg.lineWidth = 3; ecg.shadowBlur = 8; ecg.shadowColor = col; ecg.beginPath();
+  if (G.ecgN % 3 === 0) { ecg.clearRect(0, 0, 460, 92); ecg.strokeStyle = col; ecg.lineWidth = 3; ecg.beginPath();
   for (let i = 0; i < 230; i++) { const v = ecgBuf[(ecgX + i) % 230]; const xx = i * 2, yy = 46 + v * 38; i ? ecg.lineTo(xx, yy) : ecg.moveTo(xx, yy); }
-  ecg.stroke();
+  ecg.stroke(); }
   // weapon & ammo
   const w = G.weapon, W = WEAPONS[w];
-  $('wname').textContent = W.name + (G.reloadT > 0 ? ' · RELOADING' : '');
-  $('ammo').innerHTML = W.ammo ? `${G.mag[w]}<small> / ${G.inv[W.ammo] || 0}</small>` : '<small>—</small>';
+  const cd = cond(w);
+  text(HUD.wname, W.name + (G.reloadT > 0 ? ' · RELOADING' : cd <= 0 ? ' · BROKEN' : ''));
+  css(HUD.wcond, 'display', WEAR[w] ? 'block' : 'none'); css(HUD.wcondBar, 'width', Math.round(cd) + '%'); css(HUD.wcondBar, 'background', cd > 50 ? '#8a8272' : cd > 25 ? '#e0b040' : '#e03030');
+  html(HUD.ammo, W.ammo ? `${G.mag[w]}<small> / ${G.inv[W.ammo] || 0}</small>` : '<small>—</small>');
   // objective
   const [ot, target] = objective();
-  const oe = $('obj'); oe.lastChild.textContent = ot; G.objFlash = Math.max(0, G.objFlash - dt);
-  oe.style.opacity = G.objFlash > 0 || G.mode !== 'play' ? 1 : 0.55;
+  const oe = $('obj'); text(oe.lastChild, ot); G.objFlash = Math.max(0, G.objFlash - dt);
+  css(oe, 'opacity', G.objFlash > 0 || G.mode !== 'play' ? 1 : 0.55);
   // compass
-  const comp = $('compass'), cw = comp.clientWidth, fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
+  const comp = $('compass'), cw = HUD.cw || (HUD.cw = comp.clientWidth), fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   const rel = (vx, vz) => Math.atan2(fx * vz - fz * vx, fx * vx + fz * vz);
   if (!comp._marks) { comp._marks = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((t, i) => { const s = document.createElement('span'); s.textContent = t; s.style.position = 'absolute'; s.style.transform = 'translateX(-50%)'; s.style.fontSize = t.length > 1 ? '10px' : '13px'; s.style.color = t === 'N' ? '#ff6a50' : '#a39a88'; comp.firstChild.appendChild(s); const a = i / 8 * TAU; return { s, x: Math.sin(a), z: -Math.cos(a) }; }); }
-  for (const m of comp._marks) { const r = rel(m.x, m.z); m.s.style.left = cw / 2 + r / PI * cw + 'px'; m.s.style.display = Math.abs(r) < PI / 2 ? '' : 'none'; }
+  for (const m of comp._marks) { const r = rel(m.x, m.z); const on = Math.abs(r) < PI / 2; if (on) css(m.s, 'left', r1(cw / 2 + r / PI * cw) + 'px'); css(m.s, 'display', on ? '' : 'none'); }
   const mk = comp.lastChild;
-  if (target) { const r = rel(target.x - P.pos.x, target.z - P.pos.z); mk.style.display = ''; mk.style.left = clamp(cw / 2 + r / PI * cw, 8, cw - 8) + 'px'; } else mk.style.display = 'none';
+  if (target) { const r = rel(target.x - P.pos.x, target.z - P.pos.z); css(mk, 'display', ''); css(mk, 'left', r1(clamp(cw / 2 + r / PI * cw, 8, cw - 8)) + 'px'); } else css(mk, 'display', 'none');
   // objective marker in the world, with the distance to it
   const wp = $('wp'), dist = target ? Math.hypot(target.x - P.pos.x, target.z - P.pos.z) : 0;
   if (target && S.marker && G.mode === 'play' && dist > 4) {
     _wp.set(target.x, ground(target.x, target.z) + 2.2, target.z).project(camera);
     if (_wp.z < 1 && Math.abs(_wp.x) < 1.1 && Math.abs(_wp.y) < 1.1) {
-      wp.style.display = 'block'; wp.style.left = (_wp.x * 0.5 + 0.5) * innerWidth + 'px'; wp.style.top = (-_wp.y * 0.5 + 0.5) * innerHeight + 'px';
-      wp.style.opacity = dist < 10 ? (dist - 4) / 6 : 1; wp.lastChild.textContent = Math.round(dist) + ' m';
-    } else wp.style.display = 'none';
-  } else wp.style.display = 'none';
+      css(wp, 'display', 'block'); css(wp, 'transform', `translate(-50%, -100%) translate(${Math.round((_wp.x * 0.5 + 0.5) * innerWidth)}px, ${Math.round((-_wp.y * 0.5 + 0.5) * innerHeight)}px)`);
+      css(wp, 'opacity', dist < 10 ? r1((dist - 4) / 6) : 1); text(wp.lastChild, Math.round(dist) + ' m');
+    } else css(wp, 'display', 'none');
+  } else css(wp, 'display', 'none');
   // prompt
   const it = G.mode === 'play' && !P.dead ? nearestInteract() : null;
   const pr = $('prompt');
-  if (it) { pr.innerHTML = glyph('A', 'E') + it.label(); pr.style.opacity = 1; } else pr.style.opacity = 0;
+  if (it) { html(pr, glyph('A', 'E') + it.label()); css(pr, 'opacity', 1); } else css(pr, 'opacity', 0);
   G.interact = it;
   // crosshair
   const cr = $('cross'); const spread = 6 + G.spread * 10;
-  cr.style.opacity = (G.aiming || G.aimHold > 0) && !P.dead ? 1 : 0;
-  cr.children[1].style.left = -spread - 8 + 'px'; cr.children[2].style.left = spread + 'px'; cr.children[3].style.top = -spread - 8 + 'px'; cr.children[4].style.top = spread + 'px';
+  const crOn = (G.aiming || G.aimHold > 0) && !P.dead; css(cr, 'opacity', crOn ? 1 : 0);
+  if (crOn) { const sp = r1(spread), sm = r1(-spread - 8); css(cr.children[1], 'left', sm + 'px'); css(cr.children[2], 'left', sp + 'px'); css(cr.children[3], 'top', sm + 'px'); css(cr.children[4], 'top', sp + 'px'); }
   cr.classList.toggle('hot', !!G.hotEnemy);
   G.hitT = (G.hitT || 0) - dt; if (G.hitT <= 0) $('hitmark').style.opacity = 0;
   // boss
   const bx = $('boss');
-  if (G.boss && !G.boss.dead) { bx.classList.remove('hidden'); bx.firstChild.textContent = G.boss.name; bx.lastChild.firstChild.style.width = (G.boss.hp / G.boss.maxHp * 100) + '%'; }
+  if (G.boss && !G.boss.dead) { bx.classList.remove('hidden'); text(bx.firstChild, G.boss.name); css(bx.lastChild.firstChild, 'width', r1(G.boss.hp / G.boss.maxHp * 100) + '%'); }
   else bx.classList.add('hidden');
   // subtitles queue
   if (G.subT > 0) { G.subT -= dt; if (G.subT <= 0) $('sub').style.opacity = 0; }
@@ -1342,7 +1481,7 @@ function trailerSound() {
 function openTrailer(back) {
   const v = $('tvid');
   G.trailerBack = back || null; G.mode = 'trailer'; $('trailer').classList.remove('hidden');
-  if (audio.ctx) audio.ctx.suspend();
+  audio.pause(true);
   try { speechSynthesis.cancel(); } catch (e) {}
   if (!v.src) { v.src = 'trailer.mp4?v=' + VERSION; v.preload = 'auto'; v.load(); }
   v.muted = false; v.controls = false; v.currentTime = 0; v.onended = closeTrailer; $('trailer').querySelector('.tclose').onclick = closeTrailer;
@@ -1358,7 +1497,7 @@ function openTrailer(back) {
 function closeTrailer() {
   if (G.mode !== 'trailer') return;
   const v = $('tvid'); v.pause(); $('trailer').classList.add('hidden');
-  if (audio.ctx) audio.ctx.resume();
+  audio.pause(false);
   if (G.trailerBack) { const b = G.trailerBack; G.trailerBack = null; b(); return; }
   G.mode = 'title'; renderTitle();
 }
@@ -1370,6 +1509,11 @@ function titleVoice() {
   G.introSaid = true; audio.announce(S.voices);
   const l = document.querySelector('#title .logo'); if (l) { l.classList.remove('dread'); void l.offsetWidth; l.classList.add('dread'); }
 }
+// sound that was cut off comes back by itself, or at the latest on the next press of anything
+for (const ev of ['click', 'touchend', 'pointerup', 'mousedown', 'keydown']) addEventListener(ev, () => audio.wake(true), true);
+addEventListener('gamepadconnected', () => audio.wake(false));
+document.addEventListener('visibilitychange', () => audio.wake(false));
+setInterval(() => audio.check(), 1000);
 // only these events count as a tap or click that may start sound and speech (a finger touching
 // down doesn't, so pointerdown is not used); a controller press can't, so the first press waits
 for (const ev of ['click', 'touchend', 'pointerup', 'keydown']) addEventListener(ev, (e) => { if (e.isTrusted) titleVoice(); }, true);
@@ -1393,7 +1537,7 @@ function settingsMenu(back) {
     rows: () => [
       { label: 'Graphics', right: '◂ ' + ['', 'Low', 'High', 'Ultra'][S.q] + ' ▸', desc: 'Low suits phones and older laptops. High adds moonlight shafts, smooth edges, soft shadows, bloom and lens focus when aiming. Ultra adds shading in corners and crevices, sharper shadows, bigger textures and more snow. Changing this restarts the game (your progress is saved).', adj: (d) => { S.q = clamp(S.q + d, 1, 3); m.qChanged = true; }, act: () => { S.q = S.q % 3 + 1; m.qChanged = true; } },
       ...(m.qChanged ? [{ label: 'Apply graphics and restart', desc: 'Reloads the game with the new graphics setting.', act: () => { saveSettings(); if (G.mode !== 'title') save(); location.reload(); } }] : []),
-      { label: 'Resolution', right: '◂ ' + (S.res ? pct(S.res) : 'Auto') + ' ▸', desc: `${S.res ? 'A share of your screen\'s full resolution: lower runs faster, higher is sharper.' : 'Auto picks a sharpness that suits the graphics setting.'} Drawing ${Math.round(innerWidth * pixelRatio())} × ${Math.round(innerHeight * pixelRatio())} pixels.`,
+      { label: 'Resolution', right: '◂ ' + (S.res ? pct(S.res) : 'Auto') + ' ▸', desc: `${S.res ? 'A share of your screen\'s full resolution: lower runs faster, higher is sharper.' : 'Auto picks a sharpness that suits the graphics setting, and lowers it for a while when the action gets heavy to keep the game smooth.'} Drawing ${Math.round(innerWidth * pixelRatio())} × ${Math.round(innerHeight * pixelRatio())} pixels.`,
         adj: (d) => { S.res = RES[clamp(RES.indexOf(S.res) + d, 0, RES.length - 1)]; onResize(); }, act: () => { S.res = RES[(RES.indexOf(S.res) + 1) % RES.length]; onResize(); } },
       S.age === 'adult'
         ? { label: 'Gore', right: S.gore ? 'On' : 'Off', desc: 'Creatures lose limbs and heads to big hits, with flying gibs and bleeding stumps.', act: () => { S.gore = !S.gore; }, adj: () => { S.gore = !S.gore; } }
@@ -1417,7 +1561,7 @@ function settingsMenu(back) {
 }
 function controlsMenu(back) {
   const pad = [['Left stick', 'Move'], ['Right stick', 'Look'], ['LT', 'Aim'], ['RT', 'Fire'], ['A', 'Interact / pick up'], ['B', 'Quick turn'], ['X', 'Reload'], ['Y', 'Knife'], ['RB / D-pad ◂▸', 'Switch weapon'], ['LB', 'Heal'], ['L3 (click)', 'Sprint'], ['R3 (click)', 'Torch on/off'], ['D-pad ▾', 'Crouch'], ['D-pad ▴', 'Map'], ['View', 'Inventory & crafting'], ['Menu', 'Pause']];
-  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['1–7 / wheel', 'Weapons'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause']];
+  const kb = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Right mouse', 'Aim'], ['Left mouse', 'Fire'], ['E', 'Interact / pick up'], ['C', 'Quick turn'], ['R', 'Reload'], ['V / Q', 'Knife'], ['0–9 / wheel', 'Weapons (4 twice: axe)'], ['H', 'Heal'], ['Shift', 'Sprint'], ['L', 'Torch on/off'], ['Ctrl', 'Crouch'], ['M', 'Map'], ['Tab / I', 'Inventory & crafting'], ['Esc', 'Pause']];
   const grid = (l) => `<div class="ctrl">${l.map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`;
   return { title: 'Controls', html: () => `<div class="cols"><div><div class="sub" style="margin-left:0">XBOX CONTROLLER</div>${grid(pad)}</div><div><div class="sub" style="margin-left:0">KEYBOARD & MOUSE</div>${grid(kb)}</div></div><p style="color:#7a7062;font-size:13px">Controllers work from the moment the game loads: just press a button. On phones, on-screen buttons appear when you touch the screen.</p>`, rows: () => [{ label: 'Back', act: back }], back, desc: false };
 }
@@ -1442,10 +1586,10 @@ function invMenu() {
     rows: () => {
       if (m.tab === 0) {
         const r = [{ sep: 'WEAPONS' }];
-        for (const w of WORDER) if (ownsWeapon(w)) { const W = WEAPONS[w]; r.push({ label: W.name, icon: w === 'knife' ? '🔪' : '🔫', right: (G.weapon === w ? '● ' : '') + (W.ammo ? `${G.mag[w]} / ${G.inv[W.ammo] || 0}` : ''), desc: w === 'knife' ? 'Always at hand. Breaks crates; double damage on staggered foes.' : `Damage ${Math.round(W.dmg * dmgMul(w))}${W.pellets > 1 ? ' × ' + W.pellets : ''} · Magazine ${magSize(w)}. Select to equip.`, act: () => { setWeapon(w); } }); }
+        for (const w of WORDER) if (ownsWeapon(w)) { const W = WEAPONS[w]; r.push({ label: W.name, icon: w === 'knife' ? '🔪' : (ITEMS[w] || {}).icon || '🔫', right: (G.weapon === w ? '● ' : '') + (W.ammo ? `${G.mag[w]} / ${G.inv[W.ammo] || 0}` : '') + (WEAR[w] ? `  <span style="color:${cond(w) > 50 ? '#8a8272' : cond(w) > 25 ? '#e0b040' : '#e55'}">⚒ ${Math.round(cond(w))}%</span>` : ''), desc: w === 'knife' ? 'Always at hand, and never wears out. Smashes jars and crates; double damage on staggered foes.' : w === 'axe' ? `Damage ${Math.round(W.dmg * dmgMul(w))}. Slow, heavy swings that take limbs off. Select to equip.` : `Damage ${Math.round(W.dmg * dmgMul(w))}${W.pellets > 1 ? ' × ' + W.pellets : ''} · Magazine ${magSize(w)} · Condition ${Math.round(cond(w))}%${cond(w) <= 0 ? ' (broken)' : cond(w) <= 25 ? ' (badly worn: weaker, may jam)' : ''}. Select to equip.`, act: () => { setWeapon(w); } }); }
         r.push({ sep: 'SUPPLIES' });
         const sup = Object.keys(G.inv).filter((k) => !ITEMS[k].key && !ITEMS[k].sell);
-        for (const k of sup) { const it = ITEMS[k]; r.push({ label: it.name, icon: it.icon, right: '×' + G.inv[k], desc: it.desc, act: it.use === 'heal' ? () => heal(k) : it.use === 'adren' ? () => { if (G.adrenT > 0) return; take('adrenaline'); G.adrenT = 30; audio.play('heal'); log('💉 Adrenaline: half damage for 30 seconds', '#e9a'); } : null }); }
+        for (const k of sup) { const it = ITEMS[k]; r.push({ label: it.name, icon: it.icon, right: '×' + G.inv[k], desc: it.desc, act: it.use === 'repair' ? () => useRepairKit() : it.use === 'heal' ? () => heal(k) : it.use === 'adren' ? () => { if (G.adrenT > 0) return; take('adrenaline'); G.adrenT = 30; audio.play('heal'); log('💉 Adrenaline: half damage for 30 seconds', '#e9a'); } : null }); }
         const tr = Object.keys(G.inv).filter((k) => ITEMS[k].sell);
         if (tr.length) { r.push({ sep: 'TREASURE' }); for (const k of tr) r.push({ label: ITEMS[k].name, icon: ITEMS[k].icon, right: '×' + G.inv[k], desc: ITEMS[k].desc + ` (worth 👑 ${ITEMS[k].sell})` }); }
         if (!sup.length && !tr.length) r.push({ label: 'Nothing yet.', off: true });
@@ -1455,7 +1599,7 @@ function invMenu() {
         const ok = Object.entries(c.need).every(([k, n]) => has(k, n));
         return { label: `${ITEMS[c.out].name}${c.n > 1 ? ' ×' + c.n : ''}`, icon: ITEMS[c.out].icon, right: Object.entries(c.need).map(([k, n]) => `${ITEMS[k].icon}${G.inv[k] || 0}/${n}`).join('  '), off: !ok, desc: 'Needs: ' + Object.entries(c.need).map(([k, n]) => `${n} × ${ITEMS[k].name}`).join(', '), act: () => { for (const [k, n] of Object.entries(c.need)) take(k, n); add(c.out, c.n); audio.play('pickup'); log(`Crafted ${ITEMS[c.out].name}${c.n > 1 ? ' ×' + c.n : ''}`, '#fff'); } };
       });
-      const keys = Object.keys(G.inv).filter((k) => ITEMS[k].key && !['shotgun', 'magnum'].includes(k));
+      const keys = Object.keys(G.inv).filter((k) => ITEMS[k].key && !WEAPONS[k]);
       return keys.length ? keys.map((k) => ({ label: ITEMS[k].name, icon: ITEMS[k].icon, desc: ITEMS[k].desc })) : [{ label: 'No key items.', off: true }];
     },
   };
@@ -1463,17 +1607,23 @@ function invMenu() {
 }
 function shopMenu(tab) {
   const m = {
-    title: 'Old Mags\' Cart', right: () => `👑 ${G.crowns}`, tabs: ['BUY', 'UPGRADE', 'SELL'], tab, back: () => resume(),
+    title: 'Old Mags\' Cart', right: () => `👑 ${G.crowns}`, tabs: ['BUY', 'UPGRADE', 'SELL', 'REPAIR'], tab, back: () => resume(),
     rows: () => {
       if (m.tab === 0) return SHOP.filter((s) => !s.up && (!s.req || has(s.req)) && !(s.once && has(s.id))).map((s) => ({
         label: `${ITEMS[s.id].name}${s.n > 1 ? ' ×' + s.n : ''}`, icon: ITEMS[s.id].icon, right: `👑 ${s.price}`, off: G.crowns < s.price,
         desc: s.weapon ? WDESC[s.id] : ITEMS[s.id].desc + (G.inv[s.id] ? ` (You have ${G.inv[s.id]}.)` : ''),
-        act: () => { G.crowns -= s.price; add(s.id, s.n); audio.play('coin'); if (s.weapon) { const W = WEAPONS[s.id]; G.mag[s.id] = magSize(s.id); add(W.ammo, { magnum: 3, smg: 30, rifle: 5, launcher: 2 }[s.id]); setWeapon(s.id); sub('Old Mags', { magnum: 'Mind the kick on that. It\'ll take your arm off.', smg: 'Rattles like a bag of teeth. Short bursts, love.', rifle: 'Belonged to the last hunter up here. He won\'t be needing it.', launcher: 'Don\'t point that at my cart. Don\'t point it at anything you love.' }[s.id], 'mags'); } },
+        act: () => { G.crowns -= s.price; add(s.id, s.n); audio.play('coin'); if (s.weapon) { gainWeapon(s.id); sub('Old Mags', { crossbow: 'Quiet as snowfall, that one. Pick up your bolts, they don\'t grow on trees.', carbine: 'Off a gate warden. He won\'t mind. He\'s one of them now.', firebrand: 'Point the hot end away from your cape, love.', magnum: 'Mind the kick on that. It\'ll take your arm off.', smg: 'Rattles like a bag of teeth. Short bursts, love.', rifle: 'Belonged to the last hunter up here. He won\'t be needing it.', launcher: 'Don\'t point that at my cart. Don\'t point it at anything you love.' }[s.id], 'mags'); } },
       }));
       if (m.tab === 1) return SHOP.filter((s) => s.up && (!s.req || has(s.req))).map((s) => {
         const lvl = G.up[s.up] || 0, price = s.price * (lvl + 1), max = lvl >= s.max;
         return { label: s.name, right: max ? 'MAX' : `👑 ${price}`, off: max || G.crowns < price, desc: `Level ${lvl} of ${s.max}.`, act: () => { G.crowns -= price; G.up[s.up] = lvl + 1; if (s.up === 'vest') { P.maxHp += 25; P.hp += 25; } audio.play('solve'); } };
       });
+      if (m.tab === 3) {
+        const worn = wornWeapons(); if (!worn.length) return [{ label: 'Your weapons are in fine shape.', off: true }];
+        const fix = (ws) => { for (const w of ws) { G.crowns -= repairPrice(w); G.cond[w] = 100; } audio.play('repair'); log('Good as new', '#9c9'); }, all = worn.reduce((a, w) => a + repairPrice(w), 0);
+        return [...(worn.length > 1 ? [{ label: 'Repair everything', icon: '⚒️', right: `👑 ${all}`, off: G.crowns < all, act: () => fix(worn) }] : []),
+          ...worn.map((w) => ({ label: WEAPONS[w].name, icon: (ITEMS[w] || {}).icon || '🔫', right: `${Math.round(cond(w))}%  👑 ${repairPrice(w)}`, off: G.crowns < repairPrice(w), desc: 'Back to full condition. You can also craft a Repair Kit from 3 Metal Scrap and mend it yourself.', act: () => fix([w]) }))];
+      }
       const tr = Object.keys(G.inv).filter((k) => ITEMS[k].sell);
       return tr.length ? tr.map((k) => ({ label: ITEMS[k].name, icon: ITEMS[k].icon, right: `👑 ${ITEMS[k].sell}  ×${G.inv[k]}`, desc: ITEMS[k].desc, act: () => { take(k); G.crowns += ITEMS[k].sell; audio.play('coin'); } })) : [{ label: 'Nothing to sell. Treasure glints in dark corners.', off: true }];
     },
@@ -1522,14 +1672,15 @@ function drawMap() {
 }
 
 // ---------------------------------------------------------------- start / save / load
+const NOMAG = Object.fromEntries(WORDER.map((w) => [w, 0]));
 function freshState(diff) {
   G.diff = diff; G.flags = {}; G.inv = { pAmmo: 20, tonic: 1 }; G.up = {}; G.crowns = 0; G.stats = { kills: 0, shots: 0, hits: 0, time: 0, deaths: 0, heads: 0 };
-  G.mag = { pistol: 10, shotgun: 0, magnum: 0, smg: 0, rifle: 0, launcher: 0 }; G.weapon = 'pistol';
+  G.mag = { ...NOMAG, pistol: 10 }; G.cond = {}; G.weapon = 'pistol'; G.flags.jarSeed = 1 + Math.floor(Math.random() * 1e6); G.flags.jars = [];
   P.hp = P.maxHp = 100; P.pos.set(L.start.x, ground(L.start.x, L.start.z), L.start.z); P.yaw = PI; P.model = PI; P.pitch = -0.08;
 }
 function save() {
   if (P.dead) return;
-  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
+  const sv = { v: VERSION, diff: G.diff, flags: { ...G.flags, siege: false, baronFight: false, queenFight: false }, inv: G.inv, up: G.up, crowns: G.crowns, stats: G.stats, mag: G.mag, cond: G.cond, weapon: G.weapon, hp: P.hp, maxHp: P.maxHp, pos: [P.pos.x, P.pos.z], yaw: P.yaw };
   // never save inside a fight: put Wally back at the arena door
   if (G.flags.baronFight && !G.flags.baronDead) sv.pos = [L.manorGate.x, L.manorGate.z + 4];
   if (G.flags.queenFight && !G.flags.queenDead) sv.pos = [0, L.spireGateZ + 4];
@@ -1543,12 +1694,12 @@ function clearActors() {
   for (const o of G.orbs) scene.remove(o.s); G.orbs.length = 0;
   G.parts.length = 0; writeParticles(); if (input.touch) input.touch.setAim(false);
   for (const g of G.gibs || []) dropGib(g); G.gibs = []; G.bleeds = []; for (const n of G.nades || []) scene.remove(n.m); G.nades = []; G.adrenT = 0;
-  if (G.prints) { for (const d of G.prints) { scene.remove(d.m); d.m.material.dispose(); } G.prints.length = 0; }
+  for (const k in MARKS) { MARKS[k].list.length = 0; MARKS[k].next = 0; MARKS[k].m.count = 0; }
   G.boss = null; G.siegeT = 0; $('timer').classList.add('hidden');
 }
 function loadState(sv) {
   clearActors();
-  G.diff = sv.diff; G.flags = { ...sv.flags }; G.inv = { ...sv.inv }; G.up = { ...(sv.up || {}) }; G.crowns = sv.crowns; G.stats = { ...sv.stats }; G.mag = { pistol: 0, shotgun: 0, magnum: 0, smg: 0, rifle: 0, launcher: 0, ...sv.mag };
+  G.diff = sv.diff; G.flags = { ...sv.flags }; G.inv = { ...sv.inv }; G.up = { ...(sv.up || {}) }; G.crowns = sv.crowns; G.stats = { ...sv.stats }; G.mag = { ...NOMAG, ...sv.mag }; G.cond = { ...(sv.cond || {}) }; G.flags.jarSeed = G.flags.jarSeed || 7; G.flags.jars = [...(G.flags.jars || [])];
   P.maxHp = sv.maxHp || 100; P.hp = Math.max(sv.hp, P.maxHp * 0.6); P.pos.set(sv.pos[0], ground(sv.pos[0], sv.pos[1]), sv.pos[1]); P.yaw = P.model = sv.yaw; P.pitch = -0.08;
   P.dead = false; wally.dead = 0; wally.hips.position.y = 0.95; P.vel.set(0, 0, 0); P.inv = 1;
   G.weapon = null; setWeapon(ownsWeapon(sv.weapon) ? sv.weapon : 'pistol');
@@ -1605,9 +1756,28 @@ function countFps(dtReal) {
   if (fpsT >= 0.5) { const f = Math.round(fpsN / fpsT); fpsEl.textContent = f + ' FPS'; fpsEl.className = f >= 50 ? 'good' : f >= 30 ? 'ok' : 'bad'; fpsN = 0; fpsT = 0; }
   fpsEl.style.display = S.fps ? 'block' : 'none';
 }
+// With Resolution on Auto: when frames take too long, draw fewer pixels; when they have been quick for a
+// while, go back up. If fewer pixels didn't help (a browser or battery saver holding the rate down), undo it.
+function steadyRes(dtReal) {
+  const A = autoRes;
+  if (S.res || G.fixedDt || G.manual || !['play', 'title'].includes(G.mode) || document.hidden || dtReal > 0.25) { A.n = A.t = 0; return; }
+  A.n++; A.t += dtReal; if (A.t < 0.75) return;
+  const ms = A.t / A.n * 1000; A.n = A.t = 0;
+  if (A.hold > 0) { A.hold--; return; }
+  const set = (k) => { A.k = k; onResize(); };
+  if (ms > 19.5) {
+    A.good = 0;
+    if (A.prev && ms > A.prev * 0.94) A.tries++; else A.tries = 0;
+    if (A.tries >= 2) { A.tries = 0; A.prev = 0; A.hold = 60; set(1); return; }
+    if (A.k > 0.56) { A.prev = ms; set(Math.max(0.55, A.k * (ms > 30 ? 0.78 : 0.88))); }
+  } else {
+    A.prev = 0; A.tries = 0;
+    if (++A.good >= 10 && A.k < 1) { A.good = 0; set(Math.min(1, A.k * 1.1)); }
+  }
+}
 function loop(now) {
   requestAnimationFrame(loop);
-  countFps(Math.min(1, (now - last) / 1000));
+  countFps(Math.min(1, (now - last) / 1000)); steadyRes((now - last) / 1000);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   // one bad frame must never freeze the controls: always finish the frame's input
   if (G.fixedDt) dt = G.fixedDt; // automated tests only
@@ -1628,7 +1798,7 @@ function tick(dt) {
     wally.update(dt, { speed: 0, pitch: 0 }); wally.root.rotation.y = t + 0.6;
     flashlight.intensity = 0; beam.visible = false;
     const wp = wally.root.position; fill.position.set(cx, wp.y + 2.4, cz); fill.intensity = 6;
-    titleSpot.intensity = 40; titleSpot.position.set(wp.x + Math.sin(t + 0.9) * 3, wp.y + 3.4, wp.z + Math.cos(t + 0.9) * 3); titleSpot.target.position.set(wp.x, wp.y + 1.2, wp.z);
+    titleSpot.intensity = 40; titleSpot.distance = 14; titleSpot.angle = 0.5; titleSpot.decay = 1.2; titleSpot.position.set(wp.x + Math.sin(t + 0.9) * 3, wp.y + 3.4, wp.z + Math.cos(t + 0.9) * 3); titleSpot.target.position.set(wp.x, wp.y + 1.2, wp.z);
     world.followShadow(wally.root.position);
     audio.update(dt, 0, 0, { x: cx, z: cz, yaw: 0 }, 1);
   } else if (G.mode === 'play') {
@@ -1659,7 +1829,12 @@ function tick(dt) {
   G.fade = Math.max(0, (G.fade || 0) - dt * 0.7);
   G.hurtFx = Math.max(0, G.hurtFx - dt * 1.5); G.flash = Math.max(0, G.flash - dt * 1.2);
   if (G.cine) G.cine(camera, G.t, dt); // a scripted camera (trailer recording)
-  world.update(dt, G.t, camera.position, renderer.getPixelRatio());
+  world.update(dt, G.t, camera.position, renderer.getPixelRatio(), G.mode === 'title' ? wally.root.position : P.pos);
+  // The two shadow maps take turns, one a frame: each is still redrawn 30 times a second at 60 fps.
+  const odd = (G.frame = (G.frame || 0) + 1) & 1, first = G.frame < 4;
+  world.moon.shadow.autoUpdate = flashlight.shadow.autoUpdate = false;
+  if (odd || first) world.moon.shadow.needsUpdate = true;
+  if (first || !odd && flashlight.intensity > 0) flashlight.shadow.needsUpdate = true;
   post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0, focus: G.focus || 12, frost: G.mode === 'title' ? 0.45 : 0.6 });
 }
 // what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
@@ -1697,7 +1872,9 @@ function simulate(dt) {
     const dist = e.pos.distanceTo(P.pos);
     if (e.gone || (e.dead && e.dead > 10 && !e.boss) || (e.dead && e.dead > 20)) { scene.remove(e.root); disposeEnemy(e); G.enemies.splice(i, 1); continue; }
     if (e.flee && !e.dead) { e.yaw = Math.atan2(e.pos.x - P.pos.x, e.pos.z - P.pos.z); e.move(dt, 4, Gx); e.animate(dt, 4, 'walk'); continue; }
+    e.root.visible = dist < 85 || e.boss;
     if (dist > 70 && !e.boss) continue;
+    const sh = dist < 26 || e.boss; if (e.sh !== sh) { e.sh = sh; e.root.traverse((o) => { if (o.isMesh) { if (o.userData.cs == null) o.userData.cs = o.castShadow; o.castShadow = sh && o.userData.cs; } }); }
     e.update(dt, Gx);
     if (!e.dead && e.alert && dist < 25) tension += e.boss ? 1 : 0.3;
   }
@@ -1715,6 +1892,7 @@ function simulate(dt) {
   }
   // Pip looks around in the cage; Mags watches Wally
   const pip = world.dyn.pip; pip.rotation.y = Math.atan2(P.pos.x - pip.position.x, P.pos.z - pip.position.z) + Math.sin(G.t) * 0.2; pip.position.y = ground(pip.position.x, pip.position.z) + Math.abs(Math.sin(G.t * 3)) * (G.flags.queenDead ? 0.15 : 0.02);
+  mags.userData.lamp.base = mags.visible ? 8 : 0;
   if (mags.visible) mags.rotation.y = turn(mags.rotation.y, Math.atan2(P.pos.x - mags.position.x, P.pos.z - mags.position.z), dt * 2);
   const bossOn = G.boss && !G.boss.dead ? 1 : G.flags.siege ? 0.7 : 0;
   audio.update(dt, Math.min(1, tension), bossOn, { x: P.pos.x, z: P.pos.z, yaw: P.yaw }, P.hp / P.maxHp);
@@ -1724,13 +1902,14 @@ function simulate(dt) {
 
 // ---------------------------------------------------------------- misc
 function onResize() {
+  if (S.res) autoRes.k = 1;
   const w = innerWidth, h = innerHeight; if (renderer.getPixelRatio() !== pixelRatio()) renderer.setPixelRatio(pixelRatio()); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
   if (post) post.setSize(w, h, renderer.getPixelRatio());
 }
-addEventListener('resize', onResize);
+addEventListener('resize', () => { HUD.cw = 0; onResize(); });
 input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = on ? `${glyph('A', 'Enter')} Select · Controller connected` : 'Mouse, keyboard or Xbox controller'; if (on && G.mode !== 'title') log('🎮 Controller connected', '#fff'); else if (!on && G.mode === 'play') { G.mode = 'pause'; openMenu(pauseMenu()); } };
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, input, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, input, breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && G.interact.use(), tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });

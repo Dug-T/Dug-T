@@ -81,7 +81,7 @@ export class Input {
       quickTurn: this.was('k:KeyC', 'p:B') && !aim,
       heal: this.was('k:KeyH', 'p:LB') || (T && T.tap.heal),
       nextW: this.was('m:wd', 'p:RB', 'p:RIGHT') || (T && T.tap.weapon), prevW: this.was('m:wu', 'p:LEFT'),
-      w1: this.was('k:Digit1'), w2: this.was('k:Digit2'), w3: this.was('k:Digit3'), w4: this.was('k:Digit4'), w5: this.was('k:Digit5'), w6: this.was('k:Digit6'), w7: this.was('k:Digit7'),
+      w1: this.was('k:Digit1'), w2: this.was('k:Digit2'), w3: this.was('k:Digit3'), w4: this.was('k:Digit4'), w5: this.was('k:Digit5'), w6: this.was('k:Digit6'), w7: this.was('k:Digit7'), w8: this.was('k:Digit8'), w9: this.was('k:Digit9'), w0: this.was('k:Digit0'),
       light: this.was('k:KeyL', 'p:R3'), crouch: this.was('k:ControlLeft', 'p:DOWN'),
       inv: this.was('k:Tab', 'k:KeyI', 'p:VIEW') || (T && T.tap.inv), map: this.was('k:KeyM', 'p:UP') || (T && T.tap.map), pause: this.was('k:Escape', 'k:KeyP', 'p:MENU') || (T && T.tap.pause),
       jump: this.was('k:Space'),

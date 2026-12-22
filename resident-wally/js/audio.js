@@ -1,15 +1,31 @@
 // All sound is synthesised live with Web Audio: wind, a dread drone that swells in fights, boss drums,
 // gunshots with a reverb tail, snow footsteps, growls, bells, chimes and Wally's heartbeat.
+// Picks one of the device's English voices: a favourite by name, else British, else any English one. Goes by
+// the voice's language code, never its name ("UK" would also match uk-UA, Ukrainian).
+const MEN = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft Ryan', 'Microsoft David', 'Arthur', 'Aaron', 'Gordon', 'Ralph', 'Fred'];
+const WOMEN = ['Google UK English Female', 'Microsoft Hazel', 'Microsoft Susan', 'Microsoft Sonia', 'Kate', 'Serena', 'Martha', 'Moira', 'Fiona', 'Karen', 'Samantha', 'Microsoft Zira'];
+const NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox/;
+export function englishVoice(names) {
+  const vs = speechSynthesis.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang) && !NOVELTY.test(v.name));
+  for (const n of names) { const v = vs.find((v) => v.name.includes(n)); if (v) return v; }
+  return vs.find((v) => /^en[-_]GB/i.test(v.lang)) || vs[0] || null;
+}
+
 export class Audio {
   constructor() { this.ctx = null; this.vol = { master: 0.9, music: 0.7, sfx: 1 }; this.tension = 0; this.boss = 0; this.listener = { x: 0, z: 0, yaw: 0 }; }
   start() {
     // iPhones mute web audio with the silent switch unless the page says it plays media
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
-    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume(); return; }
+    if (this.ctx) { this.wake(true); return; }
+    this.build();
+  }
+  build() {
+    this.timers = []; this.stall = 0; this.bad = 0; this.at = -1;
     const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = C.createGain(); this.master.gain.value = this.vol.master;
     const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
     this.master.connect(comp); comp.connect(C.destination);
+    this.probe = C.createAnalyser(); this.probe.fftSize = 32; this.probeBuf = new Float32Array(32); comp.connect(this.probe);
     this.sfxBus = C.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.master);
     this.musicBus = C.createGain(); this.musicBus.gain.value = this.vol.music; this.musicBus.connect(this.master);
     // reverb from a decaying noise impulse: an outdoor, snowy valley
@@ -18,6 +34,29 @@ export class Audio {
     this.noiseBuf = this.makeNoise(2);
     this.ambient(); this.music();
   }
+  // Phones and browsers can cut a page's sound at any moment (a call, a spoken line, headphones, another
+  // app) and don't always give it back. Every press comes here, and so does the check below.
+  wake(pressed) {
+    const C = this.ctx; if (!C || this.hold || document.hidden) return;
+    if (C.state === 'closed' || (pressed && this.stall >= 3)) { this.rebuild(); return; }
+    if (C.state !== 'running') C.resume().catch(() => {});
+  }
+  rebuild() {
+    const old = this.ctx; for (const t of this.timers) { clearInterval(t); clearTimeout(t); }
+    try { if (old.state !== 'closed') old.close().catch(() => {}); } catch (e) {}
+    this.build(); if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+  // once a second: is the sound still running, its clock still moving, and its output still real numbers?
+  check() {
+    const C = this.ctx; if (!C || this.hold || document.hidden) { this.stall = 0; return; }
+    if (C.state === 'running' && C.currentTime !== this.at) this.stall = 0; else { this.stall++; this.wake(false); }
+    this.at = C.currentTime;
+    this.probe.getFloatTimeDomainData(this.probeBuf);
+    // one broken number would silence the reverb and compressor for good: start them afresh
+    if (!Number.isFinite(this.probeBuf[0] + this.probeBuf[31])) { if (++this.bad >= 2) this.rebuild(); } else this.bad = 0;
+  }
+  // the trailer has its own sound: the game stays quiet until it closes
+  pause(on) { this.hold = on; if (!this.ctx) return; if (on) this.ctx.suspend().catch(() => {}); else this.wake(true); }
   setVol(k, v) { this.vol[k] = v; if (!this.ctx) return; if (k === 'master') this.master.gain.value = v; if (k === 'music') this.musicBus.gain.value = v; if (k === 'sfx') this.sfxBus.gain.value = v; }
   impulse(sec, decay) { const C = this.ctx, n = C.sampleRate * sec, b = C.createBuffer(2, n, C.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); } return b; }
   makeNoise(sec) { const C = this.ctx, n = C.sampleRate * sec, b = C.createBuffer(1, n, C.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = w * 0.6 + last * 3; } return b; }
@@ -38,6 +77,7 @@ export class Audio {
   play(name, pos, kind) {
     if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime;
+    if (C.state !== 'running') return; // or everything played meanwhile would sound at once when it comes back
     const out = this.place(pos, name === 'bell' ? 160 : name === 'roar' ? 70 : 45); if (!out) return;
     const osc = (type, f, dur, vol, f2, delay = 0) => { const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + delay); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + delay + dur); this.env(g, t + delay, 0.005, vol, dur); o.connect(g); g.connect(out); o.start(t + delay); o.stop(t + delay + dur + 0.05); return o; };
     const nz = (dur, vol, type, f, q = 1, f2, delay = 0) => { const s = this.noise(dur, delay), fl = C.createBiquadFilter(), g = C.createGain(); fl.type = type; fl.frequency.setValueAtTime(f, t + delay); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + delay + dur); fl.Q.value = q; this.env(g, t + delay, 0.004, vol, dur); s.connect(fl); fl.connect(g); g.connect(out); return s; };
@@ -76,6 +116,13 @@ export class Audio {
       case 'rifle': nz(0.9, 1.9, 'lowpass', 6000, 0.5, 200); osc('sine', 110, 0.3, 1.4, 30); nz(0.04, 1.0, 'highpass', 4000); osc('square', 2400, 0.02, 0.06, 1800, 0.5); osc('square', 1600, 0.03, 0.06, 1200, 0.62); break;
       case 'launch': osc('sine', 160, 0.2, 1.2, 50); nz(0.25, 0.9, 'lowpass', 1200, 0.6, 200); break;
       case 'blast': osc('sine', 70, 1.4, 1.8, 22); nz(1.6, 1.8, 'lowpass', 2500, 0.6, 80); nz(0.25, 1.2, 'bandpass', 900, 0.4); osc('square', 40, 0.3, 0.4, 25); break;
+      case 'jar': nz(0.09, 1.0, 'highpass', 2200, 0.8); nz(0.3, 0.6, 'bandpass', 3400, 1.5, 1500, 0.02); [2300, 3100, 1750, 2700].forEach((f, i) => osc('triangle', f * (0.9 + Math.random() * 0.2), 0.09, 0.14, f * 0.7, 0.03 + i * 0.045)); break;
+      case 'bolt': nz(0.06, 0.7, 'bandpass', 1500, 2); osc('triangle', 240, 0.12, 0.6, 90); nz(0.18, 0.25, 'highpass', 4000, 0.7, null, 0.03); break;
+      case 'carbine': nz(0.3, 1.2, 'lowpass', 6500, 0.6, 350); osc('sine', 140, 0.16, 1.0, 45); nz(0.03, 0.7, 'highpass', 4000); break;
+      case 'flame': nz(0.16, 0.5, 'bandpass', 700, 0.6, 350); nz(0.12, 0.18, 'highpass', 2500); break;
+      case 'jam': nz(0.03, 0.6, 'bandpass', 2400, 5); nz(0.04, 0.6, 'bandpass', 1500, 5, null, 0.09); break;
+      case 'repair': for (let i = 0; i < 4; i++) { osc('triangle', 1900 + i * 130, 0.12, 0.16, 1500, i * 0.14); nz(0.03, 0.35, 'bandpass', 2600, 5, null, i * 0.14); } break;
+      case 'chop': nz(0.14, 0.7, 'lowpass', 2200, 0.8, 300); osc('sine', 120, 0.14, 0.7, 50); break;
       case 'boom': osc('sine', 80, 0.8, 1, 30); nz(0.8, 0.8, 'lowpass', 1500, 0.8, 100); break;
       case 'type': nz(0.03, 0.4, 'bandpass', 3000, 3); break;
     }
@@ -90,7 +137,7 @@ export class Audio {
     s.connect(f); f.connect(g); g.connect(this.master); s.start();
     this.windGain = g;
     const howl = () => {
-      if (this.ctx.state === 'running' && Math.random() < 0.6) {
+      if (C.state === 'running' && Math.random() < 0.6) {
         const t = C.currentTime, o = C.createOscillator(), og = C.createGain(), pan = C.createStereoPanner ? C.createStereoPanner() : C.createGain();
         if (pan.pan) pan.pan.value = Math.random() * 2 - 1;
         const base = 300 + Math.random() * 150; o.type = 'sawtooth';
@@ -99,9 +146,9 @@ export class Audio {
         og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime(0.035, t + 0.6); og.gain.linearRampToValueAtTime(0.0001, t + 3.3);
         o.connect(lp); lp.connect(og); og.connect(pan); pan.connect(this.verb); pan.connect(this.master); o.start(t); o.stop(t + 3.4);
       }
-      setTimeout(howl, 18000 + Math.random() * 25000);
+      this.timers[0] = setTimeout(howl, 18000 + Math.random() * 25000);
     };
-    setTimeout(howl, 9000);
+    this.timers[0] = setTimeout(howl, 9000);
   }
   // layered score: drone always, tension strings in fights, drums for bosses
   music() {
@@ -128,7 +175,7 @@ export class Audio {
         next += 60 / 132 / 4; beat++;
       }
     };
-    setInterval(tick, 80);
+    this.timers[1] = setInterval(tick, 80);
   }
   update(dt, tension, boss, listener, hp) {
     if (!this.ctx) return;
@@ -155,12 +202,9 @@ export class Audio {
     try {
       if (!window.speechSynthesis) return;
       // no cancel() first: in Chrome a speak() straight after cancel() can be dropped silently
-      const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-      // deep male voices first, where the device has them
-      const pick = ['Daniel', 'Google UK English Male', 'Microsoft George', 'Microsoft David', 'Ralph', 'Fred', 'Arthur', 'Aaron', 'Gordon', 'Male'];
-      let voice = null; for (const name of pick) { voice = vs.find((v) => v.name.includes(name)); if (voice) break; }
+      const voice = englishVoice(MEN); // deep male voices first, where the device has them
       for (const [w, rate] of [['Resident...', 0.62], ['Wally.', 0.5]]) {
-        const u = new SpeechSynthesisUtterance(w); u.lang = voice ? voice.lang : 'en-GB'; u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
+        const u = new SpeechSynthesisUtterance(w); u.lang = voice ? voice.lang.replace('_', '-') : 'en-GB'; u.pitch = 0.05; u.rate = rate; u.volume = Math.min(1, this.vol.master * 1.1);
         if (voice) u.voice = voice;
         speechSynthesis.speak(u);
       }
@@ -195,8 +239,10 @@ export class Audio {
       else if (who === 'queen') { u.pitch = 0.3; u.rate = 0.8; }
       else if (who === 'wally') { u.pitch = 1.0; u.rate = 1.05; }
       else if (who === 'pip') { u.pitch = 1.8; u.rate = 1.1; }
-      const vs = speechSynthesis.getVoices().filter((v) => /en[-_]GB|en-gb|Scot|UK/i.test(v.lang + v.name));
-      if (vs.length) u.voice = vs[who === 'queen' || who === 'mags' ? 0 : vs.length - 1];
+      // always English, whatever language the device is set to
+      const voice = englishVoice(who === 'queen' || who === 'mags' ? WOMEN : MEN);
+      if (!voice && speechSynthesis.getVoices().length) return; // no English voice here: the subtitles carry the line
+      u.lang = voice ? voice.lang.replace('_', '-') : 'en-GB'; if (voice) u.voice = voice;
       speechSynthesis.speak(u);
     } catch (e) {}
   }
