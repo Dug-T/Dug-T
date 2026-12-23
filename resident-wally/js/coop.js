@@ -76,13 +76,13 @@ export function makeCoop(C) {
   }
 
   // ----- creatures, as the host tells them -----
-  const desc = (e) => ({ id: e.id, k: TYPE_LIST.indexOf(e.type), n: e.name, s: n2(e.root.scale.x), t: e.tint == null ? undefined : e.tint, b: e.boss ? 1 : 0, g: e.canGore ? 1 : 0, r: e.radius, m: Math.round(e.maxHp), hr: e.T.headR, br: e.T.bodyR, x: n2(e.pos.x), z: n2(e.pos.z), y: n2(e.pos.y), l: Object.keys(e.lost) });
+  const desc = (e) => ({ id: e.id, k: TYPE_LIST.indexOf(e.type), n: e.name, s: n2(e.root.scale.x), t: e.tint == null ? undefined : e.tint, b: e.boss ? 1 : 0, g: e.canGore ? 1 : 0, r: e.radius, m: Math.round(e.maxHp), hr: e.T.headR, br: e.T.bodyR, x: n2(e.pos.x), z: n2(e.pos.z), y: n2(e.pos.y), l: Object.keys(e.lost), q: e.keg ? 1 : undefined });
   // 0 asleep, 1 walking, 2 striking, 3 leaping, 4 reeling, 5 dead
-  const beast = (e) => [e.id, n2(e.pos.x), n2(e.pos.y), n2(e.pos.z), n2(e.yaw), n2(Math.max(0, e.hp / e.maxHp)), e.dead ? 5 : e.down > 0 ? 6 : e.stagger > 0 ? 4 : e.state === 'sleep' ? 0 : e.atk > 0 ? 2 : e.leap > 0 ? 3 : 1, e.type === 'queen' ? n2(e.atk > 0 ? e.atk : -e.special) : n2(e.atk), e.alert ? 1 : 0];
+  const beast = (e) => [e.id, n2(e.pos.x), n2(e.pos.y), n2(e.pos.z), n2(e.yaw), n2(Math.max(0, e.hp / e.maxHp)), e.dead ? 5 : e.down > 0 ? 6 : e.stagger > 0 ? 4 : e.state === 'sleep' ? 0 : e.atk > 0 ? 2 : e.leap > 0 ? 3 : 1, e.type === 'queen' ? n2(e.atk > 0 ? e.atk : -e.special) : e.type === 'grinder' ? e.st * 10 + n2(Math.min(9.9, e.sT)) : n2(e.atk), e.alert ? 1 : 0];
   function puppet(d) {
     if (!d || G.enemies.some((e) => e.id === d.id)) return; const type = TYPE_LIST[d.k]; if (!type) return;
     const e = new Enemy(type, C.q, {}); e.id = d.id; e.name = d.n || e.name; e.pos.set(num(d.x), num(d.y), num(d.z)); if (d.s) e.root.scale.setScalar(num(d.s, 0.1, 5)); if (d.t != null) C.tint(e, num(d.t, 0, 0xffffff));
-    e.boss = !!d.b; if (type === 'matron') e.expose(e.boss); e.canGore = !!d.g; e.radius = num(d.r, 0.1, 5); e.maxHp = num(d.m, 1, 1e6); e.hp = e.maxHp; e.T = { ...e.T, headR: num(d.hr, 0.05, 3), bodyR: num(d.br, 0.05, 3) }; e.net = null;
+    if (d.q) e.addKeg(); e.boss = !!d.b; if (type === 'matron') e.expose(e.boss); e.canGore = !!d.g; e.radius = num(d.r, 0.1, 5); e.maxHp = num(d.m, 1, 1e6); e.hp = e.maxHp; e.T = { ...e.T, headR: num(d.hr, 0.05, 3), bodyR: num(d.br, 0.05, 3) }; e.net = null;
     // a hit is only reported: the host works out what it did
     e.hit = (dmg, part, knock, x, z, info) => { if (e.dead) return 0; ask({ t: 'hit', e: e.id, d: n2(dmg), p: part, k: n2(knock), x: n2(x), z: n2(z), w: info && info.w, v: info && info.dir ? [n2(info.dir.x), n2(info.dir.y), n2(info.dir.z)] : undefined, f: info && info.f }); e.flash = 0.12; return dmg; };
     C.scene.add(e.root); G.enemies.push(e); for (const l of d.l || []) { const c = e.sever(l); if (c) c.piece.removeFromParent(); }
@@ -93,6 +93,7 @@ export function makeCoop(C) {
     const k = 1 - Math.exp(-dt * 12), ox = e.pos.x, oz = e.pos.z; e.pos.x += (n.x - ox) * k; e.pos.z += (n.z - oz) * k; e.pos.y += (n.y - e.pos.y) * k; e.yaw = turnTo(e.yaw, n.yaw, k); e.root.rotation.y = e.yaw;
     const v = Math.min(9, Math.hypot(e.pos.x - ox, e.pos.z - oz) / Math.max(dt, 0.001)); e.v = (e.v || 0) + (v - (e.v || 0)) * Math.min(1, dt * 8);
     if (e.type === 'queen') { e.atk = Math.max(0, n.a); e.special = Math.max(0, -n.a); e.queenAnim(dt); return; }
+    if (e.type === 'grinder') { const s = Math.max(0, Math.min(4, Math.floor(n.a / 10))); if (s !== e.st) { e.st = s; e.sT = n.a - s * 10; } else e.sT += dt; e.wormAnim(dt); return; }
     e.atk = n.a; if (n.m === 2) n.a = Math.max(0.01, n.a - dt); e.state = n.m === 0 ? 'sleep' : 'chase';
     e.animate(dt, e.v < 0.25 ? 0 : e.v, ['idle', 'walk', 'attack', 'leap', 'stagger', 'walk', 'down'][n.m] || 'walk');
   }

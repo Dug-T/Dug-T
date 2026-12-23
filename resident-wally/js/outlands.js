@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { mat, local, boxUV, ground } from './world.js';
 import { glowTexture, engravedTexture } from './textures.js';
+import { buildMine, mineJars } from './mine.js';
 import { S, buildBlackpine, blackpineJars, blackpinePad } from './blackpine.js';
 
 const PI = Math.PI;
@@ -168,6 +169,7 @@ export function buildVale(W) {
     const k = R();
     if (k < 0.3) W.crate(x, z, R() < 0.5 ? 'crate' : 'barrel'); else if (k < 0.7) rock(x, z, 0.5 + R() * 1.2, 1); else if (k < 0.8) W.cart(x, z, R() * 6); else W.stump(x, z);
   }
+  buildMine(W);
 }
 // places where a jar could stand
 export function valeJars(add, room) {
@@ -178,7 +180,7 @@ export function valeJars(add, room) {
   room({ x: V.farm.x - 6, z: V.farm.z + 5 }, PI, [[-4.9, 3.4], [4.9, 3.4], [-4.9, -3.3], [4.9, -3.3], [4.2, -3.4]]);
   for (const s of [-1, 1]) { add(V.quarry.x + 12, V.quarry.z + s * 4, null, true); add(V.den.x + s * 6, V.den.z + 3, null, true); add(V.chapelRuin.x + s * 2.2, V.chapelRuin.z - 3.2, null, true); }
   for (const g of V.gens) { add(g.x + 1.6, g.z + 0.4); add(g.x - 1.5, g.z - 0.5); }
-  blackpineJars(add, room);
+  blackpineJars(add, room); mineJars(room);
 }
 // the toll gate across the road out of the woods: a palisade with a sliding gate
 function tollGate(W) {

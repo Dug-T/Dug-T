@@ -3,6 +3,8 @@
 //  Howler    - hunched, furred wolf-things that sprint and pounce
 //  Brute     - a hooded giant with a mallet; slow, tough, hits like a cart
 //  Bone Baron- a towering skeletal noble guarding the manor; weak spot: his glowing heart
+//  Delver    - a blind, pale digger that hunts by sound: stand still or crouch and it loses you
+//  Grinder   - Old Grinder, a huge worm that swims through rock; weak spot: its throat
 //  Hollow Queen - the floating witch of the Spire, final boss, in three phases
 import * as THREE from 'three';
 import { standard, physical, gloss, LOW, setLow } from './mats.js';
@@ -110,6 +112,8 @@ export const TYPES = {
   baron: { hp: 1300, speed: 1.6, run: 5.0, dmg: 30, reach: 2.8, radius: 0.9, head: 3.6, chest: 2.4, headR: 0.32, bodyR: 0.7, crowns: [200, 200], aggro: 40, weak: 2.4 },
   matron: { hp: 1500, speed: 1.5, run: 2.7, dmg: 24, reach: 1.9, radius: 0.45, head: 2.3, chest: 1.7, headR: 0.2, bodyR: 0.4, crowns: [150, 150], aggro: 60, weak: 2.6 },
   queen: { hp: 2600, speed: 2.2, run: 4.0, dmg: 26, reach: 2.6, radius: 1.1, head: 4.2, chest: 3.0, headR: 0.4, bodyR: 0.9, crowns: [0, 0], aggro: 99, weak: 3.0 },
+  delver: { hp: 75, speed: 1.6, run: 5.4, dmg: 16, reach: 1.5, radius: 0.45, head: 1.1, chest: 0.9, headR: 0.19, bodyR: 0.36, crowns: [6, 14], aggro: 30 },
+  grinder: { hp: 2300, speed: 4, run: 6.5, dmg: 28, reach: 2.4, radius: 1, head: 4, chest: 2, headR: 0.7, bodyR: 0.75, crowns: [250, 250], aggro: 99, weak: 2 },
 };
 
 function buildHollowed(M, r) {
@@ -223,13 +227,42 @@ function buildMatron(M) {
   return h;
 }
 
+// a Delver: hairless, eyeless, all shoulders and claws
+function buildDelver(M) {
+  const X = M.delver || (M.delver = { skin: physical({ color: 0xa59a92, roughness: 0.45, sheen: 0.4, sheenColor: new THREE.Color(0xd0a0a0) }), pink: standard({ color: 0x8a4a48, roughness: 0.5 }), claw: standard({ color: 0x35302c, roughness: 0.4 }) });
+  const h = humanoid({ mats: M, hipY: 0.72, hipW: 0.12, leg: 0.72, limb: 0.06, chest: 0.23, torso: 0.4, head: 0.15, arm: 0.98, legMat: X.skin, skinMat: X.skin, bodyMat: X.skin, armMat: X.skin, headFwd: 0.2 });
+  const skull = mesh(new THREE.SphereGeometry(0.15, 16, 12), X.skin); skull.scale.set(0.95, 0.8, 1.25); h.head.add(skull);
+  const brow = mesh(new THREE.SphereGeometry(0.11, 12, 8), X.skin); brow.scale.set(1.2, 0.5, 0.8); brow.position.set(0, 0.05, 0.1); h.head.add(brow);
+  for (const s of [-1, 1]) { const pit = mesh(new THREE.SphereGeometry(0.028, 8, 6), X.pink, false); pit.scale.z = 0.4; pit.position.set(s * 0.06, 0.015, 0.165); h.head.add(pit); const ear = mesh(new THREE.ConeGeometry(0.1, 0.3, 10, 1, true, 0.4, 4.4), X.pink); ear.position.set(s * 0.17, 0.09, -0.06); ear.rotation.set(-0.5, s * 0.6, -s * 1.0); h.head.add(ear); }
+  const maw = mesh(new THREE.TorusGeometry(0.055, 0.02, 8, 16), X.pink, false); maw.position.set(0, -0.045, 0.18); h.head.add(maw); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, t = mesh(new THREE.ConeGeometry(0.009, 0.045, 4), M.teeth, false); t.position.set(Math.cos(a) * 0.045, -0.045 + Math.sin(a) * 0.045, 0.195); t.rotation.set(1.2, 0, 0); h.head.add(t); }
+  for (let i = 0; i < 6; i++) { const k = mesh(new THREE.SphereGeometry(0.045, 8, 6), X.pink); k.scale.set(0.8, 1.2, 0.7); k.position.set(0, 0.06 + i * 0.09, -0.17); h.spine.add(k); }
+  for (const a of h.arms) for (let i = -1; i <= 1; i++) { const c = mesh(new THREE.ConeGeometry(0.026, 0.3, 6), X.claw); c.position.set(i * 0.045, -0.17, 0.05); c.rotation.x = Math.PI - 0.35; a.hand.add(c); }
+  h.hunch = 1.05; return h;
+}
+// Old Grinder: nine rings of hide that rise out of a mound of rubble, and a mouth made of mouths
+function buildGrinder(M) {
+  const X = M.grinder || (M.grinder = { hide: standard({ color: 0x4e4038, roughness: 0.75, normalMap: TEX.bark(128).normalMap, normalScale: new THREE.Vector2(2, 2) }), ridge: standard({ color: 0x2b2522, roughness: 0.6 }), gum: standard({ color: 0x6e1c1c, roughness: 0.35, side: THREE.DoubleSide }), rock: standard({ color: 0x5d544c, roughness: 1, flatShading: true }) });
+  const root = new THREE.Group(), body = new THREE.Group(), segs = []; root.add(body); let at = body;
+  const mound = new THREE.Group(); root.add(mound); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = 0.95 + (i % 3) * 0.3, b = mesh(new THREE.DodecahedronGeometry(0.26 + (i % 4) * 0.09, 0), X.rock); b.geometry.setIndex([...Array(b.geometry.attributes.position.count).keys()]); b.position.set(Math.cos(a) * r, 0.05, Math.sin(a) * r); b.rotation.set(i, i * 2, 0); mound.add(b); }
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group(); g.position.y = i ? 0.66 : -0.3; at.add(g); at = g; segs.push(g); const r = 0.86 - Math.abs(i - 3) * 0.045;
+    const s = mesh(new THREE.CylinderGeometry(r * 0.94, r, 0.78, 16), X.hide); s.position.y = 0.33; g.add(s); const t = mesh(new THREE.TorusGeometry(r * 0.99, 0.09, 6, 20), X.ridge); t.rotation.x = Math.PI / 2; t.position.y = 0.08; g.add(t);
+    for (let k = 0; k < 7; k++) { const a = (k + (i % 2) / 2) / 7 * TAU, c = mesh(new THREE.ConeGeometry(0.09, 0.42, 5), X.ridge); c.position.set(Math.cos(a) * r, 0.36, Math.sin(a) * r); c.rotation.set(Math.sin(a) * 1.9, 0, -Math.cos(a) * 1.9); g.add(c); }
+  }
+  const head = new THREE.Group(); head.position.y = 0.66; at.add(head); const lip = mesh(new THREE.TorusGeometry(0.62, 0.17, 10, 24), X.gum); lip.rotation.x = Math.PI / 2; lip.position.y = 0.12; head.add(lip); const gul = mesh(new THREE.CylinderGeometry(0.62, 0.25, 0.8, 18, 1, true), X.gum, false); gul.position.y = -0.24; head.add(gul);
+  for (let n = 0; n < 3; n++) for (let i = 0; i < 14 - n * 3; i++) { const a = i / (14 - n * 3) * TAU + n, r = 0.55 - n * 0.12, t = mesh(new THREE.ConeGeometry(0.05, 0.28, 5), M.teeth, false); t.position.set(Math.cos(a) * r, 0.16 - n * 0.2, Math.sin(a) * r); t.rotation.set(-Math.sin(a) * 0.9, 0, Math.cos(a) * 0.9); head.add(t); }
+  const jaws = [0, 1, 2, 3].map((i) => { const p = new THREE.Group(), a = i / 4 * TAU + 0.78; p.position.set(Math.cos(a) * 0.6, 0.1, Math.sin(a) * 0.6); p.rotation.y = -a; const g = new THREE.Group(); p.add(g); const j = mesh(new THREE.ConeGeometry(0.24, 1.05, 6), X.ridge); j.scale.z = 1.3; j.position.set(0, 0.5, 0); g.add(j); const e = mesh(new THREE.ConeGeometry(0.12, 0.8, 5), X.gum); e.position.set(-0.12, 0.4, 0); g.add(e); head.add(p); return g; });
+  const heart = mesh(new THREE.SphereGeometry(0.3, 16, 12), M.heart, false); heart.position.y = 0.12; head.add(heart); const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff5020, blending: THREE.AdditiveBlending, depthWrite: false })); hl.scale.setScalar(1.9); heart.add(hl);
+  root.scale.setScalar(1.15); return { root, body, hips: segs[0], spine: segs[4], head, arms: [], legs: [], segs, jaws, mound, heart, hipY: 0, hunch: 0 };
+}
+
 let nextId = 1;
 export class Enemy {
   constructor(type, q, opts = {}) {
     const M = mats(q), T = TYPES[type];
     this.id = nextId++; this.type = type; this.T = T;
     const r = Math.random;
-    this.rig = type === 'hollowed' ? buildHollowed(M, r) : type === 'howler' ? buildHowler(M) : type === 'brute' ? buildBrute(M) : type === 'baron' ? buildBaron(M) : type === 'matron' ? buildMatron(M) : buildQueen(M);
+    this.rig = type === 'hollowed' ? buildHollowed(M, r) : type === 'howler' ? buildHowler(M) : type === 'brute' ? buildBrute(M) : type === 'baron' ? buildBaron(M) : type === 'matron' ? buildMatron(M) : type === 'delver' ? buildDelver(M) : type === 'grinder' ? buildGrinder(M) : buildQueen(M);
     bake(this.rig.root, new Set([this.rig.jaw, this.rig.heart, this.rig.gown, this.rig.cloak].filter(Boolean)));
     this.root = this.rig.root; this.root.userData.enemy = this;
     this.pos = this.root.position;
@@ -241,14 +274,19 @@ export class Enemy {
     this.atk = 0; this.cool = 1 + Math.random(); this.stagger = 0; this.dead = 0; this.alert = !!opts.alert; this.home = opts.home || null;
     this.speedMul = 0.85 + Math.random() * 0.35; this.flash = 0; this.leap = 0; this.special = 0; this.phaseN = 1;
     this.sp = 0; this.jolt = 0; this.joltTo = 1; this.blows = 0; this.style = r(); this.radius = T.radius; this.boss = type === 'baron' || type === 'queen' || type === 'brute';
-    this.name = { hollowed: 'Hollowed', howler: 'Howler', brute: 'Mallet Brute', baron: 'The Bone Baron', matron: 'Matron Thorne', queen: 'The Hollow Queen' }[type];
+    this.name = { hollowed: 'Hollowed', howler: 'Howler', brute: 'Mallet Brute', baron: 'The Bone Baron', matron: 'Matron Thorne', queen: 'The Hollow Queen', delver: 'Delver', grinder: 'Old Grinder' }[type];
     if (opts.name) this.name = opts.name;
     // limbs that can be shot off (the ordinary creatures only; bosses stay in one piece)
-    this.canGore = type === 'hollowed' || type === 'howler';
+    this.canGore = type === 'hollowed' || type === 'howler' || type === 'delver'; if (type === 'grinder') { this.st = 0; this.sT = 1; }
     this.limbDmg = { armL: 0, armR: 0, legL: 0, legR: 0 }; this.lost = {};
   }
   // show the weak heart, for the last fight with the Matron
   expose(on) { if (this.rig.heart) this.rig.heart.visible = on; }
+  // a keg of blasting powder on the back: shot, it goes off (main.js `killed` sees to the bang)
+  addKeg() {
+    if (this.keg || this.type !== 'hollowed') return; const M = MATS, g = this.keg = new THREE.Group(); g.position.set(0, 0.24, -0.3); this.rig.spine.add(g); const red = M.keg || (M.keg = standard({ color: 0x9a2014, roughness: 0.6 }));
+    g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.46, 12), red)); for (const y of [-0.15, 0.15]) { const b = mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 12), M.iron); b.position.y = y; g.add(b); }
+  }
   // Cut a limb (armL/armR at the elbow, legL/legR at the knee) or the head off. The piece is left in
   // place for the caller to move into the world as a flying gib; an empty joint takes its place in
   // the skeleton, so the animation code carries on and blood can pour from the stump.
@@ -274,8 +312,10 @@ export class Enemy {
   hitSpheres(out) {
     // taken from the live skeleton, so crouching, leaping and hunched creatures are hit where they are
     const T = this.T, R = this.rig;
-    out.length = 0;
-    if (R.heart && R.heart.visible) { R.heart.getWorldPosition(V); out.push({ x: V.x, y: V.y, z: V.z, r: 0.14 * this.scale, part: 'weak' }); }
+    out.length = 0; if (this.type === 'grinder' && this.st < 2) return out; // under the floor
+    if (this.keg) { this.keg.getWorldPosition(V); out.push({ x: V.x, y: V.y, z: V.z, r: 0.2, part: 'keg' }); }
+    if (R.heart && R.heart.visible) { R.heart.getWorldPosition(V); out.push({ x: V.x, y: V.y, z: V.z, r: (R.segs ? 0.36 : 0.14) * this.scale, part: 'weak' }); }
+    if (R.segs) { for (let i = 1; i < 9; i++) { R.segs[i].getWorldPosition(V); if (V.y > -0.4) out.push({ x: V.x, y: V.y + 0.2, z: V.z, r: 0.8, part: 'body' }); } return out; }
     R.head.getWorldPosition(V); const hx = V.x, hy = V.y, hz = V.z;
     out.push({ x: hx, y: hy, z: hz, r: T.headR, part: 'head' });
     R.hips.getWorldPosition(V);
@@ -292,9 +332,10 @@ export class Enemy {
     return out;
   }
   hit(dmg, part, knock, fromX, fromZ) {
-    if (this.dead || this.down > 0) return 0;
+    if (this.dead || this.down > 0 || this.type === 'grinder' && this.st < 2) return 0;
+    if (part === 'keg') { this.blown = true; this.hp = 0; this.dead = 0.0001; this.state = 'dead'; return dmg; }
     let m = part === 'head' ? 2.2 : part === 'weak' ? (this.T.weak || 1.5) : part in this.limbDmg ? 0.7 : 1;
-    if ((this.type === 'baron' || this.type === 'queen') && part !== 'weak') m *= 0.55;
+    if ((this.type === 'baron' || this.type === 'queen') && part !== 'weak') m *= 0.55; if (this.type === 'grinder' && part !== 'weak') m *= 0.4;
     const d = dmg * m;
     if (part in this.limbDmg) this.limbDmg[part] += d;
     this.hp -= d; this.flash = 0.12; this.alert = true; if (this.state === 'sleep' || this.state === 'idle') this.state = 'chase';
@@ -313,12 +354,14 @@ export class Enemy {
     if (this.dead) { this.dying(dt); return; }
     const dx = P.x - this.pos.x, dz = P.z - this.pos.z, dist = Math.hypot(dx, dz);
     const want = Math.atan2(dx, dz);
+    if (this.type === 'grinder') { this.wormAI(dt, G, dist, want); return; }
+    if (this.type === 'delver') this.listen(dt, G, dist);
     if (this.down > 0) { this.down -= dt; this.animate(dt, 0, 'down'); if (this.down <= 0) { this.down = 0; this.hp = this.maxHp; this.cool = 1; G.sfx('roar', this.pos, 'queen'); } return; }
     // a wall in between: `via` is the next doorway on the way round, and nothing is seen or struck through walls
     if (G.route) { this.viaT = (this.viaT || 0) - dt; if (this.viaT <= 0 || this.via && Math.hypot(this.via.x - this.pos.x, this.via.z - this.pos.z) < 0.4) { this.viaT = 0.2 + (this.id % 5) * 0.02; this.via = G.route(this.pos, P); } }
     const via = this.via, go = via ? Math.atan2(via.x - this.pos.x, via.z - this.pos.z) : want;
     if (this.state === 'sleep') { this.idleAnim(dt); if (dist < 4 && !via) this.state = 'chase'; return; }
-    if (!this.alert && (!via || dist < 3) && dist < T.aggro * (G.player.sprinting ? 1.3 : G.player.crouch ? 0.5 : 1) * (G.player.light || G.day > 0.5 ? 1 : 0.7) * (G.sight || 1)) { this.alert = true; G.sfx('growl', this.pos, this.type); }
+    if (!this.alert && this.type !== 'delver' && (!via || dist < 3) && dist < T.aggro * (G.player.sprinting ? 1.3 : G.player.crouch ? 0.5 : 1) * (G.player.light || G.day > 0.5 ? 1 : 0.7) * (G.sight || 1)) { this.alert = true; G.sfx('growl', this.pos, this.type); }
     let speed = 0;
     if (this.stagger > 0) { this.stagger -= dt; this.vel.multiplyScalar(Math.pow(0.02, dt)); this.pos.addScaledVector(this.vel, dt); G.collide(this.pos, this.radius); this.animate(dt, 0, 'stagger'); return; }
     if (this.type === 'queen') { this.queenAI(dt, G, dist, want); return; }
@@ -345,11 +388,11 @@ export class Enemy {
         this.animate(dt, speed, 'attack'); this.move(dt, speed, G); return;
       }
       this.cool -= dt;
-      this.yaw = turn(this.yaw, go, dt * (this.type === 'howler' || via ? 6 : 3));
+      this.yaw = turn(this.yaw, go, dt * (this.type === 'howler' || this.type === 'delver' || via ? 6 : 3));
       const run = dist < 14 || this.type === 'howler';
       speed = (run ? T.run : T.speed) * this.speedMul * (this.type === 'hollowed' ? (0.8 + Math.sin(this.t * 1.7 + this.id) * 0.25) : 1);
       // howlers pounce from a few metres away
-      if (this.type === 'howler' && !via && this.leap <= 0 && dist > 3.5 && dist < 7.5 && this.cool <= 0 && Math.random() < dt * 2) { this.leap = 0.7; this.cool = 3; G.sfx('roar', this.pos, 'howler'); }
+      if ((this.type === 'howler' || this.type === 'delver') && !via && this.leap <= 0 && dist > 3.5 && dist < 7.5 && this.cool <= 0 && Math.random() < dt * 2) { this.leap = 0.7; this.cool = 3; G.sfx('roar', this.pos, 'howler'); }
       if (this.leap > 0) { this.leap -= dt; speed = 11; this.pos.y = G.ground(this.pos.x, this.pos.z) + Math.sin((1 - this.leap / 0.7) * Math.PI) * 1.4; if (this.leap <= 0 && dist < 2.2) G.damagePlayer(T.dmg * this.dmgMul * 1.2, this.pos, this.type); }
       // the Baron sweeps when you keep your distance; the Brute charges
       if ((this.type === 'brute' || this.type === 'baron' || this.type === 'matron' && this.boss) && !via && this.cool <= 0 && dist > 6 && dist < 16 && Math.random() < dt * 0.6) { this.special = 1.2; this.cool = 4; G.sfx('roar', this.pos, this.type); }
@@ -380,7 +423,7 @@ export class Enemy {
     const R = this.rig, t = this.t, A = R.arms, L = R.legs, id = this.id, type = this.type, hol = type === 'hollowed', big = type === 'brute', bar = type === 'baron', size = this.scale;
     if (this.flash > 0.09 && !(this.wasFlash > 0.09)) { this.jolt = 1; this.joltTo = Math.random() < 0.5 ? -1 : 1; } this.wasFlash = this.flash; this.jolt *= Math.exp(-dt * 6);
     this.sp += (speed - this.sp) * ease(9, dt); const back = mode === 'stagger', sp = back ? 0.9 : this.sp < 0.05 ? 0 : this.sp / size, go = smooth(0.05, 0.7, sp), jolt = this.jolt * (this.boss ? 0.35 : 1), side = this.joltTo;
-    const wild = type === 'howler' ? smooth(3.6, 5.2, sp) : 0, stride = (0.62 + 0.36 * sp) * (R.bone / 0.5), duty = wild ? 0.34 : Math.max(0.36, 0.68 - 0.07 * sp);
+    const wild = type === 'howler' ? smooth(3.6, 5.2, sp) : type === 'delver' ? 1 : 0, stride = (0.62 + 0.36 * sp) * (R.bone / 0.5), duty = wild ? 0.34 : Math.max(0.36, 0.68 - 0.07 * sp);
     this.phase += dt * (sp > 0.05 ? sp / stride : 0); const p = this.phase, lead = Math.cos(p * TAU), bob = Math.cos(TAU * 2 * (p - duty / 2)), k = ease(20, dt), kb = ease(mode === 'attack' ? 20 : 11, dt), breath = Math.sin(t * (this.alert ? 3.2 : 1.6) + id);
     const to = (o, x, y, z, q = kb) => { const r = o.rotation; r.x += (x - r.x) * q; r.y += (y - r.y) * q; r.z += (z - r.z) * q; };
     // the strike: drawn back, then thrown just as the blow lands
@@ -431,6 +474,41 @@ export class Enemy {
     // hurt flash: briefly light up
     if (this.flash > 0 !== this._fl) { this._fl = this.flash > 0; this.root.traverse((o) => { if (o.isMesh && o.material.emissive && o.material !== MATS.heart) { if (!o.userData.mat0) o.userData.mat0 = o.material; o.material = this._fl ? flashMat(o.userData.mat0) : o.userData.mat0; } }); }
   }
+  // a Delver goes by its ears: how much noise its target is making decides how near is too near
+  listen(dt, G, dist) {
+    const p = G.player, q = this.lp || (this.lp = { x: p.pos.x, z: p.pos.z, v: 0 }), v = Math.min(8, Math.hypot(p.pos.x - q.x, p.pos.z - q.z) / Math.max(dt, 1e-3)); q.x = p.pos.x; q.z = p.pos.z; q.v += (v - q.v) * Math.min(1, dt * 5);
+    const r = q.v < 0.4 ? 1.7 : p.crouch ? 3 : p.sprinting ? 22 : 11;
+    if (dist < r) { this.lostT2 = 0; if (!this.alert) { this.alert = true; if (this.state === 'sleep') this.state = 'chase'; G.sfx('growl', this.pos, 'howler'); } }
+    else if (this.alert && this.atk <= 0 && this.leap <= 0) { this.lostT2 = (this.lostT2 || 0) + dt; if (this.lostT2 > 2.6) { this.alert = false; this.lostT2 = 0; this.home = { x: this.pos.x, z: this.pos.z }; } }
+  }
+  // Old Grinder. st: 0 swimming under the floor, 1 the mound shakes, 2 up with its throat open, 3 striking, 4 going down
+  wormAI(dt, G, dist, want) {
+    const ph = this.hp / this.maxHp > 0.66 ? 1 : this.hp / this.maxHp > 0.33 ? 2 : 3, P = G.player.pos, go = (s) => { this.st = s; this.sT = 0; }; this.sT += dt; this.alert = true; const t = this.sT;
+    if (this.st === 0) {
+      this.yaw = turn(this.yaw, want, dt * 4); const v = Math.min(dist * 2.5, 5 + ph * 1.1); this.pos.x += Math.sin(want) * v * dt; this.pos.z += Math.cos(want) * v * dt; G.collide(this.pos, this.radius); G.shake(0.12, this.pos);
+      this.rumble = (this.rumble || 0) - dt; if (this.rumble <= 0) { this.rumble = 1.1; G.sfx('slam', this.pos); }
+      if (t > 1.6 && dist < 1.2 || t > 5) { go(1); G.sfx('stone', this.pos); }
+    } else if (this.st === 1) { G.shake(0.4, this.pos); if (t > 1.15 - ph * 0.1) { go(2); this.cool = 1.5; this.bites = 0; G.sfx('roar', this.pos, 'brute'); G.sfx('boom', this.pos); if (dist < 2.5) G.damagePlayer(this.T.dmg * this.dmgMul, this.pos, this.type); } }
+    else if (this.st === 2) {
+      this.yaw = turn(this.yaw, want, dt * 2.2); this.cool -= dt;
+      if (this.cool <= 0 && t > 1.2) { if (dist < 7.5) { go(3); this.hitDone = false; G.sfx('growl', this.pos, 'brute'); } else if (G.spit) { G.spit(this, ph); this.cool = 2.4; this.bites++; } }
+      if (this.bites >= 2 + (ph === 1 ? 1 : 0) && this.cool < 1.2 || t > 9) go(4);
+    } else if (this.st === 3) {
+      if (t < 0.55) this.yaw = turn(this.yaw, want, dt * 3);
+      if (t > 0.82 && !this.hitDone) { this.hitDone = true; G.sfx('slam', this.pos); G.shake(0.6, this.pos); this.rig.head.getWorldPosition(V); if (Math.hypot(V.x - P.x, V.z - P.z) < 2.1 && !G.player.dead) G.damagePlayer(this.T.dmg * this.dmgMul, this.pos, this.type); }
+      if (t > 1.7) { go(2); this.sT = 1; this.bites++; this.cool = 1.7 - ph * 0.3; }
+    } else if (t > 1) go(0);
+    this.root.rotation.y = this.yaw; this.wormAnim(dt);
+  }
+  wormAnim(dt) {
+    const R = this.rig, s = this.st, t = this.sT, T = this.t, k = ease(s === 3 && t > 0.6 ? 16 : 7, dt), up = s === 2 || s === 3 ? 1 : 0;
+    R.body.visible = s >= 2; const y = s < 2 ? -7.2 : s === 4 ? -7.2 * smooth(0.1, 1, t) : 0; R.body.position.y += (y - R.body.position.y) * (s === 4 ? 1 : ease(up ? 9 : 20, dt));
+    const wind = s === 3 ? smooth(0, 0.5, t) * (1 - smooth(0.55, 0.8, t)) : 0, hit = s === 3 ? smooth(0.58, 0.82, t) * (1 - smooth(1.15, 1.7, t)) : 0;
+    R.segs.forEach((g, i) => { const b = (i < 5 ? 0.02 : 0.27) + Math.sin(T * 1.7 - i * 0.55) * 0.045 - wind * 0.1 + hit * (i < 5 ? 0.2 : 0.045); g.rotation.x += (b - g.rotation.x) * k; g.rotation.z += (Math.sin(T * 1.1 - i * 0.5) * 0.06 * (1 - hit) - g.rotation.z) * k; g.rotation.y = Math.sin(T * 0.6 + i) * 0.05; });
+    const open = up ? 0.55 + Math.sin(T * 3) * 0.12 + wind * 0.5 - hit * 0.45 : 0; for (const j of R.jaws) j.rotation.z += (-open - j.rotation.z) * k; R.heart.scale.setScalar(1 + Math.sin(T * 7) * 0.12);
+    const m = R.mound, jig = s === 1 ? 1 : s === 0 ? 0.4 : 0; m.visible = true; m.position.y = -0.12 + (s === 1 ? 0.14 : 0) + Math.abs(Math.sin(T * 21)) * 0.07 * jig; m.rotation.y += dt * (s === 0 ? 2.4 : s === 1 ? 5 : 0); const w = s === 0 ? 0.75 : s === 1 ? 1.15 : 1.05; m.scale.setScalar(m.scale.x + (w - m.scale.x) * k);
+    if (this.flash > 0 !== this._fl) { this._fl = this.flash > 0; this.root.traverse((o) => { if (o.isMesh && o.material.emissive && o.material !== MATS.heart) { if (!o.userData.mat0) o.userData.mat0 = o.material; o.material = this._fl ? flashMat(o.userData.mat0) : o.userData.mat0; } }); }
+  }
   queenAI(dt, G, dist, want) {
     const R = this.rig;
     const ph = this.hp / this.maxHp > 0.66 ? 1 : this.hp / this.maxHp > 0.33 ? 2 : 3;
@@ -472,6 +550,10 @@ export class Enemy {
   }
   dying(dt) {
     const R = this.rig;
+    if (this.type === 'grinder') { // it thrashes, topples and lies still
+      this.dead = this.dead < 1 ? Math.min(1, this.dead + dt * 0.35) : this.dead + dt; const d = Math.min(1, this.dead), k = ease(6, dt), f = smooth(0.35, 0.9, d); R.body.visible = true; R.body.position.y += (0 - R.body.position.y) * k;
+      R.segs.forEach((g, i) => { g.rotation.x += (Math.sin(d * 26 - i) * 0.22 * (1 - f) + (i < 2 ? 0.78 : 0.03) * f - g.rotation.x) * k; g.rotation.z += (Math.cos(d * 21 - i * 0.7) * 0.2 * (1 - f) + (i > 4 ? 0.12 : 0) * f - g.rotation.z) * k; }); for (const j of R.jaws) j.rotation.z += (-0.9 - j.rotation.z) * k; R.heart.scale.setScalar(Math.max(0.01, 1 - f)); return;
+    }
     if (this.dead < 1) {
       this.dead = Math.min(1, this.dead + dt * (this.boss ? 0.6 : 1.5));
       const d = this.dead, fall = smooth(0.3, 1, d), e = fall * fall, buckle = smooth(0, 0.45, d) * (1 - fall), q = ease(12, dt), queen = this.type === 'queen';

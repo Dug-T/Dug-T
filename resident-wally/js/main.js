@@ -11,6 +11,7 @@ import { Sky } from './sky.js';
 import { btnName, padWords, Lesson } from './pads.js';
 import { V, halfWidth } from './outlands.js';
 import { inBlackpine, route, ROOMS, S as SAN } from './blackpine.js';
+import { inMine, mineRoute, AREAS, MINE, LIFT } from './mine.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
 import { Wally, makeGun } from './wally.js';
 import { makePerson } from './people.js';
@@ -63,6 +64,8 @@ const ITEMS = {
   gear: { name: 'Iron Gear', icon: '⚙️', desc: 'A cog from the mill\'s gearbox.', key: 1 },
   fuse: { name: 'Fuse', icon: '🔋', desc: 'A heavy glass fuse from the board in Blackpine Sanatorium\'s reception. It takes three.', key: 1 }, theatreKey: { name: 'Theatre Key', icon: '🗝️', desc: 'Opens the operating theatre in Blackpine Sanatorium.', key: 1 },
   surgeon: { name: 'Surgeon\'s Kit', icon: '⚕️', desc: 'Matron Thorne\'s own instruments, well boiled. Every healing item restores half as much again.', key: 1 }, charm: { name: 'Crow Charm', icon: '🪶', desc: 'Twelve bone feathers on a cord. You take 15% less damage.', key: 1 },
+  liftHandle: { name: 'Lift Handle', icon: '⚙️', desc: 'The handle from the old lift in the quarry.', key: 1 }, fanBelt: { name: 'Fan Belt', icon: '➰', desc: 'A new belt for the big fan in Hollowdeep\'s fan house.', key: 1 }, dynamite: { name: 'Dynamite', icon: '🧨', desc: 'A bundle of dynamite. Three of them would shift the rockfall in Hollowdeep.', key: 1 },
+  tag: { name: 'Miner\'s Tag', icon: '🏷️', desc: 'A brass tag with a number on it. Eight miners never handed theirs back.', key: 1 }, lamp: { name: 'Miner\'s Lamp', icon: '🔦', desc: 'From the last shift\'s foreman. Your torch shines brighter, wider and farther.', key: 1 },
   supplies: { name: 'Supply Crate', icon: '📦', desc: 'Lost supplies for Pine Halt, in the Lower Vale.', key: 1 },
   carKey: { name: 'Pickup Key', icon: '🔑', desc: 'For the pickup truck at Pine Halt.', key: 1 }, belt: { name: 'Drive Belt', icon: '⚙️', desc: 'A rubber drive belt. The snowmobile at the logging camp needs one.', key: 1 }, plug: { name: 'Spark Plug', icon: '🔌', desc: 'A clean spark plug. The snowmobile at the logging camp needs one.', key: 1 },
   sorrow: { name: 'Mask of Sorrow', icon: '🎭', desc: 'A pale weeping mask taken from the crypt.', key: 1, mask: 1 },
@@ -206,7 +209,7 @@ async function load() {
   // compile shaders up front so the first fight doesn't stutter
   // Draw one of everything behind the loading screen. Shaders are built, and textures sent to the graphics
   // chip, the first time something is drawn: done here, the first fight, gib or explosion doesn't stutter.
-  const warm = ['hollowed', 'howler', 'brute', 'baron', 'queen'].map((t) => new Enemy(t, S.q));
+  const warm = ['hollowed', 'howler', 'brute', 'baron', 'queen', 'delver', 'grinder'].map((t) => new Enemy(t, S.q));
   for (const k of Object.keys(ITEMS)) if (!ITEMS[k].mask && k !== 'gear') warm.push({ root: pickMesh(k), pick: true });
   warm.forEach((e, i) => { e.root.position.set((i % 7 - 3) * 1.5, ground(0, 30) + (e.pick ? 1 : 0), 30 - Math.floor(i / 7)); scene.add(e.root); });
   writeParticles(); decal(0, 32, 1); footprint(0, 33, 0, 1);
@@ -350,6 +353,10 @@ function pickMesh(kind) {
     case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), pstd({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
     case 'scrap': for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.1, 0.03, 0.06), iron, i * 0.05, 0.02 + i * 0.03, 0, 0, i); col = 0xc0c8d0; break;
     case 'crank': add(new THREE.BoxGeometry(0.05, 0.4, 0.05), world.M.iron, 0, 0.2); add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), world.M.planks, 0.08, 0.4, 0, 0, PI / 2); col = 0xffe0a0; break;
+    case 'liftHandle': add(new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8), world.M.iron, 0, 0.21); add(new THREE.SphereGeometry(0.055, 10, 8), pstd({ color: 0xa02018 }), 0, 0.44); break;
+    case 'fanBelt': add(new THREE.TorusGeometry(0.17, 0.028, 6, 24), pstd({ color: 0x1c1a18, roughness: 0.6 }), 0, 0.2); break;
+    case 'dynamite': for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 10), pstd({ color: 0xb02414, roughness: 0.6 }), (i % 2) * 0.07 - 0.035, 0.15, Math.floor(i / 2) * 0.07); add(new THREE.BoxGeometry(0.16, 0.04, 0.16), iron, 0, 0.15, 0.03); col = 0xff7050; break;
+    case 'tag': add(new THREE.CylinderGeometry(0.09, 0.09, 0.015, 20), gold, 0, 0.12, 0, PI / 2); col = 0xffd070; break;
     case 'fuse': add(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 12), pstd({ color: 0xffd9a0, emissive: 0x805010, transparent: true, opacity: 0.8 }), 0, 0.12); for (const y of [0.02, 0.22]) add(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12), gold, 0, y); col = 0xffc060; break;
     case 'chapelKey': case 'manorKey': add(new THREE.TorusGeometry(0.06, 0.015, 6, 12), gold, 0, 0.2, 0); add(new THREE.BoxGeometry(0.025, 0.25, 0.025), gold, 0, 0.05, 0); add(new THREE.BoxGeometry(0.06, 0.03, 0.02), gold, 0.03, -0.05, 0); col = 0xffe070; break;
     case 'gear': { const m = world.gearMesh(); m.scale.setScalar(0.5); m.position.y = 0.25; g.add(m); col = 0xd0d8e0; break; }
@@ -469,7 +476,9 @@ const Gx = {
   get player() { return CO.tgt || P; },
   get enemies() { return G.enemies; },
   collide: (p, r) => world.collide(p, r),
-  ground, route,
+  ground, route: (a, b) => (inMine(a.x) ? mineRoute(a, b) : route(a, b)),
+  // lumps of rock coughed up by Old Grinder
+  spit: (e, ph) => { const n = 2 + ph, up = CO.all().filter((p) => !p.dead); for (let i = 0; i < n; i++) setTimeout(() => { if (e.dead) return; const h = new THREE.Vector3(); e.rig.head.getWorldPosition(h); spawnOrb(h, 1 + ph * 0.5, up[i % up.length] || P); }, i * 240); audio.play('growl', e.pos, 'brute'); },
   damagePlayer: (d, from, type) => hurtPlayer(CO.tgt || P, d, from, type),
   sfx: (n, pos, k) => { audio.play(n, pos, k); CO.tell('snd', n, Math.round(pos.x), Math.round(pos.z), k); }, get day() { return G.day; }, get sight() { return sky.sight; },
   shake: (s, pos) => { const d = pos ? Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) : 0; G.shake = Math.max(G.shake, s * Math.max(0, 1 - d / 20)); },
@@ -492,7 +501,7 @@ const Gx = {
 };
 function killed(e) {
   if (CO.guest) return; // the host says so when it is
-  CO.tell('die', e.id);
+  CO.tell('die', e.id); if (e.blown) { const { x, z } = e.pos; setTimeout(() => blast(x, z), 30); }
   G.stats.kills++;
   audio.play('die', e.pos, e.type);
   const lm = DIFF[G.diff].loot, [a, b] = e.T.crowns;
@@ -713,7 +722,7 @@ function shoot() {
       const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; rec.dir = _d.clone(); hitsBy.set(hit.e, rec);
       burst(end.x, end.y, end.z, 'blood', hit.part === 'head' ? 14 : 7, _d);
       anyHit = true; if (hit.part === 'head' || hit.part === 'weak') head = true;
-    } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 && !inBlackpine(end.x, end.z, 0.4) ? 'snow' : 'spark', 6, _d);
+    } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 && !inBlackpine(end.x, end.z, 0.4) && !inMine(end.x) ? 'snow' : 'spark', 6, _d);
   }
   if (CO.on) CO.show('shot', CO.me, w, v3(_o), ends);
   for (const [e, r] of hitsBy) {
@@ -797,6 +806,8 @@ function updateNades(dt) {
     if (k >= 1) { scene.remove(n.m); n.m.geometry.dispose(); n.m.material.dispose(); G.nades.splice(i, 1); explode(n.b.x, n.b.y, n.b.z, n.ghost); }
   }
 }
+// a bang that belongs to the world, seen and felt by everyone (the host decides)
+function blast(x, z) { explode(x, ground(x, z) + 0.8, z); CO.tell('blast', x, z); }
 function explode(x, y, z, ghost) { // ghost: a friend's grenade, whose harm is worked out on their side
   const W = WEAPONS.launcher, R = W.blast;
   audio.play('blast', { x, z }); input.rumble(1, 1, 450);
@@ -805,7 +816,7 @@ function explode(x, y, z, ghost) { // ghost: a friend's grenade, whose harm is w
   muzzleLight.position.set(x, y + 0.6, z); muzzleLight.intensity = 260; G.muzzleT = 0.18;
   burst(x, y + 0.2, z, 'spark', 30); burst(x, y + 0.2, z, 'fire', 18);
   for (let i = 0; i < 14; i++) particle('smoke', x + (Math.random() - 0.5) * 1.5, y + Math.random(), z + (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), (Math.random() - 0.5) * 1.5, 1.6 + Math.random(), 0.9, -0.3, true);
-  burst(x, ground(x, z) + 0.1, z, 'snow', 20);
+  burst(x, ground(x, z) + 0.1, z, inMine(x) ? 'clay' : 'snow', 20);
   decal(x, z, 1.6); if (ghost) return;
   for (const e of G.enemies) {
     if (e.dead) continue;
@@ -1053,7 +1064,7 @@ function decal(x, z, s) {
 }
 // boot prints: a soft dark dent in the snow, fading after a while (the alpha map reads the green channel)
 function footprint(x, z, yaw, side) {
-  if (inBlackpine(x, z)) return; // no snow on a hospital floor
+  if (inBlackpine(x, z) || inMine(x)) return; // no snow on a hospital floor, or down a mine
   let M = MARKS.prints;
   if (!M) {
     const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
@@ -1209,6 +1220,9 @@ const jobs = makeJobs({
   G, P, get world() { return world; }, spawnE: (...a) => spawnE(...a), sub: (...a) => sub(...a), banner: (...a) => banner(...a), log: (...a) => teamLog(...a), note: (k) => note(k),
   anyNear: (...a) => CO.anyNear(...a), actor: () => CO.actor(), at: (id) => CO.at(id), gain: (n, items) => { gain(n, items); CO.tell('gain', n, items || {}); }, rest: () => { rest(); CO.tell('rest'); },
   get rides() { return rides; }, beam: () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 26, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.visible = false; scene.add(m); return m; },
+  blast: (x, z) => blast(x, z), gather: (x, z, r) => due(() => gather(x, z, r)),
+  // step out of the lift somewhere else
+  travel: (x, z, yaw) => { G.fade = 1.6; P.pos.set(x, ground(x, z), z); P.vel.set(0, 0, 0); P.yaw = P.model = yaw; P.pitch = -0.08; P.inv = Math.max(P.inv || 0, 1.5); world.cap = 200; },
   setFlag, take, has, save: () => save(), openThing: (...a) => openThing(...a), showCrowns: () => showCrowns(), play: (...a) => audio.play(...a),
   sfx: (n, p, k) => Gx.sfx(n, p, k), useIt: (it) => useIt(it), safeMenu: (right, open) => safeMenu(right, open),
   timer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) text($('timer'), String(t)); },
@@ -1409,12 +1423,12 @@ function swingBells(dt) {
   for (const b of world.dyn.bells) { b.swing = Math.max(0, b.swing - dt * 0.35); b.pivot.rotation.x = Math.sin(G.t * 5) * b.swing * 0.6; }
 }
 
-// Under Blackpine's roof there is no snow, wind, moonlight or mist, only what its lamps give
+// Under Blackpine's roof, and down the mine, there is no snow, wind, moonlight or mist, only what its lamps give
 function indoors(dt) {
-  const to = inBlackpine(camera.position.x, camera.position.z) && camera.position.y < 6 ? 1 : 0, k = G.inT = lerp(G.inT || 0, to, 1 - Math.exp(-dt * 5)), W = world;
+  const mine = inMine(camera.position.x), to = mine || inBlackpine(camera.position.x, camera.position.z) && camera.position.y < 6 ? 1 : 0; if (mine) G.inT = 1; const k = G.inT = lerp(G.inT || 0, to, 1 - Math.exp(-dt * 5)), W = world;
   if (Math.abs(k - (G.inW || 0)) > 0.3) { G.inW = to; audio.wind(FOGWIND.blow * (to ? 0.25 : 1)); }
   if (k < 0.01) return;
-  const o = 1 - k; W.moon.intensity *= 1 - 0.92 * k; W.hemi.intensity *= lerp(1, W.lit ? 0.8 : 0.42, k); W.snowMat.uniforms.amt.value *= o; for (const l of W.fogLayers) l.material.opacity *= o; FOGWIND.mist *= 1 - 0.9 * k; W.scene.fog.density *= 1 - 0.35 * k;
+  const o = 1 - k; W.moon.intensity *= 1 - 0.92 * k; W.hemi.intensity *= lerp(1, mine ? 0.75 : W.lit ? 0.8 : 0.42, k); W.snowMat.uniforms.amt.value *= o; for (const l of W.fogLayers) l.material.opacity *= o; FOGWIND.mist *= 1 - 0.9 * k; W.scene.fog.density *= 1 - 0.35 * k;
   if (post.atmos) post.atmos.uniforms.ray.value.multiplyScalar(o);
   if (k > 0.6) W.cap = Math.min(W.cap, 44); // walls hide the rest
 }
@@ -1451,7 +1465,7 @@ function updateCamera(dt) {
   flashlight.target.position.copy(flashlight.position).addScaledVector(d, 10);
   flashlight.intensity = P.light ? 38 * (1 - 0.8 * (G.day || 0)) : 0;
   beam.visible = P.light && !P.dead && !(G.day > 0.4); beam.position.copy(flashlight.position).addScaledVector(d, 0.25); beam.quaternion.setFromUnitVectors(_down, d); beam.material.uniforms.t.value = G.t;
-  flashlight.angle = 0.42; flashlight.distance = 32;
+  flashlight.angle = 0.42; flashlight.distance = 32; if (has('lamp')) { flashlight.intensity *= 1.6; flashlight.angle = 0.54; flashlight.distance = 44; }
   if (drv) { // its headlights
     const s = Math.sin(rv.yaw), c = Math.cos(rv.yaw); flashlight.position.set(rv.x + s * rv.K.eye[2], rv.y + rv.K.eye[1], rv.z + c * rv.K.eye[2]); flashlight.target.position.set(rv.x + s * 16, rv.y + 0.2 - Math.sin(rv.pitch) * 12, rv.z + c * 16);
     flashlight.angle = 0.62; flashlight.distance = 55; flashlight.intensity = 150 * (1 - 0.85 * (G.day || 0)); beam.visible = false;
@@ -1867,11 +1881,24 @@ function quitToTitle() { if (CO.guest) saveGear(); CO.close(); CO.paint && CO.pa
 // ---------------------------------------------------------------- map
 function openMap() {
   G.mode = 'map'; input.unlock();
-  openMenu({ title: 'Map', tabs: G.flags.valeOpen ? ['GRIMHOLLOW', 'THE LOWER VALE', ...(G.flags.sanIn ? ['BLACKPINE'] : [])] : null, tab: G.flags.valeOpen && jobs.inVale() ? (G.flags.sanIn && inBlackpine(P.pos.x, P.pos.z, 3) ? 2 : 1) : 0, html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
+  openMenu({ title: 'Map', tabs: G.flags.valeOpen ? ['GRIMHOLLOW', 'THE LOWER VALE', ...(G.flags.sanIn ? ['BLACKPINE'] : []), ...(G.flags.mineOpen ? ['HOLLOWDEEP'] : [])] : null, tab: G.flags.valeOpen && jobs.inVale() ? (inMine(P.pos.x) ? (G.flags.sanIn ? 3 : 2) : G.flags.sanIn && inBlackpine(P.pos.x, P.pos.z, 3) ? 2 : 1) : 0, html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
   drawMap();
+}
+// Hollowdeep has a map of its own
+function drawMine(x, W, H) {
+  const F = G.flags, sc = Math.min(W / (MINE.w + 6), H / (MINE.d + 14)), X = (wx) => W / 2 + (wx - MINE.x - MINE.w / 2) * sc, Y = (wz) => H / 2 + (wz - MINE.z - MINE.d / 2 - 1) * sc, c = 4;
+  x.fillStyle = '#1b1712'; x.fillRect(0, 0, W, H); x.lineJoin = 'round';
+  for (const p of [1, 0]) for (const [n, c0, r0, w, d] of AREAS) { x.strokeStyle = '#7a6e5c'; x.lineWidth = 5; x.fillStyle = n === 'GAS GALLERY' && !F.mineAir ? '#4a5220' : '#3a342a'; const a = [X(MINE.x + c0 * c), Y(MINE.z + r0 * c), w * c * sc, d * c * sc]; if (p) x.strokeRect(...a); else x.fillRect(a[0] - 1, a[1] - 1, a[2] + 2, a[3] + 2); }
+  const bar = (cx, cz, w, d, open) => { x.fillStyle = open ? '#6fd07a' : '#e04030'; x.fillRect(X(MINE.x + cx * c), Y(MINE.z + cz * c), w * c * sc, d * c * sc); }; bar(10, 9.3, 1, 0.2, F.mineAir); bar(15.4, 8, 0.25, 1, F.mineBlast);
+  x.font = 'bold 13px Georgia'; x.textAlign = 'center'; x.fillStyle = '#d8ccb0'; for (const [n, c0, r0, w, d] of AREAS) if (n) x.fillText(n, X(MINE.x + (c0 + w / 2) * c), Y(MINE.z + (r0 + d / 2) * c));
+  const [ot, tg] = objective(); if (tg && inMine(tg.x)) { x.strokeStyle = '#ff3030'; x.lineWidth = 2; x.beginPath(); x.arc(X(tg.x), Y(tg.z), 8 + Math.sin(performance.now() / 300) * 2, 0, TAU); x.stroke(); }
+  for (const p of CO.all()) if (p !== P && inMine(p.pos.x)) { x.fillStyle = COLORS[p.id].css; x.beginPath(); x.arc(X(p.pos.x), Y(p.pos.z), 6, 0, TAU); x.fill(); x.font = '12px Georgia'; x.fillText(p.name, X(p.pos.x), Y(p.pos.z) - 10); }
+  if (inMine(P.pos.x)) { x.save(); x.translate(X(P.pos.x), Y(P.pos.z)); x.rotate(PI - P.yaw); x.fillStyle = '#4a90ff'; x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.restore(); }
+  x.fillStyle = '#d8ccb0'; x.font = '14px Georgia'; x.textAlign = 'left'; x.fillText('Objective: ' + ot, 14, H - 14);
 }
 function drawMap() {
   const c = $('mapc'); if (!c) return; const x = c.getContext('2d'), W = c.width, H = c.height;
+  const deep = MENU && MENU.tabs && MENU.tabs[MENU.tab] === 'HOLLOWDEEP'; if (deep) { drawMine(x, W, H); return; }
   const san = MENU && MENU.tab === 2, vale = MENU && MENU.tab === 1 || san; // the sanatorium is the Vale's map, close up
   const x0 = san ? SAN.x - 30 : vale ? -106 : BOUNDS.x0 - 4, x1 = san ? SAN.x + 24 : vale ? 106 : BOUNDS.x1 + 6, z0 = san ? SAN.z - 19 : vale ? 98 : BOUNDS.z0 - 2, z1 = san ? SAN.z + 19 : vale ? 334 : BOUNDS.z1 + 2, sc = Math.min(W / (x1 - x0), H / (z1 - z0));
   const ox = (W - (x1 - x0) * sc) / 2, oy = (H - (z1 - z0) * sc) / 2;
@@ -1894,7 +1921,7 @@ function drawMap() {
     for (const [n, rx, rz] of ROOMS) lab(n, SAN.x + rx, SAN.z + rz);
     for (const k of ['theatre', 'cells', 'pharm', 'hydro']) { const o = world.dyn.san.doors[k], open = Math.abs(o.g.position[o.ax] - o.shut) > 0.5; x.fillStyle = open ? '#6fd07a' : '#e04030'; x.fillRect(X(o.at.x) - (o.ax === 'x' ? 0.85 * sc : 3), Y(o.at.z) - (o.ax === 'x' ? 3 : 1.3 * sc), o.ax === 'x' ? 1.7 * sc : 6, o.ax === 'x' ? 6 : 2.6 * sc); }
   } else if (vale) {
-    lab('BLACKPINE', SAN.x, SAN.z - 17, F.matronDead); lab('TOLL GATE', 0, 103); lab('LOGGING CAMP', V.camp.x, V.camp.z - 16); lab('PINE HALT', V.garage.x, V.garage.z - 13, F.truckDone); lab('FROZEN LAKE', V.lake.x, V.lake.z); lab('RADIO MAST', V.mast.x, V.mast.z - 5, F.mastDone); lab('FARM', V.farm.x, V.farm.z - 12); lab('THE HOLLOW', V.den.x, V.den.z - 12, F.denDone); lab('QUARRY', V.quarry.x, V.quarry.z, F.quarryDone); lab('RUINED CHAPEL', V.chapelRuin.x, V.chapelRuin.z - 8);
+    lab('BLACKPINE', SAN.x, SAN.z - 17, F.matronDead); lab('TOLL GATE', 0, 103); lab('LOGGING CAMP', V.camp.x, V.camp.z - 16); lab('PINE HALT', V.garage.x, V.garage.z - 13, F.truckDone); lab('FROZEN LAKE', V.lake.x, V.lake.z); lab('RADIO MAST', V.mast.x, V.mast.z - 5, F.mastDone); lab('FARM', V.farm.x, V.farm.z - 12); lab('THE HOLLOW', V.den.x, V.den.z - 12, F.denDone); lab('QUARRY', V.quarry.x, V.quarry.z - 5, F.quarryDone); if (F.quarryDone) lab('LIFT', LIFT.x, LIFT.z - 5, F.grinderDead); lab('RUINED CHAPEL', V.chapelRuin.x, V.chapelRuin.z - 8);
     x.fillStyle = '#d9a63a'; x.font = '15px Georgia'; for (const j of jobs.list()) if (!j.done && j.at) x.fillText('★', X(j.at.x), Y(j.at.z) + 18);
   } else {
   lab('THE WOODS', 0, 86); lab('VILLAGE SQUARE', 0, 6); lab('GRAVEYARD', L.grave.x, L.grave.z + 18, F.got_sorrow); lab('MILL', L.mill.x, L.mill.z - 7, F.got_toil); lab('CHAPEL', L.chapel.x, L.chapel.z - 12, F.got_song); lab('MANOR', L.manor.x, L.manor.z - 8, F.got_pride); lab('THE SPIRE', 0, -116, F.queenDead);
@@ -2021,6 +2048,7 @@ const FX = {
   wave: (x, z) => { if (Number.isFinite(x + z)) { shockwave(x, z); audio.play('boom', { x, z }); } }, snd: (n, x, z, k) => { if (typeof n === 'string') audio.play(n, Number.isFinite(x) ? { x, z } : null, k); },
   dmg: (d, x, z, type) => { if (Number.isFinite(d)) damagePlayer(clamp(d, 0, 200), { x: +x || 0, z: +z || 0 }, type); }, gain: (n, items) => { gain(clamp(+n || 0, 0, 5000), items); saveGear(); }, rest: () => rest(),
   seat: (vi, i) => { const v = rides.list[vi]; if (!v) return; v.occ[i ? 1 : 0] = CO.me; v.on = true; v.satT = G.t + 1.5; v.leftT = 0; v.vx = v.vz = 0; if (!i) v.net = null; enteredRide(v, i ? 1 : 0); },
+  blast: (x, z) => { if (!Number.isFinite(x + z)) return; explode(x, ground(x, z) + 0.8, z, true); const d = Math.hypot(P.pos.x - x, P.pos.z - z); if (d < 3.2) damagePlayer(40 * (1 - d / 3.2) + 5, { x, z }); },
   gather: (x, z, r) => { if (Math.hypot(P.pos.x - x, P.pos.z - z) > r) pulled(x, z); }, up: () => getUp(), ending: () => ending(),
   // what the other players do
   shot: (id, w, from, ends) => { const p = CO.others.get(id), W = WEAPONS[w]; if (!p || !W) return; const f = vec(from); p.av.recoil = 1; audio.play(W.sfx, p.pos); for (const e of (ends || []).slice(0, 5)) tracer(f, vec(e)); if (!W.quiet) { muzzleLight.position.copy(f); muzzleLight.intensity = 30; muzzleSprite.position.copy(f); muzzleSprite.visible = true; muzzleSprite.scale.setScalar(0.6); G.muzzleT = 0.05; } },
@@ -2040,7 +2068,7 @@ function buildCoop() {
     picked: (pid, p) => picked(pid, p), smash: (key, p) => { const c = world.crates.find((o) => o.hp > 0 && crateKey(o) === key && Math.hypot(o.x - p.pos.x, o.z - p.pos.z) < 90); if (c) breakCrate(c); },
     // a guest's shot landed: do here what it would have done to the creature
     guestHit: (e, h, p) => {
-      const blast = h.f != null, part = ['head', 'body', 'weak', ...LIMBS].includes(h.part) ? h.part : 'body', dir = h.dir || new THREE.Vector3(e.pos.x - p.pos.x, 0, e.pos.z - p.pos.z).normalize(), dealt = e.hit(h.d, part, h.k, h.x, h.z);
+      const blast = h.f != null, part = ['head', 'body', 'weak', ...(e.keg ? ['keg'] : []), ...LIMBS].includes(h.part) ? h.part : 'body', dir = h.dir || new THREE.Vector3(e.pos.x - p.pos.x, 0, e.pos.z - p.pos.z).normalize(), dealt = e.hit(h.d, part, h.k, h.x, h.z);
       burst(e.pos.x, e.pos.y + 1.1, e.pos.z, 'blood', 6, dir); if (blast) goreBlast(e, h.f, h.x, h.z, !!e.dead); else goreHit(e, part, dealt, !!e.dead, dir, h.w);
       if (e.dead) { killed(e); decal(e.pos.x, e.pos.z, e.boss ? 2.2 : 1.2); }
     },
@@ -2302,5 +2330,5 @@ input.onPad = (on, id) => { if (G.mode === 'title') $('thint').innerHTML = padHi
 document.addEventListener('visibilitychange', () => { if (CO.on) CO.away(document.hidden); if (document.hidden && G.mode === 'play') { G.mode = 'pause'; input.unlock(); openMenu(pauseMenu()); } });
 renderer.domElement.addEventListener('click', () => { audio.start(); if (G.mode === 'play') input.lock(); });
 // for debugging and automated tests
-window.RW = { G, P, settingsMenu, controlsMenu, closeMenu, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && useIt(G.interact), get CO() { return CO; }, coopMenu, joinMenu, readSave, get MENU() { return MENU; }, tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
+window.RW = { G, P, get INTER() { return INTER; }, settingsMenu, controlsMenu, closeMenu, get rides() { return rides; }, get sky() { return sky; }, V, jobs, killed: (e) => killed(e), openMap: () => openMap(), objective: () => objective(), input, audio, say: (t, w) => audio.say(t, w), breakCrate, useRepairKit, invMenu, shoot: () => shoot(), explode, heal, shopMenu, openMenu, get S() { return S; }, step: (dt) => { tick(dt); input.endFrame(); }, openThing, clearActors, setWeapon, showTitle, ground, kill: (e) => { if (!e.dead) { e.hit(1e9, 'weak', 0, 0, 0); killed(e); } }, use: () => G.interact && useIt(G.interact), get CO() { return CO; }, coopMenu, joinMenu, readSave, get MENU() { return MENU; }, tp: (x, z, yaw) => { P.pos.set(x, ground(x, z), z); if (yaw != null) P.yaw = P.model = yaw; }, has, objective, get world() { return world; }, get wally() { return wally; }, get post() { return post; }, spawnE, startGame, setFlag, save, camera, renderer, scene };
 load().catch((e) => { console.error(e); $('loadtxt').textContent = 'SOMETHING WENT WRONG: ' + e.message; });
