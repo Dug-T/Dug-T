@@ -7,6 +7,7 @@ import { bake } from './enemies.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX, glowTexture, smokeTexture, fogTexture, windowTexture, symbolTexture, engravedTexture, rng } from './textures.js';
 import { inBlackpine } from './blackpine.js';
+import { inMine, MINE } from './mine.js';
 import { buildVale, valeJars, valeGround, valeBusy, halfWidth, VALE, VALE_PATHS } from './outlands.js';
 
 const PI = Math.PI;
@@ -71,6 +72,7 @@ export const BOUNDS = { x0: -76, x1: 64.5, z0: -126, z1: 104 };
 
 // gentle hills inside the valley, mountains rising all round outside it
 export function ground(x, z) {
+  if (inMine(x)) return 0; // the mine: a level floor, far out to the east
   let h = Math.sin(x * 0.045) * Math.cos(z * 0.05) * 0.9 + Math.sin(x * 0.11 + z * 0.07) * 0.35 + Math.cos(x * 0.21 - z * 0.17) * 0.12;
   const dsq = Math.hypot(x - L.square.x, z - L.square.z);
   h *= 0.25 + 0.75 * smooth(14, 26, dsq);
@@ -264,7 +266,8 @@ export class World {
       if (d < m && d > 1e-5) { p.x += (dx / d) * (m - d); p.z += (dz / d) * (m - d); }
     }
     // the edge of the map: the village, the woods road, then the Lower Vale
-    if (p.z > 63) { const w = p.z > 106.4 ? halfWidth(p.z) - 3 : 28; p.x = Math.max(-w, Math.min(w, p.x)); p.z = Math.min(VALE.z1, p.z); }
+    if (inMine(p.x)) { p.x = Math.max(MINE.x, Math.min(MINE.x + MINE.w, p.x)); p.z = Math.max(MINE.z, Math.min(MINE.z + MINE.d, p.z)); }
+    else if (p.z > 63) { const w = p.z > 106.4 ? halfWidth(p.z) - 3 : 28; p.x = Math.max(-w, Math.min(w, p.x)); p.z = Math.min(VALE.z1, p.z); }
     else { p.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, p.x)); p.z = Math.max(BOUNDS.z0, p.z); }
   }
   pushBox(p, r, b) {
@@ -1114,7 +1117,7 @@ g.updateMatrixWorld(); this.headlight = { pos: new THREE.Vector3(0, 0.8, 2.2).ap
   // place one could go; fillJars picks which of them hold a jar this time, from a seed.
   jarSpots() {
     const spots = [], add = (x, z, y, rich) => {
-      for (const b of this.boxes) { const dx = x - b.x, dz = z - b.z, lx = Math.abs(dx * b.c - dz * b.s) - b.hw, lz = Math.abs(dx * b.s + dz * b.c) - b.hd; if (lx < 0.2 && lz < 0.2) return; }
+      for (const b of this.boxes) { if (b.over) continue; const dx = x - b.x, dz = z - b.z, lx = Math.abs(dx * b.c - dz * b.s) - b.hw, lz = Math.abs(dx * b.s + dz * b.c) - b.hd; if (lx < 0.2 && lz < 0.2) return; }
       for (const c of this.circles) if (Math.hypot(x - c.x, z - c.z) < c.r + 0.25) return;
       spots.push({ x, z, y: y != null ? y : ground(x, z) - 0.03, rich });
     };

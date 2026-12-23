@@ -185,10 +185,12 @@ export function blackpineJars(add, room) { room({ x: S.x, z: S.z }, 0, [[17.3, -
 const NODES = [[20, 0], [22.6, 0], [16.4, 0], [7.2, 0], [4.7, 0], [12, -3.8], [12, -6.3], [3, -3.7], [3, -6.2], [-6, -3.7], [-6, -6.3], [2, 3.7], [2, 6.3], [-6, 3.7], [-6, 6.3], [14, 3.8], [14, 6.6], [4.7, -3.5], [4.7, 3.5], [-5.6, 0], [-8.6, 0], [-11.6, 0], [-18, 0], [-18, -6.4], [-18, 6.4],
   [12, -9.6], [8.6, -9.6], [15.6, -9.6], [4, -8.7], [4, -12.8], [0.9, -8.8], [1, -10.8], [1, -13], [-6.7, -9.6], [-6.7, -12.2], [-2.9, -8.4], [5.6, 8.6], [3, 10], [7.4, 12], [1, 12.4], [15.4, 8], [15.4, 11.6], [11.1, 12], [11.1, 8.8], [-8.3, 8.6], [-5.4, 8.8], [-8.3, 11.4], [22.6, -16.5], [22.6, 16.5], [-12.5, -16.5], [-12.5, 16.5], [-28.6, -10.6], [-28.6, 10.6]].map(([a, b]) => at(a, b));
 const nav = { boxes: [], dist: null };
-function clear(ax, az, bx, bz, pad = 0.34) {
+const clear = (ax, az, bx, bz, pad) => clearIn(nav.boxes, ax, az, bx, bz, pad);
+// can somebody walk straight from a to b between these boxes?
+export function clearIn(boxes, ax, az, bx, bz, pad = 0.34) {
   const dx = bx - ax, dz = bz - az;
-  for (const b of nav.boxes) {
-    const inn = (x, z) => Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad, p = inn(ax, az) || inn(bx, bz) ? 0 : pad;
+  for (const b of boxes) {
+    if (b.on === false) continue; const inn = (x, z) => Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad, p = inn(ax, az) || inn(bx, bz) ? 0 : pad;
     let t0 = 0, t1 = 1;
     for (let k = 0; k < 2; k++) { const o = k ? az - b.z : ax - b.x, d = k ? dz : dx, e = (k ? b.hd : b.hw) + p; if (Math.abs(d) < 1e-9) { if (Math.abs(o) >= e) { t1 = -1; break; } continue; } let a = (-e - o) / d, c = (e - o) / d; if (a > c) { const q = a; a = c; c = q; } t0 = Math.max(t0, a); t1 = Math.min(t1, c); if (t0 >= t1) break; }
     if (t0 < t1) return false;
