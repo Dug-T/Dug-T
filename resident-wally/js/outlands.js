@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { mat, local, boxUV, ground } from './world.js';
 import { glowTexture, engravedTexture } from './textures.js';
+import { S, buildBlackpine, blackpineJars, blackpinePad } from './blackpine.js';
 
 const PI = Math.PI;
 export const V = {
@@ -28,10 +29,11 @@ export function valeGround(x, z, h) {
   for (const p of PADS) { const d = Math.max(Math.abs(x - p[0]) - p[2], Math.abs(z - p[1]) - p[3]); if (d < 9) h *= smooth(0, 9, d) * 0.92 + 0.08; }
   const m = Math.hypot(x - V.mast.x, z - V.mast.z); if (m < 46) h = h * (smooth(20, 34, m) * 0.95 + 0.05) + 6 * (1 - smooth(20, 46, m)); // the mast's hill
   const l = Math.hypot(x - V.lake.x, z - V.lake.z); if (l < V.lake.r + 12) h = h * smooth(V.lake.r - 1, V.lake.r + 12, l) - 0.3 * (1 - smooth(V.lake.r, V.lake.r + 6, l)); // the lake
-  return h;
+  return h * smooth(0, 9, blackpinePad(x, z)); // dead level under the sanatorium, which people walk about in
 }
 // places to keep trees and clutter off
 export function valeBusy(x, z, pad) {
+  if (blackpinePad(x, z) < pad) return true;
   if (Math.hypot(x - V.lake.x, z - V.lake.z) < V.lake.r + 2 + pad) return true;
   if (Math.hypot(x - V.mast.x, z - V.mast.z) < 17 + pad * 0.5) return true;
   return PADS.some((p) => Math.abs(x - p[0]) < p[2] - 2 + pad * 0.5 && Math.abs(z - p[1]) < p[3] - 2 + pad * 0.5);
@@ -40,6 +42,7 @@ export function valeBusy(x, z, pad) {
 export const VALE_PATHS = [
   [[2, 100], [0, 130], [-8, 165], [2, 206], [10, 240], [0, 290], [-4, 322]],
   [[-4, 150], [-30, 152], [-48, 152]],
+  [[-8, 165], [-24, 178], [-46, 188]],
   [[4, 140], [30, 132], [52, 130]],
   [[2, 206], [-24, 226], [-46, 250], [-58, 252]],
   [[10, 240], [34, 262], [48, 270]],
@@ -156,6 +159,7 @@ export function buildVale(W) {
     ice.rotation.x = -PI / 2; ice.position.set(x, -0.27, z); ice.receiveShadow = true; W.scene.add(ice); W.chunks.push({ m: ice, x, z, r: r + 1, far: 200 });
     for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2 + R() * 0.4; if (Math.cos(a - PI) > 0.8) continue; rock(x + Math.cos(a) * (r + 3 + R() * 3), z + Math.sin(a) * (r + 3 + R() * 3), 0.8 + R() * 1.2, 1); }
   }
+  buildBlackpine(W); W.signpost(-11, 162, [['BLACKPINE', -PI / 2], ['PINE HALT', PI / 2]]); W.lantern(-26, 175.6, true); W.lantern(-42, 184.6, true);
   // lamps along the road, wrecks, crates and stumps between the places
   for (const [x, z] of [[4, 118], [-4, 142], [-12, 168], [-2, 186], [14, 226], [6, 252], [4, 278], [-6, 302], [-30, 148], [30, 136], [-34, 236], [36, 260]]) W.lantern(x, z, true);
   for (let i = 0; i < 70; i++) {
@@ -174,6 +178,7 @@ export function valeJars(add, room) {
   room({ x: V.farm.x - 6, z: V.farm.z + 5 }, PI, [[-4.9, 3.4], [4.9, 3.4], [-4.9, -3.3], [4.9, -3.3], [4.2, -3.4]]);
   for (const s of [-1, 1]) { add(V.quarry.x + 12, V.quarry.z + s * 4, null, true); add(V.den.x + s * 6, V.den.z + 3, null, true); add(V.chapelRuin.x + s * 2.2, V.chapelRuin.z - 3.2, null, true); }
   for (const g of V.gens) { add(g.x + 1.6, g.z + 0.4); add(g.x - 1.5, g.z - 0.5); }
+  blackpineJars(add, room);
 }
 // the toll gate across the road out of the woods: a palisade with a sliding gate
 function tollGate(W) {

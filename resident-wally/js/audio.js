@@ -115,6 +115,7 @@ export class Audio {
       case 'step': nz(0.09, 0.22 * (kind || 1), 'bandpass', 900 + Math.random() * 500, 0.8); break;
       case 'growl': { const base = kind === 'howler' ? 90 : kind === 'brute' ? 55 : 110; const o = osc('sawtooth', base, 0.9, 0.25, base * 0.7); const lf = C.createOscillator(), lg = C.createGain(); lf.frequency.value = 18; lg.gain.value = 25; lf.connect(lg); lg.connect(o.frequency); lf.start(t); lf.stop(t + 1); nz(0.9, 0.3, 'bandpass', 400, 2, 250); break; }
       case 'roar': { const base = kind === 'queen' ? 220 : kind === 'howler' ? 160 : 70; osc('sawtooth', base, 1.4, 0.4, base * 0.5); osc('sawtooth', base * 1.5, 1.2, 0.2, base * 0.6); nz(1.4, 0.6, 'bandpass', 700, 1, 200); break; }
+      case 'caw': for (let i = 0; i < 2; i++) { osc('sawtooth', 620, 0.24, 0.16, 430, i * 0.36); nz(0.22, 0.35, 'bandpass', 1500, 5, 1100, i * 0.36); } break;
       case 'swipe': nz(0.25, 0.35, 'bandpass', 1500, 1, 500); break;
       case 'slam': osc('sine', 60, 0.5, 1.2, 25); nz(0.5, 0.8, 'lowpass', 800, 1, 80); break;
       case 'die': { const base = kind === 'howler' ? 200 : 150; osc('sawtooth', base, 0.8, 0.3, base * 0.3); nz(0.6, 0.3, 'lowpass', 900, 1, 100); break; }

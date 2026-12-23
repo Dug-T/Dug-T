@@ -10,6 +10,7 @@ import { makeCoop, LETTERS, CODE_LEN, COLORS, cleanName } from './coop.js';
 import { Sky } from './sky.js';
 import { btnName, padWords, Lesson } from './pads.js';
 import { V, halfWidth } from './outlands.js';
+import { inBlackpine, route, ROOMS, S as SAN } from './blackpine.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
 import { Wally, makeGun } from './wally.js';
 import { makePerson } from './people.js';
@@ -60,6 +61,8 @@ const ITEMS = {
   chapelKey: { name: 'Chapel Key', icon: '🗝️', desc: 'A heavy iron key with a bell on its bow.', key: 1 },
   manorKey: { name: 'Manor Key', icon: '🔑', desc: 'A gilded key engraved with a crown.', key: 1 },
   gear: { name: 'Iron Gear', icon: '⚙️', desc: 'A cog from the mill\'s gearbox.', key: 1 },
+  fuse: { name: 'Fuse', icon: '🔋', desc: 'A heavy glass fuse from the board in Blackpine Sanatorium\'s reception. It takes three.', key: 1 }, theatreKey: { name: 'Theatre Key', icon: '🗝️', desc: 'Opens the operating theatre in Blackpine Sanatorium.', key: 1 },
+  surgeon: { name: 'Surgeon\'s Kit', icon: '⚕️', desc: 'Matron Thorne\'s own instruments, well boiled. Every healing item restores half as much again.', key: 1 }, charm: { name: 'Crow Charm', icon: '🪶', desc: 'Twelve bone feathers on a cord. You take 15% less damage.', key: 1 },
   supplies: { name: 'Supply Crate', icon: '📦', desc: 'Lost supplies for Pine Halt, in the Lower Vale.', key: 1 },
   carKey: { name: 'Pickup Key', icon: '🔑', desc: 'For the pickup truck at Pine Halt.', key: 1 }, belt: { name: 'Drive Belt', icon: '⚙️', desc: 'A rubber drive belt. The snowmobile at the logging camp needs one.', key: 1 }, plug: { name: 'Spark Plug', icon: '🔌', desc: 'A clean spark plug. The snowmobile at the logging camp needs one.', key: 1 },
   sorrow: { name: 'Mask of Sorrow', icon: '🎭', desc: 'A pale weeping mask taken from the crypt.', key: 1, mask: 1 },
@@ -347,6 +350,7 @@ function pickMesh(kind) {
     case 'powder': add(new THREE.SphereGeometry(0.1, 10, 8), pstd({ color: 0x8a7050, roughness: 1 }), 0, 0.08); col = 0xffc080; break;
     case 'scrap': for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.1, 0.03, 0.06), iron, i * 0.05, 0.02 + i * 0.03, 0, 0, i); col = 0xc0c8d0; break;
     case 'crank': add(new THREE.BoxGeometry(0.05, 0.4, 0.05), world.M.iron, 0, 0.2); add(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), world.M.planks, 0.08, 0.4, 0, 0, PI / 2); col = 0xffe0a0; break;
+    case 'fuse': add(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 12), pstd({ color: 0xffd9a0, emissive: 0x805010, transparent: true, opacity: 0.8 }), 0, 0.12); for (const y of [0.02, 0.22]) add(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 12), gold, 0, y); col = 0xffc060; break;
     case 'chapelKey': case 'manorKey': add(new THREE.TorusGeometry(0.06, 0.015, 6, 12), gold, 0, 0.2, 0); add(new THREE.BoxGeometry(0.025, 0.25, 0.025), gold, 0, 0.05, 0); add(new THREE.BoxGeometry(0.06, 0.03, 0.02), gold, 0.03, -0.05, 0); col = 0xffe070; break;
     case 'gear': { const m = world.gearMesh(); m.scale.setScalar(0.5); m.position.y = 0.25; g.add(m); col = 0xd0d8e0; break; }
     case 'sorrow': case 'toil': case 'song': case 'pride': { const m = maskMesh(kind); m.position.y = 0.25; g.add(m); col = { sorrow: 0xd0e0ff, toil: 0xff9050, song: 0x60a0ff, pride: 0xffd040 }[kind]; break; }
@@ -465,7 +469,7 @@ const Gx = {
   get player() { return CO.tgt || P; },
   get enemies() { return G.enemies; },
   collide: (p, r) => world.collide(p, r),
-  ground,
+  ground, route,
   damagePlayer: (d, from, type) => hurtPlayer(CO.tgt || P, d, from, type),
   sfx: (n, pos, k) => { audio.play(n, pos, k); CO.tell('snd', n, Math.round(pos.x), Math.round(pos.z), k); }, get day() { return G.day; }, get sight() { return sky.sight; },
   shake: (s, pos) => { const d = pos ? Math.hypot(pos.x - P.pos.x, pos.z - P.pos.z) : 0; G.shake = Math.max(G.shake, s * Math.max(0, 1 - d / 20)); },
@@ -510,7 +514,7 @@ function killed(e) {
 const hurtPlayer = (p, d, from, type) => (p === P ? damagePlayer(d, from, type) : CO.tellTo(p.id, 'dmg', d, from.x, from.z, type));
 function damagePlayer(d, from, type) {
   if (P.dead || P.inv > 0 || G.mode !== 'play' || G.god) return;
-  if (G.adrenT > 0) d *= 0.5;
+  if (G.adrenT > 0) d *= 0.5; if (has('charm')) d *= 0.85;
   { const v = rides.mine(); if (v && type !== 'crash') { rides.hurt(v, d * 0.35); d *= rides.seatOf(v) ? Math.max(0.6, v.K.armour) : v.K.armour; } }
   P.hp -= d; P.inv = 0.45; G.hurtFx = Math.min(1, G.hurtFx + 0.6 + d / 40); wally.hurt = 1; G.shake = Math.max(G.shake, 0.35 + d / 60);
   audio.play('hurt'); input.rumble(0.9, 0.6, 220);
@@ -564,7 +568,7 @@ function heal(id) {
   const own = ['herb', 'bandage', 'tonic', 'medkit'].filter((k) => has(k)), miss = (P.maxHp - P.hp) / P.maxHp;
   const k = id && has(id) ? id : own.find((k) => ITEMS[k].heal >= miss - 0.02) || own[own.length - 1];
   if (!k) { log('Nothing to heal with.', '#a66'); return; }
-  take(k); G.healT = ITEMS[k].t; G.healAmt = P.maxHp * ITEMS[k].heal; log(`${ITEMS[k].icon} ${ITEMS[k].name}`, '#9c9');
+  take(k); G.healT = ITEMS[k].t; G.healAmt = P.maxHp * ITEMS[k].heal * (has('surgeon') ? 1.5 : 1); log(`${ITEMS[k].icon} ${ITEMS[k].name}`, '#9c9');
   audio.play('heal');
 }
 
@@ -709,7 +713,7 @@ function shoot() {
       const rec = hitsBy.get(hit.e) || { d: 0, k: 0, part: hit.part }; rec.d += d; rec.k += W.knock; if (hit.part !== 'body') rec.part = hit.part; rec.dir = _d.clone(); hitsBy.set(hit.e, rec);
       burst(end.x, end.y, end.z, 'blood', hit.part === 'head' ? 14 : 7, _d);
       anyHit = true; if (hit.part === 'head' || hit.part === 'weak') head = true;
-    } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 ? 'snow' : 'spark', 6, _d);
+    } else if (best < W.range) burst(end.x, end.y, end.z, end.y < ground(end.x, end.z) + 0.4 && !inBlackpine(end.x, end.z, 0.4) ? 'snow' : 'spark', 6, _d);
   }
   if (CO.on) CO.show('shot', CO.me, w, v3(_o), ends);
   for (const [e, r] of hitsBy) {
@@ -897,6 +901,7 @@ function melee(w) {
 const crateKey = (c) => Math.round(c.x * 10) + ',' + Math.round(c.z * 10);
 function smashFx(c) {
   c.hp = 0; c.col.on = false;
+  if (c.kind === 'heart') { scene.remove(c.mesh); audio.play('jar', { x: c.x, z: c.z }); burst(c.x, c.y, c.z, 'glaze', 18); burst(c.x, c.y, c.z, 'blood', 30); return; }
   if (!c.jar) { scene.remove(c.mesh); audio.play('crate', c.mesh.position); burst(c.x, c.y, c.z, 'wood', 16); return; }
   world.jx = null; audio.play('jar', { x: c.x, z: c.z }); burst(c.x, c.y, c.z, c.kind === 'glazed' ? 'glaze' : c.kind === 'gilded' ? 'gilt' : 'clay', 22); burst(c.x, c.y - 0.2, c.z, 'snow', 5);
 }
@@ -919,8 +924,9 @@ function breakJar(c) {
 function refillJars() { G.flags.jarSeed = (G.flags.jarSeed || 7) + 101; G.flags.jars = []; world.fillJars(G.flags.jarSeed, [], P.pos); if (CO.host) CO.tell('jars', G.flags.jarSeed, liveCrates()); }
 const liveCrates = () => world.crates.filter((c) => c.hp > 0).map(crateKey);
 function breakCrate(c) {
+  if (c.story && !jobs.canBreak(c)) return;
   smashFx(c); if (CO.guest) { CO.ask({ t: 'smash', k: crateKey(c) }); return; }
-  CO.tell('smash', crateKey(c)); if (c.jar) { breakJar(c); return; }
+  CO.tell('smash', crateKey(c)); if (c.jar) { breakJar(c); return; } if (c.story) { jobs.broke(c); return; }
   const r = Math.random(), lm = DIFF[G.diff].loot;
   if (r < 0.32) spawnPickup('crowns', Math.round((10 + Math.random() * 40) * lm), c.x, c.z, { pop: 1 });
   else if (r < 0.55) spawnPickup('pAmmo', Math.round(6 * lm), c.x, c.z, { pop: 1 });
@@ -1047,6 +1053,7 @@ function decal(x, z, s) {
 }
 // boot prints: a soft dark dent in the snow, fading after a while (the alpha map reads the green channel)
 function footprint(x, z, yaw, side) {
+  if (inBlackpine(x, z)) return; // no snow on a hospital floor
   let M = MARKS.prints;
   if (!M) {
     const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
@@ -1103,6 +1110,10 @@ function openThing(name, instant) {
   if (!instant) CO.tell('openThing', name);
   const D = world.dyn;
   const T = (o, k, v, d) => instant ? (o[k] = v) : tweenTo(o, k, v, d);
+  if (typeof name === 'string' && name.startsWith('san_')) { // the sanatorium's doors
+    for (const k of name === 'san_front' ? ['front-1', 'front1'] : [name.slice(4)]) { const o = Object.hasOwn(D.san.doors, k) && D.san.doors[k]; if (!o) continue; if (o.ax === 'ry') T(o.g.rotation, 'y', o.open, 1.6); else T(o.g.position, o.ax, o.open, 1.4); if (!instant && k !== 'front1') audio.play(o.ax === 'ry' ? 'door' : 'gate', o.g.position); }
+    return;
+  }
   switch (name) {
     // the leaves swing inwards, away from the winch; their colliders move with them (World.door)
     case 'gate': T(D.gate.leaves[0].rotation, 'y', 1.62, 3); T(D.gate.leaves[1].rotation, 'y', -1.62, 3); if (!instant) { audio.play('gate', { x: 0, z: L.gateZ }); } break;
@@ -1199,6 +1210,7 @@ const jobs = makeJobs({
   anyNear: (...a) => CO.anyNear(...a), actor: () => CO.actor(), at: (id) => CO.at(id), gain: (n, items) => { gain(n, items); CO.tell('gain', n, items || {}); }, rest: () => { rest(); CO.tell('rest'); },
   get rides() { return rides; }, beam: () => { const m = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 26, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); m.visible = false; scene.add(m); return m; },
   setFlag, take, has, save: () => save(), openThing: (...a) => openThing(...a), showCrowns: () => showCrowns(), play: (...a) => audio.play(...a),
+  sfx: (n, p, k) => Gx.sfx(n, p, k), useIt: (it) => useIt(it), safeMenu: (right, open) => safeMenu(right, open),
   timer: (t) => { $('timer').classList.toggle('hidden', t == null); if (t != null) text($('timer'), String(t)); },
   // is there room for a creature to stand here?
   ground, weather: (k, hold, now) => sky.set(k, hold, now),
@@ -1228,7 +1240,7 @@ function nearestInteract() {
   let best = null, bd = 1e9;
   const fx = Math.sin(P.yaw), fz = Math.cos(P.yaw);
   for (const it of INTER) {
-    if (it.cond && !it.cond()) continue;
+    if (it.hidden || it.cond && !it.cond()) continue;
     const x = it.x(), z = it.z(), d = Math.hypot(x - P.pos.x, z - P.pos.z);
     if (d < it.r && d < bd) { bd = d; best = it; }
   }
@@ -1395,6 +1407,16 @@ function updateEvents(dt) {
 }
 function swingBells(dt) {
   for (const b of world.dyn.bells) { b.swing = Math.max(0, b.swing - dt * 0.35); b.pivot.rotation.x = Math.sin(G.t * 5) * b.swing * 0.6; }
+}
+
+// Under Blackpine's roof there is no snow, wind, moonlight or mist, only what its lamps give
+function indoors(dt) {
+  const to = inBlackpine(camera.position.x, camera.position.z) && camera.position.y < 6 ? 1 : 0, k = G.inT = lerp(G.inT || 0, to, 1 - Math.exp(-dt * 5)), W = world;
+  if (Math.abs(k - (G.inW || 0)) > 0.3) { G.inW = to; audio.wind(FOGWIND.blow * (to ? 0.25 : 1)); }
+  if (k < 0.01) return;
+  const o = 1 - k; W.moon.intensity *= 1 - 0.92 * k; W.hemi.intensity *= lerp(1, W.lit ? 0.8 : 0.42, k); W.snowMat.uniforms.amt.value *= o; for (const l of W.fogLayers) l.material.opacity *= o; FOGWIND.mist *= 1 - 0.9 * k; W.scene.fog.density *= 1 - 0.35 * k;
+  if (post.atmos) post.atmos.uniforms.ray.value.multiplyScalar(o);
+  if (k > 0.6) W.cap = Math.min(W.cap, 44); // walls hide the rest
 }
 
 // ---------------------------------------------------------------- camera
@@ -1799,6 +1821,15 @@ function invMenu() {
   };
   return m;
 }
+// a safe with three number dials. `right` checks the code, `open` is what happens then
+function safeMenu(right, open) {
+  const n = [0, 0, 0], turn = (i, d) => { n[i] = (n[i] + d + 10) % 10; audio.play('type'); };
+  G.mode = 'pause'; input.unlock();
+  openMenu({ title: 'The Safe', right: () => n.join('  '), back: () => resume(), rows: () => [
+    ...['First', 'Second', 'Third'].map((t, i) => ({ label: `${t} dial`, icon: '🔘', right: `◂ ${n[i]} ▸`, desc: 'Three numbers. Dr. Ashgrove used the stopped clocks to remember them, in the order the patients were taken through.', act: () => turn(i, 1), adj: (d) => turn(i, d) })),
+    { label: 'Turn the handle', icon: '🔓', desc: 'Try the numbers you have set.', act: () => { if (right(n)) { resume(); open(); } else { audio.play('fail'); input.rumble(0.4, 0.4, 150); log('The handle doesn\'t move.', '#e96'); } } },
+  ] });
+}
 function shopMenu(tab) {
   const m = {
     title: 'Old Mags\' Cart', right: () => `👑 ${G.crowns}`, tabs: ['BUY', 'UPGRADE', 'SELL', 'REPAIR'], tab, back: () => resume(),
@@ -1836,13 +1867,13 @@ function quitToTitle() { if (CO.guest) saveGear(); CO.close(); CO.paint && CO.pa
 // ---------------------------------------------------------------- map
 function openMap() {
   G.mode = 'map'; input.unlock();
-  openMenu({ title: 'Map', tabs: G.flags.valeOpen ? ['GRIMHOLLOW', 'THE LOWER VALE'] : null, tab: G.flags.valeOpen && jobs.inVale() ? 1 : 0, html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
+  openMenu({ title: 'Map', tabs: G.flags.valeOpen ? ['GRIMHOLLOW', 'THE LOWER VALE', ...(G.flags.sanIn ? ['BLACKPINE'] : [])] : null, tab: G.flags.valeOpen && jobs.inVale() ? (G.flags.sanIn && inBlackpine(P.pos.x, P.pos.z, 3) ? 2 : 1) : 0, html: () => '<canvas id="mapc" width="820" height="640"></canvas>', rows: () => [], back: () => resume(), closeKeys: true, desc: false, foot: () => `${glyph('B', 'Esc')} Close` });
   drawMap();
 }
 function drawMap() {
   const c = $('mapc'); if (!c) return; const x = c.getContext('2d'), W = c.width, H = c.height;
-  const vale = MENU && MENU.tab === 1;
-  const x0 = vale ? -106 : BOUNDS.x0 - 4, x1 = vale ? 106 : BOUNDS.x1 + 6, z0 = vale ? 98 : BOUNDS.z0 - 2, z1 = vale ? 334 : BOUNDS.z1 + 2, sc = Math.min(W / (x1 - x0), H / (z1 - z0));
+  const san = MENU && MENU.tab === 2, vale = MENU && MENU.tab === 1 || san; // the sanatorium is the Vale's map, close up
+  const x0 = san ? SAN.x - 30 : vale ? -106 : BOUNDS.x0 - 4, x1 = san ? SAN.x + 24 : vale ? 106 : BOUNDS.x1 + 6, z0 = san ? SAN.z - 19 : vale ? 98 : BOUNDS.z0 - 2, z1 = san ? SAN.z + 19 : vale ? 334 : BOUNDS.z1 + 2, sc = Math.min(W / (x1 - x0), H / (z1 - z0));
   const ox = (W - (x1 - x0) * sc) / 2, oy = (H - (z1 - z0) * sc) / 2;
   const X = (wx) => ox + (wx - x0) * sc, Y = (wz) => oy + (wz - z0) * sc;
   x.fillStyle = '#1b1712'; x.fillRect(0, 0, W, H);
@@ -1854,13 +1885,17 @@ function drawMap() {
   x.strokeStyle = '#4a3a28'; x.lineWidth = 3 * sc; x.lineCap = 'round';
   for (const p of PATHS) { x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(X(a), Y(b)) : x.moveTo(X(a), Y(b))); x.stroke(); }
   x.fillStyle = '#5a5044';
-  for (const b of world.boxes) { if (b.h < 2 || (b.hw < 0.3 && b.hd < 0.3)) continue; x.save(); x.translate(X(b.x), Y(b.z)); x.rotate(Math.atan2(b.s, b.c)); x.fillRect(-b.hw * sc, -b.hd * sc, b.hw * 2 * sc, b.hd * 2 * sc); x.restore(); }
+  if (san) { x.fillStyle = '#3a342a'; x.fillRect(X(SAN.x - 10), Y(SAN.z - 14), 28 * sc, 28 * sc); x.fillRect(X(SAN.x - 26), Y(SAN.z - 8), 16 * sc, 16 * sc); x.fillStyle = '#7a6e5c'; }
+  for (const b of world.boxes) { if (b.over || b.h < (san ? 1.7 : 2) || (b.hw < 0.3 && b.hd < 0.3)) continue; x.save(); x.translate(X(b.x), Y(b.z)); x.rotate(Math.atan2(b.s, b.c)); x.fillRect(-b.hw * sc, -b.hd * sc, b.hw * 2 * sc, b.hd * 2 * sc); x.restore(); }
   x.font = 'bold 13px Georgia'; x.textAlign = 'center';
   const lab = (t, wx, wz, done) => { x.fillStyle = done ? '#6a8a60' : '#d8ccb0'; x.fillText(t, X(wx), Y(wz)); };
   const F = G.flags;
-  if (vale) {
-    lab('TOLL GATE', 0, 103); lab('LOGGING CAMP', V.camp.x, V.camp.z - 16); lab('PINE HALT', V.garage.x, V.garage.z - 13, F.truckDone); lab('FROZEN LAKE', V.lake.x, V.lake.z); lab('RADIO MAST', V.mast.x, V.mast.z - 5, F.mastDone); lab('FARM', V.farm.x, V.farm.z - 12); lab('THE HOLLOW', V.den.x, V.den.z - 12, F.denDone); lab('QUARRY', V.quarry.x, V.quarry.z, F.quarryDone); lab('RUINED CHAPEL', V.chapelRuin.x, V.chapelRuin.z - 8);
-    x.fillStyle = '#d9a63a'; x.font = '15px Georgia'; for (const j of jobs.list()) if (!j.done) x.fillText('★', X(j.at.x), Y(j.at.z) + 18);
+  if (san) {
+    for (const [n, rx, rz] of ROOMS) lab(n, SAN.x + rx, SAN.z + rz);
+    for (const k of ['theatre', 'cells', 'pharm', 'hydro']) { const o = world.dyn.san.doors[k], open = Math.abs(o.g.position[o.ax] - o.shut) > 0.5; x.fillStyle = open ? '#6fd07a' : '#e04030'; x.fillRect(X(o.at.x) - (o.ax === 'x' ? 0.85 * sc : 3), Y(o.at.z) - (o.ax === 'x' ? 3 : 1.3 * sc), o.ax === 'x' ? 1.7 * sc : 6, o.ax === 'x' ? 6 : 2.6 * sc); }
+  } else if (vale) {
+    lab('BLACKPINE', SAN.x, SAN.z - 17, F.matronDead); lab('TOLL GATE', 0, 103); lab('LOGGING CAMP', V.camp.x, V.camp.z - 16); lab('PINE HALT', V.garage.x, V.garage.z - 13, F.truckDone); lab('FROZEN LAKE', V.lake.x, V.lake.z); lab('RADIO MAST', V.mast.x, V.mast.z - 5, F.mastDone); lab('FARM', V.farm.x, V.farm.z - 12); lab('THE HOLLOW', V.den.x, V.den.z - 12, F.denDone); lab('QUARRY', V.quarry.x, V.quarry.z, F.quarryDone); lab('RUINED CHAPEL', V.chapelRuin.x, V.chapelRuin.z - 8);
+    x.fillStyle = '#d9a63a'; x.font = '15px Georgia'; for (const j of jobs.list()) if (!j.done && j.at) x.fillText('★', X(j.at.x), Y(j.at.z) + 18);
   } else {
   lab('THE WOODS', 0, 86); lab('VILLAGE SQUARE', 0, 6); lab('GRAVEYARD', L.grave.x, L.grave.z + 18, F.got_sorrow); lab('MILL', L.mill.x, L.mill.z - 7, F.got_toil); lab('CHAPEL', L.chapel.x, L.chapel.z - 12, F.got_song); lab('MANOR', L.manor.x, L.manor.z - 8, F.got_pride); lab('THE SPIRE', 0, -116, F.queenDead);
   if (F.siegeDone) { x.fillStyle = '#d9a63a'; x.beginPath(); x.arc(X(L.tinker.x), Y(L.tinker.z), 5, 0, TAU); x.fill(); x.font = '11px Georgia'; x.fillText('Old Mags', X(L.tinker.x), Y(L.tinker.z) + 16); }
@@ -2173,7 +2208,8 @@ function tick(dt) {
   // day comes up over the Vale as Wally walks south from the toll gate; Grimhollow keeps its night
   G.day = G.flags.day && G.mode !== 'title' ? THREE.MathUtils.smoothstep(camera.position.z, 100, 136) : 0;
   sky.update(dt, G.day, post, audio, G.mode === 'play' && !CO.guest, (t) => teamLog(t, '#a9c4e0'));
-  { const w = FOGWIND.blow * (0.9 + 0.5 * Math.sin(G.t * 0.7) + 0.3 * Math.sin(G.t * 1.9)); wally.wind.set(w * 1.05, 0, w * 0.6); } // gusts, felt by every cape
+  indoors(dt);
+  { const w = FOGWIND.blow * (1 - 0.95 * (G.inT || 0)) * (0.9 + 0.5 * Math.sin(G.t * 0.7) + 0.3 * Math.sin(G.t * 1.9)); wally.wind.set(w * 1.05, 0, w * 0.6); } // gusts, felt by every cape
   world.update(dt, G.t, camera.position, renderer.getPixelRatio(), G.mode === 'title' ? wally.root.position : P.pos);
   // The two shadow maps take turns, one a frame: each is still redrawn 30 times a second at 60 fps.
   // On Low only the moon has one, redrawn every third frame.

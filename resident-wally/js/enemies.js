@@ -108,6 +108,7 @@ export const TYPES = {
   howler: { hp: 90, speed: 3.2, run: 7.2, dmg: 18, reach: 1.6, radius: 0.5, head: 1.35, chest: 1.05, headR: 0.2, bodyR: 0.42, crowns: [6, 14], aggro: 30 },
   brute: { hp: 520, speed: 1.4, run: 4.6, dmg: 34, reach: 2.4, radius: 0.85, head: 3.0, chest: 2.2, headR: 0.3, bodyR: 0.75, crowns: [60, 80], aggro: 26 },
   baron: { hp: 1300, speed: 1.6, run: 5.0, dmg: 30, reach: 2.8, radius: 0.9, head: 3.6, chest: 2.4, headR: 0.32, bodyR: 0.7, crowns: [200, 200], aggro: 40, weak: 2.4 },
+  matron: { hp: 1500, speed: 1.5, run: 2.7, dmg: 24, reach: 1.9, radius: 0.45, head: 2.3, chest: 1.7, headR: 0.2, bodyR: 0.4, crowns: [150, 150], aggro: 60, weak: 2.6 },
   queen: { hp: 2600, speed: 2.2, run: 4.0, dmg: 26, reach: 2.6, radius: 1.1, head: 4.2, chest: 3.0, headR: 0.4, bodyR: 0.9, crowns: [0, 0], aggro: 99, weak: 3.0 },
 };
 
@@ -198,13 +199,37 @@ function buildQueen(M) {
   return h;
 }
 
+// Matron Thorne: tall, starched and bandaged, with a pair of shears as long as an arm
+function buildMatron(M) {
+  const X = M.matron || (M.matron = { dress: standard({ color: 0x262d33, roughness: 0.95, side: THREE.DoubleSide }), white: standard({ color: 0x625d50, roughness: 0.95, side: THREE.DoubleSide }), blood: standard({ color: 0x2e0505, roughness: 0.9 }), eye: new THREE.MeshBasicMaterial({ color: 0xa8ffd0 }) });
+  const h = humanoid({ mats: M, hipY: 1.05, hipW: 0.09, leg: 1.05, limb: 0.045, chest: 0.155, torso: 0.4, head: 0.12, arm: 1.02, legMat: X.dress, skinMat: M.flesh, bodyMat: X.dress, armMat: X.dress, claws: true });
+  const face = mesh(new THREE.SphereGeometry(0.12, 16, 12), X.white); face.scale.set(0.88, 1.18, 0.98); h.head.add(face);
+  for (let i = 0; i < 5; i++) { const b = mesh(new THREE.TorusGeometry(0.108, 0.012, 5, 20), X.white); b.position.y = -0.08 + i * 0.04; b.rotation.set(Math.PI / 2 + (i % 2 ? 0.25 : -0.2), 0, 0); h.head.add(b); }
+  addEyes(h.head, X.eye, 0.017, 0.042, 0.02, 0.112);
+  const mouth = mesh(new THREE.BoxGeometry(0.1, 0.012, 0.02), X.blood, false); mouth.position.set(0, -0.075, 0.108); h.head.add(mouth);
+  const bun = mesh(new THREE.SphereGeometry(0.075, 12, 8), M.fur); bun.position.set(0, 0.07, -0.13); h.head.add(bun);
+  const cap = mesh(new THREE.CylinderGeometry(0.13, 0.105, 0.11, 14, 1, true, -1.9, 3.8), X.white); cap.position.set(0, 0.15, -0.01); cap.rotation.x = -0.2; h.head.add(cap);
+  const skirt = mesh(new THREE.CylinderGeometry(0.17, 0.44, 0.98, 18, 4, true), X.dress); skirt.position.y = -0.36; h.hips.add(skirt);
+  const apron = mesh(new THREE.CylinderGeometry(0.185, 0.45, 0.82, 10, 1, true, -0.62, 1.24), X.white); apron.position.y = -0.29; h.hips.add(apron);
+  const bib = mesh(new THREE.CylinderGeometry(0.185, 0.18, 0.36, 10, 1, true, -0.7, 1.4), X.white); bib.position.y = 0.26; bib.scale.z = 0.8; h.spine.add(bib);
+  for (const [x, y, r] of [[0.06, -0.3, 0.07], [-0.1, -0.5, 0.05], [0.02, -0.62, 0.09]]) { const s = mesh(new THREE.SphereGeometry(r, 8, 6), X.blood, false); s.scale.z = 0.12; const f = 0.185 + (0.12 - y) * 0.32; s.position.set(x, y, Math.sqrt(Math.max(0.01, f * f - x * x))); s.rotation.x = -0.3; h.hips.add(s); }
+  const belt = mesh(new THREE.CylinderGeometry(0.175, 0.18, 0.06, 16), M.iron); belt.position.y = 0.08; h.hips.add(belt); const keys = mesh(new THREE.TorusGeometry(0.05, 0.008, 6, 14), M.gold); keys.position.set(0.17, 0, 0.09); h.hips.add(keys);
+  for (const s of [-1, 1]) { const p = mesh(new THREE.SphereGeometry(0.1, 12, 8), X.dress); p.position.set(s * 0.18, 0.54, 0); h.spine.add(p); }
+  const shears = new THREE.Group(); for (const s of [-1, 1]) { const b = mesh(new THREE.ConeGeometry(0.035, 0.85, 4), M.iron); b.scale.z = 0.3; b.position.set(s * 0.045, -0.55, 0); b.rotation.set(Math.PI, 0, s * 0.09); shears.add(b); const r = mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 14), M.iron); r.position.set(s * 0.06, -0.02, 0); shears.add(r); }
+  h.arms[1].hand.add(shears); h.weapon = shears;
+  const heart = mesh(new THREE.SphereGeometry(0.085, 12, 10), M.heart, false); heart.position.set(0, 0.37, 0.15); h.spine.add(heart); h.heart = heart; heart.visible = false;
+  const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false })); hl.scale.setScalar(0.7); heart.add(hl);
+  h.hunch = 0.06; h.root.scale.setScalar(1.24);
+  return h;
+}
+
 let nextId = 1;
 export class Enemy {
   constructor(type, q, opts = {}) {
     const M = mats(q), T = TYPES[type];
     this.id = nextId++; this.type = type; this.T = T;
     const r = Math.random;
-    this.rig = type === 'hollowed' ? buildHollowed(M, r) : type === 'howler' ? buildHowler(M) : type === 'brute' ? buildBrute(M) : type === 'baron' ? buildBaron(M) : buildQueen(M);
+    this.rig = type === 'hollowed' ? buildHollowed(M, r) : type === 'howler' ? buildHowler(M) : type === 'brute' ? buildBrute(M) : type === 'baron' ? buildBaron(M) : type === 'matron' ? buildMatron(M) : buildQueen(M);
     bake(this.rig.root, new Set([this.rig.jaw, this.rig.heart, this.rig.gown, this.rig.cloak].filter(Boolean)));
     this.root = this.rig.root; this.root.userData.enemy = this;
     this.pos = this.root.position;
@@ -216,12 +241,14 @@ export class Enemy {
     this.atk = 0; this.cool = 1 + Math.random(); this.stagger = 0; this.dead = 0; this.alert = !!opts.alert; this.home = opts.home || null;
     this.speedMul = 0.85 + Math.random() * 0.35; this.flash = 0; this.leap = 0; this.special = 0; this.phaseN = 1;
     this.sp = 0; this.jolt = 0; this.joltTo = 1; this.blows = 0; this.style = r(); this.radius = T.radius; this.boss = type === 'baron' || type === 'queen' || type === 'brute';
-    this.name = { hollowed: 'Hollowed', howler: 'Howler', brute: 'Mallet Brute', baron: 'The Bone Baron', queen: 'The Hollow Queen' }[type];
+    this.name = { hollowed: 'Hollowed', howler: 'Howler', brute: 'Mallet Brute', baron: 'The Bone Baron', matron: 'Matron Thorne', queen: 'The Hollow Queen' }[type];
     if (opts.name) this.name = opts.name;
     // limbs that can be shot off (the ordinary creatures only; bosses stay in one piece)
     this.canGore = type === 'hollowed' || type === 'howler';
     this.limbDmg = { armL: 0, armR: 0, legL: 0, legR: 0 }; this.lost = {};
   }
+  // show the weak heart, for the last fight with the Matron
+  expose(on) { if (this.rig.heart) this.rig.heart.visible = on; }
   // Cut a limb (armL/armR at the elbow, legL/legR at the knee) or the head off. The piece is left in
   // place for the caller to move into the world as a flying gib; an empty joint takes its place in
   // the skeleton, so the animation code carries on and blood can pour from the stump.
@@ -248,7 +275,7 @@ export class Enemy {
     // taken from the live skeleton, so crouching, leaping and hunched creatures are hit where they are
     const T = this.T, R = this.rig;
     out.length = 0;
-    if (R.heart) { R.heart.getWorldPosition(V); out.push({ x: V.x, y: V.y, z: V.z, r: 0.14 * this.scale, part: 'weak' }); }
+    if (R.heart && R.heart.visible) { R.heart.getWorldPosition(V); out.push({ x: V.x, y: V.y, z: V.z, r: 0.14 * this.scale, part: 'weak' }); }
     R.head.getWorldPosition(V); const hx = V.x, hy = V.y, hz = V.z;
     out.push({ x: hx, y: hy, z: hz, r: T.headR, part: 'head' });
     R.hips.getWorldPosition(V);
@@ -265,15 +292,17 @@ export class Enemy {
     return out;
   }
   hit(dmg, part, knock, fromX, fromZ) {
-    if (this.dead) return 0;
+    if (this.dead || this.down > 0) return 0;
     let m = part === 'head' ? 2.2 : part === 'weak' ? (this.T.weak || 1.5) : part in this.limbDmg ? 0.7 : 1;
     if ((this.type === 'baron' || this.type === 'queen') && part !== 'weak') m *= 0.55;
     const d = dmg * m;
     if (part in this.limbDmg) this.limbDmg[part] += d;
     this.hp -= d; this.flash = 0.12; this.alert = true; if (this.state === 'sleep' || this.state === 'idle') this.state = 'chase';
-    const big = this.boss ? 0.45 : 0.08;
+    // some get up again: they go down on their knees for a while instead of dying
+    if (this.undying && this.hp <= 1) { this.hp = 1; this.down = 14; this.atk = this.special = 0; return d; }
+    const big = this.boss || this.type === 'matron' ? 0.45 : 0.08;
     if (knock > big || part === 'head' && knock > big * 0.5) { this.stagger = Math.min(0.9, 0.3 + knock * 0.6) * (this.boss ? 0.5 : 1); this.atk = 0; }
-    if (knock && !this.boss) { V.set(this.pos.x - fromX, 0, this.pos.z - fromZ).normalize().multiplyScalar(knock * 2.5); this.vel.add(V); }
+    if (knock && !this.boss && this.type !== 'matron') { V.set(this.pos.x - fromX, 0, this.pos.z - fromZ).normalize().multiplyScalar(knock * 2.5); this.vel.add(V); }
     if (this.hp <= 0) { this.hp = 0; this.dead = 0.0001; this.state = 'dead'; }
     return d;
   }
@@ -284,8 +313,12 @@ export class Enemy {
     if (this.dead) { this.dying(dt); return; }
     const dx = P.x - this.pos.x, dz = P.z - this.pos.z, dist = Math.hypot(dx, dz);
     const want = Math.atan2(dx, dz);
-    if (this.state === 'sleep') { this.idleAnim(dt); if (dist < 4) this.state = 'chase'; return; }
-    if (!this.alert && dist < T.aggro * (G.player.sprinting ? 1.3 : G.player.crouch ? 0.5 : 1) * (G.player.light || G.day > 0.5 ? 1 : 0.7) * (G.sight || 1)) { this.alert = true; G.sfx('growl', this.pos, this.type); }
+    if (this.down > 0) { this.down -= dt; this.animate(dt, 0, 'down'); if (this.down <= 0) { this.down = 0; this.hp = this.maxHp; this.cool = 1; G.sfx('roar', this.pos, 'queen'); } return; }
+    // a wall in between: `via` is the next doorway on the way round, and nothing is seen or struck through walls
+    if (G.route) { this.viaT = (this.viaT || 0) - dt; if (this.viaT <= 0 || this.via && Math.hypot(this.via.x - this.pos.x, this.via.z - this.pos.z) < 0.4) { this.viaT = 0.2 + (this.id % 5) * 0.02; this.via = G.route(this.pos, P); } }
+    const via = this.via, go = via ? Math.atan2(via.x - this.pos.x, via.z - this.pos.z) : want;
+    if (this.state === 'sleep') { this.idleAnim(dt); if (dist < 4 && !via) this.state = 'chase'; return; }
+    if (!this.alert && (!via || dist < 3) && dist < T.aggro * (G.player.sprinting ? 1.3 : G.player.crouch ? 0.5 : 1) * (G.player.light || G.day > 0.5 ? 1 : 0.7) * (G.sight || 1)) { this.alert = true; G.sfx('growl', this.pos, this.type); }
     let speed = 0;
     if (this.stagger > 0) { this.stagger -= dt; this.vel.multiplyScalar(Math.pow(0.02, dt)); this.pos.addScaledVector(this.vel, dt); G.collide(this.pos, this.radius); this.animate(dt, 0, 'stagger'); return; }
     if (this.type === 'queen') { this.queenAI(dt, G, dist, want); return; }
@@ -302,7 +335,7 @@ export class Enemy {
         if (prev > hitAt && this.atk <= hitAt) {
           const reach = T.reach * (this.type === 'baron' ? 1 : 1);
           const fwd = Math.cos(this.yaw - want);
-          if (dist < reach + 0.35 && fwd > 0.3 && !G.player.dead) G.damagePlayer(T.dmg * this.dmgMul, this.pos, this.type);
+          if (dist < reach + 0.35 && fwd > 0.3 && !via && !G.player.dead) G.damagePlayer(T.dmg * this.dmgMul, this.pos, this.type);
           else if (this.type === 'brute' || this.type === 'baron') G.sfx('slam', this.pos);
           G.shake(this.boss ? 0.5 : 0.15, this.pos);
         }
@@ -312,17 +345,17 @@ export class Enemy {
         this.animate(dt, speed, 'attack'); this.move(dt, speed, G); return;
       }
       this.cool -= dt;
-      this.yaw = turn(this.yaw, want, dt * (this.type === 'howler' ? 6 : 3));
+      this.yaw = turn(this.yaw, go, dt * (this.type === 'howler' || via ? 6 : 3));
       const run = dist < 14 || this.type === 'howler';
       speed = (run ? T.run : T.speed) * this.speedMul * (this.type === 'hollowed' ? (0.8 + Math.sin(this.t * 1.7 + this.id) * 0.25) : 1);
       // howlers pounce from a few metres away
-      if (this.type === 'howler' && this.leap <= 0 && dist > 3.5 && dist < 7.5 && this.cool <= 0 && Math.random() < dt * 2) { this.leap = 0.7; this.cool = 3; G.sfx('roar', this.pos, 'howler'); }
+      if (this.type === 'howler' && !via && this.leap <= 0 && dist > 3.5 && dist < 7.5 && this.cool <= 0 && Math.random() < dt * 2) { this.leap = 0.7; this.cool = 3; G.sfx('roar', this.pos, 'howler'); }
       if (this.leap > 0) { this.leap -= dt; speed = 11; this.pos.y = G.ground(this.pos.x, this.pos.z) + Math.sin((1 - this.leap / 0.7) * Math.PI) * 1.4; if (this.leap <= 0 && dist < 2.2) G.damagePlayer(T.dmg * this.dmgMul * 1.2, this.pos, this.type); }
       // the Baron sweeps when you keep your distance; the Brute charges
-      if ((this.type === 'brute' || this.type === 'baron') && this.cool <= 0 && dist > 6 && dist < 16 && Math.random() < dt * 0.6) { this.special = 1.2; this.cool = 4; G.sfx('roar', this.pos, this.type); }
+      if ((this.type === 'brute' || this.type === 'baron' || this.type === 'matron' && this.boss) && !via && this.cool <= 0 && dist > 6 && dist < 16 && Math.random() < dt * 0.6) { this.special = 1.2; this.cool = 4; G.sfx('roar', this.pos, this.type); }
       if (this.special > 0) { this.special -= dt; speed = T.run * 2; if (dist < T.reach + 0.6) { G.damagePlayer(T.dmg * this.dmgMul * 0.8, this.pos, this.type); this.special = 0; this.cool = 2; } }
-      if (dist < T.reach && this.cool <= 0 && this.leap <= 0) { this.atk = this.boss ? 1.0 : 0.65; G.sfx('swipe', this.pos, this.type); speed = 0; }
-      if (dist < T.reach * 0.8) speed = 0;
+      if (dist < T.reach && !via && this.cool <= 0 && this.leap <= 0) { this.atk = this.boss ? 1.0 : 0.65; G.sfx('swipe', this.pos, this.type); speed = 0; }
+      if (dist < T.reach * 0.8 && !via) speed = 0;
     }
     this.move(dt, speed, G);
     this.animate(dt, speed, this.leap > 0 ? 'leap' : 'walk');
@@ -354,7 +387,7 @@ export class Enemy {
     const at = big || bar ? 0.35 : 0.2, hit = mode === 'attack' ? smooth(at + 0.13, at - 0.03, this.atk) : 0, wind = mode === 'attack' ? 1 - hit : 0;
     if (mode === 'attack' && !this.striking) this.blows++; this.striking = mode === 'attack';
     // ----- legs
-    const dip = wild * 0.13 + (mode === 'attack' ? hit * (big ? 0.2 : 0.08) : 0) + (this.alert && !big && !bar ? 0.04 : 0) + jolt * 0.05, hy = R.hipY * (this.crawl ? 1 : 1.07 - 0.02 * go) - dip * R.hipY + bob * go * (sp > 2.6 ? -0.03 : 0.016);
+    const dip = wild * 0.13 + (mode === 'attack' ? hit * (big ? 0.2 : 0.08) : 0) + (this.alert && !big && !bar ? 0.04 : 0) + jolt * 0.05 + (mode === 'down' ? 0.47 : 0), hy = R.hipY * (this.crawl ? 1 : 1.07 - 0.02 * go) - dip * R.hipY + bob * go * (sp > 2.6 ? -0.03 : 0.016);
     R.hips.position.y += (hy - R.hips.position.y) * (this.crawl ? 1 : k); if (!this.crawl) { R.hips.position.x += (Math.cos(TAU * (p - duty / 2)) * -0.03 * go * (1 - wild) - R.hips.position.x) * k; R.body.rotation.set(0, 0, 0); }
     if (this.crawl) { for (let i = 0; i < 2; i++) to(L[i].thigh, 0.25 + (i ? lead : -lead) * 0.25 * go, 0, 0, k); }
     else if (mode === 'leap') { for (let i = 0; i < 2; i++) { to(L[i].thigh, 0.75 - i * 0.2, 0, 0); L[i].knee.rotation.x += (0.5 - L[i].knee.rotation.x) * kb; } }
@@ -373,7 +406,8 @@ export class Enemy {
       else if (bar) { const c = lunge ? 1 : -1; sx = 0.05 + 0.3 * hit; sy = c * (-0.85 * wind + 0.95 * hit); arm(1, -1.5 - 0.7 * wind, 0.75 * wind - 0.35 * hit, -0.5 * wind); arm(0, -1.2, 0.4 * hit - 0.35, -0.7); hyw = -sy * 0.7; }
       else if (lunge === 2) { sx = R.hunch - 0.35 * wind + 0.45 * hit; for (let i = 0; i < 2; i++) arm(i, -2.5 * wind - 1.0 * hit, 0.55 * wind - 0.3 * hit, -0.5 * wind - 0.2 * hit); hx = -0.3; }
       else { const f = lunge, o = f ? 1 : -1; sx = R.hunch - 0.1 * wind + 0.35 * hit; sy = o * (0.6 * wind - 0.75 * hit); arm(f, -2.3 * wind - 0.75 * hit, 0.9 * wind - 0.65 * hit, -0.9 * wind - 0.15 * hit); arm(1 - f, -0.9 * wind + 0.3 * hit, 0.3, -0.7); hyw = -sy * 0.6; hx = -0.2; }
-    } else if (back) { const r = Math.sin(t * 9) * 0.1; sx = -0.42 + r; sy = side * 0.5; sz = side * 0.2; hx = -0.45; hz = side * 0.3; for (let i = 0; i < 2; i++) arm(i, -0.7 + (i ? r : -r) * 3, 0.95, -0.7); }
+    } else if (mode === 'down') { sx = 0.75 + breath * 0.04; hx = 0.55; hz = 0.2; arm(0, -0.55, 0.12, -0.25); arm(1, -0.75, 0.2, -0.15); }
+    else if (back) { const r = Math.sin(t * 9) * 0.1; sx = -0.42 + r; sy = side * 0.5; sz = side * 0.2; hx = -0.45; hz = side * 0.3; for (let i = 0; i < 2; i++) arm(i, -0.7 + (i ? r : -r) * 3, 0.95, -0.7); }
     else if (mode === 'leap') { sx = 0.75; for (let i = 0; i < 2; i++) arm(i, -2.7, 0.2, -0.25); hx = -0.7; }
     else {
       const f = go * (0.3 + 0.1 * sp);
@@ -382,6 +416,7 @@ export class Enemy {
         for (let i = 0; i < 2; i++) { const g = gait(p + 0.5 + i * 0.13, 0.36, 1.25, 1, _gait); arm(i, -sx - g.along * 1.15, 0.05, -0.12 - g.lift * 0.95, k); }
       } else if (big) { sx = 0.1 + hunt * 0.1; sz = -lead * 0.07 * go; hx = -0.1; arm(0, lead * -f * 0.8, 0.28, -0.35); arm(1, lead * f * 0.35 - 0.35, 0.22, -0.7); }
       else if (bar) { sx = 0.04 * go; sy *= 0.5; hx = 0.08; hyw = Math.sin(t * 0.6) * 0.15; arm(0, -lead * f * 0.6 - 0.1, 0.14, -0.35 - 0.1 * breath); arm(1, -0.55 + lead * 0.08 * go, 0.18, -0.55); }
+      else if (type === 'matron') { sx = 0.05 + hunt * 0.06; sy *= 0.4; hz = Math.sin(t * 0.8) * 0.22 + (Math.sin(t * 1.37) > 0.97 ? 0.3 : 0); hx = -0.05; arm(0, -0.35 + lead * -f * 0.4, 0.1, -0.95); arm(1, -0.75 * hunt + lead * 0.1 * go, 0.2, -0.55 - 0.12 * breath); }
       else if (hol) {
         sx += Math.abs(lead) * 0.1 * go + breath * 0.025; sz = lead * (id % 2 ? -0.13 : 0.13) * go + Math.sin(t * 0.9 + id) * 0.07; hz = Math.sin(t * 0.7 + id) * 0.28 + shake; hyw = Math.sin(t * 0.43 + id * 2) * 0.35 * (1 - hunt) + shake; hx = -0.12 * hunt + 0.25 * (1 - hunt) - (sx - R.hunch) * 0.5;
         const g = Math.sin(t * 1.9 + id), n = Math.sin(t * 1.5 + id * 3), one = this.style < 0.3 ? 0 : this.style < 0.6 ? 1 : 2; // some reach with one arm, some with both
