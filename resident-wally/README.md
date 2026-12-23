@@ -23,6 +23,8 @@ Play it by opening `resident-wally/index.html` from any web server (GitHub Pages
 
 **Side jobs in the Lower Vale.** Once you have met Old Mags, the toll gate south of the car opens onto a second, larger map with four jobs in any order: *Voices on the Wire*, *The Pack*, *The Quarry King* and *The Last Truck*. They are listed under Jobs in the bag. When *Voices on the Wire* is done, rest in the logging camp's bunkhouse until morning for three more, by daylight: *Home by Dark*, *Signal Fires* and *Thin Ice*.
 
+**Blackpine Sanatorium.** Follow the path west off the Vale's road to a hospital you can walk around inside. *Lights Out*: find three fuses and fit them in the board in reception. *The Doctor's Numbers*: three stopped clocks hold the code to the Records safe, which hides the key to the operating theatre. *Three Hearts*: Matron Thorne hunts you through the building and cannot die until you break three hearts in jars; then face her in the baths. *Bone Crows*: twelve crows on stakes, hidden all over both maps, with a reward for every four you shoot.
+
 **Driving.** Controller: RT go, LT brake, left stick steer, B handbrake, A get out. Keyboard: W A S D, Space handbrake, E get out. Touch: the stick drives, RUN is the handbrake, USE gets out.
 
 ## Features
