@@ -3,14 +3,17 @@
 // until morning. main.js passes in what they need (C) and calls update, objective and list.
 // Progress lives in G.flags, so it is saved; `run` is what is going on right now and is not.
 import { V, FOLK } from './outlands.js';
+import { makeBlackpine, SAN_NOTES, SAN_ITEMS, inBlackpine } from './blackpine.js';
 
 export const JOB_NOTES = {
+  ...SAN_NOTES,
   halt: ['Pine Halt: Notice', 'LAST TRUCK OUT FRIDAY.<br><br>Four crates of supplies never got here: one at the <b>logging camp</b>, one in the <b>barn</b>, one by the <b>ruined chapel</b> and one on the <b>lake shore</b>.<br><br>Bring them to the workbench and whoever is left will see you right.', 'The Halt'],
   camp: ['Foreman\'s Log', 'Day 9. The quarry lads won\'t come out. Something in there wears their hammers.<br><br>Day 11. It lights the braziers at the mouth so we know it\'s home.', 'Foreman Brandt'],
   farm: ['Farmer\'s Warning', 'They come over from the hollow in the south at dusk, five of them, and then the big white one when the five are dead.<br><br>It only comes when the five are dead.', 'Ilse'],
   mast: ['Mast Procedure', '1. Start all <b>three</b> generators.<br>2. Call on the set in the hut.<br>3. Stay with it. The noise carries, and they hate it.', 'Mountain Rescue'],
 };
 export const JOB_ITEMS = [
+  ...SAN_ITEMS,
   { id: 'sup0', kind: 'supplies', n: 1, x: V.camp.x + 1.4, z: V.camp.z - 10, manual: 1 }, { id: 'sup1', kind: 'supplies', n: 1, x: V.farm.x - 6, z: V.farm.z + 7, manual: 1 },
   { id: 'sup2', kind: 'supplies', n: 1, x: V.chapelRuin.x + 0.6, z: V.chapelRuin.z + 1, manual: 1 }, { id: 'sup3', kind: 'supplies', n: 1, x: V.lake.x - V.lake.r - 3, z: V.lake.z + 6, manual: 1 },
   { id: 'carKey', kind: 'carKey', n: 1, x: V.garage.x - 1.2, z: V.garage.z - 1, manual: 1 }, { id: 'belt', kind: 'belt', n: 1, x: V.farm.x - 8, z: V.farm.z + 4, manual: 1 }, { id: 'plug', kind: 'plug', n: 1, x: V.chapelRuin.x + 1.6, z: V.chapelRuin.z + 2.4, manual: 1 },
@@ -28,8 +31,8 @@ export function makeJobs(C) {
   const crates = () => G.inv.supplies || 0;
   const pay = (name, crowns, items) => {
     C.gain(crowns, items); C.banner(name, 'JOB DONE  ·  👑 ' + crowns); C.play('solve');
-    if (JOBS.every((j) => !j.day || j.done()) && !G.flags.dayDone) { C.setFlag('dayDone'); setTimeout(() => { C.gain(1500); C.banner('THE PASS IS OPEN', 'EVERY DAY JOB DONE  ·  👑 1500'); C.play('solve'); }, 4500); }
-    if (JOBS.every((j) => j.day || j.done()) && !G.flags.valeDone) { C.setFlag('valeDone'); setTimeout(() => { C.gain(1000); C.banner('THE VALE IS QUIET', 'EVERY JOB DONE  ·  👑 1000'); C.play('solve'); }, 4500); }
+    if (JOBS.every((j) => j.san || !j.day || j.done()) && !G.flags.dayDone) { C.setFlag('dayDone'); setTimeout(() => { C.gain(1500); C.banner('THE PASS IS OPEN', 'EVERY DAY JOB DONE  ·  👑 1500'); C.play('solve'); }, 4500); }
+    if (JOBS.every((j) => j.san || j.day || j.done()) && !G.flags.valeDone) { C.setFlag('valeDone'); setTimeout(() => { C.gain(1000); C.banner('THE VALE IS QUIET', 'EVERY JOB DONE  ·  👑 1000'); C.play('solve'); }, 4500); }
     C.save();
   };
   // a ring of creatures arriving from out of sight round a place
@@ -84,6 +87,7 @@ export function makeJobs(C) {
     { id: 'ice', day: true, name: 'Thin Ice', at: V.lake, pay: 600, about: 'By day: something big walks on the frozen lake when the sun is up.',
       done: () => G.flags.iceDone, step: () => ['Go out onto the frozen lake and face the Ice Walker.', V.lake] },
   ];
+  const san = makeBlackpine(C, pay); JOBS.push(...san.JOBS);
   // the people shut in: they follow Wally once he finds them, and stay at Pine Halt when they get there
   const folk = FOLK.map((f, i) => ({ ...f, home: f, i, m: C.person(i) })), safe = () => [0, 1, 2].filter((i) => G.flags['safe' + i]).length, nextFire = () => run.fires || 0;
   const LINES = [['You\'re a person! Thank heavens. I\'ll keep close.', 'Warm walls. Thank you, Wally Man.'], ['Took your time, didn\'t you? Lead on.', 'I\'ll put the kettle on.'], ['The lads are gone. Get me out of here.', 'I owe you, friend. We all do.']];
@@ -155,7 +159,7 @@ export function makeJobs(C) {
       if (G.boss || G.enemies.some((e) => !e.dead && e.alert && Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z) < 30)) { C.sub('Wally', 'Not with those things at the door.'); return; }
       C.setFlag('day', !G.flags.day); C.rest(); for (const e of G.enemies) if (!e.dead && !e.boss) { e.dead = 1; e.gone = true; }
       run.fires = null; for (let i = 0; i < 5; i++) setFire(i, !!G.flags.firesDone); for (const f of folk) place(f);
-      for (const k of ['encCamp', 'encHalt', 'encFarm', 'encLake', 'encRuin']) G.flags[k] = false; // the roads fill up again
+      for (const k of ['encCamp', 'encHalt', 'encFarm', 'encLake', 'encRuin', 'encSan', 'encSanWard', 'encSanRec', 'encSanDay', 'encSanCells', 'encSanPh', 'encSanTh']) G.flags[k] = false; // the roads fill up again
       C.weather(G.flags.day ? 'clear' : 'snow', 100, true);
       if (G.flags.day) { C.banner('FIRST LIGHT', 'NEW JOBS IN THE VALE'); C.sub('Wally', 'Sunlight. I\'d forgotten what that looks like.'); } else C.banner('NIGHTFALL', 'THE LOWER VALE');
       C.save();
@@ -173,8 +177,11 @@ export function makeJobs(C) {
     run.stop = 0; run.clock = STOPS[0][3] + 12; C.banner('THE MEDICINE RUN', 'FIVE STOPS  ·  DRIVE'); C.play('solve'); C.sub('Wally', 'Four drops and back again, before this lot turns to ice. Where\'s my ride?');
   } });
 
+  inter.push(...san.inter);
+
   function update(dt) {
     const F = G.flags;
+    san.update(dt);
     if (!F.valeOpen) return;
     if (F.carReady && F.sledReady && !F.wheelsDone) { C.setFlag('wheelsDone'); pay('BACK ON THE ROAD', 300, { repairKit: 2 }); }
     if (run.stop != null) {
@@ -198,7 +205,7 @@ export function makeJobs(C) {
       e.onKill = () => { C.setFlag('iceDone'); pay('THIN ICE', 600, { ruby: 1, repairKit: 2 }); };
     }
     const area = (k, o, r, fn) => { if (!F[k] && near(o, r)) { F[k] = true; fn(); } };
-    if (inVale() && !F.valeSeen) { F.valeSeen = true; C.banner('THE LOWER VALE', 'FOUR JOBS'); C.log('Your jobs are listed in the bag, under JOBS.', '#d9a63a'); }
+    if (inVale() && !F.valeSeen) { F.valeSeen = true; C.banner('THE LOWER VALE', 'NEW JOBS'); C.log('Your jobs are listed in the bag, under JOBS.', '#d9a63a'); }
     if (inVale()) {
       const S = C.spawnE, s = { sleep: true };
       area('encCamp', V.camp, 30, () => { S('hollowed', V.camp.x + 6, V.camp.z + 2, {}); S('hollowed', V.camp.x - 7, V.camp.z + 8, {}); S('hollowed', V.camp.x - 2, V.camp.z - 9, s); });
@@ -243,13 +250,13 @@ export function makeJobs(C) {
       b.onKill = () => { C.setFlag('quarryDone'); pay('THE QUARRY KING', 500, { goblet: 1, scrap: 4 }); };
     }
     // stragglers on the roads
-    if (inVale() && !G.boss && !F.mastCall) {
+    if (inVale() && !G.boss && !F.mastCall && !inBlackpine(P.pos.x, P.pos.z)) {
       run.roam = (run.roam || 8) - dt;
       if (run.roam <= 0) {
         run.roam = 9; const n = G.enemies.filter((e) => !e.dead && e.roam && e.pos.z > 107).length;
         for (let t = 0; n < 4 && t < 6; t++) {
           const a = Math.random() * 6.283, r = 32 + Math.random() * 14, x = P.pos.x + Math.cos(a) * r, z = P.pos.z + Math.sin(a) * r;
-          if (Math.cos(a) * Math.sin(P.yaw) + Math.sin(a) * Math.cos(P.yaw) > 0.3 || z < 116 || !C.clear(x, z) || C.anyNear({ x, z }, 22)) continue; // out of sight
+          if (Math.cos(a) * Math.sin(P.yaw) + Math.sin(a) * Math.cos(P.yaw) > 0.3 || z < 116 || inBlackpine(x, z, 1) || !C.clear(x, z) || C.anyNear({ x, z }, 22)) continue; // out of sight
           const e = C.spawnE(Math.random() < 0.25 ? 'howler' : 'hollowed', x, z, {}); e.roam = true; e.home = { x, z }; break;
         }
       }
@@ -259,8 +266,9 @@ export function makeJobs(C) {
     inter, update, inVale, walk: walkFolk,
     // what online guests need to see: which steps are under way, and where the villagers are
     sync: () => ({ s: run.stop == null ? -1 : run.stop, f: run.fires == null ? -1 : run.fires, p: folk.map((f) => [Math.round(f.x * 100) / 100, Math.round(f.z * 100) / 100, Math.round((f.y || 0) * 100) / 100, f.with ? 1 : 0, f.up ? 1 : 0]) }),
+    canBreak: san.canBreak, broke: san.broke,
     apply(o) {
-      if (!o || !Array.isArray(o.p)) return; const F = G.flags;
+      san.show(); if (!o || !Array.isArray(o.p)) return; const F = G.flags;
       run.stop = o.s >= 0 && STOPS[o.s] ? o.s : null; run.fires = o.f >= 0 ? o.f : null;
       if (run.stop != null || beam) { beam = beam || C.beam(); beam.visible = run.stop != null; if (beam.visible) { const s = STOPS[run.stop]; beam.position.set(s[0], C.ground(s[0], s[1]) + 12, s[1]); } }
       for (let i = 0; i < 5; i++) { const on = !!F.firesDone || i < (run.fires || 0); if (C.world.dyn.fires[i].lit !== on) { C.world.dyn.fires[i].lit = on; setFire(i, on); } }
@@ -269,7 +277,7 @@ export function makeJobs(C) {
     },
     // the job the marker follows: the nearest, sticking with it until another is much nearer
     objective() {
-      const open = JOBS.filter((j) => !j.done() && (j.id !== 'run' || G.flags.carReady || G.flags.sledReady) && (!j.day || G.flags.day && G.flags.mastDone)); if (!open.length) return JOBS.some((j) => !j.done()) ? [G.flags.mastDone ? 'Rest until morning in the logging camp\'s bunkhouse.' : '', { x: V.camp.x - 1.9, z: V.camp.z - 9.3 }] : ['The Vale is quiet. Grimhollow is north, through the toll gate.', { x: 1.5, z: 106 }];
+      const open = JOBS.filter((j) => !j.done() && !j.extra && (!j.ready || j.ready()) && (j.id !== 'run' || G.flags.carReady || G.flags.sledReady) && (!j.day || G.flags.day && G.flags.mastDone)); if (!open.length) return JOBS.some((j) => !j.done() && !j.extra) ? [G.flags.mastDone ? 'Rest until morning in the logging camp\'s bunkhouse.' : '', { x: V.camp.x - 1.9, z: V.camp.z - 9.3 }] : ['The Vale is quiet. Grimhollow is north, through the toll gate.', { x: 1.5, z: 106 }];
       const far = (j) => { const t = j.step()[1]; return Math.hypot(t.x - P.pos.x, t.z - P.pos.z); };
       const best = open.reduce((a, b) => far(b) < far(a) ? b : a);
       if (!open.includes(run.job) || far(best) < far(run.job) * 0.5) run.job = best;
@@ -277,11 +285,11 @@ export function makeJobs(C) {
       if (run.fires != null && !G.flags.firesDone) return JOBS.find((j) => j.id === 'fires').step();
       return G.flags.mastCall ? JOBS[0].step() : run.job.step();
     },
-    list: () => JOBS.filter((j) => !j.day || G.flags.mastDone).map((j) => ({ name: j.name, done: !!j.done(), at: j.at, pay: j.pay, desc: j.done() ? 'Done.' : `${j.about}<br>${j.day && !G.flags.day ? 'Rest until morning in the logging camp\'s bunkhouse.' : j.step()[0]}` })),
+    list: () => JOBS.filter((j) => !j.day || G.flags.mastDone).map((j) => ({ name: j.name, done: !!j.done(), at: j.at, pay: j.pay, desc: j.done() ? 'Done.' : `${j.about}<br>${j.day && !G.flags.day ? 'Rest until morning in the logging camp\'s bunkhouse.' : j.ready && !j.ready() ? 'Get the power back on first.' : j.step()[0]}` })),
     // a new game, a load or a death: forget what was going on
-    clear() { run = {}; if (beam) beam.visible = false; },
+    clear() { run = {}; san.clear(); if (beam) beam.visible = false; },
     reset() {
-      const F = G.flags, D = C.world.dyn; run = {}; F.mastCall = false; C.weather(F.day ? 'clear' : 'snow', 0, true);
+      const F = G.flags, D = C.world.dyn; run = {}; san.reset(); F.mastCall = false; C.weather(F.day ? 'clear' : 'snow', 0, true);
       D.valeGate.mesh.position.x = D.valeGate.x0; if (F.valeOpen) C.openThing('vale', true);
       for (let i = 0; i < 5; i++) setFire(i, !!F.firesDone); for (const f of folk) place(f);
       for (let i = 0; i < 3; i++) lamp(i, !!F['gen' + i]); D.beacon.visible = gens() === 3;

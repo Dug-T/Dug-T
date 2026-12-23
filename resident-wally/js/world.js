@@ -6,6 +6,7 @@ import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { bake } from './enemies.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX, glowTexture, smokeTexture, fogTexture, windowTexture, symbolTexture, engravedTexture, rng } from './textures.js';
+import { inBlackpine } from './blackpine.js';
 import { buildVale, valeJars, valeGround, valeBusy, halfWidth, VALE, VALE_PATHS } from './outlands.js';
 
 const PI = Math.PI;
@@ -267,7 +268,7 @@ export class World {
     else { p.x = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, p.x)); p.z = Math.max(BOUNDS.z0, p.z); }
   }
   pushBox(p, r, b) {
-    if (!b.on) return;
+    if (!b.on || b.over) return; // `over`: a ceiling or the wall above a door
     const dx = p.x - b.x, dz = p.z - b.z, lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c; // into the box's frame
     if (Math.abs(lx) > b.hw + r || Math.abs(lz) > b.hd + r) return;
     const cx = Math.max(-b.hw, Math.min(b.hw, lx)), cz = Math.max(-b.hd, Math.min(b.hd, lz)), ox = lx - cx, oz = lz - cz, d = Math.hypot(ox, oz);
@@ -375,7 +376,7 @@ export class World {
     const paths = PATHS;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
-      pos.setY(i, ground(x, z)); uv.setXY(i, x / size, -z / size);
+      pos.setY(i, ground(x, z) - (z > 160 && inBlackpine(x, z) ? 0.3 : 0)); uv.setXY(i, x / size, -z / size);
       // dirt where feet and carts have worn through the snow
       let d = 1e9;
       for (const p of paths) for (let k = 0; k < p.length - 1; k++) d = Math.min(d, segDist(x, z, p[k], p[k + 1]));
