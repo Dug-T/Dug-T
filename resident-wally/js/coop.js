@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { Wally } from './wally.js';
 import { Enemy, TYPES } from './enemies.js';
+import { ground } from './world.js';
 import { VERSION } from './version.js';
 
 export const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', CODE_LEN = 5, MAX = 4;
@@ -52,7 +53,7 @@ export function makeCoop(C) {
 
   // ----- players -----
   function addPlayer(id, name) {
-    const av = new Wally(C.q); paint(av, id); C.scene.add(av.root); av.setWeapon('pistol');
+    const av = new Wally(C.q); av.groundAt = ground; av.wind = C.wally.wind; paint(av, id); C.scene.add(av.root); av.setWeapon('pistol');
     const p = { id, name: cleanName(name) || `Player ${id + 1}`, pos: new THREE.Vector3().copy(P.pos), to: new THREE.Vector3().copy(P.pos), yaw: 0, toYaw: 0, pitch: 0, model: 0, toModel: 0, speed: 0, hp: 1, dead: false, sprinting: false, crouch: false, light: true, aim: false, busy: false, w: 'pistol', av, step: 0, fresh: true };
     others.set(id, p); return p;
   }
@@ -219,11 +220,11 @@ export function makeCoop(C) {
     for (const p of others.values()) {
       const k = 1 - Math.exp(-dt * 11); p.pos.lerp(p.to, k); p.yaw = turnTo(p.yaw, p.toYaw, k); p.model = turnTo(p.model, p.toModel, k);
       const v = C.rides.of(p.id), i = v ? v.occ.indexOf(p.id) : -1, av = p.av, r = av.root, sled = v && v.kind === 'sled';
-      r.visible = p.pos.distanceTo(P.pos) < 95; r.scale.y = p.crouch && !v ? 0.86 : 1;
+      r.visible = p.pos.distanceTo(P.pos) < 95;
       if (v) { C.rides.seat(v, i, r.position); p.pos.copy(r.position); if (i === 1 && !sled) r.rotation.set(0, p.aim ? p.yaw : v.yaw, 0); else r.quaternion.setFromRotationMatrix(v.body.matrixWorld); if (!i && av.weapon) { av.setWeapon(null); p.w = null; } } else { r.position.copy(p.pos); r.rotation.set(0, p.model, 0); }
-      const sp = v ? 0 : p.speed; av.update(dt, { speed: sp, sprint: p.sprinting && sp > 3, aim: p.aim, pitch: p.pitch, sit: v && (i === 0 ? 'drive' : sled ? 'ride' : null), wide: !!sled, cab: !!v && i === 0 && !sled, steer: v ? v.st : 0, twist: v ? Math.atan2(Math.sin(p.yaw - v.yaw), Math.cos(p.yaw - v.yaw)) : 0 });
+      const sp = v ? 0 : p.speed; av.update(dt, { speed: sp, sprint: p.sprinting && sp > 3, aim: p.aim, crouch: p.crouch && !v, pitch: p.pitch, sit: v && (i === 0 ? 'drive' : sled ? 'ride' : null), wide: !!sled, cab: !!v && i === 0 && !sled, steer: v ? v.st : 0, twist: v ? Math.atan2(Math.sin(p.yaw - v.yaw), Math.cos(p.yaw - v.yaw)) : 0 });
       if (p.swingT > 0) { p.swingT -= dt; if (p.swingT <= 0) av.setWeapon(p.w); }
-      p.step -= dt * sp; if (p.step <= 0 && sp > 0.5) { p.step = 0.62; p.side = -(p.side || 1); C.footprint(p.pos.x, p.pos.z, p.model, p.side); }
+      if (av.plant) C.footprint(p.pos.x, p.pos.z, p.model, av.plant);
     }
     if (CO.host) {
       for (const [id, c] of [...conns]) { const p = others.get(id); if (p && now() - p.seen > (p.away ? 180 : 20)) { gone(c); c.close(); } }

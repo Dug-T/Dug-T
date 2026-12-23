@@ -34,3 +34,5 @@
   - Story flags and items with `key` reach guests by themselves. Guests never run `updateEvents`, spawn creatures or write `rw-save`; their gear is in `rw-coop-gear`.
   - Use `CO.anyNear`, `CO.nearest` and `CO.all` rather than `P` for "is a player near". Nothing stops the world while online (menus included).
   - To test, run the npm package `peer` on this machine and set `localStorage['rw-peer'] = 'localhost:PORT'` in two browser contexts.
+- Movement: `js/motion.js` holds the shared parts (`gait` for planted feet, `legTo`/`armTo` two-bone reach, `ease` for changes that don't depend on the frame rate, and `Cloth`, the simulated cape). Wally (`js/wally.js`), the creatures (`animate` in `js/enemies.js`) and villagers (`makePerson` in `js/people.js`, moved with `userData.walk(dt, speed)`) all use them. A foot landing sets `wally.plant`, which makes the footprint and the step sound. Set `cloth.fresh = true` after moving someone far in one go, or the cape is dragged across the map.
+- Tests: `RW.G.manual` with `RW.step(dt)` runs the game without a clock, and `RW.G.blind = true` skips drawing, which is far quicker.

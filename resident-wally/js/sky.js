@@ -41,7 +41,7 @@ export class Sky {
     const u = W.skyMat.uniforms; u.day.value = d; u.cloud.value = n.cloud; u.fogC.value.copy(s.fog.color);
     // the haze toward the light (rgb) and how thick the ground mist lies (w)
     const g = 1 - 0.8 * gloom * d; FOGWIND.r = lerp(0.35, 0.5, d) * g; FOGWIND.g = lerp(0.42, 0.4, d) * g; FOGWIND.b = lerp(0.6, 0.26, d) * g; FOGWIND.mist = lerp(0.6 + 0.4 * n.fog, Math.max(0.08, 0.55 * (n.fog - 0.7)), d); FOGWIND.lift = lerp(1.5, 1.04, d);
-    const f = W.snowMat.uniforms; f.amt.value = n.snow; W.windT = (W.windT || 0) + dt * n.wind; f.drift.value = W.windT; W.snowMat.blending = d > 0.4 ? THREE.NormalBlending : THREE.AdditiveBlending;
+    const f = W.snowMat.uniforms; f.amt.value = n.snow; W.windT = (W.windT || 0) + dt * n.wind; FOGWIND.blow = n.wind; f.drift.value = W.windT; W.snowMat.blending = d > 0.4 ? THREE.NormalBlending : THREE.AdditiveBlending;
     for (const l of W.fogLayers) { mix3(l.material.color, LAYER, d, gloom); l.material.opacity = 0.1 * n.fog * lerp(1, 0.6 * Math.max(0.15, Math.min(1, n.fog - 0.6)), d); }
     const env = d > 0.5 ? W.envDay : W.envNight; if (env && s.environment !== env) s.environment = env;
     if (post) {

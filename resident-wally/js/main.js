@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { VERSION } from './version.js';
-import { World, ground, L, BOUNDS, PATHS, beamMaterial } from './world.js';
+import { World, ground, L, BOUNDS, PATHS, FOGWIND, beamMaterial } from './world.js';
 import { makeVehicles } from './vehicles.js';
 import { makeCoop, LETTERS, CODE_LEN, COLORS, cleanName } from './coop.js';
 import { Sky } from './sky.js';
@@ -12,6 +12,7 @@ import { btnName, padWords, Lesson } from './pads.js';
 import { V, halfWidth } from './outlands.js';
 import { makeJobs, JOB_NOTES, JOB_ITEMS } from './jobs.js';
 import { Wally, makeGun } from './wally.js';
+import { makePerson } from './people.js';
 import { Enemy, TYPES, turn, bake, disposeEnemy } from './enemies.js';
 import { Audio } from './audio.js';
 import { Input, Touch } from './input.js';
@@ -192,7 +193,7 @@ async function load() {
   const SM = renderer.shadowMap, drawShadows = SM.render;
   SM.render = (...a) => { world.shadows.visible = true; drawShadows.apply(SM, a); world.shadows.visible = false; };
   await step('SEWING WALLY\'S CAPE', 60);
-  wally = new Wally(S.q); scene.add(wally.root);
+  wally = new Wally(S.q); wally.groundAt = ground; scene.add(wally.root);
   wally.setWeapon('pistol');
   buildPlayerLights();
   buildMags(); buildRides(); buildCoop();
@@ -624,15 +625,12 @@ function updatePlayer(dt, I) {
   else if (ml > 0.1) P.model = turn(P.model, Math.atan2(mx, mz), dt * 10);
   wally.root.position.copy(P.pos); wally.root.rotation.set(0, P.model, 0);
   if (rv) seatWally(rv, seat, aiming);
-  wally.root.scale.y = P.crouch ? 0.86 : 1;
   const sp = ml * speed;
-  wally.update(dt, { speed: sp, sprint: wantSprint, aim: aiming, pitch: P.pitch, sit: rv && rv.kind === 'sled' ? 'ride' : null, wide: true, twist: rv ? clamp(Math.atan2(Math.sin(P.yaw - rv.yaw), Math.cos(P.yaw - rv.yaw)), -2.4, 2.4) + (aiming ? 0.35 : 0) : 0 });
+  wally.update(dt, { speed: sp, sprint: wantSprint, aim: aiming, crouch: P.crouch, heal: G.healT > 0, pitch: P.pitch, sit: rv && rv.kind === 'sled' ? 'ride' : null, wide: true, twist: rv ? clamp(Math.atan2(Math.sin(P.yaw - rv.yaw), Math.cos(P.yaw - rv.yaw)), -2.4, 2.4) : 0 });
   // footsteps crunching in the snow
-  G.stepT = (G.stepT || 0) - dt * sp;
-  if (G.stepT <= 0 && sp > 0.5) { G.stepT = 1.25; audio.play('step', null, P.crouch ? 0.4 : wantSprint ? 1.4 : 1); }
+  if (wally.plant) { audio.play('step', null, P.crouch ? 0.4 : wantSprint ? 1.4 : 1); }
   // boot prints pressed into the snow, left and right
-  G.printT = (G.printT || 0) - dt * sp;
-  if (G.printT <= 0 && sp > 0.5) { G.printT = 0.62; G.printSide = -(G.printSide || 1); footprint(P.pos.x, P.pos.z, P.model, G.printSide); }
+  if (wally.plant) footprint(P.pos.x, P.pos.z, P.model, wally.plant);
   breathe(dt, wantSprint && sp > 2 ? 1.8 : 1);
   // timers
   P.inv = Math.max(0, P.inv - dt); G.aimHold = Math.max(0, G.aimHold - dt);
@@ -1206,12 +1204,8 @@ const jobs = makeJobs({
   ground, weather: (k, hold, now) => sky.set(k, hold, now),
   // a villager wrapped up against the cold
   person: (i) => {
-    const g = new THREE.Group(), std = (color) => standard({ color, roughness: 0.9 }), coat = std([0x7a3d2e, 0x3d4a38, 0x35445c][i]), skin = std([0xd9a88a, 0xc99878, 0xa8765a][i]), hat = std([0xc9b48a, 0x2c2a28, 0xb0452e][i]), dark = std(0x24201e);
-    const put = (geo, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; g.add(o); };
-    put(new THREE.CylinderGeometry(0.2, 0.33, 0.95, 14), coat, 0, 0.95, 0); put(new THREE.SphereGeometry(0.23, 14, 10), coat, 0, 1.4, 0); put(new THREE.TorusGeometry(0.13, 0.06, 8, 16), hat, 0, 1.53, 0, PI / 2);
-    put(new THREE.SphereGeometry(0.14, 16, 12), skin, 0, 1.68, 0.02); put(new THREE.SphereGeometry(0.155, 16, 10, 0, TAU, 0, PI * 0.5), hat, 0, 1.71, 0); put(new THREE.TorusGeometry(0.145, 0.03, 8, 18), hat, 0, 1.72, 0, PI / 2); put(new THREE.SphereGeometry(0.022, 8, 6), skin, 0, 1.67, 0.165);
-    for (const s of [-1, 1]) { put(new THREE.CapsuleGeometry(0.07, 0.5, 4, 8), coat, s * 0.27, 1.13, 0.05, -0.15, s * 0.16); put(new THREE.SphereGeometry(0.07, 8, 6), dark, s * 0.32, 0.83, 0.1); put(new THREE.CapsuleGeometry(0.085, 0.42, 4, 8), dark, s * 0.11, 0.33, 0); put(new THREE.SphereGeometry(0.016, 6, 5), dark, s * 0.05, 1.7, 0.155); }
-    bake(g); g.visible = false; scene.add(g); return g;
+    const g = makePerson({ coat: [0x7a3d2e, 0x3d4a38, 0x35445c][i], skin: [0xd9a88a, 0xc99878, 0xa8765a][i], hat: [0xc9b48a, 0x2c2a28, 0xb0452e][i] });
+    g.visible = false; scene.add(g); return g;
   },
   clear: (x, z) => { _v.set(x, 0, z); world.collide(_v, 0.7); return Math.hypot(_v.x - x, _v.z - z) < 0.1; },
   // the big ones: the same beast in another colour
@@ -2179,6 +2173,7 @@ function tick(dt) {
   // day comes up over the Vale as Wally walks south from the toll gate; Grimhollow keeps its night
   G.day = G.flags.day && G.mode !== 'title' ? THREE.MathUtils.smoothstep(camera.position.z, 100, 136) : 0;
   sky.update(dt, G.day, post, audio, G.mode === 'play' && !CO.guest, (t) => teamLog(t, '#a9c4e0'));
+  { const w = FOGWIND.blow * (0.9 + 0.5 * Math.sin(G.t * 0.7) + 0.3 * Math.sin(G.t * 1.9)); wally.wind.set(w * 1.05, 0, w * 0.6); } // gusts, felt by every cape
   world.update(dt, G.t, camera.position, renderer.getPixelRatio(), G.mode === 'title' ? wally.root.position : P.pos);
   // The two shadow maps take turns, one a frame: each is still redrawn 30 times a second at 60 fps.
   // On Low only the moon has one, redrawn every third frame.
@@ -2186,6 +2181,7 @@ function tick(dt) {
   world.moon.shadow.autoUpdate = flashlight.shadow.autoUpdate = false;
   if (odd || first) world.moon.shadow.needsUpdate = true;
   if (!LOW.on && (first || !odd && flashlight.intensity > 0)) flashlight.shadow.needsUpdate = true;
+  if (G.blind) return; // tests: run the game on without drawing it
   post.render(dt, { hurt: G.hurtFx, low: G.mode === 'title' ? 0 : clamp(1 - P.hp / P.maxHp / 0.35, 0, 1), flash: G.flash, fade: G.fade, aim: G.aimT || 0, focus: G.focus || 12, frost: G.mode === 'title' ? 0.45 : lerp(0.6, 0.35, G.day || 0), rays: sky.rays });
 }
 // what the crosshair is on, tested exactly as a bullet would fly: the same hit spheres and the same walls.
