@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { TEX, glowTexture } from './textures.js';
+import { gait, legTo, smooth, ease } from './motion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // A creature is built from ~30 primitives, and each one costs a draw call in the picture and in
@@ -36,7 +37,7 @@ export function bake(root, keep = new Set()) {
 // free an enemy's own geometry when it leaves the scene (materials are shared and stay)
 export function disposeEnemy(e) { e.root.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
 
-const V = new THREE.Vector3();
+const V = new THREE.Vector3(), TAU = Math.PI * 2, _gait = {};
 function mesh(g, m, sh = true) { const o = new THREE.Mesh(g, m); o.castShadow = sh; o.receiveShadow = true; return o; }
 function cap(r, len, mat) { const g = new THREE.CapsuleGeometry(r, len, 4, 10); g.translate(0, -len / 2 - r * 0.4, 0); return mesh(g, mat); }
 
@@ -91,7 +92,7 @@ function humanoid(o) {
     if (o.claws) for (let i = -1; i <= 1; i++) { const c = mesh(new THREE.ConeGeometry(o.limb * 0.25, o.limb * 2.4, 5), M.teeth); c.position.set(i * o.limb * 0.4, -o.limb * 1.8, o.limb * 0.3); c.rotation.x = Math.PI; hand.add(c); }
     return { sh, el, hand };
   });
-  return { root, body, hips, legs, spine, head, arms };
+  return { root, body, hips, legs, spine, head, arms, hipY: o.hipY, hipW: o.hipW, bone: o.leg * 0.55, sole: o.limb * 0.45, hunch: 0 };
 }
 
 function addEyes(head, mat, r, sep, y, z) {
@@ -120,7 +121,7 @@ function buildHollowed(M, r) {
   // tattered smock
   const smock = mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.55, 10, 1, true), rag); smock.position.y = 0.05; h.spine.add(smock);
   if (r() < 0.4) { const hood = mesh(new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), rag); hood.position.y = 0.02; hood.rotation.x = -0.4; h.head.add(hood); }
-  h.body.rotation.x = 0.18; // hunched
+  h.hunch = 0.2;
   return h;
 }
 function buildHowler(M) {
@@ -133,7 +134,7 @@ function buildHowler(M) {
   addEyes(h.head, M.eyeR, 0.02, 0.06, 0.04, 0.12);
   // shaggy back spikes
   for (let i = 0; i < 7; i++) { const sp = mesh(new THREE.ConeGeometry(0.05, 0.25, 5), M.fur); sp.position.set((Math.random() - 0.5) * 0.15, 0.3 + i * 0.06, -0.17); sp.rotation.x = -0.9; h.spine.add(sp); }
-  h.body.rotation.x = 0.5;
+  h.hunch = 0.55;
   return h;
 }
 function buildBrute(M) {
@@ -164,7 +165,7 @@ function buildBaron(M) {
   const heart = mesh(new THREE.SphereGeometry(0.08, 12, 10), M.heart, false); heart.position.set(0, 0.5, 0.06); h.spine.add(heart); h.heart = heart;
   const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xff3020, blending: THREE.AdditiveBlending, depthWrite: false })); hl.scale.setScalar(0.6); hl.position.copy(heart.position); h.spine.add(hl);
   // long cloak
-  const cloak = mesh(new THREE.CylinderGeometry(0.28, 0.7, 1.6, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5), M.velvet); cloak.position.y = -0.05; h.spine.add(cloak); // the opening (round +z) faces forwards, so the ribcage and heart show
+  const cloak = mesh(new THREE.CylinderGeometry(0.28, 0.7, 1.6, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5), M.velvet); cloak.position.y = -0.05; h.spine.add(cloak); h.cloak = cloak; // the opening (round +z) faces forwards, so the ribcage and heart show
   const collar = mesh(new THREE.CylinderGeometry(0.3, 0.2, 0.2, 12, 1, true), M.velvet); collar.position.y = 0.5; h.spine.add(collar); // below the skull, which sits at about 0.72
   // a long scythe-like blade
   const blade = new THREE.Group();
@@ -204,7 +205,7 @@ export class Enemy {
     this.id = nextId++; this.type = type; this.T = T;
     const r = Math.random;
     this.rig = type === 'hollowed' ? buildHollowed(M, r) : type === 'howler' ? buildHowler(M) : type === 'brute' ? buildBrute(M) : type === 'baron' ? buildBaron(M) : buildQueen(M);
-    bake(this.rig.root, new Set([this.rig.jaw, this.rig.heart, this.rig.gown].filter(Boolean)));
+    bake(this.rig.root, new Set([this.rig.jaw, this.rig.heart, this.rig.gown, this.rig.cloak].filter(Boolean)));
     this.root = this.rig.root; this.root.userData.enemy = this;
     this.pos = this.root.position;
     const diff = opts.diff || 1;
@@ -214,7 +215,7 @@ export class Enemy {
     this.yaw = Math.random() * Math.PI * 2; this.vel = new THREE.Vector3();
     this.atk = 0; this.cool = 1 + Math.random(); this.stagger = 0; this.dead = 0; this.alert = !!opts.alert; this.home = opts.home || null;
     this.speedMul = 0.85 + Math.random() * 0.35; this.flash = 0; this.leap = 0; this.special = 0; this.phaseN = 1;
-    this.radius = T.radius; this.boss = type === 'baron' || type === 'queen' || type === 'brute';
+    this.sp = 0; this.jolt = 0; this.joltTo = 1; this.blows = 0; this.style = r(); this.radius = T.radius; this.boss = type === 'baron' || type === 'queen' || type === 'brute';
     this.name = { hollowed: 'Hollowed', howler: 'Howler', brute: 'Mallet Brute', baron: 'The Bone Baron', queen: 'The Hollow Queen' }[type];
     if (opts.name) this.name = opts.name;
     // limbs that can be shot off (the ordinary creatures only; bosses stay in one piece)
@@ -235,7 +236,7 @@ export class Enemy {
       this.dmgMul *= 0.65;
     } else {
       const l = R.legs[part === 'legL' ? 0 : 1]; piece = l.knee; stump = l.knee = swap(piece);
-      if (this.lost.legL || this.lost.legR) { this.crawl = true; this.speedMul *= 0.55; R.body.rotation.x = 1.3; R.hips.position.y *= 0.32; }
+      if (this.lost.legL || this.lost.legR) { this.crawl = true; this.speedMul *= 0.55; R.body.rotation.x = 1.3; R.hipY *= 0.32; R.hips.position.y = R.hipY; }
       else this.speedMul *= 0.5;
     }
     this.lost[part] = true;
@@ -341,34 +342,56 @@ export class Enemy {
     this.root.rotation.y = this.yaw;
   }
   idleAnim(dt) { this.animate(dt, 0, 'idle'); }
+  // mode: walk, idle, attack, stagger, leap. Each joint heads for a target pose, so moves run into each other.
   animate(dt, speed, mode) {
-    const R = this.rig, s = speed;
-    this.phase += dt * (s > 0.1 ? 1.5 + s * 1.3 : 0);
-    const P = this.phase, amp = Math.min(1, s / 3) * 0.7;
-    R.legs[0].thigh.rotation.x = Math.sin(P) * amp; R.legs[1].thigh.rotation.x = -Math.sin(P) * amp;
-    R.legs[0].knee.rotation.x = Math.max(0, -Math.cos(P)) * amp * 1.4; R.legs[1].knee.rotation.x = Math.max(0, Math.cos(P)) * amp * 1.4;
-    const A = R.arms;
-    if (mode === 'attack') {
-      const k = this.atk;
-      const up = k > 0.35 ? 1 : k / 0.35; // raised then slammed down
-      for (const a of A) { a.sh.rotation.x = -0.4 - up * 2.4; a.el.rotation.x = -0.3 * up; }
-      R.spine.rotation.x = -0.25 * up + (1 - up) * 0.5;
-      if (R.jaw) R.jaw.rotation.x = 0.5;
-    } else if (mode === 'stagger') {
-      R.spine.rotation.x = -0.5; for (const a of A) { a.sh.rotation.x = -0.3; a.sh.rotation.z = (a === A[0] ? -1 : 1) * 0.8; }
-    } else if (mode === 'leap') {
-      for (const a of A) { a.sh.rotation.x = -2.4; a.el.rotation.x = -0.2; }
-      R.spine.rotation.x = 0.2;
-    } else {
-      const reach = this.alert && this.type !== 'brute' && this.type !== 'baron' ? -1.25 : 0;
-      A[0].sh.rotation.set(reach - Math.sin(P) * amp * 0.6 + Math.sin(this.t * 2.1) * 0.08, 0, -0.12);
-      A[1].sh.rotation.set(reach + Math.sin(P) * amp * 0.6 + Math.sin(this.t * 1.7) * 0.08, 0, 0.12);
-      A[0].el.rotation.x = -0.3; A[1].el.rotation.x = -0.3;
-      R.spine.rotation.x = Math.sin(this.t * 1.3) * 0.05 + (this.type === 'hollowed' ? Math.sin(P * 0.5) * 0.08 : 0);
-      R.spine.rotation.z = this.type === 'hollowed' ? Math.sin(this.t * 0.9 + this.id) * 0.12 : 0;
-      if (R.jaw) R.jaw.rotation.x = this.alert ? 0.25 + Math.sin(this.t * 9) * 0.15 : 0.05;
-      R.head.rotation.z = this.type === 'hollowed' ? Math.sin(this.t * 0.7 + this.id) * 0.3 : 0;
+    const R = this.rig, t = this.t, A = R.arms, L = R.legs, id = this.id, type = this.type, hol = type === 'hollowed', big = type === 'brute', bar = type === 'baron', size = this.scale;
+    if (this.flash > 0.09 && !(this.wasFlash > 0.09)) { this.jolt = 1; this.joltTo = Math.random() < 0.5 ? -1 : 1; } this.wasFlash = this.flash; this.jolt *= Math.exp(-dt * 6);
+    this.sp += (speed - this.sp) * ease(9, dt); const back = mode === 'stagger', sp = back ? 0.9 : this.sp < 0.05 ? 0 : this.sp / size, go = smooth(0.05, 0.7, sp), jolt = this.jolt * (this.boss ? 0.35 : 1), side = this.joltTo;
+    const wild = type === 'howler' ? smooth(3.6, 5.2, sp) : 0, stride = (0.62 + 0.36 * sp) * (R.bone / 0.5), duty = wild ? 0.34 : Math.max(0.36, 0.68 - 0.07 * sp);
+    this.phase += dt * (sp > 0.05 ? sp / stride : 0); const p = this.phase, lead = Math.cos(p * TAU), bob = Math.cos(TAU * 2 * (p - duty / 2)), k = ease(20, dt), kb = ease(mode === 'attack' ? 20 : 11, dt), breath = Math.sin(t * (this.alert ? 3.2 : 1.6) + id);
+    const to = (o, x, y, z, q = kb) => { const r = o.rotation; r.x += (x - r.x) * q; r.y += (y - r.y) * q; r.z += (z - r.z) * q; };
+    // the strike: drawn back, then thrown just as the blow lands
+    const at = big || bar ? 0.35 : 0.2, hit = mode === 'attack' ? smooth(at + 0.13, at - 0.03, this.atk) : 0, wind = mode === 'attack' ? 1 - hit : 0;
+    if (mode === 'attack' && !this.striking) this.blows++; this.striking = mode === 'attack';
+    // ----- legs
+    const dip = wild * 0.13 + (mode === 'attack' ? hit * (big ? 0.2 : 0.08) : 0) + (this.alert && !big && !bar ? 0.04 : 0) + jolt * 0.05, hy = R.hipY * (this.crawl ? 1 : 1.07 - 0.02 * go) - dip * R.hipY + bob * go * (sp > 2.6 ? -0.03 : 0.016);
+    R.hips.position.y += (hy - R.hips.position.y) * (this.crawl ? 1 : k); if (!this.crawl) { R.hips.position.x += (Math.cos(TAU * (p - duty / 2)) * -0.03 * go * (1 - wild) - R.hips.position.x) * k; R.body.rotation.set(0, 0, 0); }
+    if (this.crawl) { for (let i = 0; i < 2; i++) to(L[i].thigh, 0.25 + (i ? lead : -lead) * 0.25 * go, 0, 0, k); }
+    else if (mode === 'leap') { for (let i = 0; i < 2; i++) { to(L[i].thigh, 0.75 - i * 0.2, 0, 0); L[i].knee.rotation.x += (0.5 - L[i].knee.rotation.x) * kb; } }
+    else for (let i = 0; i < 2; i++) {
+      const o = i ? 1 : -1, lame = hol && (id + i) % 2 && !wild ? 0.55 : 1, g = gait(p * (back ? -1 : 1) + (wild ? i * 0.14 : i * 0.5), duty, stride * duty * go * (0.5 + lame * 0.5), (0.05 + 0.035 * sp) * go * lame, _gait), st = 1 - go;
+      const x = o * R.hipW * (1.05 + 0.35 * st + (big ? 0.35 : 0)) - R.hips.position.x - o * R.hipW, z = g.along + st * o * (mode === 'attack' ? 0.16 : 0.05) + (mode === 'attack' && i ? 0.18 * hit : 0) - 0.02;
+      legTo(L[i].thigh, L[i].knee, x, R.sole + g.lift * (lame < 1 ? 0.6 : 1) - R.hips.position.y, z, R.bone, R.bone, k); L[i].thigh.rotation.y = lame < 1 ? 0.35 : 0;
     }
+    // ----- body, head and arms
+    const S = R.spine, H = R.head, shake = hol && Math.sin(t * 0.83 + id * 5.1) > 0.965 ? Math.sin(t * 47) * 0.35 : 0, hunt = this.alert ? 1 : 0;
+    let sx = R.hunch, sy = -lead * 0.16 * go, sz = 0, hx = 0, hyw = 0, hz = 0; const jaw = mode === 'attack' ? 0.55 : this.alert ? 0.22 + Math.sin(t * 9) * 0.14 : 0.05;
+    const arm = (i, x, z, e, q) => { to(A[i].sh, x, 0, (i ? 1 : -1) * z, q); A[i].el.rotation.x += (e - A[i].el.rotation.x) * (q || kb); };
+    if (mode === 'attack') {
+      const lunge = this.blows % 3;
+      if (big) { sx = -0.4 * wind + 0.75 * hit; for (let i = 0; i < 2; i++) arm(i, -2.75 * wind - 0.55 * hit, 0.12 - (i ? 0 : 0.3), -0.75 * wind - 0.15 * hit); hx = 0.3 * wind - 0.4 * hit; }
+      else if (bar) { const c = lunge ? 1 : -1; sx = 0.05 + 0.3 * hit; sy = c * (-0.85 * wind + 0.95 * hit); arm(1, -1.5 - 0.7 * wind, 0.75 * wind - 0.35 * hit, -0.5 * wind); arm(0, -1.2, 0.4 * hit - 0.35, -0.7); hyw = -sy * 0.7; }
+      else if (lunge === 2) { sx = R.hunch - 0.35 * wind + 0.45 * hit; for (let i = 0; i < 2; i++) arm(i, -2.5 * wind - 1.0 * hit, 0.55 * wind - 0.3 * hit, -0.5 * wind - 0.2 * hit); hx = -0.3; }
+      else { const f = lunge, o = f ? 1 : -1; sx = R.hunch - 0.1 * wind + 0.35 * hit; sy = o * (0.6 * wind - 0.75 * hit); arm(f, -2.3 * wind - 0.75 * hit, 0.9 * wind - 0.65 * hit, -0.9 * wind - 0.15 * hit); arm(1 - f, -0.9 * wind + 0.3 * hit, 0.3, -0.7); hyw = -sy * 0.6; hx = -0.2; }
+    } else if (back) { const r = Math.sin(t * 9) * 0.1; sx = -0.42 + r; sy = side * 0.5; sz = side * 0.2; hx = -0.45; hz = side * 0.3; for (let i = 0; i < 2; i++) arm(i, -0.7 + (i ? r : -r) * 3, 0.95, -0.7); }
+    else if (mode === 'leap') { sx = 0.75; for (let i = 0; i < 2; i++) arm(i, -2.7, 0.2, -0.25); hx = -0.7; }
+    else {
+      const f = go * (0.3 + 0.1 * sp);
+      if (wild > 0.5) { // on all fours: the back bends and stretches with each bound
+        const b = Math.cos(TAU * (p - 0.05)); sx = 1.12 + b * 0.2; sy = 0; hx = -0.95 - b * 0.12; hz = Math.sin(t * 2 + id) * 0.08;
+        for (let i = 0; i < 2; i++) { const g = gait(p + 0.5 + i * 0.13, 0.36, 1.25, 1, _gait); arm(i, -sx - g.along * 1.15, 0.05, -0.12 - g.lift * 0.95, k); }
+      } else if (big) { sx = 0.1 + hunt * 0.1; sz = -lead * 0.07 * go; hx = -0.1; arm(0, lead * -f * 0.8, 0.28, -0.35); arm(1, lead * f * 0.35 - 0.35, 0.22, -0.7); }
+      else if (bar) { sx = 0.04 * go; sy *= 0.5; hx = 0.08; hyw = Math.sin(t * 0.6) * 0.15; arm(0, -lead * f * 0.6 - 0.1, 0.14, -0.35 - 0.1 * breath); arm(1, -0.55 + lead * 0.08 * go, 0.18, -0.55); }
+      else if (hol) {
+        sx += Math.abs(lead) * 0.1 * go + breath * 0.025; sz = lead * (id % 2 ? -0.13 : 0.13) * go + Math.sin(t * 0.9 + id) * 0.07; hz = Math.sin(t * 0.7 + id) * 0.28 + shake; hyw = Math.sin(t * 0.43 + id * 2) * 0.35 * (1 - hunt) + shake; hx = -0.12 * hunt + 0.25 * (1 - hunt) - (sx - R.hunch) * 0.5;
+        const g = Math.sin(t * 1.9 + id), n = Math.sin(t * 1.5 + id * 3), one = this.style < 0.3 ? 0 : this.style < 0.6 ? 1 : 2; // some reach with one arm, some with both
+        for (let i = 0; i < 2; i++) { const up = hunt && one !== i ? 1 : hunt * 0.25; arm(i, -(1.15 + this.style * 0.35) * up + (i ? lead : -lead) * f * (1 - up * 0.6) + (i ? g : n) * 0.12 * hunt, 0.12 + (1 - up) * 0.06, -0.25 - 0.3 * up - (i ? n : g) * 0.15 * hunt); }
+      } else { sx += breath * 0.04 - hunt * 0.1; hx = -sx * 0.75; hyw = Math.sin(t * 0.6 + id) * 0.5 * (1 - hunt); for (let i = 0; i < 2; i++) arm(i, -0.25 + (i ? lead : -lead) * f - 0.3 * hunt, 0.22 + 0.15 * hunt, -0.55 - 0.3 * hunt + breath * 0.06); }
+    }
+    if (this.crawl) { sx = -0.35; hx = -0.6; const g = Math.sin(t * 4); arm(0, -2.3 - g * 0.5, 0.35, -0.5 + g * 0.35); arm(1, -2.3 + g * 0.5, 0.35, -0.5 - g * 0.35); }
+    to(S, sx - jolt * 0.35, sy + side * jolt * 0.4, sz + side * jolt * 0.12); to(H, hx - jolt * 0.4, hyw - side * jolt * 0.3, hz + side * jolt * 0.35, ease(shake ? 30 : 13, dt));
+    if (R.jaw) R.jaw.rotation.x += (jaw - R.jaw.rotation.x) * k;
+    if (R.cloak) { R.cloak.rotation.x = Math.max(-0.1, -sp * 0.035) + Math.sin(t * 2.1) * 0.02; R.cloak.rotation.y = -S.rotation.y * 0.5 + Math.sin(t * 1.3) * 0.04; }
     if (R.heart) R.heart.scale.setScalar(1 + Math.sin(this.t * 8) * 0.15);
     // hurt flash: briefly light up
     if (this.flash > 0 !== this._fl) { this._fl = this.flash > 0; this.root.traverse((o) => { if (o.isMesh && o.material.emissive && o.material !== MATS.heart) { if (!o.userData.mat0) o.userData.mat0 = o.material; o.material = this._fl ? flashMat(o.userData.mat0) : o.userData.mat0; } }); }
@@ -404,7 +427,9 @@ export class Enemy {
   }
   queenAnim(dt) {
     const R = this.rig;
-    for (const a of R.arms) { a.sh.rotation.x = this.special > 0 ? -2.2 : this.atk > 0.4 ? -2.8 : -0.4 + Math.sin(this.t * 1.5) * 0.2; a.sh.rotation.z = (a === R.arms[0] ? -1 : 1) * (0.5 + (this.special > 0 ? 0.5 : 0)); }
+    const k = ease(this.atk > 0 && this.atk <= 0.4 ? 22 : 7, dt), t = this.t, cast = this.special > 0, up = this.atk > 0.4, slam = this.atk > 0 && !up;
+    R.arms.forEach((a, i) => { const o = i ? 1 : -1, w = Math.sin(t * 1.5 + i * 0.9), r = a.sh.rotation; r.x += ((cast ? -2.0 + w * 0.25 : up ? -2.8 : slam ? -0.5 : -0.45 + w * 0.22) - r.x) * k; r.z += (o * (cast ? 0.95 : up ? 0.35 : slam ? 0.2 : 0.55 + Math.sin(t * 1.1) * 0.08) - r.z) * k; a.el.rotation.x += ((cast ? -0.35 : up ? -0.5 : slam ? -0.1 : -0.55 + w * 0.15) - a.el.rotation.x) * k; });
+    R.spine.rotation.x += ((up ? -0.3 : slam ? 0.5 : cast ? -0.12 : 0.06 + Math.sin(t * 1.3) * 0.05) - R.spine.rotation.x) * k; R.spine.rotation.z = Math.sin(t * 0.8) * 0.06; R.head.rotation.x += ((up ? -0.2 : 0.1) - R.head.rotation.x) * k; R.head.rotation.z = Math.sin(t * 0.55) * 0.14;
     R.tendrils.forEach((t, i) => { for (let k = 0; k < 5; k++) { const j = t.userData['j' + k]; if (j) j.rotation.x = Math.sin(this.t * 2 + i + k * 0.7) * 0.35; } });
     if (R.heart) R.heart.scale.setScalar(1 + Math.sin(this.t * 8) * 0.18);
     R.gown.rotation.y += dt * 0.3;
@@ -414,11 +439,14 @@ export class Enemy {
     const R = this.rig;
     if (this.dead < 1) {
       this.dead = Math.min(1, this.dead + dt * (this.boss ? 0.6 : 1.5));
-      const d = this.dead, e = d * d;
-      R.body.rotation.x = (this.type === 'queen' ? 0.4 : 1.5) * e * (this.fallBack ? -1 : 1);
-      R.hips.position.y = R.hips.userData.y0 == null ? (R.hips.userData.y0 = R.hips.position.y) : R.hips.position.y;
-      R.hips.position.y = R.hips.userData.y0 * (1 - e * 0.75);
-      for (const a of R.arms) a.sh.rotation.x = -1.2 * e;
+      const d = this.dead, fall = smooth(0.3, 1, d), e = fall * fall, buckle = smooth(0, 0.45, d) * (1 - fall), q = ease(12, dt), queen = this.type === 'queen';
+      // the knees go first; then over backwards, forwards or twisting to one side
+      const way = this.fallBack ? 1 : this.crawl || queen ? 0 : this.id % 3, turn = way === 2 ? 0.9 : this.style * 0.5 - 0.25, y0 = R.hipY;
+      R.body.rotation.x = queen ? 0.4 * e : (this.crawl ? 1.3 : 0) + (this.crawl ? 0.25 : way === 1 ? -1.5 : 1.5) * e; R.body.rotation.y = turn * e; R.body.rotation.z = way === 2 ? 0.35 * e : 0;
+      R.hips.position.y = y0 * (1 - buckle * 0.38 - e * (this.crawl ? 0.3 : 0.78));
+      if (!queen) R.legs.forEach((l, i) => { const bend = way === 1 ? 0.5 : 0.25; l.thigh.rotation.x += (-buckle * 0.8 - (way === 1 ? 1 : -0.2) * e * (i ? 0.15 : bend) - l.thigh.rotation.x) * q; l.knee.rotation.x += (buckle * 1.7 + e * (i ? 0.15 : bend * 1.6) - l.knee.rotation.x) * q; });
+      R.spine.rotation.x += ((way === 1 ? -0.1 : 0.25) * fall + buckle * 0.5 - R.spine.rotation.x) * q; R.head.rotation.x += (0.5 * buckle - (way === 1 ? 0.3 : 0.1) * fall - R.head.rotation.x) * q; R.head.rotation.y += (0.7 * fall * (this.id % 2 ? 1 : -1) - R.head.rotation.y) * q;
+      R.arms.forEach((a, i) => { const o = i ? 1 : -1; a.sh.rotation.x += ((way === 1 ? -0.5 : -1.9 + i * 0.7) * fall - 0.5 * buckle - a.sh.rotation.x) * q; a.sh.rotation.z += (o * (0.15 + (way === 1 ? 1.15 : 0.5) * fall) - a.sh.rotation.z) * q; a.el.rotation.x += (-0.35 - a.el.rotation.x) * q; });
       if (this.type === 'queen') this.pos.y -= dt * 0.5;
     } else {
       this.dead += dt;

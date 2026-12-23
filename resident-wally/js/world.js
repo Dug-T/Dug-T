@@ -15,7 +15,7 @@ const PI = Math.PI;
 // height, patchy and blown by the wind. Patched into every material's fog code, so all of them
 // (snow, houses, sprites, enemies) sit in the same mist. FOGWIND holds the wind's time and the
 // ground height under the camera; it is shared by reference with every material.
-export const FOGWIND = { x: 0, y: 0, r: 0.35, g: 0.42, b: 0.6, mist: 1, lift: 1.5 };
+export const FOGWIND = { x: 0, y: 0, r: 0.35, g: 0.42, b: 0.6, mist: 1, lift: 1.5, blow: 0.6 };
 // the light in the haze (rgb, and w the mist's thickness): read from FOGWIND, so sky.js sets it all in one place
 const FOGLIT = { get x() { return FOGWIND.r; }, get y() { return FOGWIND.g; }, get z() { return FOGWIND.b; }, get w() { return FOGWIND.mist; } }, FOGLIFT = { get x() { return FOGWIND.lift; }, y: 0 };
 for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms.fogColor) THREE.ShaderLib[k].uniforms.fogWind = { value: FOGWIND }, THREE.ShaderLib[k].uniforms.fogLit = { value: FOGLIT }, THREE.ShaderLib[k].uniforms.fogLift = { value: FOGLIFT };

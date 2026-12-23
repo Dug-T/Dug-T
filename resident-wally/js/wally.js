@@ -1,10 +1,17 @@
 // Wally himself, built from the reference photo: blue suit, red forearms, the red oval chest badge
 // with "WALLY MAN" in green, a blue mask tied round the eyes, thick black specs, a pale buzz-cut and
-// stubble, and a blue cape. Every joint is a Group so he can walk, aim, stab, flinch and fall.
+// stubble, and a red cape of simulated cloth. Every joint is a Group so he can walk, aim, stab, flinch and fall.
 import * as THREE from 'three';
 import { standard, physical, gloss, LOW, setLow } from './mats.js';
 import { TEX, emblemTexture } from './textures.js';
 import { bake } from './enemies.js';
+import { gait, legTo, armTo, gripTurn, smooth, ease, Cloth } from './motion.js';
+
+const PI = Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const THIGH = 0.43, SHIN = 0.44, UPPER = 0.31, FORE = 0.31;
+// where the left hand goes along each weapon (metres in front of the right), and how it is carried
+const GRIP = { pistol: [0.02, 0], magnum: [0.02, 0], smg: [0.21, 1], carbine: [0.29, 1], shotgun: [0.24, 1], crossbow: [0.26, 1], rifle: [0.28, 1], firebrand: [0.3, 1], launcher: [0.24, 1] };
+const _p = V(), _p2 = V(), _d = V(), _up = V(), _l = V(), _pole = V(), _s = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _e = new THREE.Euler(), _g = {}, _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _w = V(), UP = V(0, 1, 0);
 
 function cap(r, len, mat, seg = 12) {
   const g = new THREE.CapsuleGeometry(r, len, 6, seg);
@@ -12,6 +19,18 @@ function cap(r, len, mat, seg = 12) {
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
 }
 function mesh(g, mat, shadow = true) { const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; return m; }
+
+// the cape's cloth: woven threads, a doubled hem with a line of stitches, and a little wear near the bottom (in greys, tinted by the cape's colour)
+function capeWeave() {
+  const w = 256, h = 384, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const e = Math.min(x, w - 1 - x, (h - 1 - y) * 0.8), twill = ((x + y) & 3) < 2 ? 1 : 0.93, slub = 1 - 0.05 * Math.abs(Math.sin(x * 12.9898 + Math.floor(y / 9) * 78.233));
+    let v = 236 * twill * slub * (0.94 + 0.06 * Math.sin(x * 0.11) * Math.sin(y * 0.05)) * (y > h * 0.8 ? 1 - (y / h - 0.8) * 0.7 : 1);
+    if (e < 13) v *= 0.86; if (e >= 13 && e < 14.5) v *= 0.6; if (e >= 9 && e < 11 && ((x + y) >> 2) % 2) v *= 1.3;
+    const k = (y * w + x) * 4; d[k] = d[k + 1] = d[k + 2] = Math.min(255, v); d[k + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 
 export function wallyMaterials(q) {
   const cloth = TEX.cloth(q >= 2 ? 256 : 128);
@@ -30,6 +49,7 @@ export function wallyMaterials(q) {
   const emblem = physical({ map: emblemTexture(), transparent: true, alphaTest: 0.4, roughness: 0.4, sheen: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
   const capeOut = physical({ color: 0xc81e16, roughness: 0.5, sheen: 1, sheenRoughness: 0.35, sheenColor: new THREE.Color(0xff7a60), normalMap: cloth.normalMap, normalScale: new THREE.Vector2(0.25, 0.25), side: THREE.FrontSide });
   const capeIn = physical({ color: 0x8a120c, roughness: 0.6, sheen: 0.8, sheenColor: new THREE.Color(0xff6050), side: THREE.BackSide });
+  capeOut.map = capeIn.map = capeWeave(); capeOut.map.anisotropy = 4;
   const belt = physical({ color: 0x0f2a66, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.2 });
   const gold = physical({ color: 0xe0b040, metalness: 1, roughness: 0.22, clearcoat: 0.6 });
   const sole = standard({ color: 0x18181c, roughness: 0.85 });
@@ -157,11 +177,13 @@ export class Wally {
       knee.add(mesh(new THREE.SphereGeometry(0.069, 14, 10), M.suit)); // kneecap fills the joint
       const bootTop = cap(0.07, 0.14, M.boot); bootTop.position.y = -0.22; knee.add(bootTop);
       const cuff = mesh(new THREE.TorusGeometry(0.071, 0.014, 8, 20), M.boot); cuff.rotation.x = Math.PI / 2; cuff.position.y = -0.215; knee.add(cuff);
-      const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24, 2, 2, 3), M.boot); foot.position.set(0, -0.46, 0.05); knee.add(foot);
-      const toe = mesh(new THREE.SphereGeometry(0.056, 14, 10), M.boot); toe.scale.set(1, 0.72, 1); toe.position.set(0, -0.46, 0.16); knee.add(toe);
-      const so = mesh(new THREE.BoxGeometry(0.122, 0.028, 0.3), M.sole); so.position.set(0, -0.505, 0.075); knee.add(so);
-      const heel = mesh(new THREE.BoxGeometry(0.11, 0.035, 0.07), M.sole); heel.position.set(0, -0.515, -0.04); knee.add(heel);
-      return { thigh, knee };
+      const ankle = new THREE.Group(); ankle.position.y = -SHIN; knee.add(ankle);
+      const heelBall = mesh(new THREE.SphereGeometry(0.066, 14, 10), M.boot); heelBall.scale.set(0.95, 1, 1.05); heelBall.position.set(0, -SHIN + 0.012, 0); knee.add(heelBall); // fills the boot where it bends
+      const foot = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24, 2, 2, 3), M.boot); foot.position.set(0, -0.020, 0.05); ankle.add(foot);
+      const toe = mesh(new THREE.SphereGeometry(0.056, 14, 10), M.boot); toe.scale.set(1, 0.72, 1); toe.position.set(0, -0.020, 0.16); ankle.add(toe);
+      const so = mesh(new THREE.BoxGeometry(0.122, 0.028, 0.3), M.sole); so.position.set(0, -0.065, 0.075); ankle.add(so);
+      const heel = mesh(new THREE.BoxGeometry(0.11, 0.035, 0.07), M.sole); heel.position.set(0, -0.075, -0.04); ankle.add(heel);
+      return { thigh, knee, ankle };
     });
     // spine + torso
     const spine = this.spine = new THREE.Group(); spine.position.y = 0.05; hips.add(spine);
@@ -212,8 +234,8 @@ export class Wally {
       const al = Math.hypot(0.046, 0.15), arm = mesh(new THREE.BoxGeometry(0.007, 0.01, al), M.frames); arm.position.set(s * 0.115, 0.006, -0.078); arm.rotation.y = s * Math.atan2(0.046, 0.15); glasses.add(arm);
     }
     const bridge = mesh(new THREE.BoxGeometry(0.03, 0.009, 0.009), M.frames); bridge.position.y = 0.008; glasses.add(bridge);
-    // arms: blue upper arm, red sleeve forearm, bare hands
-    this.arms = [-1, 1].map((s) => {
+    // arms: blue upper arm, red sleeve forearm, bare hands. arms[0] is his left, arms[1] his right, which holds the weapon
+    this.arms = [1, -1].map((s) => {
       const sh = new THREE.Group(); sh.position.set(s * 0.255, 0.5, 0); spine.add(sh);
       const ball = mesh(new THREE.SphereGeometry(0.075, 14, 10), M.suit); sh.add(ball);
       sh.add(cap(0.058, 0.22, M.suit));
@@ -237,98 +259,153 @@ export class Wally {
       for (const o of loose) hand.attach(o);
       return { sh, el, hand };
     });
-    // cape: hangs from the shoulders, its cloth waved in update()
-    const capeGeo = new THREE.PlaneGeometry(0.5, 0.86, 12, 20); capeGeo.translate(0, -0.43, 0);
-    this.capeGeo = capeGeo; this.capeBase = capeGeo.attributes.position.array.slice();
-    const cape = this.cape = new THREE.Group(); cape.position.set(0, 0.56, -0.15); spine.add(cape);
-    const co = mesh(capeGeo, M.capeOut); co.rotation.y = Math.PI; cape.add(co);
-    const ci = mesh(capeGeo, M.capeIn); ci.rotation.y = Math.PI; cape.add(ci);
+    // cape: a sheet of cloth pinned along the shoulders, moved in capeStep()
+    this.cloth = new Cloth({ cols: q >= 2 ? 17 : 13, rows: q >= 2 ? 16 : 12, long: 0.98, top: 0.56, hem: 1.02, stiff: q >= 2 ? 5 : 4, pin: (u, o) => o.set(u * 0.215, 0.575 - 0.035 * u * u, -0.105 - 0.035 * (1 - u * u) + Math.cos(u * PI * 3.5) * 0.012) });
+    const cape = this.cape = new THREE.Group(); spine.add(cape);
+    const co = mesh(this.cloth.geo, M.capeOut), ci = mesh(this.cloth.geo, M.capeIn); ci.castShadow = false; cape.add(co, ci);
+    this.wind = V(0.5, 0, 0.4); // set by the weather
     // the cape's rolled collar behind the neck, fixed at the front with two gold clasps
     const roll = mesh(new THREE.TorusGeometry(0.12, 0.022, 8, 24, Math.PI * 1.15), M.capeOut); roll.rotation.set(Math.PI / 2, 0, Math.PI * 1.0 - Math.PI * 0.075); roll.scale.set(1.15, 0.9, 1); roll.position.set(0, 0.565, -0.02); spine.add(roll);
     for (const sx of [-1, 1]) { const cl = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 16), M.gold); cl.rotation.x = Math.PI / 2 - 0.5; cl.position.set(sx * 0.12, 0.545, 0.09); spine.add(cl); }
     // weapons, hidden until drawn
     this.guns = {};
     for (const t of ['pistol', 'smg', 'carbine', 'shotgun', 'crossbow', 'magnum', 'rifle', 'firebrand', 'launcher', 'axe', 'knife']) { const g = makeGun(t); g.visible = false; g.position.set(0, -0.04, 0.02); g.rotation.x = Math.PI / 2; this.arms[1].hand.add(g); this.guns[t] = g; }
+    this.air = [0, 1].map(() => ({ q: new THREE.Quaternion(), el: 0, h: new THREE.Quaternion() }));
     this.weapon = null;
     this.phase = 0; this.t = 0; this.dead = 0; this.hurt = 0; this.swing = 0; this.recoil = 0; this.reload = 0;
+    this.sp = 0; this.acc = 0; this.dir = V(0, 0, 1); this.was = V(); this.yawWas = 0; this.turning = 0; this.low = 0; this.still = 0; this.plant = 0; this.step = 0; this.lean = 0; this.hold = { p: V(), d: V(0, 0, 1), on: 0 };
+    this.groundAt = null; // (x, z) => height, so his feet find the slope
     root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     // ~105 pieces become ~30 draw calls (the waving cape stays as it is)
     bake(root, new Set([co, ci]));
   }
   setWeapon(name) { for (const k in this.guns) this.guns[k].visible = k === name; this.weapon = name; }
   muzzleWorld(out) { const g = this.guns[this.weapon]; if (!g) return out.set(0, 0, 0); return g.localToWorld(out.copy(g.userData.muzzle)); }
-  // s: { speed (m/s), sprint, aim, pitch (rad, up +), turn, crouch }
+  // s: { speed (m/s), sprint, aim, pitch (rad, up +), crouch, heal, sit, wide, cab, steer, twist }
+  // Every joint is worked out afresh each frame as a target and eased towards, so one movement flows into the next.
   update(dt, s) {
-    this.t += dt;
-    const sp = Math.min(s.speed, 7), moving = sp > 0.2;
-    this.phase += dt * (moving ? 2.2 + sp * 1.25 : 0);
-    const P = this.phase, amp = Math.min(1, sp / 4) * (s.sprint ? 0.95 : 0.6);
-    const L = this.legs, A = this.arms;
-    L[0].thigh.rotation.x = Math.sin(P) * amp; L[1].thigh.rotation.x = -Math.sin(P) * amp;
-    L[0].knee.rotation.x = Math.max(0, -Math.cos(P)) * amp * 1.3 + 0.05; L[1].knee.rotation.x = Math.max(0, Math.cos(P)) * amp * 1.3 + 0.05;
-    const bob = moving ? Math.abs(Math.sin(P)) * 0.035 * amp : Math.sin(this.t * 1.6) * 0.006;
-    this.hips.position.y = 0.95 - 0.02 * amp + bob;
-    this.spine.rotation.x = (s.sprint && moving ? 0.22 : moving ? 0.07 : 0) + (s.aim ? 0.04 : 0);
-    this.spine.rotation.y = s.aim ? 0.35 : Math.sin(P) * 0.08 * amp;
-    this.head.rotation.y = s.aim ? -0.32 : 0;
-    this.head.rotation.x = -(s.pitch || 0) * 0.5;
-    this.recoil = Math.max(0, this.recoil - dt * 6);
-    this.swing = Math.max(0, this.swing - dt * 3.2);
-    this.reload = Math.max(0, this.reload - dt);
-    if (this.swing > 0) {
-      // knife slash, right to left
-      const k = 1 - this.swing;
-      A[1].sh.rotation.set(-1.3 + Math.sin(k * Math.PI) * 0.3, 0, 0.9 - k * 2.2);
-      A[1].el.rotation.set(-0.5, 0, 0);
-      A[0].sh.rotation.set(-0.3, 0, -0.25); A[0].el.rotation.set(-0.6, 0, 0);
-      this.spine.rotation.y = 0.5 - k * 1.0;
-    } else if (s.aim) {
-      const p = s.pitch || 0, r = this.recoil;
-      A[1].sh.rotation.set(-Math.PI / 2 - p - r * 0.35, -0.35, 0); A[1].el.rotation.set(-r * 0.25, 0, 0);
-      const two = this.weapon !== 'pistol' && this.weapon !== 'magnum';
-      A[0].sh.rotation.set(-Math.PI / 2 - p + (two ? 0.15 : 0.05), 0.9, 0); A[0].el.rotation.set(two ? -0.25 : -0.5, 0, 0);
-      A[1].hand.rotation.set(0, 0, 0);
-    } else if (this.reload > 0) {
-      A[1].sh.rotation.set(-0.9, -0.3, 0); A[1].el.rotation.set(-0.9, 0, 0);
-      A[0].sh.rotation.set(-0.7 - Math.sin(this.t * 14) * 0.15, 0.5, 0); A[0].el.rotation.set(-1.2, 0, 0);
-    } else {
-      const sw = Math.sin(P) * amp * 0.9;
-      const ready = this.weapon && this.weapon !== 'knife' && this.weapon !== 'axe';
-      A[0].sh.rotation.set(-sw, 0, -0.08); A[0].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0);
-      if (ready) { A[1].sh.rotation.set(-0.55, -0.2, 0.05); A[1].el.rotation.set(-0.6, 0, 0); }
-      else { A[1].sh.rotation.set(sw, 0, 0.08); A[1].el.rotation.set(-0.25 - (moving ? 0.25 : 0), 0, 0); }
-      A[1].hand.rotation.set(ready ? 0.5 : 0, 0, 0);
+    this.t += dt; const t = this.t, L = this.legs, A = this.arms, H = this.hips, S = this.spine, root = this.root, sit = s.sit;
+    this.recoil = Math.max(0, this.recoil - dt * 6); this.hurt = Math.max(0, this.hurt - dt * 3); this.swing = Math.max(0, this.swing - dt * (this.weapon === 'axe' ? 2.2 : 2.8));
+    if (this.reload > this.relTop || this.reload <= 0) this.relTop = this.reload; this.reload = Math.max(0, this.reload - dt); this.plant = 0;
+    // ----- how he is moving: how fast, which way against the way he faces, turning, speeding up
+    const spWas = this.sp; this.sp += (Math.min(s.speed || 0, 7) - this.sp) * ease(11, dt); const sp = this.sp < 0.02 ? 0 : this.sp;
+    this.acc += (clamp((this.sp - spWas) / Math.max(dt, 0.004), -14, 14) - this.acc) * ease(8, dt);
+    const yaw = root.rotation.y, dx = root.position.x - this.was.x, dz = root.position.z - this.was.z, far = Math.hypot(dx, dz);
+    let dy = yaw - this.yawWas; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) > 1.2) this.cloth.fresh = true; this.yawWas = yaw; this.was.copy(root.position);
+    this.turning += (clamp(dy / Math.max(dt, 0.004), -9, 9) - this.turning) * ease(9, dt);
+    if (far > 0.002 && far < 2 && sp > 0.3) { const c = Math.cos(yaw), n = Math.sin(yaw), k = ease(12, dt); this.dir.x += ((dx * c - dz * n) / far - this.dir.x) * k; this.dir.z += ((dx * n + dz * c) / far - this.dir.z) * k; }
+    else if (sp < 0.1) { this.dir.x *= 1 - ease(3, dt); this.dir.z += (1 - this.dir.z) * ease(3, dt); }
+    const go = smooth(0.1, 0.9, sp), run = smooth(2.2, 4.6, sp), shuffle = sit ? 0 : smooth(1.2, 3, Math.abs(this.turning)) * (1 - go), on = Math.max(go, shuffle);
+    this.low += ((s.crouch ? 1 : 0) - this.low) * ease(9, dt); const low = this.low; this.still = sp > 0.1 || s.aim ? 0 : this.still + dt;
+    // ----- legs: each foot is planted, carried back under him, then lifted through to the next step
+    const stride = 0.8 + 0.37 * sp, duty = clamp(0.67 - 0.065 * sp, 0.33, 0.62), before = Math.floor(this.phase * 2);
+    this.phase += dt * (sp > 0.05 ? sp / stride : shuffle ? 1.7 : 0); const ph = this.phase, TAU = PI * 2;
+    if (Math.floor(ph * 2) !== before && sp > 0.4 && !sit) { this.plant = this.step = (Math.floor(ph * 2) & 1) ? 1 : -1; }
+    const mid = Math.cos(TAU * 2 * (ph - duty / 2)), side = Math.cos(TAU * (ph - duty / 2)), lead = Math.cos(TAU * ph), k = ease(26, dt);
+    const breath = Math.sin(t * (1.5 + run * 2)), sway = Math.sin(t * 0.55) * 0.018 * (1 - on) * (s.aim ? 0.3 : 1);
+    this.lean += ((sit ? 0 : (0.05 * go + 0.1 * run + (s.sprint ? 0.13 : 0)) * this.dir.z + clamp(this.acc * 0.013, -0.12, 0.14)) - this.lean) * ease(9, dt);
+    if (!this.dead) {
+      if (sit) { // at the wheel ('drive') or riding behind ('ride')
+        H.position.set(0, 0.95, 0); H.rotation.set(0, 0, 0);
+        for (let i = 0; i < 2; i++) { const o = i ? 1 : -1; L[i].thigh.rotation.set(-1.42, 0, o * (s.wide ? 0.3 : 0.1)); L[i].knee.rotation.x = s.wide ? 1.25 : 0.95; L[i].ankle.rotation.x = 0.12; }
+      } else {
+        const hy = 0.945 - 0.012 * on - 0.03 * run - low * 0.27 - (s.aim ? 0.02 : 0) + mid * (0.014 * go * (1 - run) - 0.032 * run) + breath * 0.003;
+        H.position.x += (-side * 0.026 * go * (1 - run * 0.7) + sway - H.position.x) * k; H.position.y += (hy - H.position.y) * k; H.position.z += ((low ? -0.05 * low : 0) - H.position.z) * k;
+        const hYaw = lead * 0.13 * go * this.dir.z + (s.aim ? -0.12 : 0), hc = Math.cos(H.rotation.y), hs = Math.sin(H.rotation.y);
+        H.rotation.x = 0; H.rotation.y += (hYaw - H.rotation.y) * k; H.rotation.z = 0;
+        const c = Math.cos(yaw), n = Math.sin(yaw);
+        for (let i = 0; i < 2; i++) {
+          const o = i ? 1 : -1, g = gait(ph + i * 0.5, duty, stride * duty * go, (0.06 + 0.035 * sp) * on, _g), stand = 1 - on;
+          let x = o * (0.105 - 0.04 * run + 0.02 * stand + 0.05 * low) + this.dir.x * g.along, z = this.dir.z * g.along + 0.02 * go + stand * (s.aim ? o * 0.15 : o * 0.03) + (low ? o * 0.1 * low * stand : 0), y = 0.05 + g.lift * on;
+          let slope = 0; if (this.groundAt) slope = clamp(this.groundAt(root.position.x + x * c + z * n, root.position.z - x * n + z * c) - root.position.y, -0.22, 0.3);
+          x -= H.position.x; z -= H.position.z; y += slope - (H.position.y - 0.02); // from the hips, and turned with them
+          const sum = legTo(L[i].thigh, L[i].knee, x * hc - z * hs - o * 0.1, y, x * hs + z * hc, THIGH, SHIN, k);
+          L[i].ankle.rotation.x += (clamp(g.pitch * on * (0.6 + 0.4 * run) * Math.sign(this.dir.z + 0.3) - sum, -1.1, 0.9) - L[i].ankle.rotation.x) * k;
+        }
+      }
     }
-    // sitting at the wheel ('drive') or riding pillion ('ride'): legs forward, hands on the wheel or ready to shoot
-    if (s.sit) {
-      for (let i = 0; i < 2; i++) { const o = i ? 1 : -1; L[i].thigh.rotation.set(-1.42, 0, o * (s.wide ? 0.3 : 0.1)); L[i].knee.rotation.x = s.wide ? 1.25 : 0.95; }
-      this.hips.position.y = 0.95; this.spine.rotation.x = s.sit === 'drive' ? (s.wide ? 0.16 : -0.08) : 0;
-      this.spine.rotation.y = s.twist || 0; this.head.rotation.y = 0;
-      if (s.sit === 'drive') { this.spine.rotation.y = 0; const t = (s.steer || 0) * 0.22; for (let i = 0; i < 2; i++) { const o = i ? 1 : -1; A[i].sh.rotation.set(-1.0 + o * t, 0, -o * (s.wide ? -0.12 : 0.1)); A[i].el.rotation.set(-0.42, 0, 0); A[i].hand.rotation.set(0, 0, 0); } }
-      else if (s.aim) this.head.rotation.y = -0.2;
-    } else for (const l of L) l.thigh.rotation.z = 0;
-    // hurt flinch
-    this.hurt = Math.max(0, this.hurt - dt * 3);
-    this.spine.rotation.x -= this.hurt * 0.35;
-    // cape physics-ish: blows back with speed, ripples
-    const pos = this.capeGeo.attributes.position, B = this.capeBase, wind = 0.1 + sp * 0.09;
-    for (let i = 0; i < pos.count; i++) {
-      const x = B[i * 3], y = B[i * 3 + 1], d = -y; // 0 at shoulders, ~1 at hem
-      const wave = Math.sin(this.t * 6 + d * 5 + x * 3) * 0.035 * d * (0.4 + sp * 0.2);
-      pos.array[i * 3 + 2] = B[i * 3 + 2] + d * d * wind + wave; // +z is behind him (the mesh is turned round)
-      pos.array[i * 3 + 1] = y + d * d * wind * 0.25;
-      pos.array[i * 3] = x * (1 + d * 0.25);
-    }
-    pos.needsUpdate = true; this.capeGeo.computeVertexNormals();
-    this.cape.visible = !s.cab; // no room for it in the truck's cab
-    this.cape.rotation.x = 0.12 + Math.min(0.5, sp * 0.05);
-    for (const t of this.tails) t.rotation.x = 0.4 + sp * 0.08 + Math.sin(this.t * 7 + t.position.x * 50) * 0.15;
-    // dying: crumple backwards
+    // ----- back and head
+    const gun = this.weapon && GRIP[this.weapon], long = gun && gun[1], hit = this.swing > 0 ? 1 - this.swing : -1, blow = hit < 0 ? 0 : hit < 0.28 ? -smooth(0, 0.28, hit) : -1 + 2 * smooth(0.28, 0.62, hit);
+    const kick = this.recoil * this.recoil, rel = this.reload > 0, aim = s.aim && hit < 0, tw = sit === 'ride' ? (s.twist || 0) : 0;
+    let bx = this.lean + low * 0.3 + (aim ? 0.05 : 0) - kick * 0.05 - this.hurt * 0.4 + breath * 0.008, by = tw - lead * 0.2 * go * this.dir.z * (aim ? 0.3 : 1) + (aim ? (long ? -0.32 : -0.06) : rel ? 0.1 : 0) + kick * 0.03, bz = clamp(-this.turning * sp * 0.014, -0.17, 0.17) - this.dir.x * 0.05 * go - sway * 1.5 + side * 0.03 * go + this.hurt * 0.12;
+    if (hit >= 0) { by += this.weapon === 'axe' ? blow * 0.55 : blow * 0.7; bx += this.weapon === 'axe' ? blow * 0.3 : 0.08; }
+    if (sit === 'drive') { bx = s.wide ? 0.16 : -0.08; by = 0; }
+    const kb = ease(hit >= 0 ? 30 : 15, dt); S.rotation.x += (bx - S.rotation.x) * kb; S.rotation.y += (by - S.rotation.y) * kb; S.rotation.z += (bz - S.rotation.z) * kb;
+    const look = this.still > 2.5 && !sit ? Math.sin(t * 0.45) * Math.sin(t * 0.17 + 1) * 0.55 * smooth(2.5, 4, this.still) : 0, kh = ease(12, dt), hd = this.head.rotation; // idle: he keeps glancing about
+    hd.x += (-(s.pitch || 0) * 0.55 - S.rotation.x * 0.75 + this.hurt * 0.3 + (rel || s.heal ? 0.28 : 0) - hd.x) * kh; hd.y += (clamp(tw - S.rotation.y - H.rotation.y, -0.9, 0.9) + look + clamp(this.turning * 0.07, -0.35, 0.35) - hd.y) * kh; hd.z += (-S.rotation.z * 0.7 + (aim && long ? -0.12 : 0) - hd.z) * kh;
+    // ----- arms
+    H.updateMatrix(); S.updateMatrix(); const bone = _m.multiplyMatrices(H.matrix, S.matrix), inv = _m2.copy(bone).invert(); _q3.setFromRotationMatrix(inv); // root space to the spine's
+    for (let i = 0; i < 2; i++) A[i].sh.position.y = 0.5 + breath * 0.005 + (i ? kick * 0.01 : 0);
+    let rate = 14, left = false; const h = this.hold;
+    // the free swing of each arm, against the leg on its side
+    const swing = go * (0.36 + 0.5 * run) * this.dir.z;
+    const free = (i, wt = 1) => { const o = i ? -1 : 1, f = (i ? lead : -lead) * swing; _e.set(f * wt - 0.04 - run * 0.12, 0, o * (0.1 + 0.05 * run + breath * 0.008), 'XYZ'); const a = this.air[i]; a.q.setFromEuler(_e); a.el = -0.22 - go * 0.2 - run * 0.95 - Math.max(0, -f) * 0.5; a.h.identity(); };
+    // the weapon at point p (root space) along d: the right hand holds it, and the left reaches fore metres along it
+    const carry = (roll = 0) => {
+      const kk = ease(aim ? 24 : 13, dt); if (!h.on) { h.p.copy(_p); h.d.copy(_d); h.on = 1; } else { h.p.lerp(_p, hit >= 0 ? 1 : kk); h.d.lerp(_d, hit >= 0 ? 1 : kk).normalize(); }
+      _up.copy(UP); if (roll) _up.applyAxisAngle(h.d, roll); if (Math.abs(h.d.y) > 0.95) _up.set(0, 0, -1);
+      _l.copy(h.p).applyMatrix4(inv); const a = this.air[1]; a.el = armTo(A[1].sh.position, _l, _pole.set(-0.55, -0.8, -0.2), UPPER, FORE, a.q);
+      gripTurn(h.d, _up, _q).premultiply(_q3); _q2.copy(a.q).multiply(_q4.setFromAxisAngle(_s.set(1, 0, 0), a.el)).invert(); a.h.copy(_q2).multiply(_q); rate = 40;
+    };
+    const reach = (x, y, z, px = 0.6) => { _l.set(x, y, z).applyMatrix4(inv); const a = this.air[0]; a.el = armTo(A[0].sh.position, _l, _pole.set(px, -0.8, -0.15), UPPER, FORE, a.q); a.h.setFromAxisAngle(_s.set(1, 0, 0), -0.35); left = true; };
+    const along = (f, down = 0.03) => { const n = Math.hypot(h.d.x, h.d.z) || 1; reach(h.p.x + h.d.x * f - h.d.z / n * -0.02, h.p.y + h.d.y * f - down, h.p.z + h.d.z * f + h.d.x / n * -0.02); };
+    if (sit === 'drive') { const w = (s.steer || 0) * 0.22; for (let i = 0; i < 2; i++) { const o = i ? -1 : 1, a = this.air[i]; _e.set(-1.0 + o * w, 0, -o * (s.wide ? -0.12 : 0.1), 'XYZ'); a.q.setFromEuler(_e); a.el = -0.42; a.h.identity(); } h.on = 0; }
+    else if (hit >= 0) {
+      const e = (blow + 1) / 2;
+      if (this.weapon === 'axe') { _p.set(-0.3 + 0.42 * e, 1.82 - 0.75 * e * e, -0.02 + 0.5 * Math.sin(e * PI * 0.62)); _d.set(-0.25 + 0.5 * e, 0.75 - 1.35 * e, -0.65 + 1.5 * e).normalize(); carry(-0.35); along(0.16, 0); }
+      else { const a = -1.75 + 2.75 * e; _p.set(Math.sin(a) * 0.44 - 0.05, 1.5 - 0.3 * e, 0.12 + Math.cos(a) * 0.4); _d.set(Math.sin(a + 0.5), 0.12 - 0.3 * e, Math.cos(a + 0.5)).normalize(); carry(1.3); free(0, 0.4); this.air[0].el = -1.5; }
+    } else if (s.heal) { // winding a bandage round the left forearm
+      const a = t * 9; free(1); reach(0.06, 1.2, 0.3); _l.set(0.02 + Math.cos(a) * 0.075, 1.24 + Math.sin(a) * 0.075, 0.24).applyMatrix4(inv); const r = this.air[1]; r.el = armTo(A[1].sh.position, _l, _pole.set(-0.7, -0.6, -0.2), UPPER, FORE, r.q); r.h.identity(); h.on = 0;
+    } else if (gun && rel) { // muzzle up, the left hand going from belt to magazine and back
+      const n = Math.max(1, Math.round((this.relTop || 1) / 0.9)), f = 0.5 - 0.5 * Math.cos((1 - this.reload / (this.relTop || 1)) * n * TAU), snap = smooth(0.85, 1, f);
+      _p.set(-0.12, 1.2 - snap * 0.02, 0.27); _d.set(0.42, 0.42, 0.8).normalize(); carry(0.5);
+      const mx = h.p.x + h.d.x * 0.08, my = h.p.y + h.d.y * 0.08 - 0.07, mz = h.p.z + h.d.z * 0.08; reach(0.2 + (mx - 0.2) * f, 0.98 + (my - 0.98) * f, 0.1 + (mz - 0.1) * f);
+    } else if (gun && aim) {
+      const p = s.pitch || 0, up = Math.sin(p + kick * (long ? 0.09 : 0.2)), fw = Math.cos(p), jig = Math.sin(t * 1.7) * 0.004 + mid * 0.006 * go;
+      const out = long ? 0.3 : 0.5, sx = long ? -0.13 : -0.05, sy = (long ? 1.48 : 1.53) - low * 0.27 + jig - kick * 0.005; _d.set(0, up, fw);
+      _p.set(sx, sy + Math.sin(p) * out, 0.04 + Math.cos(p) * out - kick * (long ? 0.07 : 0.045));
+      if (tw) { _p.applyAxisAngle(UP, tw); _d.applyAxisAngle(UP, tw); } carry();
+      if (long) along(gun[0], 0.02); else { const n = 0.035; reach(h.p.x + n * Math.cos(tw), h.p.y - 0.03, h.p.z - n * Math.sin(tw)); }
+    } else if (long && !s.sprint) { // carried across the body, muzzle down
+      const j = mid * 0.012 * go; _p.set(-0.17 - H.position.x * 0.5, 1.1 + j - low * 0.24, 0.2 + low * 0.08); _d.set(0.52, -0.5 + run * 0.35, 0.72).normalize(); if (tw) { _p.applyAxisAngle(UP, tw); _d.applyAxisAngle(UP, tw); } carry(0.25); along(gun[0]);
+    } else if (long) { // sprinting: held up across the chest, rocking with each stride
+      _p.set(-0.16 + lead * 0.05, 1.12 + mid * 0.02, 0.24 + lead * 0.05); _d.set(0.72, 0.42 + lead * 0.06, 0.4).normalize(); carry(0.2); along(gun[0]);
+    } else if (gun && !run) { // a handgun held ready at his side
+      _p.set(-0.24, 1.0 + breath * 0.004 - low * 0.18, 0.24 + lead * 0.03 * go); _d.set(0.12, -0.55, 0.8).normalize(); if (tw) { _p.applyAxisAngle(UP, tw); _d.applyAxisAngle(UP, tw); } carry(); free(0);
+    } else { h.on = 0; free(0); free(1); if (this.weapon) this.air[1].h.setFromAxisAngle(_s.set(1, 0, 0), -0.25); }
+    for (let i = 0; i < 2; i++) { const a = this.air[i], r = ease(hit >= 0 ? 60 : i && h.on || !i && left ? rate : 15, dt); A[i].sh.quaternion.slerp(a.q, r); A[i].el.rotation.x += (a.el - A[i].el.rotation.x) * r; A[i].hand.quaternion.slerp(a.h, r); }
+    // ----- dying: the knees give way, then he goes over backwards
     if (this.dead > 0) {
-      this.dead = Math.min(1, this.dead + dt * 1.4);
-      const d = this.dead;
-      this.root.children[0].rotation.x = -d * 1.45; this.hips.position.y = 0.95 - d * 0.75;
-      A[0].sh.rotation.set(-2.6 * d, 0, -0.5); A[1].sh.rotation.set(-2.6 * d, 0, 0.5);
-    } else this.root.children[0].rotation.x = 0;
+      this.dead = Math.min(1, this.dead + dt * 1.05); const d = this.dead, a = smooth(0, 0.45, d), b = smooth(0.35, 1, d), f = b * b;
+      H.rotation.set(-f * 1.45, 0, f * 0.12); H.position.set(0, 0.95 - a * 0.42 - f * 0.35, -f * 0.25);
+      for (let i = 0; i < 2; i++) { L[i].thigh.rotation.set(-a * 0.75 * (1 - f) - f * (i ? 0.1 : 0.35), 0, (i ? 1 : -1) * 0.12 * f); L[i].knee.rotation.x = a * 1.7 * (1 - f) + f * (i ? 0.12 : 0.75); L[i].ankle.rotation.x = 0.3 * a; }
+      S.rotation.set(a * 0.35 * (1 - f) + 0.05 * f, 0.15 * f, 0); hd.set(0.4 * a * (1 - f) - 0.2 * f, 0.5 * f, 0);
+      for (let i = 0; i < 2; i++) { _e.set(-1.1 * a * (1 - f) - 0.35 * f, 0, (i ? -1 : 1) * (0.2 + 1.1 * f), 'XYZ'); A[i].sh.quaternion.slerp(_q.setFromEuler(_e), ease(10, dt)); A[i].el.rotation.x += (-0.5 - A[i].el.rotation.x) * ease(8, dt); }
+    }
+    this.capeStep(dt, s);
+    for (const l of this.tails) l.rotation.x = 0.4 + sp * 0.08 + Math.sin(t * 7 + l.position.x * 50) * 0.15;
+  }
+  // the cape is real cloth: see Cloth. It drapes over his back, elbows and legs, and lies on the seat or the snow.
+  capeStep(dt, s) {
+    this.cape.visible = !s.cab; if (s.cab || !this.root.visible) { this.cloth.fresh = true; return; } // no room for it in the truck's cab
+    const root = this.root, H = this.hips, S = this.spine; H.updateMatrix(); S.updateMatrix(); root.updateMatrix();
+    const base = _m2.copy(root.matrix).setPosition(0, 0, 0), hip = this._hip || (this._hip = new THREE.Matrix4()), m = this._sp || (this._sp = new THREE.Matrix4()), pts = this._pts || (this._pts = Array.from({ length: 10 }, () => V()));
+    hip.multiplyMatrices(base, H.matrix); m.multiplyMatrices(hip, S.matrix);
+    this.legs.forEach((l, i) => { l.thigh.updateMatrix(); l.knee.updateMatrix(); _m.multiplyMatrices(hip, l.thigh.matrix); pts[i * 3].setFromMatrixPosition(_m); _m.multiply(l.knee.matrix); pts[i * 3 + 1].setFromMatrixPosition(_m); pts[i * 3 + 2].set(0, -SHIN, 0).applyMatrix4(_m); });
+    this.arms.forEach((a, i) => { a.sh.updateMatrix(); a.el.updateMatrix(); _m.copy(a.sh.matrix); pts[6 + i * 2].set(0, -UPPER, 0).applyMatrix4(_m); pts[7 + i * 2].set(0, -FORE * 0.9, 0).applyMatrix4(_m.multiply(a.el.matrix)); }); // the arms in the spine's space
+    const fx = m.elements[8], fz = m.elements[10], seat = s.sit ? -0.06 : -9;
+    const body = (p, k, inv, mm) => {
+      const e = inv.elements; let x = p[k], y = p[k + 1], z = p[k + 2];
+      for (let l = 0; l < 6; l += 3) for (let j = l; j < l + 2; j++) { // thighs and shins
+        const a = pts[j], b = pts[j + 1], bx = b.x - a.x, by = b.y - a.y, bz = b.z - a.z, u = clamp(((x - a.x) * bx + (y - a.y) * by + (z - a.z) * bz) / (bx * bx + by * by + bz * bz), 0, 1);
+        let ox = x - a.x - bx * u - fx * 0.03, oy = y - a.y - by * u, oz = z - a.z - bz * u - fz * 0.03; const r = 0.115 - 0.02 * (j - l), d2 = ox * ox + oy * oy + oz * oz; if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-4, q = (r - d) / d; x += ox * q; y += oy * q; z += oz * q; }
+      }
+      let lx = e[0] * x + e[4] * y + e[8] * z + e[12], ly = e[1] * x + e[5] * y + e[9] * z + e[13], lz = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const w = lx / 0.25; if (w > -1 && w < 1 && ly > -0.16 && ly < 0.6 && lz < 0.06) { const back = -(ly < 0.12 ? 0.215 : 0.182) * Math.sqrt(1 - w * w); if (lz > back) lz = back; }
+      for (let j = 6; j < 10; j++) { const a = pts[j], ox = lx - a.x, oy = ly - a.y, oz = lz - a.z, d2 = ox * ox + oy * oy; if (d2 < 0.0081 && oz > -0.09 && oz < 0.12) lz = a.z - Math.sqrt(0.0081 - d2); }
+      if (ly < seat && lz > -0.42) ly = seat;
+      const g = mm.elements; p[k] = g[0] * lx + g[4] * ly + g[8] * lz + g[12]; p[k + 1] = g[1] * lx + g[5] * ly + g[9] * lz + g[13]; p[k + 2] = g[2] * lx + g[6] * ly + g[10] * lz + g[14];
+    };
+    this.cloth.step(dt, m, root.position, this.wind, body, s.sit ? -9 : 0.03);
   }
 }

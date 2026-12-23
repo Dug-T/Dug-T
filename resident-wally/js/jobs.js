@@ -112,9 +112,8 @@ export function makeJobs(C) {
           if (safe() === 3) { C.setFlag('folkDone'); pay('HOME BY DARK', 600, { medkit: 2, shells: 8 }); } else C.save();
         }
       }
-      f.t = (f.t || 0) + dt * v * 2.2; const m = f.m; m.position.set(f.x, (f.with && f.up ? f.y : C.ground(f.x, f.z)) + Math.abs(Math.sin(f.t)) * 0.05, f.z);
+      const m = f.m; m.userData.walk(dt, f.with && f.up ? 0 : v); m.position.set(f.x, (f.with && f.up ? f.y : C.ground(f.x, f.z)), f.z);
       if (d > 0.1) m.rotation.y += Math.atan2(Math.sin(Math.atan2(dx, dz) - m.rotation.y), Math.cos(Math.atan2(dx, dz) - m.rotation.y)) * Math.min(1, dt * 6);
-      m.rotation.z = v ? Math.sin(f.t) * 0.05 : 0;
     }
   }
   const setFire = (i, on) => { const f = C.world.dyn.fires[i]; f.flame.off = !on; f.glow.material.opacity = on ? 0.6 : 0; f.light.base = on ? 22 : 0; };
