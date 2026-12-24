@@ -153,6 +153,9 @@ export class Sound {
       // vehicles
       case 'hornJeep': S({ type: 'square', f0: 392, dur: 0.16, vol: 0.12 }); S({ type: 'square', f0: 392, dur: 0.3, vol: 0.12, delay: 0.22 }); S({ type: 'square', f0: 494, dur: 0.16, vol: 0.06 }); S({ type: 'square', f0: 494, dur: 0.3, vol: 0.06, delay: 0.22 }); break;
       case 'hornBarbie': [784, 988, 1175, 1568].forEach((f, i) => { S({ type: 'triangle', f0: f, dur: 0.18, vol: 0.2, delay: i * 0.1 }); S({ f0: f * 2, dur: 0.12, vol: 0.05, delay: i * 0.1 }); }); break;
+      case 'hornQuad': S({ type: 'square', f0: 660, dur: 0.1, vol: 0.1 }); S({ type: 'square', f0: 660, dur: 0.14, vol: 0.1, delay: 0.14 }); break;
+      case 'quadHop': S({ type: 'sine', f0: 180, f1: 620, dur: 0.28, vol: 0.35 }); S({ type: 'triangle', f0: 90, f1: 300, dur: 0.22, vol: 0.2 }); N({ dur: 0.12, f0: 1500, f1: 400, vol: 0.3 }); break;
+      case 'quadLand': S({ f0: 120, f1: 45, dur: 0.25, vol: 0.6 }); N({ dur: 0.2, f0: 900, f1: 150, vol: 0.6 }); N({ dur: 0.06, type: 'bandpass', f0: 2200, q: 4, vol: 0.25, delay: 0.05 }); break;
       case 'hornTank': S({ type: 'sawtooth', f0: 98, f1: 92, dur: 0.9, vol: 0.35, attack: 0.05 }); S({ type: 'sawtooth', f0: 147, f1: 139, dur: 0.9, vol: 0.18, attack: 0.05 }); break;
       case 'tankFire': N({ dur: 1.4, f0: 2500, f1: 80, vol: 1.9 }); S({ f0: 85, f1: 28, dur: 0.9, vol: 1.3 }); N({ dur: 0.2, type: 'highpass', f0: 3500, vol: 0.5 }); break;
       // buildings (multiplayer): walls crumbling, glass, the door and its lock
