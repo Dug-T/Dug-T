@@ -51,6 +51,12 @@ export function sfx(type, e = {}) {
     case 'boing': tone(130, 420, .16, .25, 'triangle'); tone(420, 160, .2, .18, 'triangle', .15); break;
     case 'wind': hiss(420, 2.2, .5); break;
     case 'card': tone(330, 330, .12, .14); tone(247, 247, .25, .14, 'square', .13); break;
+    case 'fight': tone(1320, 1300, .5, .16, 'triangle'); tone(1320, 1300, .5, .16, 'triangle', .22); crowdLevel(.4, true); break;
+    case 'punch': if (e.blocked) hiss(400, .07, .3); else { hiss(e.big ? 500 : 900, e.big ? .16 : .08, e.big ? .7 : .45); tone(e.big ? 150 : 210, 45, e.big ? .2 : .1, .5, 'triangle'); } if (e.big) crowdLevel(.5, true); break;
+    case 'ko': for (const a of [0, .16, .32]) tone(1320, 1300, .3, .16, 'triangle', a); crowdLevel(.6, true); break;
+    case 'ufo': for (let i = 0; i < 26; i++) tone(i & 1 ? 420 : 610, i & 1 ? 610 : 420, .24, .05, 'sine', i * .22); break;
+    case 'beam': for (let i = 0; i < 14; i++) tone(200 + i * 70, 260 + i * 80, .22, .07, 'sawtooth', i * .2); break;
+    case 'zap': tone(1800, 90, .4, .18, 'square'); break;
     case 'move': tone(520, 560, .04, .07); break;
     case 'ok': tone(520, 540, .06, .1); tone(780, 800, .1, .1, 'square', .06); break;
   }

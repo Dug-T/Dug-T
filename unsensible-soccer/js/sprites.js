@@ -2,6 +2,7 @@
 const OUT = '#1a1622';
 const SKINS = ['#f6c79c', '#e0a06a', '#a86a3c', '#6e4426', '#fbd8b8'];
 const HAIRS = ['#3a2414', '#c8602a', '#e8c050', '#17151c', '#8a8a92'];
+export const ALIEN = 999;
 export const CW = 32, CH = 34, OX = 16, OY = 28;       // cell size, and where the feet are
 
 const cache = new Map();
@@ -31,13 +32,14 @@ function hat(r, kind, kit, y) {
   else if (kind === 'crown') { r(-4, y - 1, 8, 2, '#ffd23e'); r(-4, y - 3, 1, 2, '#ffd23e'); r(-1, y - 3, 2, 2, '#ffd23e'); r(3, y - 3, 1, 2, '#ffd23e'); }
 }
 
+const FIGHT = { guard: 1, jab: 1, hay: 1, block: 1, hit: 1 };
 // dir: 0 = right, clockwise in eighths. pose: run, slide, down, dive, joy, kick
 export function guy(kit, look, dir, pose, frame) {
   const key = [kit.id, look, dir, pose, frame].join();
   let c = cache.get(key); if (c) return c;
   const raw = mk(CW, CH), g = raw.getContext('2d');
   const r = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(OX + x, OY + y, w, h); };
-  const skin = SKINS[(look * 3 + 1) % 5], hair = HAIRS[(look * 7 + 2) % 5];
+  const alien = look === ALIEN, skin = alien ? '#7ae05a' : SKINS[(look * 3 + 1) % 5], hair = HAIRS[(look * 7 + 2) % 5];
   const a = dir * Math.PI / 4, fx = Math.round(Math.cos(a) * 1.2), fy = Math.round(Math.sin(a) * 1.2);
 
   if (pose === 'slide' || pose === 'dive' || pose === 'down') {
@@ -64,7 +66,16 @@ export function guy(kit, look, dir, pose, frame) {
     r(-w / 2, -13 + y, w, 6, kit.shirt);
     r(side ? -1 : -w / 2 + 1, -13 + y, side ? 2 : 1, 6, kit.trim);
     if (!side) r(w / 2 - 2, -13 + y, 1, 6, kit.trim);
-    if (pose === 'joy') { r(-6, -18 + (frame & 1), 2, 6, kit.shirt); r(4, -18 + (1 - (frame & 1)), 2, 6, kit.shirt); r(-6, -20 + (frame & 1), 2, 2, skin); r(4, -20 + (1 - (frame & 1)), 2, 2, skin); }
+    if (FIGHT[pose]) {
+      const f = fx || 1, fist = '#fff4d8';
+      const arm = (x, yy, n) => { r(f > 0 ? 2 : -2 - n, yy + 1, n, 2, kit.shirt); r(f > 0 ? x : -x - 3, yy, 3, 3, fist); };
+      if (pose === 'jab') { arm(frame ? 9 : 4, -13, frame ? 7 : 2); arm(3, -10, 2); }
+      else if (pose === 'hay') { if (frame) { arm(10, -15, 8); r(f > 0 ? 9 : -13, -17, 4, 5, fist); } else r(f > 0 ? -9 : 5, -17 + (frame & 1), 4, 4, fist); }
+      else if (pose === 'block') { arm(4, -17, 2); arm(5, -13, 3); }
+      else if (pose === 'hit') { r(-7, -16, 3, 3, fist); r(4, -9, 3, 3, fist); }
+      else { arm(4, -13 + frame, 2); arm(6, -10 - frame, 3); }
+    }
+    else if (pose === 'joy') { r(-6, -18 + (frame & 1), 2, 6, kit.shirt); r(4, -18 + (1 - (frame & 1)), 2, 6, kit.shirt); r(-6, -20 + (frame & 1), 2, 2, skin); r(4, -20 + (1 - (frame & 1)), 2, 2, skin); }
     else if (side) { r(-1 + run * 3 * fx, -11 + y, 2, 3, kit.shirt); r(-1 + run * 4 * fx, -8 + y, 2, 2, skin); }
     else { r(-w / 2 - 2, -12 + y + (run > 0 ? -1 : 0), 2, 3, kit.shirt); r(-w / 2 - 2, -9 + y + (run > 0 ? -2 : 0), 2, 2, skin); r(w / 2, -12 + y + (run < 0 ? -1 : 0), 2, 3, kit.shirt); r(w / 2, -9 + y + (run < 0 ? -2 : 0), 2, 2, skin); }
     // a big round head
@@ -77,9 +88,36 @@ export function guy(kit, look, dir, pose, frame) {
       if (look % 4 === 1) r(-2 + ex, -15 + y, 4, 1, hair);                    // moustache
     }
     if (fx) r(fx > 0 ? 4 : -5, -17 + y, 1, 1, skin);
-    hat(r, kit.hat, kit, -20 + y);
+    if (alien) {
+      r(-3, -24 + y, 1, 4, skin); r(2, -24 + y, 1, 4, skin); r(-4, -25 + y, 2, 2, '#ff5ad0'); r(2, -25 + y, 2, 2, '#ff5ad0');
+      if (fy >= 0) { const ex = fx * 2; r(-3 + ex, -18 + y, 2, 3, OUT); if (!side) r(1 + ex, -18 + y, 2, 3, OUT); }
+      else r(-4, -20 + y, 8, 5, '#5cbc40');
+    } else hat(r, kit.hat, kit, -20 + y);
   }
   c = outline(raw); cache.set(key, c); return c;
+}
+
+// A hat on its own, for when they come off in a fight.
+export function looseHat(kit) {
+  const key = kit.id + 'hat'; let c = cache.get(key);
+  if (!c) { const raw = mk(16, 14), g = raw.getContext('2d'); hat((x, y, w, h, col) => { g.fillStyle = col; g.fillRect(8 + x, 10 + y, w, h); }, kit.hat, kit, 0); c = outline(raw); cache.set(key, c); }
+  return c;
+}
+export const bare = kit => ({ ...kit, id: kit.id + 'b', hat: 'none' });
+
+let saucer;
+export function ufo() {
+  if (saucer) return saucer;
+  const raw = mk(66, 30), g = raw.getContext('2d'), r = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  // a glass dome with a wee pilot, on a tartan saucer
+  r(24, 3, 18, 10, '#8fe0f0'); r(27, 1, 12, 3, '#b8f0fa'); r(21, 7, 24, 6, '#8fe0f0');
+  r(30, 6, 7, 6, '#7ae05a'); r(31, 8, 2, 2, OUT); r(34, 8, 2, 2, OUT); r(30, 4, 1, 2, '#7ae05a'); r(36, 4, 1, 2, '#7ae05a');
+  r(27, 3, 3, 2, '#ffffff');
+  r(14, 12, 38, 4, '#b04050'); r(6, 15, 54, 5, '#c84a5c'); r(2, 18, 62, 4, '#8a3040'); r(12, 22, 42, 3, '#5a5870'); r(22, 25, 22, 2, '#3a3850');
+  for (let x = 8; x < 58; x += 10) { r(x, 13, 2, 8, '#2a6a4a'); r(x + 4, 13, 1, 8, '#ffd23e'); }
+  r(6, 17, 54, 1, '#2a6a4a');
+  for (const [x, w] of [[2, 6], [58, 6]]) g.clearRect(x === 2 ? 0 : 60, 12, 6, 3);
+  return saucer = outline(raw);
 }
 
 // Kits that are too alike get swapped for the change strip.
