@@ -265,7 +265,39 @@ export function makeMace(hands = true) {
   return g;
 }
 
-export const MAKERS = { mace: makeMace, sniper: makeSniper, minigun: makeMinigun, haggis: makeHaggisGun, rocket: makeRocket, laser: makeLaser, flamer: makeFlamer, chainsaw: makeChainsaw, bat: makeBat, chicken: makeChicken, pie: makePieGun, confetti: makeConfetti };
+// ---- HIGHLANDER CROSSBOW: a wooden stock, steel bow arms, a string, and a bolt sitting ready ----
+export function makeCrossbow(hands = true) {
+  const g = new THREE.Group(), m = mats(), wood = WM(0x7a4a24, 0.65, 0.05), str = WM(0xe8dcc0, 0.9, 0);
+  g.add(box(0.05, 0.06, 0.62, wood, 0, 0, -0.12));                       // the tiller
+  g.add(box(0.055, 0.1, 0.22, wood, 0, -0.03, 0.26));                    // stock
+  rot(g, box(0.04, 0.12, 0.05, m.rubber, 0, -0.08, 0.08), 'x', 0.3);      // grip
+  g.add(box(0.03, 0.012, 0.5, m.steel, 0, 0.036, -0.16));                // the rail the bolt sits on
+  g.add(box(0.012, 0.04, 0.03, m.gun, 0, -0.04, 0.03));                  // trigger
+  // the bow: two steel arms swept back from the front, and the string between their tips
+  for (const s of [-1, 1]) { limb(g, [s * 0.02, 0.03, -0.42], [s * 0.2, 0.03, -0.36], 0.012, 0.008, m.gun); limb(g, [s * 0.2, 0.03, -0.36], [s * 0.3, 0.03, -0.27], 0.008, 0.006, m.gun); }
+  g.add(box(0.06, 0.06, 0.05, m.gun, 0, 0.03, -0.43));                   // the bow's mount
+  rot(g, torus(0.03, 0.006, m.steel, 0, -0.02, -0.47, Math.PI * 2, 10), 'x', Math.PI / 2);   // foot stirrup
+  const string = new THREE.Group(); g.add(string);
+  for (const s of [-1, 1]) limb(string, [s * 0.3, 0.035, -0.27 - 0.07], [0, 0.04, 0], 0.003, 0.003, str);
+  string.position.z = 0.07;
+  const bolt = boltMesh(); bolt.position.set(0, 0.05, -0.22); g.add(bolt);
+  g.add(box(0.012, 0.03, 0.012, m.steel, 0, 0.07, 0.08));                 // the sights
+  g.add(box(0.012, 0.025, 0.012, m.steel, 0, 0.065, -0.4));
+  g.userData.muzzle = new V3(0, 0.05, -0.5); g.userData.bolt = bolt; g.userData.string = string;
+  if (hands) { fist(g, 0, -0.08, 0.08, 0.3, 0, 0); forearm(g, [0.025, -0.13, 0.13], [0.12, -0.38, 0.6]); }
+  if (hands) { fist(g, 0, -0.05, -0.2, Math.PI / 2, 0, 0, true); forearm(g, [-0.03, -0.09, -0.17], [-0.3, -0.44, 0.12], true); }
+  return g;
+}
+// a crossbow bolt (pointing down -z, its tip at the front)
+export function boltMesh() {
+  const g = new THREE.Group(), m = mats();
+  g.add(zcyl(0.007, 0.4, WM(0x5a3a1e, 0.7, 0), 0, 0, 0.02, 6));
+  const tip = cone(0.014, 0.05, m.steel, 0, 0, -0.2, 6); tip.rotation.x = -Math.PI / 2; g.add(tip);
+  for (let i = 0; i < 3; i++) { const f = box(0.002, 0.03, 0.07, m.red, 0, 0, 0.18); f.rotation.z = i * Math.PI * 2 / 3; f.position.set(Math.sin(i * 2.09) * 0.012, Math.cos(i * 2.09) * 0.012, 0.18); g.add(f); }
+  return g;
+}
+
+export const MAKERS = { crossbow: makeCrossbow, mace: makeMace, sniper: makeSniper, minigun: makeMinigun, haggis: makeHaggisGun, rocket: makeRocket, laser: makeLaser, flamer: makeFlamer, chainsaw: makeChainsaw, bat: makeBat, chicken: makeChicken, pie: makePieGun, confetti: makeConfetti };
 
 // a model for a pickup lying on the floor (no hands)
 export function pickupWeapon(type) {

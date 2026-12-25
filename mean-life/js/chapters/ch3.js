@@ -183,7 +183,7 @@ export default {
     k.light(41, 12, 22, 0xe8f6ff); k.light(41, 18, 22, 0xe8f6ff);
 
     // ---- pickups ----
-    k.item('health', 7, 16); k.item('ammo', 15, 16);
+    k.item('health', 7, 16); k.item('ammo', 15, 16); k.item('crossbow', 11, 16);
     k.item('shells', 8, 11); k.item('smgammo', 13, 11); k.item('armor', 14, 10);
     k.item('health', 8, 21); k.item('health', 12, 18); k.item('ammo', 11, 22);
     k.item('shells', 17, 21); k.item('smgammo', 31, 9); k.item('health', 32, 21); k.item('ammo', 17, 9);
