@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resident Wally: survival horror in your browser</title>
+<meta name="description" content="Wally Man must rescue Pip from the Hollow Queen in the snowbound village of Grimhollow. A free third-person survival-horror game for the browser, with Xbox, PS5 and Nacon controllers, keyboard & mouse and touch controls.">
+<link rel="icon" href="img/icon.png">
+<link rel="canonical" href="https://dug-t.github.io/Dug-T/resident-wally/features.html">
+<!-- link previews on Facebook, TikTok, Messenger, WhatsApp, X and others -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Resident Wally">
+<meta property="og:title" content="Resident Wally: survival horror in your browser">
+<meta property="og:description" content="Wally Man must rescue Pip from the Hollow Queen. Free to play, no download. Xbox, PS5 and Nacon controllers, keyboard & mouse and touch.">
+<meta property="og:url" content="https://dug-t.github.io/Dug-T/resident-wally/features.html">
+<meta property="og:image" content="https://dug-t.github.io/Dug-T/resident-wally/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Resident Wally: Wally Man standing in the snow in Grimhollow at night">
+<meta property="og:video" content="https://dug-t.github.io/Dug-T/resident-wally/trailer.mp4">
+<meta property="og:video:type" content="video/mp4">
+<meta property="og:video:width" content="1280">
+<meta property="og:video:height" content="720">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Resident Wally: survival horror in your browser">
+<meta name="twitter:description" content="Wally Man must rescue Pip from the Hollow Queen. Free to play, no download.">
+<meta name="twitter:image" content="https://dug-t.github.io/Dug-T/resident-wally/img/share.jpg">
+<style>
+  :root { --red: #b3121b; --bone: #e9dfc9; --dim: #9a907e; --bg: #07080c; --panel: rgba(18, 14, 14, 0.85); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--bone); font-family: Georgia, 'Times New Roman', serif; line-height: 1.55; }
+  a { color: #ff7a66; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { position: relative; padding: 40px 0 20px; text-align: center; background: radial-gradient(ellipse at 50% 0%, rgba(120, 10, 10, 0.35), transparent 60%); }
+  .logo { font-size: clamp(34px, 7vw, 72px); letter-spacing: 0.14em; font-weight: normal; margin: 0; text-transform: uppercase; color: #f1e8d6; text-shadow: 0 0 30px rgba(180, 20, 20, 0.45), 0 4px 0 #000; }
+  .logo b { color: var(--red); font-weight: normal; text-shadow: 0 0 24px rgba(255, 30, 30, 0.6); }
+  .tag { letter-spacing: 0.5em; font-size: 12px; color: var(--dim); margin: 8px 0 22px; text-transform: uppercase; }
+  .video { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid #3a2a22; box-shadow: 0 10px 60px #000; }
+  .video video { width: 100%; height: 100%; display: block; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 24px 0 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 14px 26px; border: 1px solid #5a3a30; background: rgba(40, 14, 12, 0.85); color: #fff; text-decoration: none; letter-spacing: 0.18em; font-size: 14px; text-transform: uppercase; cursor: pointer; font-family: inherit; }
+  .btn.big { background: var(--red); border-color: #e0303a; font-size: 17px; padding: 16px 34px; box-shadow: 0 0 30px rgba(179, 18, 27, 0.45); }
+  .btn:hover { filter: brightness(1.2); }
+  .note { text-align: center; color: var(--dim); font-size: 14px; }
+  section { padding: 34px 0; border-top: 1px solid #1e1814; }
+  h2 { font-weight: normal; letter-spacing: 0.3em; text-transform: uppercase; font-size: 20px; color: #fff; margin: 0 0 18px; }
+  h3 { font-weight: normal; margin: 10px 0 4px; font-size: 19px; color: #fff; }
+  .lead { font-size: 18px; max-width: 760px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+  .card { background: var(--panel); border: 1px solid #2c211c; overflow: hidden; }
+  .card img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .card div { padding: 4px 16px 16px; }
+  .card p { margin: 0; color: #cfc5b0; font-size: 15px; }
+  .feats { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .feat { border-left: 2px solid var(--red); padding: 2px 0 2px 14px; }
+  .feat p { margin: 2px 0 0; color: #cfc5b0; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #241c18; }
+  th { color: var(--dim); font-weight: normal; letter-spacing: 0.15em; text-transform: uppercase; font-size: 12px; }
+  .share { display: flex; flex-wrap: wrap; gap: 10px; }
+  #copied { color: #8fd08f; font-size: 14px; opacity: 0; transition: opacity 0.3s; align-self: center; }
+  footer { padding: 30px 0 50px; text-align: center; color: #6a6258; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 class="logo">Resident <b>W</b>ally</h1>
+    <div class="tag">The Hollow of Grimhollow</div>
+    <div class="video"><video id="trailer" controls playsinline preload="metadata" poster="img/trailer-poster.jpg"><source src="trailer.mp4" type="video/mp4"></video></div>
+    <div class="cta">
+      <a class="btn big" href="./">▶ Play free now</a>
+      <button class="btn" id="share">Share</button>
+    </div>
+    <p class="note">No download, no sign-up. Works on PC, Mac, phones and tablets, with Xbox, PS5 and Nacon controllers.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>The story</h2>
+    <p class="lead">A mountain pass. Midnight. Snow. Wally Man wakes beside his crashed car and his little sidekick <b>Pip</b> is gone. Big footprints lead up the road to <b>Grimhollow</b>, a village of the Hollowed, ruled from her Spire by <b>the Hollow Queen</b>. Don't worry, little buddy. Wally Man is coming.</p>
+  </section>
+
+  <section>
+    <h2>What you'll do</h2>
+    <div class="grid">
+      <div class="card"><img src="img/shots/trail.jpg" alt="A lantern-lit trail to the woodcutter's hut" loading="lazy"><div><h3>Search the woods</h3><p>The village gate's winch has no crank. Follow the lantern trail to the woodcutter's hut, but don't wake what's sleeping there.</p></div></div>
+      <div class="card"><img src="img/shots/siege.jpg" alt="Wally surrounded in the village square" loading="lazy"><div><h3>Survive the siege</h3><p>The bell tolls and the Hollowed pour into the square. Hold out until the ringing stops.</p></div></div>
+      <div class="card"><img src="img/shots/graveyard.jpg" alt="Candles at the graves" loading="lazy"><div><h3>Solve the graveyard</h3><p>Read the epitaph and light the family's grave candles in the right order to open the crypt and take the Mask of Sorrow.</p></div></div>
+      <div class="card"><img src="img/shots/mill.jpg" alt="The mill and its water wheel" loading="lazy"><div><h3>Restart the mill</h3><p>Find the Iron Gear, face the Mallet Brute, and get the jammed water wheel turning to win the Mask of Toil.</p></div></div>
+      <div class="card"><img src="img/shots/chapel.jpg" alt="The chapel door between two torches" loading="lazy"><div><h3>Ring the chapel bells</h3><p>Decode the chapel mural and ring three bells in its order to free the lectern and the Mask of Song.</p></div></div>
+      <div class="card"><img src="img/shots/baron.jpg" alt="The Bone Baron" loading="lazy"><div><h3>Defeat the Bone Baron</h3><p>The master of the manor guards the Mask of Pride. Shoot his glowing heart.</p></div></div>
+      <div class="card"><img src="img/shots/queen.jpg" alt="The Hollow Queen" loading="lazy"><div><h3>Face the Hollow Queen</h3><p>Place all four masks on the altar, climb the Spire and beat a three-phase boss fight to free Pip.</p></div></div>
+      <div class="card"><img src="img/shots/vale.jpg" alt="The Lower Vale at sunrise" loading="lazy"><div><h3>Explore the Lower Vale</h3><p>Through the toll gate lies a valley bigger than the village: a frozen lake, a radio mast, a farm, a quarry and nine jobs to do by day and by night.</p></div></div>
+      <div class="card"><img src="img/shots/truck.jpg" alt="Wally driving the red pickup" loading="lazy"><div><h3>Take the wheel</h3><p>Get a pickup and a snowmobile running, race medicine round the valley and skid across the ice.</p></div></div>
+      <div class="card"><img src="img/shots/coop.jpg" alt="Four Wallys in four capes" loading="lazy"><div><h3>Play together</h3><p>Up to four friends online, each with their own cape. One drives while another shoots.</p></div></div>
+      <div class="card"><img src="img/shots/jars.jpg" alt="Wally beside clay, blue and gilded jars" loading="lazy"><div><h3>Smash the jars</h3><p>Clay, glazed and gilded jars hide ammunition, treasure and even weapons, in new places every game.</p></div></div>
+      <div class="card"><img src="img/shots/fight.jpg" alt="Over-the-shoulder shotgun fight" loading="lazy"><div><h3>Fight your way through</h3><p>Over-the-shoulder aiming, headshots, staggers and weak spots, with every bullet counting.</p></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Features</h2>
+    <div class="feats">
+      <div class="feat"><h3>Eleven weapons</h3><p>Pistol, scattergun, SMG, carbine, hand cannon, scoped rifle, silent crossbow, flamethrower, grenade launcher, axe and knife. They wear out, so repair and upgrade them. Gore for players 18+: blow off limbs and heads.</p></div>
+      <div class="feat"><h3>Five kinds of enemy</h3><p>Hollowed, leaping Howlers, the Mallet Brute, the Bone Baron and the Hollow Queen.</p></div>
+      <div class="feat"><h3>Crafting</h3><p>Herbs and grain spirit make tonics; gunpowder and scrap make ammunition.</p></div>
+      <div class="feat"><h3>Old Mags' cart</h3><p>A travelling tinker who buys treasure and sells ammo, bandages, tonics, medkits, adrenaline, upgrades and four extra guns.</p></div>
+      <div class="feat"><h3>The Lower Vale</h3><p>A second, larger map to explore, with nine jobs, three new bosses, and the whole valley to loot.</p></div>
+      <div class="feat"><h3>Day, night and weather</h3><p>Rest until morning and see the valley in sunlight, with its own missions. Snow, fog and blizzards roll in as you play.</p></div>
+      <div class="feat"><h3>Online co-op</h3><p>Up to four players do the missions together. Share a code or a link; one drives while another shoots.</p></div>
+      <div class="feat"><h3>Snowmobile and pickup</h3><p>Fix them up and drive. Race medicine round the valley, skid across the frozen lake, and run the Hollowed down.</p></div>
+      <div class="feat"><h3>Puzzles and secrets</h3><p>Graves, gears, bells and masks, plus notes to read, jars and crates to smash for ammo and weapons, and treasure to find.</p></div>
+      <div class="feat"><h3>Atmospheric graphics</h3><p>Moonlit shadows, Wally's torch, fire light, bloom, falling snow, drifting fog and a film-style grade. Low, High and Ultra settings.</p></div>
+      <div class="feat"><h3>Wally Man himself</h3><p>Blue suit, red forearms, the WALLY MAN badge, blue mask, thick glasses and a red-lined cape.</p></div>
+      <div class="feat"><h3>Objective marker and map</h3><p>A compass, a map and an on-screen marker show where to go next. Turn the marker off for a harder hunt.</p></div>
+      <div class="feat"><h3>Three difficulties</h3><p>Casual, Standard and Nightmare. Saves at every checkpoint, and a rank at the end.</p></div>
+      <div class="feat"><h3>Spoken lines</h3><p>Characters speak their lines aloud using your device's voices.</p></div>
+      <div class="feat"><h3>Plays offline</h3><p>Install it from your browser like an app and play with no signal.</p></div>
+      <div class="feat"><h3>Every device</h3><p>Xbox, PS5 and Nacon MG-X Pro controllers with vibration, keyboard & mouse, or on-screen touch controls.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Controls</h2>
+    <table>
+      <tr><th>Action</th><th>Xbox controller</th><th>Keyboard & mouse</th><th>Touch</th></tr>
+      <tr><td>Move</td><td>Left stick</td><td>W A S D</td><td>Left pad</td></tr>
+      <tr><td>Look</td><td>Right stick</td><td>Mouse</td><td>Drag right side</td></tr>
+      <tr><td>Aim / Fire</td><td>LT / RT</td><td>Right / left mouse</td><td>AIM / FIRE</td></tr>
+      <tr><td>Interact</td><td>A</td><td>E</td><td>USE</td></tr>
+      <tr><td>Reload</td><td>X</td><td>R</td><td>RELOAD</td></tr>
+      <tr><td>Knife</td><td>Y</td><td>V or Q</td><td>KNIFE</td></tr>
+      <tr><td>Switch weapon</td><td>RB, D-pad ◂ ▸</td><td>0–9, mouse wheel</td><td>SWAP</td></tr>
+      <tr><td>Heal</td><td>LB</td><td>H</td><td>HEAL</td></tr>
+      <tr><td>Sprint</td><td>L3</td><td>Shift</td><td>RUN</td></tr>
+      <tr><td>Quick turn</td><td>B</td><td>C</td><td></td></tr>
+      <tr><td>Torch</td><td>R3</td><td>L</td><td></td></tr>
+      <tr><td>Map / Inventory / Pause</td><td>D-pad ▴ / View / Menu</td><td>M / Tab / Esc</td><td>MAP / BAG / II</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Share Resident Wally</h2>
+    <div class="share">
+      <a class="btn" id="fb" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fdug-t.github.io%2FDug-T%2Fresident-wally%2Ffeatures.html">Share on Facebook</a>
+      <button class="btn" id="copy">Copy link</button>
+      <a class="btn" href="trailer.mp4" download>Download trailer</a>
+      <span id="copied">Link copied</span>
+    </div>
+  </section>
+</main>
+
+<footer>Resident Wally is free to play in your browser. <a href="./">Play now</a>.</footer>
+
+<script>
+  const URL_ = 'https://dug-t.github.io/Dug-T/resident-wally/features.html';
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(URL_); } catch (e) { const t = document.createElement('textarea'); t.value = URL_; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    const c = document.getElementById('copied'); c.style.opacity = 1; setTimeout(() => { c.style.opacity = 0; }, 2000);
+  };
+  document.getElementById('copy').onclick = copy;
+  // the phone's own share sheet (TikTok, Facebook, Messenger, WhatsApp...) where there is one
+  document.getElementById('share').onclick = async () => {
+    if (navigator.share) { try { await navigator.share({ title: 'Resident Wally', text: 'Play Resident Wally free in your browser', url: URL_ }); } catch (e) {} }
+    else { copy(); document.getElementById('fb').scrollIntoView({ behavior: 'smooth' }); }
+  };
+</script>
+</body>
+</html>

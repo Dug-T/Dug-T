@@ -211,9 +211,13 @@ export function lastWords(unit) {
 }
 
 // Sing a lyric line from the soundtrack (a cheerful, slightly sung-sounding computer voice)
-let singing = false;
+let singing = false, lastSung = -1e9;
+// on Android the speech engine and the game sound fight over the speaker, so sung lines are spaced out
+const ANDROID = /Android/i.test(navigator.userAgent);
 export function singLine(text, track, kind) {
   if (!settings.lyrics || !settings.tts || !('speechSynthesis' in window) || speechSynthesis.speaking) return;
+  if (ANDROID && performance.now() - lastSung < 15000 && kind !== 'hype') return;
+  lastSung = performance.now();
   try {
     const u = new SpeechSynthesisUtterance(text);
     const V = track && track.vox;

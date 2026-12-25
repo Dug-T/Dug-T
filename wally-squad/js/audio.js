@@ -9,6 +9,7 @@ let enabled = true;
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
+  ctx.onstatechange = () => { if (ctx.state !== 'running') setTimeout(keepAudioAlive, 300); };
   comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -16; comp.ratio.value = 5;
   master = ctx.createGain(); master.gain.value = 0.8;
@@ -20,6 +21,29 @@ export function initAudio() {
   let b = 0;
   for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = w * 0.5 + b * 3; }
   startMusic();
+}
+
+// ---- sound and speech taking turns. On phones (Android especially, and iPhones too) the game's voices
+// come from the phone's own speech engine, which is a separate app: while it talks it can pause the
+// browser's sound, and when the game sound grabs the speaker back it can cut the voice off. So the game
+// sound is woken up again as soon as a voice line finishes (or fails), on every tap, and every so often
+// - but never while someone is still mid-sentence.
+const talking = () => 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending);
+export function keepAudioAlive() {
+  if (!ctx || document.hidden) return;
+  if (ctx.state !== 'running' && !talking()) ctx.resume().catch(() => {});
+}
+setInterval(keepAudioAlive, 600);
+document.addEventListener('visibilitychange', () => setTimeout(keepAudioAlive, 100));
+for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, keepAudioAlive, { passive: true, capture: true });
+if ('speechSynthesis' in window) {
+  try {
+    const speak = speechSynthesis.speak.bind(speechSynthesis);
+    speechSynthesis.speak = u => {
+      try { u.addEventListener('end', () => setTimeout(keepAudioAlive, 50)); u.addEventListener('error', () => setTimeout(keepAudioAlive, 50)); } catch { /* ignore */ }
+      speak(u);
+    };
+  } catch { /* some browsers don't allow it; the timer still covers it */ }
 }
 
 export function setVolume(v) { if (master) master.gain.value = v; enabled = v > 0; }
