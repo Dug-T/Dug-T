@@ -249,7 +249,7 @@ const MAPS = {
     about: 'Outdoors at dawn: a forest clearing, groves of pines to fight round, and a road past a ruined relay hut.',
     spawns: [[2, 8], [2, 19], [4, 9], [4, 18], [6, 8], [6, 19], [4, 12], [4, 15]],
     ctf: [11, 28], hill: [44, 28], hillR: 7.5,   // (the hill is the bunker in the middle)
-    vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5]],
+    vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5], ['quad', 7, 11.6]],
     // buildings you can go into (see houses.js): the relay hut in the middle, and a log cabin on each side
     houses: [{ x: 20, y: 12, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
       { x: 7, y: 23, w: 3, h: 3, kind: 'wood', doors: ['e1'], win: ['n1', 'w1', 's1'] }],
@@ -291,7 +291,7 @@ const MAPS = {
     about: 'Outdoors at night: a snowy freight yard between warehouses and shipping containers, under the aurora.',
     spawns: [[2, 8], [2, 17], [4, 9], [4, 16], [6, 8], [6, 17], [4, 12], [5, 13]],
     ctf: [7, 26], hill: [42, 26], hillR: 7.5,
-    vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13]],
+    vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13], ['quad', 7, 11]],
     // buildings you can go into: the guard post in the middle, and two warehouses on each side
     houses: [{ x: 19, y: 11, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
       { x: 8, y: 3, w: 6, h: 5, kind: 'concrete', doors: ['e2', 's4'], win: ['n1', 'n4', 'w2', 'e0', 's1'] },
@@ -333,7 +333,7 @@ const MAPS = {
     about: 'Outdoors, extra large: a Highland glen at dawn, with crofts, a distillery, pine woods and a crossroads. Made for battle royale.',
     spawns: [[2, 23], [2, 32], [4, 24], [4, 31], [6, 23], [6, 32], [4, 26], [4, 30]],
     ctf: [5, 56], hill: [72, 56], hillR: 8,
-    vehicles: [['jeep', 10, 22.2], ['barbie', 10, 33.8], ['tank', 11, 28], ['jeep', 26, 52.2]],
+    vehicles: [['jeep', 10, 22.2], ['barbie', 10, 33.8], ['tank', 11, 28], ['jeep', 26, 52.2], ['quad', 10, 25.5], ['quad', 10, 32]],
     houses: [{ x: 34, y: 6, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1', 's1'], win: ['n1', 'n2'] },
       { x: 33, y: 44, w: 6, h: 5, kind: 'concrete', mid: true, doors: ['n2', 'w2', 'e2'], win: ['s1', 's4', 'n0', 'n5'] },
       { x: 12, y: 21, w: 3, h: 3, kind: 'wood', doors: ['e1'], win: ['n1', 's1', 'w1'] },
@@ -386,7 +386,7 @@ const MAPS = {
     about: 'Outdoors at sundown: a wee Scottish town, with a main street of shops, a kirk, cottages and back gardens. Made for the alien invasion.',
     spawns: [[20, 18], [20, 19], [19, 17], [19, 20], [21, 18], [21, 19], [23, 15], [24, 23]],
     ctf: [9, 38], hill: [48, 38], hillR: 7,
-    vehicles: [['jeep', 9, 17.7], ['barbie', 14, 20.3]],
+    vehicles: [['jeep', 9, 17.7], ['barbie', 14, 20.3], ['quad', 7, 19.5]],
     // the shops on the main street (each with its name over the door), the kirk, and cottages round the edge
     houses: [
       { x: 7, y: 12, w: 4, h: 4, kind: 'harl', mid: true, doors: ['s1'], win: ['s2', 's3', 'n1', 'w1'], shop: ['MORAG\'S CHIPPY', 'Deep-fried everything', '#1d4f8a'] },

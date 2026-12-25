@@ -1,4 +1,5 @@
 // Vehicles in multiplayer: a jeep, a pink dream car and a tank, each with a driver and a gunner,
+// a quad bike for one (fast, light, and it jumps),
 // and kamikaze rockets that turn up around the map: get in, it blasts off, and on the way down you
 // steer it into the other team (it takes you with it).
 // The host keeps the list (who is in what, health, wrecks and respawns). Whoever drives a vehicle
@@ -15,6 +16,9 @@ export const VDEFS = {
     seat: [[-0.42, 0.3, -0.05], [0, 0.55, 1.15]], pivot: [0, 1.45, 1.05], camD: 7, camH: 2.6, gunCam: [0.65, 0.9], horn: 'hornBarbie' },
   tank: { name: 'TANK', icon: '🛡', seats: 2, r: 1.55, h: 2.3, hb: [1.45, 2.35, 2.6], hp: 750, max: 7.5, accel: 5, turn: 1.15, pivotTurn: true, armored: true, gun: 'vcannon',
     seat: [[0, 0.6, -0.8], [0, 1.3, 0.3]], pivot: [0, 1.75, 0.3], camD: 9, camH: 3.6, gunCam: [1.7, 4.4], horn: 'hornTank' },
+  // the quad: one rider out in the open, no gun; the fastest thing on the map, and SPACE makes it jump
+  quad: { name: 'QUAD BIKE', icon: '🏍', seats: 1, r: 0.95, h: 1.1, hb: [0.62, 0.95, 1.0], hp: 150, max: 22, accel: 16, turn: 2.6, hop: 7.5, rk: 0.55,
+    seat: [[0, 0.41, 0.12]], camD: 5.5, camH: 2.2, horn: 'hornQuad' },
   kami: { name: 'KAMIKAZE ROCKET', icon: '🚀', seats: 1, r: 0.8, h: 3.9, hb: [0.55, 3.9, 0.55], hp: 60, rocket: true, seat: [[0, 1.2, 0]], camD: 7, camH: 1.5 },
 };
 // the gunners' weapons (damage goes to the host as it is)
@@ -47,7 +51,7 @@ function sat(A, B) {
 const _A = { x: 0, z: 0, c: 1, s: 0, w: 1, l: 1 }, _B = { x: 0, z: 0, c: 1, s: 0, w: 1, l: 1 };
 
 // ---------- the looks: headlights (at night), tyre marks, burnt-out wrecks ----------
-const HEADLIGHTS = { jeep: [0.6, 1.02, -1.91], barbie: [0.6, 0.95, -1.93], tank: [0.6, 1.1, -2.6] };
+const HEADLIGHTS = { jeep: [0.6, 1.02, -1.91], barbie: [0.6, 0.95, -1.93], tank: [0.6, 1.1, -2.6], quad: [0.22, 0.72, -0.95] };
 const GROUND_DUST = { snow: [0.93, 0.96, 1], ground: [0.45, 0.36, 0.26], road: [0.55, 0.55, 0.56] };
 const TRACK_TINT = { snow: 0x4c5466, ground: 0x1e1610, road: 0x18181a };
 const CHAR = new THREE.MeshStandardMaterial({ color: 0x1b1816, roughness: 0.95, metalness: 0.2 });
@@ -76,6 +80,7 @@ const MAT = {
   purple: M(0x9b4dff, { r: 0.35, m: 0.4 }), star: M(0xffe14d, { e: 0x806a10 }),
   tank: M(0x4b5a3c, { r: 0.8 }), tankD: M(0x343f2a, { r: 0.85 }), track: M(0x2a2a2a, { r: 0.95, m: 0.3 }),
   rocketW: M(0xf2f2f2, { r: 0.4, m: 0.3 }), rocketR: M(0xe0251b, { r: 0.4, m: 0.3 }), pad: M(0x5a5f66, { r: 0.6, m: 0.6 }), hazard: M(0xf2c218, { r: 0.6 }),
+  jacket: M(0x2b3f66, { r: 0.8 }), quad: M(0xff6a14, { r: 0.35, m: 0.35 }), quadD: M(0x1e2024, { r: 0.6, m: 0.5 }),
   eye: M(0xffffff, { r: 0.3 }), pupil: M(0x111111, { r: 0.3 }),
 };
 function part(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
@@ -206,6 +211,52 @@ function buildTank(def) {
   return { g, wheels: wh, ...t };
 }
 
+function buildQuad(def) {
+  const g = new THREE.Group();
+  // fat knobbly tyres
+  const wh = wheels(g, [[-0.55, -0.68], [0.55, -0.68], [-0.55, 0.64], [0.55, 0.64]], 0.3, 0.28, MAT.tyre, MAT.metal);
+  for (const w of wh) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; part(w, B(0.3, 0.05, 0.06), MAT.tyre, 0, Math.cos(a) * 0.3, Math.sin(a) * 0.3, a); }
+  part(g, B(0.62, 0.14, 1.55), MAT.quadD, 0, 0.38, 0);                // frame
+  for (const s of [-1, 1]) {
+    part(g, C(0.03, 0.03, 0.62, 6), MAT.metal, s * 0.33, 0.33, -0.68, 0, 0, Math.PI / 2);   // axles
+    part(g, C(0.03, 0.03, 0.62, 6), MAT.metal, s * 0.33, 0.33, 0.64, 0, 0, Math.PI / 2);
+    part(g, B(0.22, 0.04, 0.34), MAT.quadD, s * 0.42, 0.42, 0.0);      // footrests
+    part(g, S(0.075, 10), MAT.light, s * 0.22, 0.72, -0.95);            // headlights
+    part(g, B(0.08, 0.05, 0.03), MAT.tail, s * 0.3, 0.72, 0.96);
+    part(g, S(0.035, 6), MAT.metal, s * 0.42, 1.04, -0.52);             // mirrors' ends of the bar
+  }
+  // the body: fenders over the wheels, a tank, the seat, a rack front and back
+  const ff = part(g, B(1.18, 0.12, 0.66), MAT.quad, 0, 0.68, -0.64); ff.rotation.x = 0.06;
+  part(g, B(1.18, 0.12, 0.62), MAT.quad, 0, 0.7, 0.62, -0.06);
+  part(g, B(0.52, 0.3, 0.5), MAT.quad, 0, 0.72, -0.62);               // nose
+  part(g, B(0.42, 0.22, 0.42), MAT.quad, 0, 0.78, -0.22);              // fuel tank
+  part(g, B(0.36, 0.14, 0.72), MAT.seat, 0, 0.88, 0.22);               // seat
+  part(g, B(0.5, 0.08, 0.06), MAT.quadD, 0, 0.66, -1.02);              // front bumper
+  for (const z of [-0.85, -0.55]) part(g, C(0.018, 0.018, 0.9, 6), MAT.metal, 0, 0.82, z, 0, 0, Math.PI / 2);   // front rack
+  for (const z of [0.55, 0.8]) part(g, C(0.018, 0.018, 0.9, 6), MAT.metal, 0, 0.82, z, 0, 0, Math.PI / 2);      // back rack
+  part(g, C(0.03, 0.03, 0.38, 6), MAT.metal, 0, 0.94, -0.46, -0.35);  // steering post
+  part(g, C(0.022, 0.022, 0.82, 8), MAT.metal, 0, 1.04, -0.52, 0, 0, Math.PI / 2);   // handlebars
+  for (const s of [-1, 1]) part(g, C(0.032, 0.032, 0.14, 8), MAT.seat, s * 0.36, 1.04, -0.52, 0, 0, Math.PI / 2);
+  part(g, C(0.05, 0.06, 0.3, 8), MAT.quadD, 0.25, 0.55, 0.85, Math.PI / 2);   // exhaust
+  part(g, S(0.03, 6), MAT.star, 0, 0.86, -0.88);
+  // a rider, seen only by whoever is driving it (everyone else sees that player's own figure on it)
+  const rider = new THREE.Group(); rider.userData.fx = true; rider.visible = false; g.add(rider);
+  const limb = (a, b, r, mat) => {
+    const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A), o = part(rider, C(r, r * 0.85, d.length(), 8), mat, 0, 0, 0);
+    o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  };
+  part(rider, B(0.38, 0.5, 0.24), MAT.jacket, 0, 1.22, 0.14, -0.3);   // body, leaning over the bars
+  part(rider, S(0.16, 14), MAT.quad, 0, 1.6, 0.02);                    // helmet
+  part(rider, B(0.24, 0.07, 0.04), MAT.glass, 0, 1.6, -0.13);          // visor
+  for (const s of [-1, 1]) {
+    limb([s * 0.2, 1.4, 0.06], [s * 0.36, 1.06, -0.5], 0.05, MAT.jacket);    // arms to the grips
+    limb([s * 0.12, 0.98, 0.24], [s * 0.3, 0.9, -0.12], 0.07, MAT.seat);     // thighs
+    limb([s * 0.3, 0.9, -0.12], [s * 0.42, 0.48, 0.02], 0.055, MAT.seat);    // shins, down to the footrests
+    part(rider, B(0.1, 0.08, 0.2), MAT.tyre, s * 0.42, 0.48, -0.02);         // boots
+  }
+  return { g, wheels: wh, rider };
+}
+
 function buildRocket() {
   const g = new THREE.Group();
   const pad = new THREE.Group(); g.add(pad);
@@ -227,7 +278,7 @@ function buildRocket() {
   part(body, B(0.55, 0.04, 0.05), MAT.pupil, 0, 2.25, -0.35);
   return { g, rocket: r, pad };
 }
-const BUILD = { jeep: buildJeep, barbie: buildBarbie, tank: buildTank, kami: buildRocket };
+const BUILD = { jeep: buildJeep, barbie: buildBarbie, tank: buildTank, quad: buildQuad, kami: buildRocket };
 
 // ---------- one vehicle (also something to shoot at: a target like the players' avatars) ----------
 class Vehicle {
@@ -316,7 +367,14 @@ class Vehicle {
     const k = Math.min(1, dt * 6), soft = D.armored ? 0.35 : 1;
     this.pitchV += (Math.max(-0.07, Math.min(0.07, acc * 0.006 * soft)) - this.pitchV) * k;
     this.rollV += (Math.max(-0.08, Math.min(0.08, -yr * sp * 0.006 * soft)) - this.rollV) * k;
-    if (sp > 6 && !D.armored) this.pitchV += (Math.random() - 0.5) * 0.008;   // (bumpy ground)
+    if (sp > 6 && !D.armored) this.pitchV += (Math.random() - 0.5) * (D.hop ? 0.02 : 0.008);   // (bumpy ground; the quad bounces more)
+    // the quad in the air: its nose comes up, and it lands with a thump and a puff
+    if (D.hop) {
+      const air = this.pos.y - this.G.physics.floorY;
+      if (air > 0.2) this.pitchV += (Math.min(0.28, air * 0.12) - this.pitchV) * Math.min(1, dt * 4);
+      if (this._air > 0.6 && air < 0.05) { this.G.fx.dust(this.pos.x, 0.3, this.pos.z, 0, 1, 0); this.G.sound.play('quadLand', this.pos); this.pitchV = -0.12; }
+      this._air = air;
+    }
     const L = G.level, th = L.theme[L.idx(Math.floor(this.pos.x / 2), Math.floor(this.pos.z / 2))] || 'ground';
     const back = D.hb[2] * 0.72, side = D.hb[0] - 0.25, onGround = this.pos.y < 0.15;
     // exhaust
@@ -365,6 +423,7 @@ class Vehicle {
     this._lx = this.pos.x; this._lz = this.pos.z;
     if (m.yaw) { m.yaw.rotation.y = this.aimYaw - this.yaw; m.pitch.rotation.x = Math.max(-0.35, Math.min(0.7, this.aimPitch)); }
     if (this.recoil > 0 && m.pitch) { this.recoil = Math.max(0, this.recoil - dt * 3); m.pitch.position.z = (this.type === 'tank' ? -0.85 : 0) + this.recoil * 0.3; }
+    if (m.rider) m.rider.visible = this.V.isMine(this) && this.V.my.s === 0;
     if (this.alive && !this.def.rocket) this.looks(dt, moved);
     if (this.def.rocket) {
       this.flame.visible = this.flying;
@@ -674,6 +733,7 @@ export class Vehicles {
     let keys;
     const pad = this.G.padActive && this.G.padActive();
     if (D.rocket) keys = pad ? 'Sticks to steer on the way down' : T ? 'Drag to steer on the way down' : 'Mouse (or WASD) to steer on the way down';
+    else if (this.my.s === 0 && D.seats < 2) keys = pad ? 'Left stick (or RT / LT): drive · A: jump · Y: get out' : T ? 'Joystick: drive · JUMP: jump · USE: get out' : 'W/S: drive · A/D: steer · SPACE: jump · E: get out';
     else if (this.my.s === 0) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · LB/RB: to the gun · Y: get out' : T ? 'Joystick: drive · JUMP: horn · SWAP: to the gun · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · Q: to the gun · E: get out';
     else keys = `${VGUNS[D.gun].name} · ` + (pad ? 'RT: shoot · LB/RB: drive · Y: get out' : T ? 'FIRE: shoot · SWAP: drive · USE: get out' : 'Click: shoot · Q: drive · E: get out');
     this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${pad ? 'X' : T ? 'RELOAD' : 'R'} to get free</div>` : '');
@@ -727,7 +787,11 @@ export class Vehicles {
     if (stuck !== !!this._stuckShown) { this._stuckShown = stuck; const e = this.hint.querySelector('.stuck'); if (e) e.style.display = stuck ? 'block' : 'none'; }
     if (input.reload && k.t > 0.8 && this.unstick(v)) { k.t = 0; k.x = v.tp.x; k.z = v.tp.z; }
     v.pos.copy(v.tp);
-    if (input.jump && !this._horn) G.sound.play(D.horn, v.pos);
+    if (input.jump && !this._horn) {
+      // (the quad jumps, if its wheels are on the ground; the rest honk)
+      if (D.hop) { if (v.tp.y - G.physics.floorY < 0.05 && v.vy === 0) { v.vy = D.hop; G.sound.play('quadHop', v.pos); } }
+      else G.sound.play(D.horn, v.pos);
+    }
     this._horn = input.jump;
     G.sound.loopRate('engine', 0.7 + Math.abs(v.spd) / D.max * 1.3 * (D.armored ? 0.7 : 1));
     // the camera swings round with the mouse, and drifts back behind
@@ -747,7 +811,7 @@ export class Vehicles {
       if (Math.abs(along) > v.def.hb[2] + 0.45 || Math.abs(side) > v.def.hb[0] + 0.45 || Math.abs(a.pos.y - v.pos.y) > 1.5) continue;
       a.rkT = A.clock + 0.6;
       const n = Math.hypot(dx, dz) || 1, fx = -s * Math.sign(v.spd), fz = -c * Math.sign(v.spd);
-      a.hurt(sp * 8, dx / n, dz / n, 'body', null, { raw: true, kb: [(fx * 0.7 + dx / n * 0.5) * sp * 0.9, (fz * 0.7 + dz / n * 0.5) * sp * 0.9] });
+      a.hurt(sp * 8 * (v.def.rk || 1), dx / n, dz / n, 'body', null, { raw: true, kb: [(fx * 0.7 + dx / n * 0.5) * sp * 0.9, (fz * 0.7 + dz / n * 0.5) * sp * 0.9] });
       this.G.sound.play('bonk', a.pos); this.G.sound.play('flesh', a.pos);
       this.G.shake = Math.max(this.G.shake, 0.3);
       if (this.G.showHit) this.G.showHit(false);
