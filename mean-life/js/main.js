@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '5.5';
+export const VERSION = '5.6';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -249,10 +249,11 @@ const sound = new Sound();
 let sndBlockT = 0, sndWarned = false;
 // the title tune: browsers only let sound start after a click, tap or key press, so the first one starts it
 const music = new TitleMusic(sound);
+sound.onRebuild = () => { if (music.on) { music.stop(); music.start(); } };
 const kickMusic = () => { if (game.state === 'title' && !document.hidden && music.want) { sound.init(); music.start(); } };
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, kickMusic, { capture: true, passive: true });
 for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click', 'mouseup']) addEventListener(ev, (e) => {
-  sound.wake(); if (game.mp && game.mp.net && game.mp.net.wakeVoices) game.mp.net.wakeVoices();
+  sound.wakeFromPress(e.type !== 'pointerdown'); if (game.mp && game.mp.net && game.mp.net.wakeVoices) game.mp.net.wakeVoices();
   // iPhone: the computer voices only speak once speech has been started straight from a tap. START does that for
   // whoever hosts; a player who joins gets into the game a moment later (after the connection), too late to count,
   // so the next few taps (a finger lifting, or a click: iPhones don't count a finger landing) start it instead
@@ -648,7 +649,7 @@ function padInput(dt) {
   if (!pads.poll()) return;
   const P = pads;
   // a controller button counts as a press for the browser (in Chrome and Edge, the Xbox's included): start the sound with it
-  if (P.down.size && !P.prev.size) { if (game.state === 'title') kickMusic(); else sound.init(); sound.wake(); }
+  if (P.down.size && !P.prev.size) { if (game.state === 'title') kickMusic(); else sound.init(); sound.wakeFromPress(); }
   if (padInfo.offsetParent) padInfo.textContent = 'What the game reads: ' + pads.describe();
   if (P.hit(BTN.MENU)) {
     if (game.menuOpen || game.state === 'paused') pause(false);

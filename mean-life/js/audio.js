@@ -3,7 +3,10 @@ export class Sound {
   constructor() { this.ctx = null; this.lx = 0; this.lz = 0; this.yaw = 0; this.vol = 0.8; this.loops = {}; }
 
   init() {
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { this.wake(); return; }
+    this._make();
+  }
+  _make() {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     this.ctx = new C();
@@ -20,6 +23,28 @@ export class Sound {
   // browsers start sound paused until the player has clicked, tapped, pressed a key or a controller button;
   // and phones pause it again after a call or an alarm. Every press tries to get it going again.
   wake() { const c = this.ctx; if (c && c.state !== 'running' && c.state !== 'closed') { try { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } } }
+  // the same, straight from a click, tap, key or button press. An iPhone may never let sound made before any tap
+  // start at all (a player who joined a game on another map: the page loads again first), so if a press can't wake
+  // it, the sound is made again from scratch during that press, and the background sounds that were on come back
+  // (counts: true for a press an iPhone counts as a tap: a finger lifting, a click or a key, not a finger landing)
+  wakeFromPress(counts = true) {
+    const c = this.ctx; if (!c || c.state === 'running') { this._tryT = 0; return; }
+    this.wake();
+    // (give the first try a moment to work: one click is several events in a row)
+    const now = performance.now();
+    if (!this._tryT) { this._tryT = now; return; }
+    if (!counts || now - this._tryT < 500) return;
+    const on = Object.keys(this.loops);
+    for (const L of Object.values(this.loops)) L.nodes.forEach(n => { try { n.stop(); } catch (e) { /* ignore */ } });
+    this.loops = {}; c.onstatechange = null; try { c.close(); } catch (e) { /* ignore */ }
+    this._make(); this._tryT = 0;
+    if (!this.ctx) return;
+    // (a silent blip played during the press is what unlocks sound on older iPhones)
+    try { const b = this.ctx.createBufferSource(); b.buffer = this.ctx.createBuffer(1, 1, 22050); b.connect(this.ctx.destination); b.start(0); } catch (e) { /* ignore */ }
+    this.wake();
+    for (const n of on) this.loop(n, true);
+    if (this.onRebuild) this.onRebuild();   // (the title tune starts again on the new one)
+  }
   get blocked() { return !!this.ctx && this.ctx.state !== 'running'; }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   setListener(x, z, yaw) { this.lx = x; this.lz = z; this.yaw = yaw; }
