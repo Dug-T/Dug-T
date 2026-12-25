@@ -55,12 +55,13 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // what bots carry (picked at random each time they spawn), and how they use it:
 // rate (seconds between shots), dmg, range (where they like to fight from), reach (the furthest they shoot), and hit chance
-const BOT_WEAPONS = ['pistol', 'shotgun', 'smg', 'smg', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'pistol', 'shotgun', 'sniper', 'minigun', 'haggis'];
+const BOT_WEAPONS = ['pistol', 'shotgun', 'smg', 'smg', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'pistol', 'shotgun', 'sniper', 'minigun', 'haggis', 'mace'];
 const BOT_USE = {
   pistol: { rate: 0.32, dmg: 9.6, range: 12, reach: 38 }, smg: { rate: 0.11, dmg: 6, range: 12, reach: 38 }, shotgun: { rate: 1.0, range: 5, reach: 20 },
   rocket: { rate: 1.6, dmg: 60, range: 14, reach: 38, p: 0.55 }, laser: { rate: 0.9, dmg: 30, range: 16, reach: 38, p: 1.2 },
   flamer: { rate: 0.08, dmg: 2.5, range: 3.5, reach: 6.5, p: 0.85 }, chainsaw: { rate: 0.1, dmg: 6, range: 0.9, reach: 2.2, p: 0.9, melee: true },
   bat: { rate: 0.6, dmg: 22, range: 0.9, reach: 2.3, p: 0.8, melee: true, knock: 10 },
+  mace: { rate: 0.85, dmg: 40, range: 0.9, reach: 2.6, p: 0.75, melee: true, knock: 8 },
   sniper: { rate: 1.7, dmg: 45, range: 24, reach: 60, p: 1.1 }, minigun: { rate: 0.06, dmg: 3.2, range: 12, reach: 34 },
   haggis: { rate: 1.6, dmg: 50, range: 12, reach: 22, p: 0.5 },
   zapper: { rate: 0.75, dmg: 10, range: 11, reach: 30, p: 1.0 },
@@ -551,7 +552,9 @@ const ARENA = {
     Object.assign(P.ammo, { pistol: br ? 12 : 30, shells: 0, smg: 30, cells: 0, confetti: 0, fuel: 0, rockets: 0, pies: 0, rounds: 0, belts: 0, haggis: 0 });
     Object.assign(P.mag, { pistol: 12, shotgun: 0, smg: br ? 0 : 30 });
     P.health = 100; P.armor = 0;
-    G.weapons.select(br ? 'pistol' : 'smg', true);
+    // (and the morning star, in hand: in every mode)
+    P.has.mace = true;
+    G.weapons.select('mace', true);
   },
 
   // ---------- the menus: the game browser and hosting ----------
@@ -1473,7 +1476,7 @@ const ARENA = {
     if (!this.isHost) { if (K && K !== V) K.k++; if (V) V.d++; }
     const col = (x) => x ? `<span style="color:${this.isInv() && x.team === 1 ? '#7dff5a' : '#' + new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
     const wk = WEAPON_LIST[m.w];
-    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', chicken: '🐔', pie: '🥧', confetti: '🎉',
+    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', mace: '⛓ STAR', chicken: '🐔', pie: '🥧', confetti: '🎉',
       vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥', jetboom: '🎒💥', sniper: 'LONG TAM', minigun: 'BESSIE', haggis: '🐑 HAGGIS', storm: '🌀 STORM', zapper: '👽 ZAP', ufo: '🛸 UFO', probe: '🛸 PROBED' }[wk] || '';
     const self = K && m.k === m.v;
     if (!K && (wk === 'ufo' || wk === 'probe')) this.addFeed(`${col(V)} <span style="color:#9dff7a">${wk === 'probe' ? 'was abducted and probed! 🛸' : 'was zapped by a UFO 🛸'}</span>`, true);

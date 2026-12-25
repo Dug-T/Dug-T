@@ -16,6 +16,10 @@ export const WDEFS = {
     pos: [0.17, -0.18, -0.48], rot: [0, 0.03, 0], scale: 0.85 },
   grav: { name: 'G-TETHER', slot: 5, grav: true,
     pos: [0.18, -0.2, -0.46], rot: [0.12, 0.12, 0], scale: 0.8 },
+  // ---- the morning star: everyone starts with it, in every chapter and every multiplayer mode. A spiked iron ball
+  // on a chain: slow, heavy, a long reach, and it knocks things flying ----
+  mace: { name: 'MORNING STAR', slot: 1, melee: true, mace: true, rate: 0.78, dmg: 60, range: 2.7, mp: 50, knock: 8, hitSound: 'maceHit',
+    line: 'A ball. A chain. A stick. Medieval engineering at its finest.', pos: [0.22, -0.26, -0.62], rot: [-0.25, 0.3, -0.5], scale: 0.78 },
   // ---- the extra weapons (found in multiplayer) ----
   // mp: damage to another player from one melee hit; give: ammo that comes with the weapon; max: the most you can carry
   bat: { name: 'SQUEAKY SLUGGER', slot: 1, melee: true, rate: 0.55, dmg: 20, range: 2.4, mp: 25, knock: 11, hitSound: 'squeak',
@@ -41,7 +45,7 @@ export const WDEFS = {
   haggis: { name: 'HAGGIS LAUNCHER', slot: 5, proj: 'haggis', rate: 0.75, dmg: 95, radius: 4.2, mag: 4, ammo: 'haggis', reload: 2.0, sound: 'thunk', speed: 17, drop: 13, fuse: 1.8, bounce: true,
     give: 6, max: 16, kick: 1.0, shake: 0.3, pitchKick: 0.03, line: 'Great chieftain o\' the puddin\'-race. Now it explodes.', pos: [0.18, -0.2, -0.5], rot: [0, 0.03, 0], scale: 0.8 },
 };
-export const ORDER = ['wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'sniper', 'shotgun', 'confetti', 'smg', 'flamer', 'minigun', 'rocket', 'pie', 'haggis', 'grav'];
+export const ORDER = ['mace', 'wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'sniper', 'shotgun', 'confetti', 'smg', 'flamer', 'minigun', 'rocket', 'pie', 'haggis', 'grav'];
 export const EXTRA = ['bat', 'chicken', 'chainsaw', 'laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis'];
 const CONFETTI = [[1, 0.3, 0.3], [1, 0.7, 0.15], [1, 0.95, 0.3], [0.3, 1, 0.5], [0.3, 0.7, 1], [0.7, 0.35, 1]];
 
@@ -190,7 +194,7 @@ export class Weapons {
         this.cd = d.rate; this.meleeHit(); g.sound.play('saw'); g.stats.shots++; g.shake = Math.max(g.shake, 0.08);
       } else if (d.melee) {
         this.swing = 1; this.cd = d.rate; this.meleeT = 0.12;
-        g.sound.play(this.cur === 'chicken' ? 'squawk' : 'swing');
+        g.sound.play(this.cur === 'chicken' ? 'squawk' : d.mace ? 'maceSwing' : 'swing');
         g.stats.shots++;
       } else if (this.reloading && this.cur === 'shotgun' && P.mag.shotgun > 0) {
         this.reloading = false; this.shoot(d);
@@ -324,7 +328,9 @@ export class Weapons {
       if (D.saw) { opt.cut = true; opt.shot = 'saw'; opt.cutPart = aimedPart(target.hitboxes(), o, this._v); }
       target.hurt(D.dmg, dx / d, dz / d, 'body', { x: target.pos.x - dx / d * 0.3, y: hy, z: target.pos.z - dz / d * 0.3 }, opt);
       if (D.saw) g.fx.goo(target.pos.x - dx / d * 0.3, hy, target.pos.z - dz / d * 0.3, 0x8a1010, 6, -dx / d, -dz / d);
-      if (D.knock) { g.sound.play('bonk', target.pos); g.fx.sparks(target.pos.x, hy, target.pos.z, 8); }
+      if (D.knock && !D.mace) { g.sound.play('bonk', target.pos); g.fx.sparks(target.pos.x, hy, target.pos.z, 8); }
+      if (D.mace) { g.shake = Math.max(g.shake, 0.35); g.fx.sparks(target.pos.x - dx / d * 0.3, hy, target.pos.z - dz / d * 0.3, 6); if (target.def && !target.def.mech && g.goreOn) g.fx.mist(target.pos.x - dx / d * 0.3, hy, target.pos.z - dz / d * 0.3, target.def.blood, 6); }
+      if (!target.alive && g.bark && this.cur === 'mace') { const L = ['Medieval problems, medieval solutions.', 'That\'s gonnae leave a mark.', 'Spikes. Always spikes.', 'Swing low, sweet chariot.']; g.bark('macekill', L[Math.floor(Math.random() * L.length)], 30); }
       if (!target.alive && g.bark && this.cur === 'wrench') { const L = ['Percussive maintenance.', 'Twenty years of training, finally paying off.', 'Consider yourself serviced.', 'Fixed it.']; g.bark('wrenchkill', L[Math.floor(Math.random() * L.length)], 30); }
       g.sound.play(D.hitSound || 'flesh', target.pos);
       if (g.showHit) g.showHit(false);
@@ -358,6 +364,17 @@ export class Weapons {
     if (m.userData.pilot) m.userData.pilot.scale.setScalar(0.8 + Math.random() * 0.4 + (input.fire ? 0.6 : 0));
     if (m.userData.glow) m.userData.glow.color.setHSL(0.55, 1, 0.55 + Math.sin(g.time * 6) * 0.1 + this.kick * 0.3);
     if (m.userData.head) m.userData.head.rotation.x = Math.sin(g.time * 3) * 0.2 + this.swing * 1.2;
+    if (m.userData.flail) {
+      // a pendulum, pushed by moving, looking round and swinging: it lags behind, overshoots and settles
+      const F = m.userData.flail, u = F.userData;
+      u.a ??= 0; u.v ??= 0; u.b ??= 0; u.w ??= 0;
+      const swingS = d.melee && this.swing > 0 ? Math.sin((1 - this.swing) * Math.PI) : 0;
+      const wantA = -swingS * 2.6 + this.swayY * 6 + by * 4, wantB = this.swayX * 8 + bx * 6;
+      u.v += ((wantA - u.a) * 60 - u.v * 6) * dt; u.a += u.v * dt;
+      u.w += ((wantB - u.b) * 50 - u.w * 5) * dt; u.b += u.w * dt;
+      F.rotation.set(0.35 + u.a, 0, u.b + Math.sin(g.time * 1.7) * 0.03);
+      if (u.spin) u.spin.rotation.y += dt * (0.4 + Math.abs(u.v) * 0.3);
+    }
     if (d.melee && this.swing > 0) {
       this.swing = Math.max(0, this.swing - dt / d.rate);
       const s = Math.sin((1 - this.swing) * Math.PI);

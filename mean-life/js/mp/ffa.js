@@ -62,7 +62,7 @@ export function ffaMethods({ c2, W, H, SPAWNS, esc }) {
       const first = this._gunW === null || this._gunW === undefined;
       this._gunW = w;
       for (const k of Object.keys(P.has)) P.has[k] = false;
-      P.has[w] = true;
+      P.has[w] = true; P.has.mace = true;   // (the morning star stays with you, in slot 1)
       const d = WDEFS[w];
       if (d.ammo) { P.ammo[d.ammo] = d.max || ({ pistol: 150, shells: 48, smg: 240 })[d.ammo] || 150; if (d.mag) P.mag[w] = d.mag; }
       G.weapons.pending = null; G.weapons.reloading = false; G.weapons.cur = null;

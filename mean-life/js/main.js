@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '5.6';
+export const VERSION = '5.7';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -268,7 +268,7 @@ const player = {
   pos: new THREE.Vector3(level.start.x, 0, level.start.z), vel: new THREE.Vector3(),
   yaw: level.start.yaw, pitch: 0, r: 0.33, h: 1.75, eye: 1.62, crouch: false, grounded: true, sprinting: false,
   health: 100, armor: 0, alive: true, hasCard: false, torch: false,
-  has: { wrench: false, pistol: false, shotgun: false, smg: false, grav: false },
+  has: { mace: true, wrench: false, pistol: false, shotgun: false, smg: false, grav: false },
   ammo: { pistol: 0, shells: 0, smg: 0 }, mag: { pistol: 0, shotgun: 0, smg: 0 },
   bobT: 0, stepT: 0, roll: 0, step: 0.4, toxT: 0,
 };
@@ -1215,6 +1215,8 @@ function loadout() {
     P.health = Math.max(carry.health, 60); P.armor = carry.armor;
     weapons.select(P.has[carry.cur] ? carry.cur : 'wrench', true);
   } else if (chapter.loadout) chapter.loadout(game);
+  // everyone starts every chapter with the morning star in hand
+  P.has.mace = true; weapons.select('mace', true);
 }
 
 $('chapterLabel').textContent = `CHAPTER ${chNum} · ${chapter.title}`;

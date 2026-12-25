@@ -184,6 +184,8 @@ export class Sound {
       // vehicles
       case 'hornJeep': S({ type: 'square', f0: 392, dur: 0.16, vol: 0.12 }); S({ type: 'square', f0: 392, dur: 0.3, vol: 0.12, delay: 0.22 }); S({ type: 'square', f0: 494, dur: 0.16, vol: 0.06 }); S({ type: 'square', f0: 494, dur: 0.3, vol: 0.06, delay: 0.22 }); break;
       case 'hornBarbie': [784, 988, 1175, 1568].forEach((f, i) => { S({ type: 'triangle', f0: f, dur: 0.18, vol: 0.2, delay: i * 0.1 }); S({ f0: f * 2, dur: 0.12, vol: 0.05, delay: i * 0.1 }); }); break;
+      case 'maceSwing': N({ dur: 0.32, type: 'bandpass', f0: 300, f1: 1300, q: 1.5, vol: 0.5, attack: 0.08 }); for (let i = 0; i < 3; i++) N({ dur: 0.04, type: 'bandpass', f0: r(3500, 5000), q: 6, vol: 0.12, delay: 0.03 + i * 0.05 }); break;
+      case 'maceHit': S({ f0: 95, f1: 40, dur: 0.3, vol: 0.9 }); N({ dur: 0.25, f0: 1400, f1: 120, vol: 1.1 }); N({ dur: 0.12, type: 'bandpass', f0: 900, q: 2, vol: 0.5, delay: 0.02 }); for (let i = 0; i < 4; i++) S({ type: 'triangle', f0: r(1800, 2600), f1: 1500, dur: 0.06, vol: 0.05, delay: 0.04 + i * 0.03 }); break;
       case 'hornQuad': S({ type: 'square', f0: 660, dur: 0.1, vol: 0.1 }); S({ type: 'square', f0: 660, dur: 0.14, vol: 0.1, delay: 0.14 }); break;
       case 'quadHop': S({ type: 'sine', f0: 180, f1: 620, dur: 0.28, vol: 0.35 }); S({ type: 'triangle', f0: 90, f1: 300, dur: 0.22, vol: 0.2 }); N({ dur: 0.12, f0: 1500, f1: 400, vol: 0.3 }); break;
       case 'quadLand': S({ f0: 120, f1: 45, dur: 0.25, vol: 0.6 }); N({ dur: 0.2, f0: 900, f1: 150, vol: 0.6 }); N({ dur: 0.06, type: 'bandpass', f0: 2200, q: 4, vol: 0.25, delay: 0.05 }); break;
