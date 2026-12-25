@@ -1,15 +1,15 @@
 import { TEAMS, PITCHES, FORMATIONS } from './data.js';
-import { Match, CX, H } from './sim.js';
+import { Match, CX, H, MAX_CHARGE } from './sim.js';
 import { Scene } from './render.js';
 import { kits, guy, props } from './sprites.js';
 import { text, textW } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
 
-const VERSION = '1.0';
+const VERSION = '1.1';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
-const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'];
+const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
 let vw = 320, vh = 240, scale = 1, safe = { l: 0, r: 0, t: 0, b: 0 };
 
 // ------------------------------------------------------------- saved settings
@@ -17,7 +17,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('unsensible.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('unsensible.' + k, JSON.stringify(v)); } catch { /* private browsing */ } },
 };
-const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 1, form: 0, mute: false, ...store.get('settings', {}) };
+const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 1, fights: 1, form: 0, mute: false, ...store.get('settings', {}) };
 const save = () => store.set('settings', S);
 snd.setMuted(S.mute);
 
@@ -49,7 +49,7 @@ const pick = (label, list, key, after) => ({ label, value: () => list[S[key]], t
 function goto(s) { screen = s; sel = 0; input.touch.playing = false; if (s.enter) s.enter(); rows = s.rows ? s.rows() : []; }
 const teamNames = TEAMS.map(t => t.name);
 const notSame = key => d => { if (S.a === S.b) S[key] = (S[key] + d + TEAMS.length) % TEAMS.length; };
-const common = () => [pick('PITCH', PITCHES.map(p => p.name), 'pitch'), pick('HALF LENGTH', LENGTHS.map(l => l + ' SECS'), 'len'), pick('OPPONENTS', LEVELS, 'level'), pick('NONSENSE', DAFT, 'daft'), pick('FORMATION', FORMS, 'form')];
+const common = () => [pick('PITCH', PITCHES.map(p => p.name), 'pitch'), pick('HALF LENGTH', LENGTHS.map(l => l + ' SECS'), 'len'), pick('OPPONENTS', LEVELS, 'level'), pick('NONSENSE', DAFT, 'daft'), pick('FIGHTS', FIGHTS, 'fights'), pick('FORMATION', FORMS, 'form')];
 
 const title = {
   title: true, enter() { demo(); snd.music(true); },
@@ -67,14 +67,15 @@ const setup = two => ({
     btn('KICK OFF', () => play({ teams: [S.a, S.b], humans: [true, two], golden: false, done: () => goto(setup(two)) }), { big: true }),
     pick(two ? 'PLAYER 1' : 'YOU', teamNames, 'a', notSame('a')), pick(two ? 'PLAYER 2' : 'THEM', teamNames, 'b', notSame('b')), ...common(),
   ],
-  note: two ? 'P1: ARROWS + SPACE   P2: WASD + F' : '',
+  note: two ? 'P1 ARROWS + J K L   P2 WASD + F G H' : '',
 });
 
 const help = {
   head: 'HOW TO PLAY', back: () => goto(title), rows: () => [btn('RIGHT YOU ARE', () => goto(title))],
-  lines: ['ONE STICK, ONE BUTTON.', 'ARROWS OR WASD, SPACE TO KICK.', 'ON A PHONE: LEFT THUMB RUNS,', 'RIGHT THUMB KICKS.', '',
-    'WITH THE BALL', 'TAP: PASS    HOLD: SHOOT', '', 'JUST AFTER A KICK, KEEP STEERING:', 'SIDEWAYS BENDS IT, BACK LIFTS IT.', '',
-    'WITHOUT THE BALL', 'PRESS TO SLIDE IN, OR TO HEAD', 'A BALL THAT\'S IN THE AIR.', '', 'P PAUSES. M MUTES.'],
+  lines: ['PASS J   SHOOT K   TACKLE L', '(OR Z X C, ENTER AND SPACE)', 'MOVE WITH ARROWS OR WASD', '',
+    'WITH THE BALL', 'HOLD SHOOT LONGER FOR MORE POWER', 'KEEP STEERING AFTER A KICK TO', 'BEND IT, OR PULL BACK TO LIFT IT', '',
+    'WITHOUT THE BALL', 'PASS CHANGES PLAYER', 'PASS OR SHOOT HEADS A HIGH BALL', '',
+    'WITH YOUR HAT OFF', 'PASS JABS, SHOOT WALLOPS,', 'TACKLE BLOCKS. JABS STOP WALLOPS,', 'WALLOPS BREAK BLOCKS.'],
 };
 
 // ------------------------------------------------------------- cup and league
@@ -139,7 +140,7 @@ let M, scene, G, tape = [], acc = 0;
 function build(o) {
   const p = o.pitch ?? S.pitch, kit = kits(TEAMS[o.teams[0]], TEAMS[o.teams[1]], PITCHES[p].a);
   const forms = o.humans.map((h, i) => h ? FORMS[S.form] : FORMS[(o.teams[i] * 3) % 4]);
-  M = new Match({ teams: o.teams, humans: o.humans, half: LENGTHS[S.len], difficulty: S.level, nonsense: S.daft, pitch: p, golden: o.golden, formations: forms });
+  M = new Match({ teams: o.teams, humans: o.humans, half: LENGTHS[S.len], difficulty: S.level, nonsense: S.daft, fights: S.fights, pitch: p, golden: o.golden, formations: forms });
   scene = new Scene(PITCHES[p], kit); tape = [];
 }
 function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
@@ -150,9 +151,13 @@ function play(o) {
 }
 const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
 
+const POW = ['POW!', 'BIFF!', 'DOOF!', 'SKELP!', 'THWACK!'];
 function handle(e) {
   snd.sfx(e.type, e);
   if (e.type === 'msg') say(e.text, 2.4);
+  else if (e.type === 'fight') { say(e.a.split(' ')[1] + ' V ' + e.b.split(' ')[1] + '!', 1.6); scene.joy = 3; }
+  else if (e.type === 'punch') { scene.burst(e.x, e.y, e.blocked ? 'BLOCK' : e.big ? POW[Math.random() * POW.length | 0] : 'BIP', e.blocked ? '#b8bcc8' : e.big ? '#ff8a5c' : GOLD); if (e.big) scene.shake = .18; scene.joy = 1; }
+  else if (e.type === 'ko') { say(e.who + ' WINS!', 2.2); scene.joy = 3; }
   else if (e.type === 'post') { say('OFF THE WOODWORK!', 1.2); scene.shake = .2; }
   else if (e.type === 'save' && e.big) say('WHAT A SAVE!', 1.1);
   else if (e.type === 'card') say((e.card === 'red' ? 'RED CARD: ' : 'YELLOW CARD: ') + e.who, 2.4);
@@ -173,8 +178,8 @@ function tickGame(dt) {
     if (pr.has('back') || pr.has('pause')) { G.paused = false; rows = []; input.touch.playing = true; swallow(); pr.clear(); return; }
     menuInput(taps); return;
   }
-  if (pr.has('pause') || pr.has('back') || pauseTap) {
-    G.paused = true; sel = 0; input.touch.playing = false; input.touch.stick = input.touch.fire = null; input.touch.dx = input.touch.dy = 0;
+  if (pr.has('pause') || pr.has('back') || pauseTap) {       // (a pad's shoot button isn't 'back' here)
+    G.paused = true; sel = 0; input.touch.playing = false; input.release();
     rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), { label: 'SOUND', value: () => S.mute ? 'OFF' : 'ON', turn: toggleMute }, btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
     pr.clear(); return;
   }
@@ -187,13 +192,14 @@ function tickGame(dt) {
   pr.clear();
   if (G.intro > 0) G.intro -= dt;
   const r = input.read(two), inp = two ? r : M.teams[0].human ? [r[0], null] : [null, r[0]];
-  if (G.hush) { if (inp.some(i => i && i.fire)) inp.forEach(i => { if (i) i.fire = false; }); else G.hush = false; }
+  if (G.hush) { if (inp.some(i => i && (i.pass || i.shoot || i.tackle))) inp.forEach(i => { if (i) i.pass = i.shoot = i.tackle = false; }); else G.hush = false; }
   acc += Math.min(dt, .1);
   while (acc >= STEP) {
     acc -= STEP;
     const was = M.phase;
     M.step(STEP, inp);
-    tape.push(M.snapshot()); if (tape.length > 270) tape.shift();
+    if (M.phase === 'fight' || M.phase === 'half') tape = []; else tape.push(M.snapshot());
+    if (tape.length > 270) tape.shift();
     for (const e of M.events.splice(0)) handle(e);
     if (G.goal && M.phase === 'goal' && M.deadT < 1.4 && !G.shown) { G.shown = true; G.replay = { tape: tape.slice(0, 200), f: 0 }; acc = 0; break; }
     if (was === 'goal' && M.phase !== 'goal') { G.goal = null; G.shown = false; }
@@ -201,7 +207,7 @@ function tickGame(dt) {
   if (G.goal) G.goal.t += dt;
   if (G.msgT > 0 && (G.msgT -= dt) <= 0) G.msg = null;
   const danger = Math.max(0, 1 - Math.min(M.ball.y, H - M.ball.y) / 200);
-  if (M.phase !== 'goal') snd.crowdLevel(.05 + danger * .12);
+  if (M.phase !== 'goal' && M.phase !== 'fight') snd.crowdLevel(.05 + danger * .12);
 }
 // Ignore a button still held down from closing a menu.
 function swallow() { G.hush = true; }
@@ -233,7 +239,7 @@ function menuInput(taps) {
   if (pr.has('down')) { sel = (sel + 1) % rows.length; snd.sfx('move'); }
   if (r && r.turn && (pr.has('left') || pr.has('right'))) { r.turn(pr.has('left') ? -1 : 1); snd.sfx('move'); }
   if (pr.has('ok') && r) { pr.clear(); snd.sfx('ok'); r.turn ? r.turn(1) : r.go(); return; }
-  if (pr.has('back') && screen.back) { pr.clear(); snd.sfx('move'); screen.back(); return; }
+  if ((pr.has('back') || pr.has('padback')) && screen.back) { pr.clear(); snd.sfx('move'); screen.back(); return; }
   pr.clear();
   for (const t of taps) {
     const h = hits.find(h => t.x >= h.x && t.x < h.x + h.w && t.y >= h.y && t.y < h.y + h.h);
@@ -271,7 +277,10 @@ function drawMenu() {
   text(g, screen.head, vw / 2, y, GOLD, small && screen.head.length > 14 || vh < 250 ? 1 : 2, .5); y += 20;
   // portrait phones have height to spare
   const slack = Math.max(0, vh - safe.b - y - 210) * .25; y += slack;
-  if (screen.lines) { screen.lines.forEach((l, i) => text(g, l, vw / 2, y + i * 10, /^(WITH|JUST)/.test(l) ? GOLD : INK, 1, .5)); y += screen.lines.length * 10 + 6; }
+  if (screen.lines) {
+    const lines = input.touch.on ? ['LEFT THUMB RUNS', 'RIGHT THUMB: PASS, SHOOT, TACKLE', ...screen.lines.slice(3)] : screen.lines;
+    lines.forEach((l, i) => text(g, l, vw / 2, y + i * 10, /^(WITH|JUST)/.test(l) ? GOLD : INK, 1, .5)); y += lines.length * 10 + 6;
+  }
   if (screen.kits) {
     const k = kits(TEAMS[S.a], TEAMS[S.b], '#3f9a4e'), solo = screen.solo;
     const side = (T, kit, x, dir) => { big(T, kit, x, y + 50, dir); text(g, '*'.repeat(T.rating), x, y + 58, GOLD, 1, .5); };
@@ -345,7 +354,17 @@ function touchPads() {
   const circ = (x, y, r, c) => { g.fillStyle = c; for (let q = -r; q <= r; q++) { const w = Math.sqrt(r * r - q * q) | 0; g.fillRect(Math.round(x) - w, Math.round(y) + q, w * 2, 1); } };
   const s = t.stick || { x: safe.l + 46, y: vh - safe.b - 50 };
   circ(s.x, s.y, 27, 'rgba(255,255,255,.13)'); circ(s.x + t.dx * 22, s.y + t.dy * 22, 12, 'rgba(255,255,255,.4)');
-  circ(vw - safe.r - 42, vh - safe.b - 48, 24, t.fire ? 'rgba(232,64,44,.8)' : 'rgba(232,64,44,.42)'); text(g, 'KICK', vw - safe.r - 42, vh - safe.b - 51, INK, 1, .5);
+  const fight = M.phase === 'fight', me = M.teams.find(q => q.human), ball = me && (M.owner === me.ctrl || M.phase === 'set');
+  const x = vw - safe.r, y = vh - safe.b;
+  t.buttons = [
+    { id: 'pass', x: x - 82, y: y - 30, r: 21, label: fight ? 'JAB' : 'PASS', c: '64,140,240', lit: true },
+    { id: 'shoot', x: x - 32, y: y - 46, r: 24, label: fight ? 'WALLOP' : 'SHOOT', c: '232,64,44', lit: true },
+    { id: 'tackle', x: x - 82, y: y - 80, r: 21, label: fight ? 'BLOCK' : 'TACKLE', c: '240,170,40', lit: fight || !ball },
+  ];
+  for (const b of t.buttons) {
+    circ(b.x, b.y, b.r + 1, 'rgba(16,18,28,.35)'); circ(b.x, b.y, b.r, `rgba(${b.c},${input.pressing(b.id) ? .95 : b.lit ? .6 : .28})`);
+    text(g, b.label, b.x, b.y - 3, INK, 1, .5);
+  }
 }
 function drawGame(dt) {
   if (G.replay) {
@@ -353,25 +372,53 @@ function drawGame(dt) {
     if (!r.f || r.f < 1) { scene.cam.x = s.b.x; scene.cam.y = s.b.y; }
     scene.follow(s.b, 0, 0, dt, vw, vh); scene.draw(g, s, vw, vh, dt);
     if (clock * 2 % 2 < 1.3) text(g, 'REPLAY', vw / 2, safe.t + 8, GOLD, 2, .5);
-    text(g, 'PRESS KICK TO SKIP', vw / 2, vh - safe.b - 12, INK, 1, .5);
+    text(g, 'PRESS PASS TO SKIP', vw / 2, vh - safe.b - 12, INK, 1, .5);
     return;
   }
-  const f = M.phase === 'goal' && M.deadT < 2.8 ? M.hero : M.ball;
+  if (M.phase === 'fight') return drawFight(dt);
+  const f = M.phase === 'half' && M.ufo ? { x: M.ufo.victim.x, y: M.ufo.victim.y - 24, vx: 0, vy: 0 } : M.phase === 'goal' && M.deadT < 2.8 ? M.hero : M.ball;
   if (!G.paused) scene.follow(f, f.vx, f.vy, dt, vw, vh); else scene.clampCam(vw, vh);
   const markers = [];
   if (M.phase === 'play' || M.phase === 'set') for (const t of M.teams) if (t.human && t.ctrl && !t.ctrl.off) {
     const p = t.ctrl, sp = M.phase === 'set' && M.sp.taker === p && M.sp.ready;
-    markers.push({ x: p.x, y: p.y, z: p.z, col: t.i ? '#5ad8ff' : GOLD, charge: t.charge / .34, aim: sp || (p.gk && M.owner === p) ? { x: p.fx, y: p.fy } : null });
+    markers.push({ x: p.x, y: p.y, z: p.z, col: t.i ? '#5ad8ff' : GOLD, charge: t.charge / MAX_CHARGE, aim: sp || (p.gk && M.owner === p) ? { x: p.fx, y: p.fy } : null });
   }
   scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { markers });
   hud();
   if (M.finished) return drawFull();
   if (G.goal) banner(G.goal.own ? 'OWN GOAL!' : 'GOAL!', G.goal.who + '  ' + M.score.join('-'), clock * 8 % 2 < 1 ? GOLD : '#ff8a5c');
-  else if (M.phase === 'half') banner('HALF TIME', M.score.join('-'));
+  else if (M.phase === 'half') {
+    const u = M.ufo;
+    if (!u) banner('HALF TIME', M.score.join('-'));
+    else {
+      const w = Math.min(vw, 250), t = u.t < 1.8 ? 'HALF TIME  ' + M.score.join('-') : u.t < 4.6 ? 'WHAT IN THE NAME OF...' : u.t < 7.6 ? "THEY'VE TAKEN " + u.victim.name + '!' : 'THEY SAY HE\'LL BE BACK';
+      panel((vw - w) / 2, vh - safe.b - 34, w, 15); text(g, t, vw / 2, vh - safe.b - 30, u.t < 1.8 ? GOLD : INK, 1, .5);
+    }
+  }
   else if (G.intro > 0 && !G.msg) banner(TEAMS[G.o.teams[0]].name, 'V ' + TEAMS[G.o.teams[1]].name, INK);
   else if (G.msg) { const w = textW(G.msg) + 12, y = Math.round(vh * .2); panel((vw - w) / 2, y - 4, w, 15); text(g, G.msg, vw / 2, y, INK, 1, .5); }
-  if (G.paused) { panel(0, 0, vw, vh, 'rgba(16,14,40,.6)'); text(g, 'PAUSED', vw / 2, vh / 2 - 60, GOLD, 3, .5); drawRows(Math.round(vh / 2 - 20), 180); }
-  else touchPads();
+  if (G.paused) pausedMenu();
+  else if (M.phase !== 'half') touchPads();
+}
+function pausedMenu() { panel(0, 0, vw, vh, 'rgba(16,14,40,.6)'); text(g, 'PAUSED', vw / 2, vh / 2 - 60, GOLD, 3, .5); drawRows(Math.round(vh / 2 - 20), 180); }
+// Fights are drawn at double size, close up.
+function drawFight(dt) {
+  const F = M.fight, w = Math.ceil(vw / 2), h = Math.ceil(vh / 2);
+  scene.follow({ x: F.x, y: F.y - 6 }, 0, 0, G.paused ? 0 : dt * 1.6, w, h);
+  g.save(); g.scale(2, 2); scene.draw(g, M.snapshot(), w, h, G.paused ? 0 : dt); g.restore();
+  // health bars, one side each
+  const bw = Math.min(150, Math.floor((vw - safe.l - safe.r - 50) / 2)), y = safe.t + 6;
+  F.f.forEach((f, i) => {
+    const x = i ? safe.l + 8 + bw + 6 : safe.l + 4, q = scene.kit[i].out, n = Math.round((bw - 4) * f.hp / 100);
+    panel(x, y, bw, 23); g.fillStyle = q.shirt; g.fillRect(x, y, bw, 2);
+    text(g, f.p.name.slice(0, Math.floor((bw - 4) / 6)), i ? x + bw - 3 : x + 3, y + 5, INK, 1, i ? 1 : 0);
+    g.fillStyle = '#40283a'; g.fillRect(x + 2, y + 15, bw - 4, 6); g.fillStyle = f.hp > 50 ? '#7af07a' : f.hp > 25 ? GOLD : '#ff5a3a'; g.fillRect(i ? x + bw - 2 - n : x + 2, y + 15, n, 6);
+  });
+  panel(vw - safe.r - 19, safe.t + 4, 17, 13); g.fillStyle = INK; g.fillRect(vw - safe.r - 15, safe.t + 6, 3, 9); g.fillRect(vw - safe.r - 9, safe.t + 6, 3, 9);
+  if (G.msg) { const mw = textW(G.msg, 2) < vw - 16 ? 2 : 1, tw = textW(G.msg, mw) + 12; panel((vw - tw) / 2, y + 30, tw, 7 * mw + 8); text(g, G.msg, vw / 2, y + 34, GOLD, mw, .5); }
+  if (G.paused) return pausedMenu();
+  if (!input.touch.on && M.teams.some(t => t.human)) { const t = 'PASS: JAB   SHOOT: WALLOP   TACKLE: BLOCK'; text(g, t, vw / 2, vh - 14, INK, 1, .5); }
+  touchPads();
 }
 function drawFull() {
   panel(0, 0, vw, vh, 'rgba(16,14,40,.72)');
@@ -385,7 +432,7 @@ function drawFull() {
   for (const [n, p, q] of [['SHOTS', a[0].shots, a[1].shots], ['POSSESSION', pc + '%', 100 - pc + '%'], ['CORNERS', a[0].corners, a[1].corners], ['FOULS', a[0].fouls, a[1].fouls]]) {
     text(g, n, vw / 2, y, DIM, 1, .5); text(g, p, vw / 2 - 48, y, INK, 1, 1); text(g, q, vw / 2 + 48, y, INK); y += 10;
   }
-  if (G.full > 1.2 && clock * 2 % 2 < 1.4) text(g, 'PRESS KICK TO CARRY ON', vw / 2, y + 6, GOLD, 1, .5);
+  if (G.full > 1.2 && clock * 2 % 2 < 1.4) text(g, 'PRESS PASS TO CARRY ON', vw / 2, y + 6, GOLD, 1, .5);
 }
 
 // ------------------------------------------------------------- loop
@@ -409,4 +456,4 @@ goto(title);
 requestAnimationFrame(frame);
 
 // for automated testing: ?dev=1
-if (new URLSearchParams(location.search).get('dev')) window.dev = { get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };
+if (new URLSearchParams(location.search).get('dev')) window.dev = { touch: input.touch, get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };

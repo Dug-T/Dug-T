@@ -1,22 +1,25 @@
 # Unsensible Soccer
 
-A daft top-down football game for the browser, in the spirit of the fast one-button football games of the Amiga days. It is an original game: the code, sprites, sounds, music, clubs and players are all its own. Players wear hats.
+A daft top-down football game for the browser, in the spirit of the fast football games of the Amiga days. It is an original game: the code, sprites, sounds, music, clubs and players are all its own. Players wear hats.
 
 Open `unsensible-soccer/index.html` from any web server (GitHub Pages works). Nothing needs installing; every sprite and sound is made in code.
 
 ## Controls
 
-| | Move | Kick |
-|---|---|---|
-| Keyboard | Arrows or WASD | Space or Enter (F also works) |
-| Two players | P1 arrows, P2 WASD | P1 Space, P2 F |
-| Gamepad | Stick or d-pad | A, X or right trigger |
-| Phone or tablet | Left thumb, anywhere on the left | Right thumb |
+| | Move | Pass | Shoot | Tackle |
+|---|---|---|---|---|
+| Keyboard | Arrows or WASD | J, Z or Enter | K, X or Space | L, C or Shift |
+| Two players: P1 | Arrows | J | K | L |
+| Two players: P2 | WASD | F | G | H |
+| Gamepad (Xbox names) | Stick or d-pad | A | B or right trigger | X or right bumper |
+| Phone or tablet | Left thumb | Blue button | Red button | Yellow button |
 
-- **With the ball:** tap to pass, hold to shoot (longer is harder).
-- **Aftertouch:** for half a second after a kick, keep steering. Sideways bends the ball, pulling back lifts it.
-- **Without the ball:** press to slide in. If the ball is in the air close by, you jump for a header instead.
-- **Throw-ins, corners, free kicks, penalties:** aim with the stick, then tap or hold.
+- **Pass** goes straight away to the team-mate you're facing. Without the ball it changes player.
+- **Shoot** charges while held: longer is harder.
+- **Tackle** slides in.
+- **Pass or Shoot under a high ball** jumps for a header.
+- **Aftertouch:** just after a kick, keep steering. Sideways bends the ball, pulling back lifts it.
+- **Throw-ins, corners, free kicks, penalties:** aim with the stick, then pass short or shoot long.
 - P or Esc pauses, M mutes.
 
 ## Modes
@@ -29,6 +32,14 @@ Open `unsensible-soccer/index.html` from any web server (GitHub Pages works). No
 
 Turn it off, or up, before a match: a dog that steals the ball, a seagull that carries it away, gales, banana skins, moles and a beach ball. There are five pitches, and each plays differently: grass, bog (slow and heavy), snow (slippy), beach and car park (bouncy).
 
+## Fights
+
+As in ice hockey, a bad tackle can turn into a scrap: hats come off, everyone makes a ring, and the loser gets 20 seconds in the sin bin. You can also start one by pressing Tackle beside an opponent just after the whistle. Pass jabs, Shoot wallops, Tackle blocks. Jabs stop a wallop, wallops break a block, blocks soak up jabs, and non-stop jabbing tires you out. Set how often under **Fights**, or turn them off.
+
+## Half time
+
+A UFO turns up and takes a player from whichever side is losing (or either, if it's level). He's back for the second half, green and a good bit faster. Any button skips it, and turning Nonsense off cancels the visit.
+
 ## Files
 
 - `js/sim.js`: the match engine, with no drawing in it. `js/data.js`: clubs, formations, pitches.
@@ -37,4 +48,5 @@ Turn it off, or up, before a match: a dog that steals the ball, a seagull that c
 
 ## Version history
 
+- **1.1:** separate Pass, Shoot and Tackle buttons, changing player, full-speed touch running; fights and the sin bin; the half-time UFO.
 - **1.0:** first version.

@@ -1,6 +1,6 @@
 // Draws a snapshot of the match: pitch, crowd, players sorted front to back, ball, weather, nonsense.
 import { W, H, CX, GOAL_HALF, BAR, BOX_HALF, BOX_DEPTH, PEN_SPOT, CIRCLE } from './sim.js';
-import { guy, props, CW, OX, OY } from './sprites.js';
+import { guy, props, looseHat, bare, ufo, ALIEN, OX, OY } from './sprites.js';
 import { text, textW } from './font.js';
 
 export const MX = 92, MY = 88;      // space round the pitch for boards and stands
@@ -13,7 +13,7 @@ export class Scene {
     this.pitch = pitch; this.kit = kit; this.cam = { x: CX, y: H / 2 }; this.t = 0; this.joy = 0;
     this.base = this.paintPitch();
     this.stands = [0, 1].map(f => this.paintCrowd(f));
-    this.shake = 0;
+    this.shake = 0; this.fx = [];
   }
 
   paintPitch() {
@@ -77,6 +77,9 @@ export class Scene {
     return c;
   }
 
+  // comic-book bursts
+  burst(x, y, word, col) { this.fx.push({ x, y, word, col, t: 0 }); if (this.fx.length > 4) this.fx.shift(); }
+
   follow(b, vx, vy, dt, vw, vh, top = 0) {
     const k = Math.min(1, 4.5 * dt), c = this.cam;
     c.x += (b.x + vx * .22 - c.x) * k; c.y += (b.y + vy * .22 - c.y) * k;
@@ -110,19 +113,25 @@ export class Scene {
     const shadow = (x, y, w) => { g.fillStyle = 'rgba(10,14,30,.32)'; g.fillRect(sx(x) - w / 2, sy(y) - 1, w, 3); g.fillRect(sx(x) - w / 2 + 1, sy(y) - 2, w - 2, 5); };
     for (const n of s.bananas) g.drawImage(A.banana, sx(n.x) - 3, sy(n.y) - 5);
 
-    const list = [];
+    const list = [], brawl = s.fight;
+    if (brawl) for (const f of brawl) { const h = s.p[f.id], kit = h && (h.i ? this.kit[h.t].out : this.kit[h.t].gk); if (h && !h.alien) g.drawImage(looseHat(kit), sx(f.hx) - 8, sy(f.hy) - 6); }
     s.p.forEach((p, id) => {
       if (!p) return;
       shadow(p.x, p.y, 10);
       list.push([p.y, () => {
-        const T = this.kit[p.t], kit = p.i ? T.out : T.gk;
+        const T = this.kit[p.t], me = brawl && brawl.find(f => f.id === id); let kit = p.i ? T.out : T.gk;
         const dir = (Math.round(Math.atan2(p.fy, p.fx) / (Math.PI / 4)) + 8) % 8;
         let pose = 'run', fr = p.mv ? (p.an / 7 | 0) % 4 : 0;
         if (p.st === 'slide' || p.st === 'down' || p.st === 'dive') { pose = p.st; fr = 0; }
+        else if (p.st === 'fight' && me) {
+          pose = { '': 'guard', win: 'joy' }[me.act] || me.act;
+          fr = pose === 'jab' ? (me.at > .07 && me.at < .2 ? 1 : 0) : pose === 'hay' ? (me.at > .42 && me.at < .64 ? 1 : 0) : pose === 'guard' || pose === 'joy' ? (this.t * 5 + id) & 1 : 0;
+        }
         else if (p.joy) { pose = 'joy'; fr = this.t * 6 & 1; }
         else if (p.k) { pose = 'kick'; fr = 0; }
         const hop = p.joy ? Math.abs(Math.sin(this.t * 9 + p.i)) * 4 : 0;
-        g.drawImage(guy(kit, id * 5 + p.i, dir, pose, fr), sx(p.x) - OX, sy(p.y) - OY - Math.round(p.z + hop));
+        if (me) kit = bare(kit);
+        g.drawImage(guy(kit, p.alien ? ALIEN : id * 5 + p.i, dir, pose, fr), sx(p.x) - OX, sy(p.y) - OY - Math.round(p.z * (s.ufo ? .8 : 1) + hop));
       }]);
     });
     const b = s.b, zoom = Math.round(b.z * .8);
@@ -145,6 +154,24 @@ export class Scene {
     list.sort((p, q) => p[0] - q[0]); for (const i of list) i[1]();
 
     if (e && e.type === 'gull') { shadow(e.x, e.y, 9); g.drawImage(A.gull[(this.t * 9 | 0) & 1][e.fx < 0 ? 1 : 0], sx(e.x) - 8, sy(e.y) - Math.round(e.z * .8) - 8); }
+
+    if (s.ufo) {
+      const u = s.ufo, x = sx(u.x), y = sy(u.y) - Math.round(u.z * .8 + Math.sin(this.t * 3) * 3), gy = sy(u.y);
+      if (u.beam > 0) for (let q = y; q < gy + 5; q += 2) {
+        const w = Math.round((9 + (q - y) / (gy - y + 5) * 17) * u.beam);
+        g.fillStyle = (q + this.t * 60 | 0) % 12 < 4 ? 'rgba(200,255,150,.6)' : 'rgba(150,255,120,.36)'; g.fillRect(x - w, q, w * 2, 2);
+      }
+      shadow(u.x, u.y, 40);
+      g.drawImage(ufo(), x - 33, y - 24);
+      for (let i = 0; i < 5; i++) { g.fillStyle = (this.t * 8 + i | 0) % 3 ? '#ffd23e' : '#ffffff'; g.fillRect(x - 23 + i * 11, y - 1, 3, 2); }
+    }
+    for (const f of this.fx) {
+      f.t += dt; const x = sx(f.x), y = sy(f.y) - 22 - Math.round(f.t * 22), w = textW(f.word) + 6;
+      g.fillStyle = '#1a1622'; g.fillRect(x - w / 2 - 1, y - 4, w + 2, 15); g.fillRect(x - w / 2 - 4, y, w + 8, 7);
+      g.fillStyle = f.col; g.fillRect(x - w / 2, y - 3, w, 13); g.fillRect(x - w / 2 - 3, y + 1, w + 6, 5);
+      text(g, f.word, x, y, '#1a1622', 1, .5, null);
+    }
+    this.fx = this.fx.filter(f => f.t < .5);
 
     // markers over the players being controlled
     for (const m of o.markers || []) {
