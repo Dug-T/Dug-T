@@ -219,8 +219,8 @@ export class Net {
   wakeVoices() { for (const v of this.voices.values()) if (v.audio.paused && v.audio.srcObject) v.audio.play().catch(() => {}); }
   // turn my microphone on or off; returns '' or why it couldn't
   async setMic(on) {
-    // (iPhone: recording needs the "call" kind of sound; without it, plain playback, which isn't muted by the silent switch)
-    try { if (navigator.audioSession) navigator.audioSession.type = on ? 'play-and-record' : 'playback'; } catch (e) { /* ignore */ }
+    // (iPhone: recording needs the "call" kind of sound; off again, the phone chooses, which keeps other players' voices playing)
+    try { if (navigator.audioSession) navigator.audioSession.type = on ? 'play-and-record' : 'auto'; } catch (e) { /* ignore */ }
     if (!on) {
       if (this.mic) this.mic.stop();
       this.mic = null; this.micStream = null;
@@ -231,7 +231,7 @@ export class Net {
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.micStream = st; this.mic = st.getAudioTracks()[0];
-    } catch (e) { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e2) { /* ignore */ } return 'Microphone blocked. Allow it in your browser\'s settings.'; }
+    } catch (e) { try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e2) { /* ignore */ } return 'Microphone blocked. Allow it in your browser\'s settings.'; }
     let direct = 0;
     for (const p of this.peers.values()) { this._syncAudio(p); if (p.rtc) direct++; }
     return this.peers.size && !direct ? 'Voice needs a direct connection, and you are linked through the message service.' : '';
