@@ -3,7 +3,10 @@ export class Sound {
   constructor() { this.ctx = null; this.lx = 0; this.lz = 0; this.yaw = 0; this.vol = 0.8; this.loops = {}; }
 
   init() {
-    if (this.ctx) { this.ctx.resume(); return; }
+    if (this.ctx) { this.wake(); return; }
+    this._make();
+  }
+  _make() {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     this.ctx = new C();
@@ -20,6 +23,28 @@ export class Sound {
   // browsers start sound paused until the player has clicked, tapped, pressed a key or a controller button;
   // and phones pause it again after a call or an alarm. Every press tries to get it going again.
   wake() { const c = this.ctx; if (c && c.state !== 'running' && c.state !== 'closed') { try { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } } }
+  // the same, straight from a click, tap, key or button press. An iPhone may never let sound made before any tap
+  // start at all (a player who joined a game on another map: the page loads again first), so if a press can't wake
+  // it, the sound is made again from scratch during that press, and the background sounds that were on come back
+  // (counts: true for a press an iPhone counts as a tap: a finger lifting, a click or a key, not a finger landing)
+  wakeFromPress(counts = true) {
+    const c = this.ctx; if (!c || c.state === 'running') { this._tryT = 0; return; }
+    this.wake();
+    // (give the first try a moment to work: one click is several events in a row)
+    const now = performance.now();
+    if (!this._tryT) { this._tryT = now; return; }
+    if (!counts || now - this._tryT < 500) return;
+    const on = Object.keys(this.loops);
+    for (const L of Object.values(this.loops)) L.nodes.forEach(n => { try { n.stop(); } catch (e) { /* ignore */ } });
+    this.loops = {}; c.onstatechange = null; try { c.close(); } catch (e) { /* ignore */ }
+    this._make(); this._tryT = 0;
+    if (!this.ctx) return;
+    // (a silent blip played during the press is what unlocks sound on older iPhones)
+    try { const b = this.ctx.createBufferSource(); b.buffer = this.ctx.createBuffer(1, 1, 22050); b.connect(this.ctx.destination); b.start(0); } catch (e) { /* ignore */ }
+    this.wake();
+    for (const n of on) this.loop(n, true);
+    if (this.onRebuild) this.onRebuild();   // (the title tune starts again on the new one)
+  }
   get blocked() { return !!this.ctx && this.ctx.state !== 'running'; }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   setListener(x, z, yaw) { this.lx = x; this.lz = z; this.yaw = yaw; }
@@ -159,6 +184,8 @@ export class Sound {
       // vehicles
       case 'hornJeep': S({ type: 'square', f0: 392, dur: 0.16, vol: 0.12 }); S({ type: 'square', f0: 392, dur: 0.3, vol: 0.12, delay: 0.22 }); S({ type: 'square', f0: 494, dur: 0.16, vol: 0.06 }); S({ type: 'square', f0: 494, dur: 0.3, vol: 0.06, delay: 0.22 }); break;
       case 'hornBarbie': [784, 988, 1175, 1568].forEach((f, i) => { S({ type: 'triangle', f0: f, dur: 0.18, vol: 0.2, delay: i * 0.1 }); S({ f0: f * 2, dur: 0.12, vol: 0.05, delay: i * 0.1 }); }); break;
+      case 'maceSwing': N({ dur: 0.32, type: 'bandpass', f0: 300, f1: 1300, q: 1.5, vol: 0.5, attack: 0.08 }); for (let i = 0; i < 3; i++) N({ dur: 0.04, type: 'bandpass', f0: r(3500, 5000), q: 6, vol: 0.12, delay: 0.03 + i * 0.05 }); break;
+      case 'maceHit': S({ f0: 95, f1: 40, dur: 0.3, vol: 0.9 }); N({ dur: 0.25, f0: 1400, f1: 120, vol: 1.1 }); N({ dur: 0.12, type: 'bandpass', f0: 900, q: 2, vol: 0.5, delay: 0.02 }); for (let i = 0; i < 4; i++) S({ type: 'triangle', f0: r(1800, 2600), f1: 1500, dur: 0.06, vol: 0.05, delay: 0.04 + i * 0.03 }); break;
       case 'hornQuad': S({ type: 'square', f0: 660, dur: 0.1, vol: 0.1 }); S({ type: 'square', f0: 660, dur: 0.14, vol: 0.1, delay: 0.14 }); break;
       case 'quadHop': S({ type: 'sine', f0: 180, f1: 620, dur: 0.28, vol: 0.35 }); S({ type: 'triangle', f0: 90, f1: 300, dur: 0.22, vol: 0.2 }); N({ dur: 0.12, f0: 1500, f1: 400, vol: 0.3 }); break;
       case 'quadLand': S({ f0: 120, f1: 45, dur: 0.25, vol: 0.6 }); N({ dur: 0.2, f0: 900, f1: 150, vol: 0.6 }); N({ dur: 0.06, type: 'bandpass', f0: 2200, q: 4, vol: 0.25, delay: 0.05 }); break;

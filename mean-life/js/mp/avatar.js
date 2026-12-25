@@ -13,7 +13,7 @@ export const CUT_WEAPONS = ['shotgun', 'chainsaw'];
 // (the order matters: players send each other the index)
 // (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
 export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
-  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm', 'zapper', 'ufo', 'probe'];
+  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm', 'zapper', 'ufo', 'probe', 'mace'];
 const SOUND = { zapper: 'zap', sniper: 'sniper', minigun: 'turret', haggis: 'thunk', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
 
 // what another player is holding: simple shapes, enough to tell the weapons apart
@@ -25,6 +25,13 @@ function heldModel(w) {
   const B = (w_, h, d) => new THREE.BoxGeometry(w_, h, d), C = (r1, r2, h) => new THREE.CylinderGeometry(r1, r2, h, 10);
   const dark = M(0x1a1c1f);
   if (w === 'wrench') add(B(0.05, 0.05, 0.5), M(0xc4cad0), 0, 0, -0.2);
+  else if (w === 'mace') {   // the haft pointing forward, the spiked ball dangling from the end on its chain
+    const iron = M(0x3a3d42);
+    add(C(0.025, 0.022, 0.45), M(0x6b4524), 0, 0, -0.18, Math.PI / 2);
+    add(C(0.006, 0.006, 0.2), iron, 0, -0.1, -0.42);
+    add(new THREE.SphereGeometry(0.07, 10, 8), iron, 0, -0.22, -0.42);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, s = add(new THREE.ConeGeometry(0.018, 0.06, 5), iron, Math.cos(a) * 0.08, -0.22 + Math.sin(a) * 0.08, -0.42); s.rotation.z = a - Math.PI / 2; }
+  }
   else if (w === 'rocket') { add(C(0.07, 0.07, 0.95), M(0x4e5a34), 0, 0.08, -0.15, Math.PI / 2); add(C(0.045, 0.01, 0.1), M(0xb3201a), 0, 0.08, -0.67, -Math.PI / 2); }
   else if (w === 'laser') { add(B(0.07, 0.09, 0.6), M(0xe8ecef), 0, 0, -0.12); add(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7ff6ff }), 0, 0.01, -0.44); }
   else if (w === 'flamer') { add(B(0.06, 0.06, 0.55), dark, 0, 0, -0.1); add(C(0.07, 0.07, 0.3), M(0xb3201a), 0, -0.1, -0.05, Math.PI / 2); }
@@ -284,7 +291,7 @@ export class Avatar {
   // a shot: flash, sound and a tracer towards wherever it would hit
   shoot(tracers) {
     const g = this.game, w = WEAPON_LIST[this.weapon] || 'smg', W = g.weapons, at = { x: this.pos.x, z: this.pos.z };
-    if (w === 'wrench' || w === 'bat') { g.sound.play('swing', at); return; }
+    if (w === 'wrench' || w === 'bat' || w === 'mace') { g.sound.play(w === 'mace' ? 'maceSwing' : 'swing', at); return; }
     if (w === 'chicken') { g.sound.play('squawk', at); return; }
     if (w === 'chainsaw') { g.sound.play('saw', at); return; }
     const m = this.muzzle.clone(); this.gun.localToWorld(m);

@@ -237,7 +237,35 @@ export function haggisMesh() {
   return g;
 }
 
-export const MAKERS = { sniper: makeSniper, minigun: makeMinigun, haggis: makeHaggisGun, rocket: makeRocket, laser: makeLaser, flamer: makeFlamer, chainsaw: makeChainsaw, bat: makeBat, chicken: makeChicken, pie: makePieGun, confetti: makeConfetti };
+// ---- MORNING STAR: a wooden haft, a short chain and a spiked iron ball ----
+export function makeMace(hands = true) {
+  const g = new THREE.Group(), m = mats();
+  const wood = WM(0x6b4524, 0.8, 0), iron = WM(0x3a3d42, 0.35, 0.85), strap = WM(0x2a1a10, 0.9, 0);
+  g.add(cyl(0.024, 0.021, 0.42, wood, 0, 0.02, 0, 12));                 // the haft
+  for (const y of [-0.12, -0.07, -0.02]) g.add(cyl(0.026, 0.026, 0.035, strap, 0, y, 0, 12));   // leather grip
+  g.add(cyl(0.03, 0.026, 0.05, iron, 0, 0.24, 0, 12));                  // iron cap
+  g.add(cyl(0.028, 0.03, 0.02, iron, 0, -0.19, 0, 12));                 // pommel
+  rot(g, torus(0.016, 0.005, iron, 0, 0.275, 0, Math.PI * 2, 10), 'y', 0);   // ring the chain hangs from
+  // the chain and ball hang from the top of the haft, and swing (see weapons.js)
+  const flail = new THREE.Group(); flail.position.set(0, 0.275, 0); g.add(flail);
+  const N = 6, L = 0.034;
+  for (let i = 0; i < N; i++) { const t = torus(0.013, 0.0045, iron, 0, -0.02 - i * L, 0, Math.PI * 2, 8); t.rotation.y = i % 2 ? Math.PI / 2 : 0; t.scale.set(1, 1.35, 1); flail.add(t); }
+  const ball = new THREE.Group(); ball.position.set(0, -0.02 - N * L - 0.06, 0); flail.add(ball);
+  ball.add(sph(0.065, iron, 0, 0, 0, 16, 12));
+  // spikes all round: a golden-angle spiral, so they're spread evenly
+  for (let i = 0; i < 18; i++) {
+    const y = 1 - (i + 0.5) / 18 * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    const dir = new V3(Math.cos(a) * r, y, Math.sin(a) * r);
+    const s = cone(0.016, 0.055, iron, 0, 0, 0, 6);
+    s.position.copy(dir).multiplyScalar(0.075); s.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir); ball.add(s);
+  }
+  flail.userData.spin = ball;
+  g.userData.muzzle = new V3(0, 0.1, 0); g.userData.flail = flail;
+  if (hands) { fist(g, 0, -0.07, 0, 0, 0, 0); forearm(g, [0.03, -0.14, 0.03], [0.1, -0.6, 0.3]); }
+  return g;
+}
+
+export const MAKERS = { mace: makeMace, sniper: makeSniper, minigun: makeMinigun, haggis: makeHaggisGun, rocket: makeRocket, laser: makeLaser, flamer: makeFlamer, chainsaw: makeChainsaw, bat: makeBat, chicken: makeChicken, pie: makePieGun, confetti: makeConfetti };
 
 // a model for a pickup lying on the floor (no hands)
 export function pickupWeapon(type) {
