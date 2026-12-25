@@ -6,6 +6,7 @@ const F = {
   0: 'ehjlphe', 1: '4c4444e', 2: 'eh1248v', 3: 'v2421he', 4: '26aiv22', 5: 'vgu11he', 6: '68guhhe', 7: 'v124888', 8: 'ehhehhe', 9: 'ehhf12c',
   '.': '00000cc', ',': '0000c48', '!': '4444404', '?': 'eh12404', ':': '0cc0cc0', '-': '000v000', '+': '044v440', "'": '4480000',
   '(': '2488842', ')': '8422248', '/': '01248g0', '%': 'op248j3', '&': 'cik8lid', '*': '04lel40', '>': '8421248', '<': '248g842', '=': '00v0v00', '#': 'aavavaa',
+  '\u00d7': '0ha4ah0', '\u25cb': '0ehhhe0', '\u25a1': '0vhhhv0',      // PlayStation cross, circle, square
 };
 const cache = new Map();
 function glyph(ch, col) {

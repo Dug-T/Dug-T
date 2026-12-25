@@ -14,20 +14,20 @@ export const pressing = id => [...touch.fingers.values()].includes(id);
 
 export function start(canvas, toView, wake) {
   addEventListener('keydown', e => {
-    if (/^(Arrow|Space|Enter|Slash)/.test(e.code)) e.preventDefault();
-    if (!e.repeat) { keys.add(e.code); touch.on = false; }
-    const m = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'ok', Enter: 'ok', KeyF: 'ok', KeyJ: 'ok', KeyK: 'ok', KeyZ: 'ok', KeyX: 'ok', Escape: 'back', KeyP: 'pause', KeyM: 'mute' }[e.code];
+    if (/^(Arrow|Space|Enter)/.test(code(e))) e.preventDefault();
+    if (!e.repeat) { keys.add(code(e)); touch.on = false; device = 'keys'; }
+    const m = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'ok', Enter: 'ok', KeyF: 'ok', KeyJ: 'ok', KeyK: 'ok', KeyZ: 'ok', KeyX: 'ok', Escape: 'back', KeyP: 'pause', KeyM: 'mute' }[code(e)];
     if (m && (!e.repeat || /up|down|left|right/.test(m))) ui.press.add(m);
     wake();
   });
-  addEventListener('keyup', e => keys.delete(e.code));
+  addEventListener('keyup', e => keys.delete(code(e)));
   addEventListener('blur', () => { keys.clear(); release(); });
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault(); wake();
     const v = toView(e);
     ui.taps.push(v);
     if (e.pointerType === 'mouse') return;
-    touch.on = true;
+    touch.on = true; device = 'touch';
     if (!touch.playing) return;
     if (v.x < v.w * .48 && !touch.stick) { touch.stick = { id: e.pointerId, x: v.x, y: v.y }; touch.dx = touch.dy = 0; }
     else if (v.x >= v.w * .48) touch.fingers.set(e.pointerId, nearest(v));
@@ -48,21 +48,66 @@ export function start(canvas, toView, wake) {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 }
 
+// Console and TV browsers can leave e.code empty, so fall back to the older numbers.
+const OLD = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 13: 'Enter', 27: 'Escape', 32: 'Space' };
+const code = e => e.code || OLD[e.keyCode] || '';
+
+// ------------------------------------------------------------- controllers
+let device = 'keys', padKind = 'xbox';
+export const padNews = [];             // 'joined' / 'left' messages for the game to show
+const kindOf = id => /054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id) ? 'ps' : 'xbox';
+// what to call the buttons, going by whatever was used last
+export function labels() {
+  if (device === 'pad') return padKind === 'ps' ? { pass: '\u00d7', shoot: '\u25cb', tackle: '\u25a1', move: 'STICK OR D-PAD', pad: true } : { pass: 'A', shoot: 'B', tackle: 'X', move: 'STICK OR D-PAD', pad: true };
+  return { pass: 'J', shoot: 'K', tackle: 'L', move: 'ARROWS OR WASD' };
+}
+const joined = new Map();
+function watchPads() {
+  const now = pads();
+  for (const p of now) if (!joined.has(p.index)) { const kind = kindOf(p.id); joined.set(p.index, kind); padNews.push({ on: true, kind }); }
+  for (const [i, kind] of joined) if (!now.some(p => p.index === i)) { joined.delete(i); delete held[i]; padNews.push({ on: false, kind }); }
+}
+export function rumble(strong, ms) {
+  if (device !== 'pad') return;
+  for (const p of pads()) {
+    const v = p.vibrationActuator;
+    try { if (v && v.playEffect) { const q = v.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * .7 }); if (q && q.catch) q.catch(() => {}); } } catch { /* no rumble here */ }
+  }
+}
+// old Edge on Xbox: ask for the real controller rather than a pretend mouse
+if ('gamepadInputEmulation' in navigator) try { navigator.gamepadInputEmulation = 'gamepad'; } catch { /* fine */ }
+
 const held = {};
 const any = a => a.some(k => keys.has(k));
 function pads() { return navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : []; }
+// Some browsers hand over PlayStation pads in their raw button order.
+const STD = { a: 0, b: 1, x: 2, r1: 5, r2: 7, start: 9 };
+const RAW_PS = /Linux/.test(navigator.userAgent) ? { a: 0, b: 1, x: 3, r1: 5, r2: 7, start: 9 } : { a: 1, b: 2, x: 0, r1: 5, r2: 7, start: 9 };
 function padRead(p) {
-  let x = p.axes[0] || 0, y = p.axes[1] || 0; if (Math.hypot(x, y) < .35) x = y = 0;
-  const b = i => !!(p.buttons[i] && p.buttons[i].pressed);
-  if (b(14)) x = -1; if (b(15)) x = 1; if (b(12)) y = -1; if (b(13)) y = 1;
-  return { x, y, pass: b(0), shoot: b(1) || b(7), tackle: b(2) || b(5), start: b(9) };
+  const raw = p.mapping !== 'standard', m = raw && kindOf(p.id) === 'ps' ? RAW_PS : STD;
+  let x = p.axes[0] || 0, y = p.axes[1] || 0; const l = Math.hypot(x, y);
+  if (l < .35) x = y = 0; else { x /= l; y /= l; }                 // any push is a full-speed run
+  const b = i => { const q = p.buttons[i]; return !!q && (q.pressed || q.value > .4); };
+  if (!raw) { const dx = b(15) - b(14), dy = b(13) - b(12); if (dx || dy) { x = dx; y = dy; } }
+  else if (p.axes.length > 9 && Math.abs(p.axes[9]) <= 1.01 && (p.axes[9] || held['hat' + p.index])) {
+    // d-pad squashed into one axis: eight steps clockwise from up. A resting 0 before first use is ignored.
+    held['hat' + p.index] = true; const a = Math.round((p.axes[9] + 1) * 3.5) * Math.PI / 4; x = Math.round(Math.sin(a)); y = -Math.round(Math.cos(a));
+  } else if (p.axes.length === 8 && (p.axes[6] || p.axes[7])) { x = Math.sign(p.axes[6]); y = Math.sign(p.axes[7]); }
+  return { x, y, pass: b(m.a), shoot: b(m.b) || b(m.r2), tackle: b(m.x) || b(m.r1), back: b(m.b), start: b(m.start) };
 }
-// Gamepads press menu buttons too.
-export function pollPads() {
-  pads().forEach((p, i) => {
-    const r = padRead(p), s = { up: r.y < -.5, down: r.y > .5, left: r.x < -.5, right: r.x > .5, ok: r.pass, padback: r.shoot, pause: r.start };
-    for (const k in s) { const id = i + k; if (s[k] && !held[id]) ui.press.add(k); held[id] = s[k]; }
-  });
+// Controllers work the menus too; holding a direction repeats.
+export function pollPads(now) {
+  watchPads();
+  for (const p of pads()) {
+    const r = padRead(p), h = held[p.index] || (held[p.index] = {});
+    const s = { up: r.y < -.5, down: r.y > .5, left: r.x < -.5, right: r.x > .5, ok: r.pass, padback: r.back, pause: r.start };
+    if (r.x || r.y || r.pass || r.shoot || r.tackle || r.start) { device = 'pad'; padKind = kindOf(p.id); touch.on = false; }
+    for (const k in s) {
+      if (!s[k]) { h[k] = 0; continue; }
+      if (!h[k]) { ui.press.add(k); h[k] = now + .4; }
+      else if (now > h[k] && /up|down|left|right/.test(k)) { ui.press.add(k); h[k] = now + .13; }
+    }
+  }
 }
 function kb(m) { return { x: (any(m.right) ? 1 : 0) - (any(m.left) ? 1 : 0), y: (any(m.down) ? 1 : 0) - (any(m.up) ? 1 : 0), pass: any(m.pass), shoot: any(m.shoot), tackle: any(m.tackle) }; }
 const mix = (...a) => { const o = { x: 0, y: 0, pass: false, shoot: false, tackle: false }; for (const i of a) if (i) { if (i.x || i.y) { o.x = i.x; o.y = i.y; } for (const b of ['pass', 'shoot', 'tackle']) o[b] = o[b] || i[b]; } return o; };
