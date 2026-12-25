@@ -6,7 +6,7 @@ import { text, textW } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
 
-const VERSION = '1.1';
+const VERSION = '1.2';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -35,6 +35,8 @@ function resize() {
   p.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
   document.body.append(p); const c = getComputedStyle(p), q = v => Math.ceil((parseFloat(v) || 0) * d / scale);
   safe = { t: q(c.paddingTop), r: q(c.paddingRight), b: q(c.paddingBottom), l: q(c.paddingLeft) }; p.remove();
+  // televisions can crop the edges of the picture
+  if (/Xbox|PlayStation/i.test(navigator.userAgent)) { const x = Math.ceil(vw * .03), y = Math.ceil(vh * .03); safe = { t: safe.t + y, r: safe.r + x, b: safe.b + y, l: safe.l + x }; }
 }
 addEventListener('resize', resize); resize();
 input.start(canvas, e => {
@@ -57,8 +59,24 @@ const title = {
     btn('FRIENDLY', () => goto(setup(false))), btn('TWO PLAYERS', () => goto(setup(true))),
     btn('THE DAFT CUP', () => goto(compScreen('cup'))), btn('THE LEAGUE OF SORTS', () => goto(compScreen('league'))),
     btn('HOW TO PLAY', () => goto(help)), { label: 'SOUND', value: () => S.mute ? 'OFF' : 'ON', turn: toggleMute },
+    ...(document.fullscreenEnabled ? [btn('FULL SCREEN', fullScreen)] : []),
   ],
 };
+function fullScreen() {
+  const q = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  if (q && q.catch) q.catch(() => { toast = { text: 'PRESS F11 FOR FULL SCREEN', t: 3 }; });
+}
+let toast = null;
+function padNews() {
+  for (const n of input.padNews.splice(0)) {
+    toast = { text: (n.kind === 'ps' ? 'PLAYSTATION' : 'XBOX') + ' CONTROLLER ' + (n.on ? 'CONNECTED' : 'LOST'), t: 3 };
+    if (!n.on && screen === game && !G.paused && !M.finished) input.ui.press.add('pause');
+  }
+}
+function drawToast(dt) {
+  if (!toast) return; if ((toast.t -= dt) <= 0) { toast = null; return; }
+  const w = textW(toast.text) + 14, y = vh - safe.b - 54; panel((vw - w) / 2, y, w, 15, '#2a58b8'); text(g, toast.text, vw / 2, y + 4, INK, 1, .5);
+}
 function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); save(); }
 
 const setup = two => ({
@@ -67,12 +85,12 @@ const setup = two => ({
     btn('KICK OFF', () => play({ teams: [S.a, S.b], humans: [true, two], golden: false, done: () => goto(setup(two)) }), { big: true }),
     pick(two ? 'PLAYER 1' : 'YOU', teamNames, 'a', notSame('a')), pick(two ? 'PLAYER 2' : 'THEM', teamNames, 'b', notSame('b')), ...common(),
   ],
-  note: two ? 'P1 ARROWS + J K L   P2 WASD + F G H' : '',
+  note: two ? 'ARROWS + J K L, WASD + F G H, OR PADS' : '',
 });
 
 const help = {
   head: 'HOW TO PLAY', back: () => goto(title), rows: () => [btn('RIGHT YOU ARE', () => goto(title))],
-  lines: ['PASS J   SHOOT K   TACKLE L', '(OR Z X C, ENTER AND SPACE)', 'MOVE WITH ARROWS OR WASD', '',
+  lines: ['', '', '', '',
     'WITH THE BALL', 'HOLD SHOOT LONGER FOR MORE POWER', 'KEEP STEERING AFTER A KICK TO', 'BEND IT, OR PULL BACK TO LIFT IT', '',
     'WITHOUT THE BALL', 'PASS CHANGES PLAYER', 'PASS OR SHOOT HEADS A HIGH BALL', '',
     'WITH YOUR HAT OFF', 'PASS JABS, SHOOT WALLOPS,', 'TACKLE BLOCKS. JABS STOP WALLOPS,', 'WALLOPS BREAK BLOCKS.'],
@@ -146,7 +164,7 @@ function build(o) {
 function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
 const game = { game: true };
 function play(o) {
-  build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 2.2 };
+  build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4 };
   snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
 }
 const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
@@ -154,6 +172,8 @@ const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
 const POW = ['POW!', 'BIFF!', 'DOOF!', 'SKELP!', 'THWACK!'];
 function handle(e) {
   snd.sfx(e.type, e);
+  const buzz = { goal: [1, 500], post: [.6, 160], tackle: [.4, 90], ko: [1, 400], beam: [.5, 900], punch: [e.big ? .9 : .35, e.big ? 180 : 70] }[e.type];
+  if (buzz) input.rumble(...buzz);
   if (e.type === 'msg') say(e.text, 2.4);
   else if (e.type === 'fight') { say(e.a.split(' ')[1] + ' V ' + e.b.split(' ')[1] + '!', 1.6); scene.joy = 3; }
   else if (e.type === 'punch') { scene.burst(e.x, e.y, e.blocked ? 'BLOCK' : e.big ? POW[Math.random() * POW.length | 0] : 'BIP', e.blocked ? '#b8bcc8' : e.big ? '#ff8a5c' : GOLD); if (e.big) scene.shake = .18; scene.joy = 1; }
@@ -278,7 +298,10 @@ function drawMenu() {
   // portrait phones have height to spare
   const slack = Math.max(0, vh - safe.b - y - 210) * .25; y += slack;
   if (screen.lines) {
-    const lines = input.touch.on ? ['LEFT THUMB RUNS', 'RIGHT THUMB: PASS, SHOOT, TACKLE', ...screen.lines.slice(3)] : screen.lines;
+    const k = input.labels();
+    const top = input.touch.on ? ['LEFT THUMB RUNS', 'RIGHT THUMB: PASS, SHOOT, TACKLE'] :
+      [`PASS ${k.pass}   SHOOT ${k.shoot}   TACKLE ${k.tackle}`, k.pad ? 'OR RIGHT TRIGGER, RIGHT BUMPER' : '(OR Z X C, ENTER AND SPACE)', 'MOVE WITH ' + k.move];
+    const lines = [...top, ...screen.lines.slice(3)];
     lines.forEach((l, i) => text(g, l, vw / 2, y + i * 10, /^(WITH|JUST)/.test(l) ? GOLD : INK, 1, .5)); y += lines.length * 10 + 6;
   }
   if (screen.kits) {
@@ -386,6 +409,10 @@ function drawGame(dt) {
   scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { markers });
   hud();
   if (M.finished) return drawFull();
+  if (G.intro > 0 && !input.touch.on && !(M.teams[0].human && M.teams[1].human)) {
+    const k = input.labels(), t = `${k.pass} PASS   ${k.shoot} SHOOT   ${k.tackle} TACKLE`, w = textW(t) + 12;
+    panel((vw - w) / 2, vh - safe.b - 34, w, 15); text(g, t, vw / 2, vh - safe.b - 30, INK, 1, .5);
+  }
   if (G.goal) banner(G.goal.own ? 'OWN GOAL!' : 'GOAL!', G.goal.who + '  ' + M.score.join('-'), clock * 8 % 2 < 1 ? GOLD : '#ff8a5c');
   else if (M.phase === 'half') {
     const u = M.ufo;
@@ -417,7 +444,7 @@ function drawFight(dt) {
   panel(vw - safe.r - 19, safe.t + 4, 17, 13); g.fillStyle = INK; g.fillRect(vw - safe.r - 15, safe.t + 6, 3, 9); g.fillRect(vw - safe.r - 9, safe.t + 6, 3, 9);
   if (G.msg) { const mw = textW(G.msg, 2) < vw - 16 ? 2 : 1, tw = textW(G.msg, mw) + 12; panel((vw - tw) / 2, y + 30, tw, 7 * mw + 8); text(g, G.msg, vw / 2, y + 34, GOLD, mw, .5); }
   if (G.paused) return pausedMenu();
-  if (!input.touch.on && M.teams.some(t => t.human)) { const t = 'PASS: JAB   SHOOT: WALLOP   TACKLE: BLOCK'; text(g, t, vw / 2, vh - 14, INK, 1, .5); }
+  if (!input.touch.on && M.teams.some(t => t.human)) { const k = input.labels(), t = `${k.pass} JAB   ${k.shoot} WALLOP   ${k.tackle} BLOCK`; text(g, t, vw / 2, vh - 14, INK, 1, .5); }
   touchPads();
 }
 function drawFull() {
@@ -440,16 +467,16 @@ let lastT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now; clock += dt;
-  input.pollPads();
+  input.pollPads(clock); padNews();
   if (input.ui.press.has('mute')) { input.ui.press.delete('mute'); toggleMute(); }
-  if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); return; }
+  if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); drawToast(dt); return; }
   menuInput(input.ui.taps.splice(0));
   if (screen === game) return;
   // a match nobody is playing carries on behind the menus
   acc += dt; while (acc >= STEP) { acc -= STEP; M.step(STEP); if (M.events.some(e => e.type === 'goal')) scene.joy = 3; M.events.length = 0; }
   if (M.finished) demo();
   scene.follow(M.ball, M.ball.vx, M.ball.vy, dt, vw, vh); scene.draw(g, M.snapshot(), vw, vh, dt);
-  drawMenu();
+  drawMenu(); drawToast(dt);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });
 goto(title);
