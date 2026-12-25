@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '5.2';
+export const VERSION = '5.3';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -251,7 +251,7 @@ let sndBlockT = 0, sndWarned = false;
 const music = new TitleMusic(sound);
 const kickMusic = () => { if (game.state === 'title' && !document.hidden && music.want) { sound.init(); music.start(); } };
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, kickMusic, { capture: true, passive: true });
-for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click']) addEventListener(ev, () => sound.wake(), { capture: true, passive: true });
+for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click']) addEventListener(ev, () => { sound.wake(); if (game.mp && game.mp.net && game.mp.net.wakeVoices) game.mp.net.wakeVoices(); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) music.stop(); else kickMusic(); });
 const voice = new Voice();
 

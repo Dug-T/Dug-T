@@ -13,6 +13,8 @@
   // Edge on Xbox: by default the controller drives a mouse arrow round the page, which doesn't line up with the
   // game's menus. This turns that off, so the controller works the game's own menu highlight (and the game).
   try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { /* not Edge on Xbox */ }
+  // iPhone: game sound plays like music does, even with the silent switch on (it's muted by it otherwise)
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* not Safari */ }
 </script>
 <script>
   // Games sites: on CrazyGames (or with ?portal=crazygames, to try it) load its SDK straight away and tell it we're

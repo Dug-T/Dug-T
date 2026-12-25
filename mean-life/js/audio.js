@@ -7,6 +7,8 @@ export class Sound {
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     this.ctx = new C();
+    // if something else takes the sound away (a call, another tab, a voice chat starting on a phone), try to get it back
+    this.ctx.onstatechange = () => { if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') setTimeout(() => this.wake(), 300); };
     this.master = this.ctx.createGain(); this.master.gain.value = this.vol;
     const comp = this.ctx.createDynamicsCompressor();
     this.master.connect(comp); comp.connect(this.ctx.destination);
