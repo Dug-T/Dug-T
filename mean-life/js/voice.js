@@ -34,7 +34,9 @@ export class Voice {
   // iOS and some browsers only allow speech after a tap: call this from the Start button
   prime() {
     if (!this.ok) return;
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
+    // (not while a line is being spoken: a silent one queued behind it does no harm, but there's no need)
+    if (this.speaking) return;
+    try { speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { /* ignore */ }
   }
 
   profile(speaker) { return PROFILES.find(p => p.match.test(speaker || '')); }
