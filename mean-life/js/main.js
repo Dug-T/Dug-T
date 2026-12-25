@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '5.1';
+export const VERSION = '5.2';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -246,10 +246,12 @@ for (const l of level.lights) {
   scene.add(m); l.beam = m;
 }
 const sound = new Sound();
+let sndBlockT = 0, sndWarned = false;
 // the title tune: browsers only let sound start after a click, tap or key press, so the first one starts it
 const music = new TitleMusic(sound);
 const kickMusic = () => { if (game.state === 'title' && !document.hidden && music.want) { sound.init(); music.start(); } };
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, kickMusic, { capture: true, passive: true });
+for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click']) addEventListener(ev, () => sound.wake(), { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) music.stop(); else kickMusic(); });
 const voice = new Voice();
 
@@ -638,6 +640,8 @@ const padInfo = $('padInfo');
 function padInput(dt) {
   if (!pads.poll()) return;
   const P = pads;
+  // a controller button counts as a press for the browser (in Chrome and Edge, the Xbox's included): start the sound with it
+  if (P.down.size && !P.prev.size) { if (game.state === 'title') kickMusic(); else sound.init(); sound.wake(); }
   if (padInfo.offsetParent) padInfo.textContent = 'What the game reads: ' + pads.describe();
   if (P.hit(BTN.MENU)) {
     if (game.menuOpen || game.state === 'paused') pause(false);
@@ -1529,6 +1533,8 @@ function frame(now) {
     extras.screens(dt);
     if (input.use || pressed.has('Escape') || pressed.has('Space') || pressed.has('Enter')) extras.close();
   }
+  // playing, but the browser still has the sound paused: say how to get it going (once)
+  if (game.state === 'play' && sound.blocked && !sndWarned) { if (!sndBlockT) sndBlockT = performance.now(); if (performance.now() - sndBlockT > 2500) { sndWarned = true; toast(isTouch ? '🔇 No sound? Tap the screen to turn it on (and check your phone isn\'t on silent).' : '🔇 No sound? Click, press a key or press a controller button to turn it on.'); } } else sndBlockT = 0;
   portal.setPlaying(game.state === 'play' || (!!game.mp && game.state === 'dead'));
   updateCamera(dt);
   input.lookDX = 0; input.lookDY = 0;

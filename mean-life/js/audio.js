@@ -15,6 +15,10 @@ export class Sound {
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   }
+  // browsers start sound paused until the player has clicked, tapped, pressed a key or a controller button;
+  // and phones pause it again after a call or an alarm. Every press tries to get it going again.
+  wake() { const c = this.ctx; if (c && c.state !== 'running' && c.state !== 'closed') { try { const r = c.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } } }
+  get blocked() { return !!this.ctx && this.ctx.state !== 'running'; }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   setListener(x, z, yaw) { this.lx = x; this.lz = z; this.yaw = yaw; }
 
