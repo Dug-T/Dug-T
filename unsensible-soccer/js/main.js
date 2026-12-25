@@ -1,0 +1,412 @@
+import { TEAMS, PITCHES, FORMATIONS } from './data.js';
+import { Match, CX, H } from './sim.js';
+import { Scene } from './render.js';
+import { kits, guy, props } from './sprites.js';
+import { text, textW } from './font.js';
+import * as snd from './audio.js';
+import * as input from './input.js';
+
+const VERSION = '1.0';
+const canvas = document.getElementById('c'), g = canvas.getContext('2d');
+const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
+const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'];
+let vw = 320, vh = 240, scale = 1, safe = { l: 0, r: 0, t: 0, b: 0 };
+
+// ------------------------------------------------------------- saved settings
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('unsensible.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('unsensible.' + k, JSON.stringify(v)); } catch { /* private browsing */ } },
+};
+const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 1, form: 0, mute: false, ...store.get('settings', {}) };
+const save = () => store.set('settings', S);
+snd.setMuted(S.mute);
+
+function resize() {
+  const d = window.devicePixelRatio || 1, w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  // whole-number scaling keeps every pixel square; show at least 256 x 224 of the world
+  scale = Math.max(1, Math.floor(Math.min(w / 256, h / 224)));
+  while (scale > 1 && Math.max(w, h) / scale < 300) scale--;
+  vw = Math.ceil(w / scale); vh = Math.ceil(h / scale);
+  canvas.width = vw; canvas.height = vh;
+  canvas.style.width = vw * scale / d + 'px'; canvas.style.height = vh * scale / d + 'px';
+  g.imageSmoothingEnabled = false;
+  // keep clear of notches
+  const p = document.createElement('div');
+  p.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.append(p); const c = getComputedStyle(p), q = v => Math.ceil((parseFloat(v) || 0) * d / scale);
+  safe = { t: q(c.paddingTop), r: q(c.paddingRight), b: q(c.paddingBottom), l: q(c.paddingLeft) }; p.remove();
+}
+addEventListener('resize', resize); resize();
+input.start(canvas, e => {
+  const d = window.devicePixelRatio || 1;
+  return { x: e.clientX * d / scale, y: e.clientY * d / scale, w: vw, h: vh };
+}, () => { snd.unlock(); if (screen !== game) snd.music(true); });
+
+// ------------------------------------------------------------- menus
+let screen, rows = [], sel = 0, hits = [], clock = 0;
+const btn = (label, go, o = {}) => ({ label, go, ...o });
+const pick = (label, list, key, after) => ({ label, value: () => list[S[key]], turn: d => { S[key] = (S[key] + d + list.length) % list.length; if (after) after(d); save(); } });
+function goto(s) { screen = s; sel = 0; input.touch.playing = false; if (s.enter) s.enter(); rows = s.rows ? s.rows() : []; }
+const teamNames = TEAMS.map(t => t.name);
+const notSame = key => d => { if (S.a === S.b) S[key] = (S[key] + d + TEAMS.length) % TEAMS.length; };
+const common = () => [pick('PITCH', PITCHES.map(p => p.name), 'pitch'), pick('HALF LENGTH', LENGTHS.map(l => l + ' SECS'), 'len'), pick('OPPONENTS', LEVELS, 'level'), pick('NONSENSE', DAFT, 'daft'), pick('FORMATION', FORMS, 'form')];
+
+const title = {
+  title: true, enter() { demo(); snd.music(true); },
+  rows: () => [
+    btn('FRIENDLY', () => goto(setup(false))), btn('TWO PLAYERS', () => goto(setup(true))),
+    btn('THE DAFT CUP', () => goto(compScreen('cup'))), btn('THE LEAGUE OF SORTS', () => goto(compScreen('league'))),
+    btn('HOW TO PLAY', () => goto(help)), { label: 'SOUND', value: () => S.mute ? 'OFF' : 'ON', turn: toggleMute },
+  ],
+};
+function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); save(); }
+
+const setup = two => ({
+  head: two ? 'TWO PLAYERS' : 'FRIENDLY', back: () => goto(title), kits: true,
+  rows: () => [
+    btn('KICK OFF', () => play({ teams: [S.a, S.b], humans: [true, two], golden: false, done: () => goto(setup(two)) }), { big: true }),
+    pick(two ? 'PLAYER 1' : 'YOU', teamNames, 'a', notSame('a')), pick(two ? 'PLAYER 2' : 'THEM', teamNames, 'b', notSame('b')), ...common(),
+  ],
+  note: two ? 'P1: ARROWS + SPACE   P2: WASD + F' : '',
+});
+
+const help = {
+  head: 'HOW TO PLAY', back: () => goto(title), rows: () => [btn('RIGHT YOU ARE', () => goto(title))],
+  lines: ['ONE STICK, ONE BUTTON.', 'ARROWS OR WASD, SPACE TO KICK.', 'ON A PHONE: LEFT THUMB RUNS,', 'RIGHT THUMB KICKS.', '',
+    'WITH THE BALL', 'TAP: PASS    HOLD: SHOOT', '', 'JUST AFTER A KICK, KEEP STEERING:', 'SIDEWAYS BENDS IT, BACK LIFTS IT.', '',
+    'WITHOUT THE BALL', 'PRESS TO SLIDE IN, OR TO HEAD', 'A BALL THAT\'S IN THE AIR.', '', 'P PAUSES. M MUTES.'],
+};
+
+// ------------------------------------------------------------- cup and league
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function newComp(kind) {
+  const n = kind === 'cup' ? 16 : 8, me = S.a;
+  const list = shuffle([me, ...shuffle(TEAMS.map((_, i) => i).filter(i => i !== me)).slice(0, n - 1)]);
+  return { kind, me, teams: list, round: 0, over: false, table: Object.fromEntries(list.map(t => [t, { p: 0, w: 0, d: 0, l: 0, f: 0, a: 0, pts: 0 }])), results: [] };
+}
+function fixtures(c) {
+  if (c.kind === 'cup') { const o = []; for (let i = 0; i < c.teams.length; i += 2) o.push([c.teams[i], c.teams[i + 1]]); return o; }
+  const t = c.teams, r = t.slice(1), k = c.round % r.length, rot = [t[0], ...r.slice(k), ...r.slice(0, k)];
+  return [0, 1, 2, 3].map(i => (c.round + i) & 1 ? [rot[7 - i], rot[i]] : [rot[i], rot[7 - i]]);
+}
+function fakeScore(a, b, draw) {
+  const goals = d => { let n = 0; for (let i = 0; i < 6; i++) if (Math.random() < .27 + d * .05) n++; return n; };
+  const d = TEAMS[a].rating - TEAMS[b].rating; let x, y;
+  do { x = goals(d); y = goals(-d); } while (!draw && x === y);
+  return [x, y];
+}
+function compResult(c, mine) {
+  const cup = c.kind === 'cup';
+  c.results = fixtures(c).map(([a, b]) => { const s = a === c.me || b === c.me ? mine : fakeScore(a, b, !cup); return { a, b, s }; });
+  if (cup) {
+    c.teams = c.results.map(r => r.s[0] > r.s[1] ? r.a : r.b);
+    if (!c.teams.includes(c.me)) { c.over = true; c.out = true; }
+    if (c.teams.length === 1) c.over = true;
+  } else {
+    for (const r of c.results) for (const [t, f, a] of [[r.a, ...r.s], [r.b, r.s[1], r.s[0]]]) {
+      const q = c.table[t]; q.p++; q.f += f; q.a += a; if (f > a) { q.w++; q.pts += 3; } else if (f === a) { q.d++; q.pts++; } else q.l++;
+    }
+    if (c.round === 6) c.over = true;
+  }
+  c.round++;
+}
+const standings = c => c.teams.slice().sort((a, b) => { const p = c.table[a], q = c.table[b]; return q.pts - p.pts || (q.f - q.a) - (p.f - p.a) || q.f - p.f; });
+const cupRound = n => ({ 16: 'ROUND ONE', 8: 'QUARTER FINALS', 4: 'SEMI FINALS', 2: 'THE FINAL' })[n];
+
+const compScreen = kind => {
+  let c = store.get(kind, null);
+  const reset = () => { store.set(kind, null); goto(compScreen(kind)); };
+  const name = kind === 'cup' ? 'THE DAFT CUP' : 'THE LEAGUE OF SORTS';
+  if (!c) return {
+    head: name, back: () => goto(title), kits: true, solo: true,
+    note: kind === 'cup' ? '16 TEAMS. LOSE AND GO HOME.' : '8 TEAMS, 7 MATCHES.',
+    rows: () => [btn('START', () => { store.set(kind, newComp(kind)); goto(compScreen(kind)); }, { big: true }), pick('YOUR TEAM', teamNames, 'a'), ...common().slice(1)],
+  };
+  const fx = c.over ? null : fixtures(c).find(f => f.includes(c.me));
+  return {
+    head: name, back: () => goto(title), comp: c, fx,
+    rows: () => c.over ? [btn('PLAY AGAIN', reset, { big: true }), btn('BACK', () => goto(title))] : [
+      btn('PLAY MATCH', () => play({
+        teams: fx, humans: fx.map(t => t === c.me), golden: kind === 'cup', pitch: (c.round * 2 + c.me) % PITCHES.length,
+        done: score => { if (score) { compResult(c, score); store.set(kind, c); } goto(compScreen(kind)); },
+      }), { big: true }),
+      btn('GIVE UP AND START AGAIN', reset), btn('BACK', () => goto(title))],
+  };
+};
+
+// ------------------------------------------------------------- the match
+let M, scene, G, tape = [], acc = 0;
+function build(o) {
+  const p = o.pitch ?? S.pitch, kit = kits(TEAMS[o.teams[0]], TEAMS[o.teams[1]], PITCHES[p].a);
+  const forms = o.humans.map((h, i) => h ? FORMS[S.form] : FORMS[(o.teams[i] * 3) % 4]);
+  M = new Match({ teams: o.teams, humans: o.humans, half: LENGTHS[S.len], difficulty: S.level, nonsense: S.daft, pitch: p, golden: o.golden, formations: forms });
+  scene = new Scene(PITCHES[p], kit); tape = [];
+}
+function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
+const game = { game: true };
+function play(o) {
+  build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 2.2 };
+  snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
+}
+const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
+
+function handle(e) {
+  snd.sfx(e.type, e);
+  if (e.type === 'msg') say(e.text, 2.4);
+  else if (e.type === 'post') { say('OFF THE WOODWORK!', 1.2); scene.shake = .2; }
+  else if (e.type === 'save' && e.big) say('WHAT A SAVE!', 1.1);
+  else if (e.type === 'card') say((e.card === 'red' ? 'RED CARD: ' : 'YELLOW CARD: ') + e.who, 2.4);
+  else if (e.type === 'out') say({ throw: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK' }[e.what], 1);
+  else if (e.type === 'goal') { scene.joy = 4; scene.shake = .3; G.msg = null; G.goal = { ...e, t: 0 }; }
+}
+
+function tickGame(dt) {
+  const two = M.teams[0].human && M.teams[1].human, taps = input.ui.taps.splice(0), pr = input.ui.press;
+  const pauseTap = taps.some(t => t.x > vw - safe.r - 24 && t.y < safe.t + 24);
+  if (G.replay) {
+    if (pr.has('ok') || taps.length) G.replay = null;
+    else { G.replay.f += dt * 60 * .5; if (G.replay.f >= G.replay.tape.length - 1) G.replay = null; }
+    if (!G.replay) { swallow(); M.phase === 'goal' && (M.deadT = 0); scene.cam.y = H / 2; }
+    pr.clear(); return;
+  }
+  if (G.paused) {
+    if (pr.has('back') || pr.has('pause')) { G.paused = false; rows = []; input.touch.playing = true; swallow(); pr.clear(); return; }
+    menuInput(taps); return;
+  }
+  if (pr.has('pause') || pr.has('back') || pauseTap) {
+    G.paused = true; sel = 0; input.touch.playing = false; input.touch.stick = input.touch.fire = null; input.touch.dx = input.touch.dy = 0;
+    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), { label: 'SOUND', value: () => S.mute ? 'OFF' : 'ON', turn: toggleMute }, btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
+    pr.clear(); return;
+  }
+  if (M.finished) {
+    if (!G.full) { snd.crowdLevel(.12); input.touch.playing = false; }
+    G.full += dt;
+    if (G.full > 1.2 && (pr.has('ok') || taps.length)) { snd.crowdLevel(0); G.o.done(M.score.slice()); }
+    pr.clear(); return;
+  }
+  pr.clear();
+  if (G.intro > 0) G.intro -= dt;
+  const r = input.read(two), inp = two ? r : M.teams[0].human ? [r[0], null] : [null, r[0]];
+  if (G.hush) { if (inp.some(i => i && i.fire)) inp.forEach(i => { if (i) i.fire = false; }); else G.hush = false; }
+  acc += Math.min(dt, .1);
+  while (acc >= STEP) {
+    acc -= STEP;
+    const was = M.phase;
+    M.step(STEP, inp);
+    tape.push(M.snapshot()); if (tape.length > 270) tape.shift();
+    for (const e of M.events.splice(0)) handle(e);
+    if (G.goal && M.phase === 'goal' && M.deadT < 1.4 && !G.shown) { G.shown = true; G.replay = { tape: tape.slice(0, 200), f: 0 }; acc = 0; break; }
+    if (was === 'goal' && M.phase !== 'goal') { G.goal = null; G.shown = false; }
+  }
+  if (G.goal) G.goal.t += dt;
+  if (G.msgT > 0 && (G.msgT -= dt) <= 0) G.msg = null;
+  const danger = Math.max(0, 1 - Math.min(M.ball.y, H - M.ball.y) / 200);
+  if (M.phase !== 'goal') snd.crowdLevel(.05 + danger * .12);
+}
+// Ignore a button still held down from closing a menu.
+function swallow() { G.hush = true; }
+
+// ------------------------------------------------------------- drawing
+const INK = '#fff4d8', GOLD = '#ffd23e', DIM = '#a8a4bc';
+const panel = (x, y, w, h, c = 'rgba(16,18,28,.82)') => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+
+function drawRows(y, w) {
+  hits = [];
+  const x = Math.round((vw - w) / 2), lh = 15;
+  rows.forEach((r, i) => {
+    const on = i === sel;
+    panel(x, y, w, 13, on ? '#e8402c' : 'rgba(40,36,64,.9)');
+    if (r.value) {
+      text(g, r.label, x + 5, y + 3, on ? INK : DIM); const v = r.value();
+      const room = w - 26 - textW(r.label), fits = textW(v) <= room;
+      text(g, fits ? v : v.slice(0, Math.floor(room / 6)), x + w - 11, y + 3, INK, 1, 1);
+      if (on) { text(g, '>', x + w - 7, y + 3, GOLD); text(g, '<', x + w - 20 - Math.min(room, textW(v)), y + 3, GOLD); }
+    } else text(g, r.label, vw / 2, y + 3, on ? INK : r.big ? GOLD : INK, 1, .5);
+    hits.push({ x, y: y - 1, w, h: lh, i });
+    y += lh;
+  });
+  return y;
+}
+function menuInput(taps) {
+  const pr = input.ui.press, r = rows[sel];
+  if (pr.has('up')) { sel = (sel + rows.length - 1) % rows.length; snd.sfx('move'); }
+  if (pr.has('down')) { sel = (sel + 1) % rows.length; snd.sfx('move'); }
+  if (r && r.turn && (pr.has('left') || pr.has('right'))) { r.turn(pr.has('left') ? -1 : 1); snd.sfx('move'); }
+  if (pr.has('ok') && r) { pr.clear(); snd.sfx('ok'); r.turn ? r.turn(1) : r.go(); return; }
+  if (pr.has('back') && screen.back) { pr.clear(); snd.sfx('move'); screen.back(); return; }
+  pr.clear();
+  for (const t of taps) {
+    const h = hits.find(h => t.x >= h.x && t.x < h.x + h.w && t.y >= h.y && t.y < h.y + h.h);
+    if (!h) { if (screen.back && t.y < safe.t + 26 && t.x < safe.l + 60) { screen.back(); return; } continue; }
+    sel = h.i; const q = rows[h.i]; snd.sfx('ok');
+    if (q.turn) q.turn(t.x < h.x + h.w / 2 ? -1 : 1); else { q.go(); return; }
+  }
+}
+
+function drawLogo(y) {
+  const k = vw > 330 ? 4 : 3, a = 'UNSENSIBLE', w = textW(a, k), x = (vw - w) / 2;
+  // each letter wobbles on its own
+  [...a].forEach((c, i) => text(g, c, x + i * 6 * k, y + Math.round(Math.sin(clock * 3 + i * .9) * 2), i % 2 ? '#ff8a5c' : GOLD, k, 0, '#40102c'));
+  text(g, 'SOCCER', vw / 2, y + 8 * k + 5, INK, k, .5, '#40102c');
+}
+function big(T, kit, x, y, dir) {
+  g.save(); g.translate(Math.round(x), Math.round(y)); g.drawImage(guy(kit, 5, dir, 'run', (clock * 6 | 0) % 4), -32, -56, 64, 68); g.restore();
+}
+function drawMenu() {
+  const W0 = Math.min(vw - 12, 300);
+  if (screen.title) {
+    panel(0, 0, vw, vh, 'rgba(16,14,40,.38)');
+    const h = rows.length * 15, top = Math.max(safe.t + 8, (vh - h - 100) * .32);
+    drawLogo(top + 4);
+    drawRows(Math.min(vh - h - 26 - safe.b, top + 100 + Math.max(0, (vh - h - 220) * .3)), Math.min(W0, 190));
+    text(g, 'V' + VERSION + '  ALL CLUBS AND PLAYERS MADE UP', vw / 2, vh - 11 - safe.b, DIM, 1, .5);
+    return;
+  }
+  panel(0, 0, vw, vh, 'rgba(20,16,44,.84)');
+  let y = safe.t + 6;
+  const rh = rows.length * 15;
+  text(g, '< BACK', safe.l + 5, y + 1, DIM);
+  const small = vw < 300;
+  if (small) y += 13;
+  text(g, screen.head, vw / 2, y, GOLD, small && screen.head.length > 14 || vh < 250 ? 1 : 2, .5); y += 20;
+  // portrait phones have height to spare
+  const slack = Math.max(0, vh - safe.b - y - 210) * .25; y += slack;
+  if (screen.lines) { screen.lines.forEach((l, i) => text(g, l, vw / 2, y + i * 10, /^(WITH|JUST)/.test(l) ? GOLD : INK, 1, .5)); y += screen.lines.length * 10 + 6; }
+  if (screen.kits) {
+    const k = kits(TEAMS[S.a], TEAMS[S.b], '#3f9a4e'), solo = screen.solo;
+    const side = (T, kit, x, dir) => { big(T, kit, x, y + 50, dir); text(g, '*'.repeat(T.rating), x, y + 58, GOLD, 1, .5); };
+    if (solo) side(TEAMS[S.a], k[0].out, vw / 2, 2);
+    else { side(TEAMS[S.a], k[0].out, vw / 2 - 58, 1); text(g, 'V', vw / 2, y + 28, INK, 2, .5); side(TEAMS[S.b], k[1].out, vw / 2 + 58, 3); }
+    y += 72;
+  }
+  if (screen.comp) y = drawComp(screen.comp, y, vh - safe.b - rh - 6);
+  const ry = Math.min(vh - safe.b - rh - (screen.note ? 16 : 4), y + 4);
+  y = drawRows(ry, W0);
+  if (screen.note) text(g, screen.note, vw / 2, y + 3, DIM, 1, .5);
+}
+function drawComp(c, y, bottom) {
+  const cup = c.kind === 'cup', w = Math.min(vw - 12, 300), x = (vw - w) / 2, lh = 9;
+  let line;
+  if (c.over) {
+    const won = cup ? !c.out : standings(c)[0] === c.me;
+    const pos = cup ? 0 : standings(c).indexOf(c.me) + 1;
+    line = won ? (cup ? 'YOU WON THE CUP!' : 'CHAMPIONS!') : cup ? 'OUT OF THE CUP. AW WELL.' : 'YOU FINISHED ' + pos + ['', 'ST', 'ND', 'RD'][pos < 4 ? pos : 0] + (pos > 3 ? 'TH' : '');
+    if (won) for (let i = 0; i < 40; i++) { g.fillStyle = [GOLD, '#e8402c', '#38a0f0', '#7af07a'][i & 3]; g.fillRect((i * 83 + Math.sin(clock * 2 + i) * 9 + 20) % vw, (i * 47 + clock * 50) % vh, 3, 3); }
+  } else line = cup ? cupRound(c.teams.length) : 'MATCH ' + (c.round + 1) + ' OF 7';
+  text(g, line, vw / 2, y, INK, 1, .5); y += 12;
+  if (screen.fx) { text(g, TEAMS[screen.fx[0]].name, vw / 2, y, GOLD, 1, .5); text(g, 'V ' + TEAMS[screen.fx[1]].name, vw / 2, y + 9, GOLD, 1, .5); y += 22; }
+  if (!cup) {
+    const cols = [['P', 118], ['W', 98], ['D', 80], ['L', 62], ['GD', 36], ['PTS', 5]];
+    for (const [n, r] of cols) text(g, n, x + w - r, y, DIM, 1, 1);
+    y += lh;
+    standings(c).forEach((t, i) => {
+      const q = c.table[t], col = t === c.me ? GOLD : INK, v = [q.p, q.w, q.d, q.l, (q.f - q.a > 0 ? '+' : '') + (q.f - q.a), q.pts];
+      g.fillStyle = TEAMS[t].shirt; g.fillRect(x, y, 4, 7);
+      text(g, i + 1 + ' ' + (textW(TEAMS[t].name) + 20 < w - 125 ? TEAMS[t].name : TEAMS[t].short), x + 7, y, col);
+      cols.forEach(([, r], j) => text(g, v[j], x + w - r, y, col, 1, 1));
+      y += lh;
+    });
+    y += 5;
+  }
+  if (c.results.length && y + lh * 2 < bottom) {
+    text(g, 'LAST RESULTS', vw / 2, y, DIM, 1, .5); y += lh + 1;
+    for (const r of c.results) {
+      if (y + lh > bottom) break;
+      const me = r.a === c.me || r.b === c.me, full = textW(TEAMS[r.a].name) < w / 2 - 22 && textW(TEAMS[r.b].name) < w / 2 - 22;
+      const n = t => full ? TEAMS[t].name : TEAMS[t].name.slice(0, Math.floor((w / 2 - 20) / 6));
+      text(g, r.s.join('-'), vw / 2, y, me ? GOLD : INK, 1, .5); text(g, n(r.a), vw / 2 - 16, y, me ? GOLD : INK, 1, 1); text(g, n(r.b), vw / 2 + 16, y, me ? GOLD : INK);
+      y += lh;
+    }
+  }
+  return y;
+}
+
+function hud() {
+  const y = safe.t + 4, x = safe.l + 4, T = G.o.teams.map(t => TEAMS[t]);
+  panel(x, y, 100, 13);
+  [0, 1].forEach(i => { const q = scene.kit[i].out; g.fillStyle = q.shirt; g.fillRect(x + (i ? 95 : 0), y, 3, 13); g.fillStyle = q.trim; g.fillRect(x + (i ? 98 : 3), y, 2, 13); });
+  text(g, T[0].short, x + 8, y + 3, INK); text(g, T[1].short, x + 92, y + 3, INK, 1, 1); text(g, M.score.join('-'), x + 50, y + 3, GOLD, 1, .5);
+  const time = M.golden ? 'NEXT GOAL WINS' : M.minute() + "'";
+  panel(x + 100, y, textW(time) + 8, 13); text(g, time, x + 104, y + 3, INK);
+  panel(vw - safe.r - 19, y, 17, 13); g.fillStyle = INK; g.fillRect(vw - safe.r - 15, y + 2, 3, 9); g.fillRect(vw - safe.r - 9, y + 2, 3, 9);
+  const o = M.owner || M.last;
+  if (M.phase === 'play' && o) {
+    const n = o.num + ' ' + o.name, ny = vh - safe.b - 15;
+    panel(x, ny, textW(n) + 12, 13); g.fillStyle = scene.kit[o.t].out.shirt; g.fillRect(x, ny, 4, 13); text(g, n, x + 8, ny + 3, INK);
+  }
+  if (!input.touch.on && vw > 280) scene.radar(g, M.snapshot(), vw - safe.r - 50, vh - safe.b - 74);
+}
+function banner(a, b, col = GOLD) {
+  const k = textW(a, 3) < vw - 10 ? 3 : textW(a, 2) < vw - 10 ? 2 : 1, y = Math.round(vh * .26);
+  panel(0, y - 6, vw, 7 * k + (b ? 24 : 12)); text(g, a, vw / 2, y, col, k, .5); if (b) text(g, b, vw / 2, y + 7 * k + 5, INK, 1, .5);
+}
+function touchPads() {
+  const t = input.touch; if (!t.on) return;
+  const circ = (x, y, r, c) => { g.fillStyle = c; for (let q = -r; q <= r; q++) { const w = Math.sqrt(r * r - q * q) | 0; g.fillRect(Math.round(x) - w, Math.round(y) + q, w * 2, 1); } };
+  const s = t.stick || { x: safe.l + 46, y: vh - safe.b - 50 };
+  circ(s.x, s.y, 27, 'rgba(255,255,255,.13)'); circ(s.x + t.dx * 22, s.y + t.dy * 22, 12, 'rgba(255,255,255,.4)');
+  circ(vw - safe.r - 42, vh - safe.b - 48, 24, t.fire ? 'rgba(232,64,44,.8)' : 'rgba(232,64,44,.42)'); text(g, 'KICK', vw - safe.r - 42, vh - safe.b - 51, INK, 1, .5);
+}
+function drawGame(dt) {
+  if (G.replay) {
+    const r = G.replay, s = r.tape[r.f | 0], n = r.tape[Math.min(r.tape.length - 1, (r.f | 0) + 1)];
+    if (!r.f || r.f < 1) { scene.cam.x = s.b.x; scene.cam.y = s.b.y; }
+    scene.follow(s.b, 0, 0, dt, vw, vh); scene.draw(g, s, vw, vh, dt);
+    if (clock * 2 % 2 < 1.3) text(g, 'REPLAY', vw / 2, safe.t + 8, GOLD, 2, .5);
+    text(g, 'PRESS KICK TO SKIP', vw / 2, vh - safe.b - 12, INK, 1, .5);
+    return;
+  }
+  const f = M.phase === 'goal' && M.deadT < 2.8 ? M.hero : M.ball;
+  if (!G.paused) scene.follow(f, f.vx, f.vy, dt, vw, vh); else scene.clampCam(vw, vh);
+  const markers = [];
+  if (M.phase === 'play' || M.phase === 'set') for (const t of M.teams) if (t.human && t.ctrl && !t.ctrl.off) {
+    const p = t.ctrl, sp = M.phase === 'set' && M.sp.taker === p && M.sp.ready;
+    markers.push({ x: p.x, y: p.y, z: p.z, col: t.i ? '#5ad8ff' : GOLD, charge: t.charge / .34, aim: sp || (p.gk && M.owner === p) ? { x: p.fx, y: p.fy } : null });
+  }
+  scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { markers });
+  hud();
+  if (M.finished) return drawFull();
+  if (G.goal) banner(G.goal.own ? 'OWN GOAL!' : 'GOAL!', G.goal.who + '  ' + M.score.join('-'), clock * 8 % 2 < 1 ? GOLD : '#ff8a5c');
+  else if (M.phase === 'half') banner('HALF TIME', M.score.join('-'));
+  else if (G.intro > 0 && !G.msg) banner(TEAMS[G.o.teams[0]].name, 'V ' + TEAMS[G.o.teams[1]].name, INK);
+  else if (G.msg) { const w = textW(G.msg) + 12, y = Math.round(vh * .2); panel((vw - w) / 2, y - 4, w, 15); text(g, G.msg, vw / 2, y, INK, 1, .5); }
+  if (G.paused) { panel(0, 0, vw, vh, 'rgba(16,14,40,.6)'); text(g, 'PAUSED', vw / 2, vh / 2 - 60, GOLD, 3, .5); drawRows(Math.round(vh / 2 - 20), 180); }
+  else touchPads();
+}
+function drawFull() {
+  panel(0, 0, vw, vh, 'rgba(16,14,40,.72)');
+  const T = G.o.teams.map(t => TEAMS[t]), w = Math.min(vw - 16, 300), x = (vw - w) / 2; let y = Math.max(safe.t + 18, vh / 2 - 98);
+  text(g, 'FULL TIME', vw / 2, y, GOLD, 2, .5); y += 24;
+  text(g, T[0].name, vw / 2, y, INK, 1, .5); text(g, M.score.join(' - '), vw / 2, y + 12, INK, 3, .5); text(g, T[1].name, vw / 2, y + 38, INK, 1, .5); y += 54;
+  const lists = [0, 1].map(i => M.scorers.filter(s => s.t === i)), max = 6;
+  lists.forEach((l, i) => l.slice(0, max).forEach((s, j) => text(g, j === max - 1 && l.length > max ? 'AND ' + (l.length - max + 1) + ' MORE' : s.name.slice(0, 17) + ' ' + s.min + "'", i ? x + w : x, y + j * 9, DIM, 1, i ? 1 : 0)));
+  y += Math.min(max, Math.max(1, lists[0].length, lists[1].length)) * 9 + 5;
+  const a = M.stats, tot = a[0].poss + a[1].poss || 1, pc = Math.round(a[0].poss / tot * 100);
+  for (const [n, p, q] of [['SHOTS', a[0].shots, a[1].shots], ['POSSESSION', pc + '%', 100 - pc + '%'], ['CORNERS', a[0].corners, a[1].corners], ['FOULS', a[0].fouls, a[1].fouls]]) {
+    text(g, n, vw / 2, y, DIM, 1, .5); text(g, p, vw / 2 - 48, y, INK, 1, 1); text(g, q, vw / 2 + 48, y, INK); y += 10;
+  }
+  if (G.full > 1.2 && clock * 2 % 2 < 1.4) text(g, 'PRESS KICK TO CARRY ON', vw / 2, y + 6, GOLD, 1, .5);
+}
+
+// ------------------------------------------------------------- loop
+let lastT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now; clock += dt;
+  input.pollPads();
+  if (input.ui.press.has('mute')) { input.ui.press.delete('mute'); toggleMute(); }
+  if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); return; }
+  menuInput(input.ui.taps.splice(0));
+  if (screen === game) return;
+  // a match nobody is playing carries on behind the menus
+  acc += dt; while (acc >= STEP) { acc -= STEP; M.step(STEP); if (M.events.some(e => e.type === 'goal')) scene.joy = 3; M.events.length = 0; }
+  if (M.finished) demo();
+  scene.follow(M.ball, M.ball.vx, M.ball.vy, dt, vw, vh); scene.draw(g, M.snapshot(), vw, vh, dt);
+  drawMenu();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });
+goto(title);
+requestAnimationFrame(frame);
+
+// for automated testing: ?dev=1
+if (new URLSearchParams(location.search).get('dev')) window.dev = { get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };

@@ -1,0 +1,76 @@
+// All sound is made here with Web Audio: boots, whistle, crowd, creatures and a wee title tune.
+let ac, master, crowd, noiseBuf, tune = null, muted = false;
+
+export function unlock() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
+    ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : .55; master.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .6;
+    crowd = ac.createGain(); crowd.gain.value = 0; n.connect(f).connect(crowd).connect(master); n.start();
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : .55; }
+
+function tone(f0, f1, t, vol, type = 'square', at = 0) {
+  if (!ac || ac.state !== 'running') return;
+  const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), n + t);
+  g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t);
+  o.connect(g).connect(master); o.start(n); o.stop(n + t + .02);
+}
+function hiss(freq, t, vol, at = 0, type = 'bandpass') {
+  if (!ac || ac.state !== 'running') return;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), n = ac.currentTime + at;
+  s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t);
+  s.connect(f).connect(g).connect(master); s.start(n, Math.random() * 2); s.stop(n + t);
+}
+export function crowdLevel(v, fast) { if (ac) crowd.gain.setTargetAtTime(v, ac.currentTime, fast ? .06 : .7); }
+
+const whistle = (t, at = 0) => { for (let i = 0; i < t * 30; i++) tone(i & 1 ? 2150 : 2350, 2250, .05, .09, 'square', at + i / 30); };
+export function sfx(type, e = {}) {
+  switch (type) {
+    case 'kick': tone(190, 55, .09, .3 + .4 * (e.power || .5), 'triangle'); hiss(1400, .05, .25 * (e.power || .5)); break;
+    case 'bounce': tone(130, 70, .06, .22 * Math.min(1, e.power), 'triangle'); break;
+    case 'post': tone(920, 860, .35, .22, 'triangle'); tone(1390, 1340, .25, .1, 'sine'); crowdLevel(.35, true); break;
+    case 'slide': hiss(900, .25, .16); break;
+    case 'tackle': tone(110, 50, .1, .4, 'triangle'); hiss(500, .08, .3); break;
+    case 'save': hiss(700, .1, .4); crowdLevel(.3, true); break;
+    case 'ooh': crowdLevel(.32, true); break;
+    case 'out': whistle(.12); break;
+    case 'whistle': if (e.long) { whistle(.25); whistle(.25, .4); whistle(.7, .8); } else whistle(.3); break;
+    case 'goal': crowdLevel(.6, true); hiss(900, 2.4, .35); [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .12, 'square', .1 + i * .11)); break;
+    case 'bark': for (const a of [0, .18]) { tone(420, 180, .1, .22, 'sawtooth', a); hiss(800, .08, .2, a); } break;
+    case 'gull': for (const a of [0, .22, .42]) tone(1250, 760, .18, .1, 'sawtooth', a); break;
+    case 'slip': tone(300, 1500, .22, .15, 'sine'); tone(140, 60, .12, .3, 'triangle', .25); break;
+    case 'boing': tone(130, 420, .16, .25, 'triangle'); tone(420, 160, .2, .18, 'triangle', .15); break;
+    case 'wind': hiss(420, 2.2, .5); break;
+    case 'card': tone(330, 330, .12, .14); tone(247, 247, .25, .14, 'square', .13); break;
+    case 'move': tone(520, 560, .04, .07); break;
+    case 'ok': tone(520, 540, .06, .1); tone(780, 800, .1, .1, 'square', .06); break;
+  }
+}
+
+// Title tune: an oom-pah march written for this game. Numbers are semitones above A2; null is a rest.
+const BASS = [0, 7, 0, 7, 5, 12, 5, 12, 3, 10, 3, 10, 7, 14, 7, 11];
+const LEAD = [24, null, 27, 24, 31, null, 29, 27, 29, 32, null, 29, 36, null, 32, 29, 27, null, 31, 34, 39, 34, null, 31, 31, 35, 38, null, 35, null, 31, 26];
+export function music(on) {
+  if (!on) { clearInterval(tune); tune = null; return; }
+  if (tune || !ac) return;
+  let i = 0, next = 0; const f = s => 110 * 2 ** (s / 12), step = .135;
+  tune = setInterval(() => {
+    if (ac.state !== 'running' || muted) { next = 0; return; }
+    if (next < ac.currentTime) next = ac.currentTime + .05;
+    while (next < ac.currentTime + .3) {
+      const at = next - ac.currentTime, l = LEAD[i % 32];
+      if (i % 2 === 0) tone(f(BASS[(i >> 1) % 16]), f(BASS[(i >> 1) % 16]), .16, .16, 'triangle', at); else hiss(6000, .04, .06, at, 'highpass');
+      if (l !== null && (i >> 5) % 4 !== 3) tone(f(l), f(l), .13, .045, 'square', at);
+      i++; next += step;
+    }
+  }, 100);
+}
