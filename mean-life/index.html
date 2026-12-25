@@ -10,6 +10,11 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Mean Life">
 <script>
+  // Edge on Xbox: by default the controller drives a mouse arrow round the page, which doesn't line up with the
+  // game's menus. This turns that off, so the controller works the game's own menu highlight (and the game).
+  try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { /* not Edge on Xbox */ }
+</script>
+<script>
   // Games sites: on CrazyGames (or with ?portal=crazygames, to try it) load its SDK straight away and tell it we're
   // loading. js/portal.js does the rest. The CrazyGames build (tools/crazygames-build.sh) sets ML_PORTAL here.
   (function () {
@@ -206,6 +211,7 @@
   #iosTip { display: none; color: var(--hud2); }
   /* game controllers: a highlight on the menu item the pad is on, no touch buttons while the pad is in use,
      and the pad's layout on the title and pause screens once one is connected */
+  body.pad, body.pad * { cursor: none !important; }   /* (playing with a controller: no mouse arrow in the way) */
   .padFocus { outline: 3px solid #fff !important; outline-offset: 3px; box-shadow: 0 0 18px rgba(255,160,90,.9) !important; }
   .btn.padFocus, .btn.alt.padFocus { background: #fff !important; color: #000 !important; }   /* (the slanted buttons clip an outline) */
   body.pad #touch .tb, body.pad #joy, body.pad #look { display: none !important; }
