@@ -13,6 +13,8 @@ const len = Math.hypot;
 const dist = (a, b) => len(a.x - b.x, a.y - b.y);
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
+export const NONSENSE = ['dog', 'gull', 'wind', 'bananas', 'moles', 'beach', 'sheep', 'coo', 'haggis', 'piper', 'pies', 'haar', 'heids', 'midges'];
+
 export class Match {
   // teams: [teamIndex, teamIndex]; humans: [bool, bool]
   constructor(o) {
@@ -34,7 +36,7 @@ export class Match {
           id: t * 11 + i, t, i, gk: i === 0, name: names[i], num: i + 1,
           u0: i ? form[i - 1][0] : .02, v0: i ? form[i - 1][1] : 0,
           x: CX + (t ? 30 : -30) + i * 4, y: H / 2, z: 0, vx: 0, vy: 0, fx: 0, fy: team.dir,
-          st: 'run', stT: 0, cool: 0, think: 0, anim: 0, yellow: 0, off: false, bin: 0, alien: false,
+          st: 'run', stT: 0, cool: 0, think: 0, anim: 0, yellow: 0, off: false, bin: 0, alien: false, pie: 0, jig: false,
           pace: .87 + skill * .032 + this.rand() * .06, dx: 0, dy: 0,
         };
         team.list.push(p); this.players.push(p);
@@ -43,7 +45,7 @@ export class Match {
     });
     this.ball = { x: CX, y: H / 2, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, roll: 0, big: 0 };
     this.owner = null; this.last = null; this.recv = null; this.recvT = 0; this.after = null;
-    this.ev = null; this.evT = 14 + this.rand() * 10; this.bananas = []; this.moles = [];
+    this.ev = null; this.evT = this.o.nonsense > 1 ? 5 : 14 + this.rand() * 10; this.bananas = []; this.moles = []; this.pies = [];
     this.wind = 0; this.fight = null; this.fightT = 0; this.ufo = null;
     this.firstKick = this.rand() < .5 ? 0 : 1;
     for (const p of this.players) { const q = this.formPos(p, .5, 0); p.x = q.x; p.y = q.y; }
@@ -444,7 +446,7 @@ export class Match {
       this.emit('msg', { text: v.name + ' SEEMS DIFFERENT' });
     }
     for (const t of this.teams) t.dir *= -1;
-    this.bananas = []; this.moles = []; this.ev = null; this.wind = 0; this.ball.big = 0;
+    this.bananas = []; this.moles = []; this.pies = []; this.ev = null; this.wind = 0; this.ball.big = 0;
     for (const p of this.players) { p.st = 'run'; p.z = 0; const q = this.formPos(p, .32, 0); p.x = q.x; p.y = q.y; }
     this.restart('kickoff', 1 - this.firstKick, CX, H / 2, .2);
   }
@@ -555,7 +557,7 @@ export class Match {
     this.fight = { x, y, t: 0, over: 0, f: pair.map((o, i) => ({ p: o, side: i ? s : -s, hp: 100, act: '', at: 0, ai: .3, q: '', landed: false, firm: 0, tired: 0, hx: o.x, hy: o.y + 8 })) };
     for (const t of this.teams) { t.charge = -1; t.pend = null; }
     this.phase = 'fight';
-    this.emit('fight', { a: pair[0].name, b: pair[1].name });
+    this.emit('fight', { a: pair[0].name, b: pair[1].name, ids: [pair[0].id, pair[1].id] });
     return true;
   }
 
@@ -618,7 +620,7 @@ export class Match {
     const F = this.fight; if (F.over) return;
     F.over = 2.2; F.won = i;
     F.f[i].act = 'win'; F.f[1 - i].act = 'hit'; F.f[1 - i].p.st = 'down';
-    this.emit('ko', { who: F.f[i].p.name });
+    this.emit('ko', { who: F.f[i].p.name, a: F.f[i].p.id });
   }
   endFight() {
     const F = this.fight, loser = F.f[1 - F.won].p;
@@ -695,6 +697,12 @@ export class Match {
     const vsHuman = this.teams[1 - p.t].human;
     if (!T.human && vsHuman) sp *= [.8, .86, .97][this.o.difficulty];
     if (T.human && !vsHuman && p === T.ctrl) sp *= 1.05;
+    if (p.pie > 0) { p.pie -= dt; sp *= 1.32; }
+    const e = this.ev; p.jig = false;
+    if (e && this.phase === 'play' && !p.gk) {
+      if (e.type === 'piper' && dist(p, e) < 58) { p.jig = true; sp *= .4; }       // can't help dancing
+      p.bitten = e.type === 'midges' && dist(p, e) < 24;
+    } else p.bitten = false;
     if (p.st !== 'run') { this.stunt(p, dt); return; }
 
     let mx = 0, my = 0, tgt = null;
@@ -722,6 +730,7 @@ export class Match {
       if (d > 2.5) { const k = Math.min(1, d / 10); mx = dx / d * k; my = dy / d * k; }
     }
     const l = len(mx, my); if (l > 1) { mx /= l; my /= l; }
+    if (p.bitten && l > .15) { const a = Math.sin(this.time * 9 + p.id) * .9, q = mx; mx = mx * Math.cos(a) - my * Math.sin(a); my = q * Math.sin(a) + my * Math.cos(a); }       // flapping at midges
     if (l > .15) { p.fx = mx / Math.min(l, 1); p.fy = my / Math.min(l, 1); const q = len(p.fx, p.fy); p.fx /= q; p.fy /= q; }
     else if (tgt && this.phase !== 'goal' && !(this.phase === 'set' && p === this.sp.taker)) {
       const d = dist(p, b) || 1; if (d > 8) { p.fx = (b.x - p.x) / d; p.fy = (b.y - p.y) / d; }
@@ -915,7 +924,7 @@ export class Match {
       if (p.st === 'slide') {
         if (d < reach + 3 && b.z < 9 && !p.won && !(this.owner && this.owner.gk)) {
           const o = this.owner;
-          if (o && o.t !== p.t) { o.cool = .45; this.emit('tackle'); }
+          if (o && o.t !== p.t) { o.cool = .45; this.emit('tackle', { a: p.id, b: o.id, slide: true }); }
           p.won = true; p.cool = .12; this.owner = null; this.last = p; this.recv = null; this.after = null; this.shotBy = null;
           b.vx = p.fx * 125; b.vy = p.fy * 125; b.vz = 15; b.spin = 0;
         }
@@ -958,7 +967,7 @@ export class Match {
       } else if (this.owner.t !== p.t && !this.owner.gk && d < reach) {
         const human = T.human && p === T.ctrl, vs = this.teams[this.owner.t].human;
         const rate = (human ? 4.5 : vs ? [.7, 1.05, 2.2][this.o.difficulty] : 2.4) * (1 + (T.skill - this.teams[this.owner.t].skill) * .14);
-        if (this.rand() < rate * dt) { this.owner.cool = .5; this.emit('tackle'); this.take(p); }
+        if (this.rand() < rate * dt) { this.owner.cool = .5; this.emit('tackle', { a: p.id, b: this.owner.id }); this.take(p); }
       }
     }
   }
@@ -994,6 +1003,7 @@ export class Match {
     this.owner = null;
     const behind = p.fx * o.fx + p.fy * o.fy > .5, r = this.rand();
     let card = null;
+    this.emit('foul', { a: p.id, b: o.id });
     if (r < (behind ? .03 : .01)) card = 'red';
     else if (r < (behind ? .36 : .14)) { p.yellow++; card = p.yellow > 1 ? 'red' : 'yellow'; }
     if (card === 'red' && this.active(p.t).length <= 6) card = 'yellow';     // keep enough for a game
@@ -1014,6 +1024,9 @@ export class Match {
         n.used = true; const vx = p.vx, vy = p.vy; this.fall(p, 1.1); p.vx = vx * 1.8; p.vy = vy * 1.8; this.emit('slip');
       }
     this.bananas = this.bananas.filter(n => !n.used);
+    for (const n of this.pies) for (const p of this.players)
+      if (!n.used && !p.off && !p.gk && p.st === 'run' && len(p.x - n.x, p.y - n.y) < 7) { n.used = true; p.pie = 7; this.emit('munch', { p: p.id }); }
+    this.pies = this.pies.filter(n => !n.used);
     if (!this.o.nonsense) return;
     if (!e) { if ((this.evT -= dt) <= 0) this.startEvent(); return; }
     e.t += dt;
@@ -1045,11 +1058,44 @@ export class Match {
       } else { e.x += 170 * dt; e.z += 40 * dt; e.fx = 1; if (e.x > W + 140) this.endEvent(); }
     } else if (e.type === 'wind') {
       this.wind = e.dir * 95 * Math.min(1, e.t, Math.max(0, 9 - e.t)); if (e.t > 9) this.endEvent();
-    } else if (e.t > 12) this.endEvent();
+    } else if (e.beasts) this.herd(e, dt);
+    else if (e.type === 'piper') { e.x += e.dir * 32 * dt; if (e.x < -40 || e.x > W + 40) this.endEvent(); }
+    else if (e.type === 'midges') {
+      const o = this.owner && !this.owner.gk ? this.owner : b, d = len(o.x - e.x, o.y - e.y) || 1;
+      e.x += (o.x - e.x) / d * Math.min(d, 74 * dt); e.y += (o.y - e.y) / d * Math.min(d, 74 * dt); if (e.t > 13) this.endEvent();
+    } else if (e.t > 13) this.endEvent();
+  }
+  // Sheep, a Highland cow or a wild haggis: they get in the way of the ball and the players.
+  herd(e, dt) {
+    const b = this.ball; let left = false;
+    for (const a of e.beasts) {
+      a.an += dt; if (a.cool > 0) a.cool -= dt;
+      if (e.type === 'haggis') {
+        if (e.t < 11 && len(a.tx - a.x, a.ty - a.y) < 8) { a.tx = 30 + this.rand() * (W - 60); a.ty = clamp(b.y + (this.rand() - .5) * 200, 40, H - 40); }
+        if (e.t >= 11) a.tx = a.x < CX ? -90 : W + 90;
+        const d = len(a.tx - a.x, a.ty - a.y) || 1; a.x += (a.tx - a.x) / d * 125 * dt; a.y += (a.ty - a.y) / d * 125 * dt; a.dir = a.tx > a.x ? 1 : -1;
+      } else { a.x += a.dir * a.v * dt; a.y += Math.sin(a.an * 1.3 + a.id * 2) * 9 * dt; }
+      if (a.x > -45 && a.x < W + 45 || (e.type !== 'haggis' && e.t < 3)) left = true;
+      const dx = b.x - a.x, dy = b.y - a.y, d = len(dx, dy) || 1;
+      if (d < a.r + 3 && b.z < a.r * 1.5 && a.cool <= 0 && !(this.owner && this.owner.gk)) {
+        a.cool = 1; const v = Math.max(110, len(b.vx, b.vy) * .7);
+        if (this.owner) this.owner.cool = .35;
+        this.owner = null; this.recv = null; this.after = null; this.shotBy = null;
+        b.vx = dx / d * v; b.vy = dy / d * v; b.vz = 40; b.spin = 0; this.emit(e.type === 'coo' ? 'moo' : e.type === 'haggis' ? 'squeak' : 'baa');
+      }
+      for (const p of this.players) {
+        if (p.off || p.gk) continue;
+        const px = p.x - a.x, py = p.y - a.y, q = len(px, py) || 1;
+        if (q >= a.r) continue;
+        if (e.type === 'sheep') { p.x += px / q * 60 * dt; p.y += py / q * 60 * dt; }
+        else if (p.st === 'run' && !(p.bumped > this.time)) { p.bumped = this.time + 4; this.fall(p, e.type === 'coo' ? 1 : .6); p.vx = px / q * 80; p.vy = py / q * 80; this.emit(e.type === 'coo' ? 'moo' : 'squeak', { p: p.id }); }
+      }
+    }
+    if (!left) this.endEvent();
   }
   startEvent(type) {
-    const list = ['dog', 'gull', 'wind', 'bananas', 'moles', 'beach'];
-    type = type || list[this.rand() * list.length | 0];
+    // deal them like cards, so you see them all before any comes round again
+    if (!type) { if (!this.deck || !this.deck.length) this.deck = NONSENSE.slice(); type = this.deck.splice(this.rand() * this.deck.length | 0, 1)[0]; }
     const e = this.ev = { type, t: 0 };
     const spot = () => ({ x: 40 + this.rand() * (W - 80), y: 110 + this.rand() * (H - 220) });
     let text;
@@ -1059,23 +1105,33 @@ export class Match {
     if (type === 'bananas') { for (let i = 0; i < 9; i++) this.bananas.push(spot()); text = 'WHO THREW THOSE BANANAS?'; }
     if (type === 'moles') { this.moles = []; for (let i = 0; i < 9; i++) this.moles.push({ ...spot(), t: -this.rand(), hit: 0 }); text = 'MOLES!'; }
     if (type === 'beach') { this.ball.big = 14; text = "WHO BROUGHT THE BEACH BALL?"; this.emit('boing'); }
-    this.emit('msg', { text });
+    const dir = this.rand() < .5 ? 1 : -1, y = clamp(this.ball.y, 90, H - 90), from = dir > 0 ? -30 : W + 30;
+    if (type === 'sheep') { e.beasts = []; for (let i = 0; i < 7; i++) e.beasts.push({ id: i, x: from - dir * i * 17, y: y - 45 + (i * 41 % 95), r: 9, v: 44 + i % 3 * 3, dir, an: i, cool: 0 }); text = 'SHEEP ON THE PITCH'; this.emit('baa'); }
+    if (type === 'coo') { e.beasts = [{ id: 0, x: from, y, r: 14, v: 34, dir, an: 0, cool: 0 }]; text = 'MIND THE COO'; this.emit('moo'); }
+    if (type === 'haggis') { e.beasts = [{ id: 0, x: from, y, r: 7, dir, an: 0, cool: 0, tx: CX, ty: y }]; text = 'WILD HAGGIS ON THE LOOSE'; this.emit('squeak'); }
+    if (type === 'piper') { Object.assign(e, { x: from, y, dir }); text = 'HERE COMES THE PIPER'; this.emit('pipes'); }
+    if (type === 'pies') { for (let i = 0; i < 8; i++) this.pies.push(spot()); text = 'PIES! GET IN ABOUT THEM'; this.emit('boing'); }
+    if (type === 'haar') { text = "THE HAAR'S ROLLED IN"; this.emit('foghorn'); }
+    if (type === 'heids') { text = 'BIG HEIDS'; this.emit('boing'); }
+    if (type === 'midges') { Object.assign(e, { x: from, y }); text = 'MIDGES!'; this.emit('buzz'); }
+    this.emit('msg', { text, ev: type });
   }
   endEvent() {
     if (this.ev.type === 'moles') this.moles = [];
+    if (this.ev.type === 'pies') this.pies = [];
     this.ev = null; this.wind = 0;
-    this.evT = this.o.nonsense > 1 ? 5 + this.rand() * 6 : 18 + this.rand() * 18;
+    this.evT = this.o.nonsense > 1 ? 3 + this.rand() * 4 : 18 + this.rand() * 18;
   }
 
   // Everything the renderer needs, copied so it can be replayed.
   snapshot() {
     const b = this.ball, e = this.ev;
     return {
-      p: this.players.map(p => p.off || p.gone ? null : { t: p.t, i: p.i, x: p.x, y: p.y, z: p.z, fx: p.fx, fy: p.fy, st: p.st, an: p.anim, mv: len(p.vx, p.vy) > 12, k: p.kickT > 0, alien: p.alien, joy: this.phase === 'goal' && p.t === this.scoredT }),
+      p: this.players.map(p => p.off || p.gone ? null : { t: p.t, i: p.i, x: p.x, y: p.y, z: p.z, fx: p.fx, fy: p.fy, st: p.st, an: p.anim, mv: len(p.vx, p.vy) > 12, k: p.kickT > 0, alien: p.alien, jig: p.jig, pie: p.pie > 0, joy: this.phase === 'goal' && p.t === this.scoredT }),
       b: { x: b.x, y: b.y, z: b.z, r: b.roll, big: b.big > 0 },
       ufo: this.ufo ? { x: this.ufo.x, y: this.ufo.y, z: this.ufo.z, beam: this.ufo.beam } : null,
       fight: this.fight ? this.fight.f.map(f => ({ id: f.p.id, act: f.act, at: f.at, hp: f.hp, hx: f.hx, hy: f.hy })) : null,
-      e: e ? { ...e } : null, bananas: this.bananas.slice(), moles: this.moles.map(m => ({ ...m })), wind: this.wind,
+      e: e ? { ...e, beasts: e.beasts && e.beasts.map(a => ({ ...a })) } : null, pies: this.pies.slice(), bananas: this.bananas.slice(), moles: this.moles.map(m => ({ ...m })), wind: this.wind,
     };
   }
 }

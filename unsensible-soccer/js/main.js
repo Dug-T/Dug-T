@@ -5,8 +5,9 @@ import { kits, guy, props } from './sprites.js';
 import { text, textW } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
+import { Banter, prime, setVoices, hush } from './banter.js';
 
-const VERSION = '1.4';
+const VERSION = '1.5';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -17,9 +18,12 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('unsensible.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('unsensible.' + k, JSON.stringify(v)); } catch { /* private browsing */ } },
 };
-const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 1, fights: 1, form: 0, mute: false, ...store.get('settings', {}) };
 const save = () => store.set('settings', S);
-snd.setMuted(S.mute);
+const old = store.get('settings', { v: 5 }); if (!old.v) old.v = 1;
+const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, v: 5, ...old };
+if (S.v !== 5) { S.v = 5; S.daft = 2; }       // full nonsense from 1.5 on, for old players too (once: it can still be turned down)
+save();
+snd.setMuted(S.mute); setVoices(S.voices && !S.mute);
 
 function resize() {
   const d = window.devicePixelRatio || 1, w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
@@ -42,13 +46,13 @@ addEventListener('resize', resize); resize();
 input.start(canvas, e => {
   const d = window.devicePixelRatio || 1;
   return { x: e.clientX * d / scale, y: e.clientY * d / scale, w: vw, h: vh };
-}, real => { snd.unlock(real); if (screen !== game) snd.music(true); });
+}, real => { snd.unlock(real); if (real && S.voices && !S.mute) prime(); if (screen !== game) snd.music(true); });
 
 // ------------------------------------------------------------- menus
-let screen, rows = [], sel = 0, hits = [], clock = 0;
+let M, scene, G, screen, rows = [], sel = 0, hits = [], clock = 0;
 const btn = (label, go, o = {}) => ({ label, go, ...o });
 const pick = (label, list, key, after) => ({ label, value: () => list[S[key]], turn: d => { S[key] = (S[key] + d + list.length) % list.length; if (after) after(d); save(); } });
-function goto(s) { screen = s; sel = 0; input.touch.playing = false; if (s.enter) s.enter(); rows = s.rows ? s.rows() : []; }
+function goto(s) { if (G && s !== game) { G.banter.clear(); } screen = s; sel = 0; input.touch.playing = false; if (s.enter) s.enter(); rows = s.rows ? s.rows() : []; }
 const teamNames = TEAMS.map(t => t.name);
 const notSame = key => d => { if (S.a === S.b) S[key] = (S[key] + d + TEAMS.length) % TEAMS.length; };
 const common = () => [pick('PITCH', PITCHES.map(p => p.name), 'pitch'), pick('HALF LENGTH', LENGTHS.map(l => l + ' SECS'), 'len'), pick('OPPONENTS', LEVELS, 'level'), pick('NONSENSE', DAFT, 'daft'), pick('FIGHTS', FIGHTS, 'fights'), pick('FORMATION', FORMS, 'form')];
@@ -58,7 +62,7 @@ const title = {
   rows: () => [
     btn('FRIENDLY', () => goto(setup(false))), btn('TWO PLAYERS', () => goto(setup(true))),
     btn('THE DAFT CUP', () => goto(compScreen('cup'))), btn('THE LEAGUE OF SORTS', () => goto(compScreen('league'))),
-    btn('HOW TO PLAY', () => goto(help)), soundRow(),
+    btn('HOW TO PLAY', () => goto(help)), soundRow(), voiceRow(),
     ...(document.fullscreenEnabled ? [btn('FULL SCREEN', fullScreen)] : []),
   ],
 };
@@ -75,10 +79,11 @@ function padNews() {
 }
 function drawToast(dt) {
   if (!toast) return; if ((toast.t -= dt) <= 0) { toast = null; return; }
-  const w = textW(toast.text) + 14, y = vh - safe.b - (screen === game ? 54 : 30); panel((vw - w) / 2, y, w, 15, '#2a58b8'); text(g, toast.text, vw / 2, y + 4, INK, 1, .5);
+  const w = textW(toast.text) + 14, y = vh - safe.b - (screen === game ? 74 : 30); panel((vw - w) / 2, y, w, 15, '#2a58b8'); text(g, toast.text, vw / 2, y + 4, INK, 1, .5);
 }
-function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); save(); if (!S.mute) chirp = .35; }
+function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); setVoices(S.voices && !S.mute); save(); if (!S.mute) chirp = .35; }
 const soundRow = () => ({ label: 'SOUND', value: () => S.mute ? 'OFF' : snd.playing() ? 'ON' : TOUCH ? 'TAP SCREEN' : 'PRESS A KEY', turn: toggleMute });
+const voiceRow = () => ({ label: 'PLAYER VOICES', value: () => S.voices ? 'ON' : 'OFF', turn: () => { S.voices = !S.voices; setVoices(S.voices && !S.mute); save(); } });
 const TOUCH = navigator.maxTouchPoints > 0;
 let chirp = 0, silent = 0;
 // The browser is holding the sound back: keep saying so until it's fixed.
@@ -165,7 +170,7 @@ const compScreen = kind => {
 };
 
 // ------------------------------------------------------------- the match
-let M, scene, G, tape = [], acc = 0;
+let tape = [], acc = 0;
 function build(o) {
   const p = o.pitch ?? S.pitch, kit = kits(TEAMS[o.teams[0]], TEAMS[o.teams[1]], PITCHES[p].a);
   const forms = o.humans.map((h, i) => h ? FORMS[S.form] : FORMS[(o.teams[i] * 3) % 4]);
@@ -175,16 +180,34 @@ function build(o) {
 function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
 const game = { game: true };
 function play(o) {
-  build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4 };
+  build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4, banter: new Banter((id, n) => { if (S.voices) snd.blether(id, n); }) };
   input.chooseFirst(); snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
 }
 const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
 
+// Who has something to say about it?
+function heckle(e) {
+  const B = G.banter, id = p => p && !p.off ? p.id : null, mate = (p, t) => {
+    const l = M.players.filter(q => !q.off && !q.gone && q !== p && (t == null || q.t === t)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)); return id(l[0]);
+  };
+  const l = M.last;
+  if (e.type === 'foul') B.argue('foul', e.b, e.a, true);
+  else if (e.type === 'fight') B.argue('fight', e.ids[0], e.ids[1], true);
+  else if (e.type === 'ko') B.argue('ko', e.a, null, true);
+  else if (e.type === 'goal') { if (e.own) B.argue('own', mate(l, l.t), l.id, true); else B.argue('goal', M.hero.id, id(M.teams[1 - e.t].list[0]), true); }
+  else if (e.type === 'tackle') { if (Math.random() < .4) B.argue('tackle', e.a, e.b); }
+  else if (e.type === 'save' && e.big && M.owner && M.owner.gk) B.argue('save', M.owner.id, mate(M.owner, 1 - M.owner.t));
+  else if (e.type === 'post' && l) B.argue('post', l.id, null, true);
+  else if (e.type === 'out' && l) { if (e.what === 'throw') { if (Math.random() < .55) B.argue('throwin', mate(l, 1 - l.t), l.id); } else if (e.what === 'goalkick' && !l.off) B.argue('miss', l.id, mate(l)); }
+  else if (e.type === 'msg' && e.ev) { const near = M.players.filter(p => !p.off && !p.gk).sort((a, b) => Math.hypot(a.x - M.ball.x, a.y - M.ball.y) - Math.hypot(b.x - M.ball.x, b.y - M.ball.y)); B.argue(e.ev, near[1].id, near[2].id, true); }
+  else if (/^(munch|moo|squeak)$/.test(e.type) && e.p != null) B.argue(e.type, e.p);
+}
 const POW = ['POW!', 'BIFF!', 'DOOF!', 'SKELP!', 'THWACK!'];
 function handle(e) {
   snd.sfx(e.type, e);
   const buzz = { goal: [1, 500], post: [.6, 160], tackle: [.4, 90], ko: [1, 400], beam: [.5, 900], punch: [e.big ? .9 : .35, e.big ? 180 : 70] }[e.type];
   if (buzz) input.rumble(...buzz);
+  heckle(e);
   if (e.type === 'msg') say(e.text, 2.4);
   else if (e.type === 'fight') { say(e.a.split(' ')[1] + ' V ' + e.b.split(' ')[1] + '!', 1.6); scene.joy = 3; }
   else if (e.type === 'punch') { scene.burst(e.x, e.y, e.blocked ? 'BLOCK' : e.big ? POW[Math.random() * POW.length | 0] : 'BIP', e.blocked ? '#b8bcc8' : e.big ? '#ff8a5c' : GOLD); if (e.big) scene.shake = .18; scene.joy = 1; }
@@ -210,12 +233,12 @@ function tickGame(dt) {
     menuInput(taps); return;
   }
   if (pr.has('pause') || pr.has('back') || pauseTap) {       // (a pad's shoot button isn't 'back' here)
-    G.paused = true; sel = 0; input.touch.playing = false; input.release();
-    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), soundRow(), btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
+    G.paused = true; sel = 0; hush(); input.touch.playing = false; input.release();
+    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), soundRow(), voiceRow(), btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
     pr.clear(); return;
   }
   if (M.finished) {
-    if (!G.full) { snd.crowdLevel(.12); input.touch.playing = false; }
+    if (!G.full) { G.banter.clear(); snd.crowdLevel(.12); input.touch.playing = false; }
     G.full += dt;
     if (G.full > 1.2 && (pr.has('ok') || taps.length)) { snd.crowdLevel(0); G.o.done(M.score.slice()); }
     pr.clear(); return;
@@ -232,10 +255,15 @@ function tickGame(dt) {
     if (M.phase === 'fight' || M.phase === 'half') tape = []; else tape.push(M.snapshot());
     if (tape.length > 270) tape.shift();
     for (const e of M.events.splice(0)) handle(e);
-    if (G.goal && M.phase === 'goal' && M.deadT < 1.4 && !G.shown) { G.shown = true; G.replay = { tape: tape.slice(0, 200), f: 0 }; acc = 0; break; }
+    if (G.goal && M.phase === 'goal' && M.deadT < 1.4 && !G.shown) { G.shown = true; G.banter.clear(); G.replay = { tape: tape.slice(0, 200), f: 0 }; acc = 0; break; }
     if (was === 'goal' && M.phase !== 'goal') { G.goal = null; G.shown = false; }
   }
   if (G.goal) G.goal.t += dt;
+  G.banter.update(dt);
+  if (G.banter.idle <= 0 && M.phase === 'play') {        // a bit of chat when it goes quiet
+    const a = M.players.filter(p => !p.off && !p.gk).sort((p, q) => Math.hypot(p.x - M.ball.x, p.y - M.ball.y) - Math.hypot(q.x - M.ball.x, q.y - M.ball.y)), b = a.slice(1).find(p => p.t === a[0].t);
+    if (b) G.banter.argue('chat', b.id, a[0].id); G.banter.idle = 4;
+  }
   if (G.msgT > 0 && (G.msgT -= dt) <= 0) G.msg = null;
   const danger = Math.max(0, 1 - Math.min(M.ball.y, H - M.ball.y) / 200);
   if (M.phase !== 'goal' && M.phase !== 'fight') snd.crowdLevel(.05 + danger * .12);
@@ -417,7 +445,7 @@ function drawGame(dt) {
     const p = t.ctrl, sp = M.phase === 'set' && M.sp.taker === p && M.sp.ready;
     markers.push({ x: p.x, y: p.y, z: p.z, col: t.i ? '#5ad8ff' : GOLD, charge: t.charge / MAX_CHARGE, aim: sp || (p.gk && M.owner === p) ? { x: p.fx, y: p.fy } : null });
   }
-  scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { markers });
+  scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { markers, bubbles: G.banter.live, top: safe.t + (silent > 1.5 ? 41 : 22) });
   hud();
   if (M.finished) return drawFull();
   if (G.intro > 0 && !input.touch.on && !(M.teams[0].human && M.teams[1].human)) {
@@ -434,7 +462,7 @@ function drawGame(dt) {
     }
   }
   else if (G.intro > 0 && !G.msg) banner(TEAMS[G.o.teams[0]].name, 'V ' + TEAMS[G.o.teams[1]].name, INK);
-  else if (G.msg) { const w = textW(G.msg) + 12, y = Math.round(vh * .2); panel((vw - w) / 2, y - 4, w, 15); text(g, G.msg, vw / 2, y, INK, 1, .5); }
+  else if (G.msg) { const w = textW(G.msg) + 12, y = vh - safe.b - 50; panel((vw - w) / 2, y - 4, w, 15); text(g, G.msg, vw / 2, y, INK, 1, .5); }
   if (G.paused) pausedMenu();
   else if (M.phase !== 'half') touchPads();
 }
@@ -443,7 +471,7 @@ function pausedMenu() { panel(0, 0, vw, vh, 'rgba(16,14,40,.6)'); text(g, 'PAUSE
 function drawFight(dt) {
   const F = M.fight, w = Math.ceil(vw / 2), h = Math.ceil(vh / 2);
   scene.follow({ x: F.x, y: F.y - 6 }, 0, 0, G.paused ? 0 : dt * 1.6, w, h);
-  g.save(); g.scale(2, 2); scene.draw(g, M.snapshot(), w, h, G.paused ? 0 : dt); g.restore();
+  g.save(); g.scale(2, 2); scene.draw(g, M.snapshot(), w, h, G.paused ? 0 : dt, { bubbles: G.banter.live.slice(-1), top: (safe.t >> 1) + 17 }); g.restore();
   // health bars, one side each
   const bw = Math.min(150, Math.floor((vw - safe.l - safe.r - 50) / 2)), y = safe.t + 6;
   F.f.forEach((f, i) => {
@@ -453,7 +481,7 @@ function drawFight(dt) {
     g.fillStyle = '#40283a'; g.fillRect(x + 2, y + 15, bw - 4, 6); g.fillStyle = f.hp > 50 ? '#7af07a' : f.hp > 25 ? GOLD : '#ff5a3a'; g.fillRect(i ? x + bw - 2 - n : x + 2, y + 15, n, 6);
   });
   panel(vw - safe.r - 19, safe.t + 4, 17, 13); g.fillStyle = INK; g.fillRect(vw - safe.r - 15, safe.t + 6, 3, 9); g.fillRect(vw - safe.r - 9, safe.t + 6, 3, 9);
-  if (G.msg) { const mw = textW(G.msg, 2) < vw - 16 ? 2 : 1, tw = textW(G.msg, mw) + 12; panel((vw - tw) / 2, y + 30, tw, 7 * mw + 8); text(g, G.msg, vw / 2, y + 34, GOLD, mw, .5); }
+  if (G.msg) { const mw = textW(G.msg, 2) < vw - 16 ? 2 : 1, tw = textW(G.msg, mw) + 12; const my = vh - safe.b - 46; panel((vw - tw) / 2, my, tw, 7 * mw + 8); text(g, G.msg, vw / 2, my + 4, GOLD, mw, .5); }
   if (G.paused) return pausedMenu();
   if (!input.touch.on && M.teams.some(t => t.human)) { const k = input.labels(), t = `${k.pass} JAB   ${k.shoot} WALLOP   ${k.tackle} BLOCK`; text(g, t, vw / 2, vh - 14, INK, 1, .5); }
   touchPads();

@@ -1,6 +1,6 @@
 // Checks the controls, and how a simple scripted player gets on at each level. Run: node test/controls.mjs [matches] [level]
 import assert from 'node:assert';
-import { Match, CX, W, H } from '../js/sim.js';
+import { Match, NONSENSE, CX, W, H } from '../js/sim.js';
 const idle = { x: 0, y: 0 };
 const fresh = () => {
   const m = new Match({ teams: [0, 1], humans: [true, false], nonsense: 0 });
@@ -23,6 +23,12 @@ assert(shot(idle, 4).v < plain.v - 40, 'holding SHOOT longer hits it harder');
   const b = m.players.filter(p => p.bin > 0); assert(b.length === 1 && b[0].off, 'loser is binned'); for (let i = 0; i < 6000 && b[0].bin > 0; i++) run(m, 1, idle); assert(!b[0].off, 'and comes back'); }
 // half time: the UFO takes one of the losing side, who comes back changed
 { const m = new Match({ teams: [0, 1], humans: [false, false], fights: 0 }); m.score = [0, 2]; m.endHalf(); const v = m.ufo.victim; assert(v.t === 0); let took = false; for (let i = 0; i < 660; i++) { m.step(1 / 60); took = took || v.gone; } assert(took && v.alien && !v.gone && m.half === 2, 'abducted and returned'); }
+// every bit of nonsense starts, does its thing and clears off
+for (const type of NONSENSE) for (let k = 0; k < 3; k++) {
+  const m = new Match({ teams: [0, 1], humans: [false, false], fights: 0, nonsense: 1, half: 999 }); while (m.phase !== 'play') m.step(1 / 60);
+  m.startEvent(type); const e = m.ev; let n = 0; while (m.ev === e && n++ < 60 * 200) { m.step(1 / 60); if (n % 20 === 0) m.snapshot(); m.events.length = 0; assert(Number.isFinite(m.ball.x + m.ball.y)); }
+  assert(m.ev !== e, type + ' never ended');
+}
 console.log(`controls ok (bend ${left.x | 0}/${plain.x | 0}/${right.x | 0}, height ${plain.z | 0} -> ${lob.z | 0})`);
 
 const N = +process.argv[2] || 12, level = +(process.argv[3] ?? 1);

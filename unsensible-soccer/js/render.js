@@ -111,6 +111,7 @@ export class Scene {
     g.drawImage(this.base, -MX - cx, -MY - cy);
     g.drawImage(this.stands[this.joy > 0 ? (this.t * 7 & 1) : (this.t * .8 & 1) && 0], -MX - cx, -MY - cy);
     const shadow = (x, y, w) => { g.fillStyle = 'rgba(10,14,30,.32)'; g.fillRect(sx(x) - w / 2, sy(y) - 1, w, 3); g.fillRect(sx(x) - w / 2 + 1, sy(y) - 2, w - 2, 5); };
+    for (const n of s.pies || []) g.drawImage(A.pie, sx(n.x) - 6, sy(n.y) - 7);
     for (const n of s.bananas) g.drawImage(A.banana, sx(n.x) - 3, sy(n.y) - 5);
 
     const list = [], brawl = s.fight;
@@ -127,11 +128,15 @@ export class Scene {
           pose = { '': 'guard', win: 'joy' }[me.act] || me.act;
           fr = pose === 'jab' ? (me.at > .07 && me.at < .2 ? 1 : 0) : pose === 'hay' ? (me.at > .42 && me.at < .64 ? 1 : 0) : pose === 'guard' || pose === 'joy' ? (this.t * 5 + id) & 1 : 0;
         }
+        else if (p.jig) { pose = 'joy'; fr = this.t * 6 + id & 1; }
         else if (p.joy) { pose = 'joy'; fr = this.t * 6 & 1; }
         else if (p.k) { pose = 'kick'; fr = 0; }
-        const hop = p.joy ? Math.abs(Math.sin(this.t * 9 + p.i)) * 4 : 0;
+        const hop = p.joy || p.jig ? Math.abs(Math.sin(this.t * 9 + p.i)) * 4 : 0;
         if (me) kit = bare(kit);
-        g.drawImage(guy(kit, p.alien ? ALIEN : id * 5 + p.i, dir, pose, fr), sx(p.x) - OX, sy(p.y) - OY - Math.round(p.z * (s.ufo ? .8 : 1) + hop));
+        const pic = guy(kit, p.alien ? ALIEN : id * 5 + p.i, dir, pose, fr), X = sx(p.x) - OX, Y = sy(p.y) - OY - Math.round(p.z * (s.ufo ? .8 : 1) + hop);
+        if (s.e && s.e.type === 'heids' && !/slide|dive|down/.test(pose)) { g.drawImage(pic, 0, 15, 32, 19, X, Y + 15, 32, 19); g.drawImage(pic, 0, 0, 32, 15, X - 16, Y - 13, 64, 30); }
+        else g.drawImage(pic, X, Y);
+        if (p.pie && (this.t * 10 + id & 1)) { g.fillStyle = '#ffd23e'; g.fillRect(X + 6 + (this.t * 40 + id * 5) % 20, Y + 16 + (this.t * 30) % 12, 2, 2); }
       }]);
     });
     const b = s.b, zoom = Math.round(b.z * .8);
@@ -146,6 +151,11 @@ export class Scene {
     }
     const e = s.e;
     if (e && e.type === 'dog') { shadow(e.x, e.y, 12); list.push([e.y, () => g.drawImage(A.dog[(e.anim * 10 | 0) & 1][e.fx < 0 ? 1 : 0], sx(e.x) - 8, sy(e.y) - 10)]); }
+    if (e && e.beasts) for (const a of e.beasts) {
+      const pic = A[e.type][(a.an * (e.type === 'haggis' ? 12 : 5) | 0) & 1][a.dir < 0 ? 1 : 0]; shadow(a.x, a.y, pic.width - 6);
+      list.push([a.y, () => g.drawImage(pic, sx(a.x) - (pic.width >> 1), sy(a.y) - pic.height + 2)]);
+    }
+    if (e && e.type === 'piper') { shadow(e.x, e.y, 12); list.push([e.y, () => g.drawImage(A.piper[(e.t * 4 | 0) & 1][e.dir < 0 ? 1 : 0], sx(e.x) - 10, sy(e.y) - 30)]); }
     list.push([-.5, () => this.goalFrame(g, 0, sx, sy, true)], [H + 1, () => this.goalFrame(g, H, sx, sy, false)]);
     for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) list.push([y, () => {
       g.fillStyle = '#1a1622'; g.fillRect(sx(x) - 1, sy(y) - 15, 3, 16); g.fillStyle = '#f0e8d0'; g.fillRect(sx(x), sy(y) - 14, 1, 14);
@@ -155,6 +165,17 @@ export class Scene {
 
     if (e && e.type === 'gull') { shadow(e.x, e.y, 9); g.drawImage(A.gull[(this.t * 9 | 0) & 1][e.fx < 0 ? 1 : 0], sx(e.x) - 8, sy(e.y) - Math.round(e.z * .8) - 8); }
 
+    if (e && e.type === 'midges') for (let i = 0; i < 46; i++) {
+      const a = i * 2.4 + this.t * (3 + i % 5), q = 3 + (i * 7 % 21); g.fillStyle = i % 4 ? '#1a1622' : '#5a5468';
+      g.fillRect(sx(e.x + Math.cos(a) * q), sy(e.y - 12 + Math.sin(a * 1.3) * q * .8), 1 + (i % 3 === 0), 1);
+    }
+    if (e && e.type === 'haar') {                 // sea mist: thick, with a clearer patch near the ball
+      const k = Math.min(1, e.t / 1.5, Math.max(0, (13 - e.t) / 1.5));
+      for (let y = -8; y < vh; y += 8) for (let x = -8; x < vw; x += 8) {
+        const d = Math.hypot(x + 4 - sx(b.x), y + 4 - sy(b.y)), n = Math.sin((x + cx) * .021 + this.t * .7) + Math.sin((y + cy) * .034 - this.t * .5 + (x + cx) * .012);
+        const q = Math.max(0, Math.min(.9, (d - 34) / 105 + n * .13)) * k; if (q > .03) { g.fillStyle = `rgba(222,230,236,${q.toFixed(2)})`; g.fillRect(x, y, 8, 8); }
+      }
+    }
     if (s.ufo) {
       const u = s.ufo, x = sx(u.x), y = sy(u.y) - Math.round(u.z * .8 + Math.sin(this.t * 3) * 3), gy = sy(u.y);
       if (u.beam > 0) for (let q = y; q < gy + 5; q += 2) {
@@ -180,6 +201,22 @@ export class Scene {
       g.fillStyle = m.col; g.fillRect(x - 3, y, 7, 1); g.fillRect(x - 2, y + 1, 5, 1); g.fillRect(x - 1, y + 2, 3, 1); g.fillRect(x, y + 3, 1, 1);
       if (m.aim) { g.fillStyle = m.col; for (let i = 2; i < 7; i++) g.fillRect(sx(m.x + m.aim.x * i * 7) - 1, sy(m.y + m.aim.y * i * 7) - 1, 2, 2); }
       if (m.charge > 0) { g.fillStyle = '#1a1622'; g.fillRect(x - 9, y - 7, 19, 4); g.fillStyle = m.charge > .4 ? '#ffb02c' : '#7af07a'; g.fillRect(x - 8, y - 6, Math.round(17 * Math.min(1, m.charge)), 2); }
+    }
+    const seen = [];
+    for (const l of o.bubbles || []) {
+      const p = s.p[l.id]; if (!p) continue;
+      const rows = ['']; for (const w of l.text.split(' ')) { const i = rows.length - 1; if ((rows[i] + ' ' + w).length > Math.min(19, (vw - 20) / 6 | 0) && rows[i]) rows.push(w); else rows[i] = rows[i] ? rows[i] + ' ' + w : w; }
+      const w = Math.max(...rows.map(q => textW(q))) + 9, h = rows.length * 9 + 6, px = sx(p.x);
+      let x = Math.round(Math.max(3, Math.min(vw - w - 3, px - w / 2))), y = sy(p.y) - 36 - h - Math.round(p.z || 0);
+      y = Math.max(o.top || 20, Math.min(vh - h - 20, y));
+      for (const q of seen) if (x < q.x + q.w && x + w > q.x && y < q.y + q.h + 2 && y + h + 2 > q.y) y = q.y - h - 3 > (o.top || 20) ? q.y - h - 3 : q.y + q.h + 3;
+      seen.push({ x, y, w, h });
+      const col = this.kit[p.t].out.shirt, tx = Math.max(x + 5, Math.min(x + w - 8, px));
+      g.fillStyle = '#1a1622'; g.fillRect(x - 1, y, w + 2, h); g.fillRect(x, y - 1, w, h + 2);
+      if (y + h < sy(p.y)) { g.fillRect(tx - 1, y + h, 6, 3); g.fillRect(tx, y + h + 3, 3, 2); }
+      g.fillStyle = '#fffdf4'; g.fillRect(x, y, w, h); if (y + h < sy(p.y)) { g.fillRect(tx, y + h, 4, 2); g.fillRect(tx + 1, y + h + 2, 1, 1); }
+      g.fillStyle = col; g.fillRect(x, y, w, 2);
+      rows.forEach((q, i) => text(g, q, x + 5, y + 5 + i * 9, '#1a1622', 1, 0, null));
     }
     // weather
     if (this.pitch.rain) { g.fillStyle = 'rgba(200,220,255,.4)'; for (let i = 0; i < 70; i++) g.fillRect((i * 97 + this.t * 60 | 0) % vw, (i * 53 + this.t * 420 | 0) % vh, 1, 6); }

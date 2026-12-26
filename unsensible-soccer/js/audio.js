@@ -105,10 +105,25 @@ export function sfx(type, e = {}) {
     case 'ufo': for (let i = 0; i < 26; i++) tone(i & 1 ? 420 : 610, i & 1 ? 610 : 420, .24, .05, 'sine', i * .22); break;
     case 'beam': for (let i = 0; i < 14; i++) tone(200 + i * 70, 260 + i * 80, .22, .07, 'sawtooth', i * .2); break;
     case 'zap': tone(1800, 90, .4, .18, 'square'); break;
+    case 'baa': for (let i = 0; i < 7; i++) tone(i & 1 ? 400 : 460, 420, .06, .1, 'sawtooth', i * .055); break;
+    case 'moo': tone(150, 190, .3, .22, 'sawtooth'); tone(190, 95, .7, .22, 'sawtooth', .28); break;
+    case 'squeak': tone(700, 1500, .09, .12, 'square'); tone(1200, 600, .12, .12, 'square', .1); break;
+    case 'munch': for (const a of [0, .12, .24]) hiss(1800, .07, .35, a); break;
+    case 'foghorn': tone(82, 78, 1.6, .4, 'sawtooth'); tone(123, 117, 1.6, .2, 'sawtooth'); break;
+    case 'buzz': for (let i = 0; i < 24; i++) tone(880 + Math.random() * 260, 900 + Math.random() * 260, .13, .035, 'sawtooth', i * .1); break;
+    case 'pipes': {                      // a drone, and a tune made up on the spot
+      const bag = [466, 524, 587, 622, 699, 784, 830, 932]; let n = 3;
+      for (let i = 0; i < 10; i++) { tone(116.5, 116.5, 1.25, .1, 'sawtooth', i); tone(233, 233, 1.25, .06, 'sawtooth', i); }
+      for (let i = 0; i < 48; i++) { n = Math.max(0, Math.min(7, n + (Math.random() * 5 | 0) - 2)); tone(bag[n], bag[n], i % 4 ? .19 : .26, .07, 'square', .6 + i * .2); }
+      break;
+    }
     case 'move': tone(520, 560, .04, .07); break;
     case 'ok': tone(520, 540, .06, .1); tone(780, 800, .1, .1, 'square', .06); break;
   }
 }
+
+// Grumbling noises, for when there's no real voice to say a line.
+export function blether(id, n) { const f = 110 + id * 37 % 120; for (let i = 0; i < Math.min(16, n / 2.5); i++) tone(f * (.85 + Math.random() * .5), f * (.8 + Math.random() * .4), .075, .1, 'sawtooth', i * .085); }
 
 // Title tune: an oom-pah march written for this game. Numbers are semitones above A2; null is a rest.
 const BASS = [0, 7, 0, 7, 5, 12, 5, 12, 3, 10, 3, 10, 7, 14, 7, 11];

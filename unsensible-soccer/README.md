@@ -31,7 +31,13 @@ Open `unsensible-soccer/index.html` from any web server (GitHub Pages works). No
 
 ## Nonsense
 
-Turn it off, or up, before a match: a dog that steals the ball, a seagull that carries it away, gales, banana skins, moles and a beach ball. There are five pitches, and each plays differently: grass, bog (slow and heavy), snow (slippy), beach and car park (bouncy).
+It starts on Utter Nonsense; turn it down or off before a match. A dog that steals the ball, a seagull that carries it away, gales, banana skins, moles, a beach ball, a flock of sheep, a Highland cow you'll bounce off, a wild haggis at your ankles, a piper who makes everyone near him dance, pies (eat one to run faster), thick sea mist, big heids and a cloud of midges. They're dealt like cards, so you see them all before one repeats.
+
+There are five pitches, and each plays differently: grass, bog (slow and heavy), snow (slippy), beach and car park (bouncy).
+
+## Banter
+
+The players argue in Scots, in speech bubbles and out loud, about fouls, tackles, goals, misses, throw-ins, fights and whatever has wandered on to the pitch. Voices come from the device: a Scottish one if it has one (on an iPhone, Fiona can be added under Settings, Accessibility), then British. With no voices, they grumble. **Player Voices** turns the talking off and leaves the bubbles. All the lines are in `js/banter.js`.
 
 ## Controllers and consoles
 
@@ -57,6 +63,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **1.5:** eight new kinds of nonsense, with Utter Nonsense as the starting setting; players argue in Scots, in bubbles and out loud.
 - **1.4:** sound on iPhone when playing with a controller: it's only started by a real tap, a message asks for one, and switching Sound on starts it afresh.
 - **1.3:** sound: starts from a controller, comes back after a call or switching apps, no longer builds up a backlog, and says so if the browser is blocking it. Controllers: the right player in two-player matches, raw-order Xbox pads, short wireless drop-outs ignored, Edge on Xbox sending buttons as keys.
 - **1.2:** Xbox and PlayStation controllers: right button names, rumble, d-pad menus, pause on disconnect; full screen; television-safe edges.
