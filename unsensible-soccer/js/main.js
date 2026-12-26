@@ -6,7 +6,7 @@ import { text, textW } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
 
-const VERSION = '1.2';
+const VERSION = '1.3';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -66,7 +66,7 @@ function fullScreen() {
   const q = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   if (q && q.catch) q.catch(() => { toast = { text: 'PRESS F11 FOR FULL SCREEN', t: 3 }; });
 }
-let toast = null;
+let toast = null, quiet = 0;
 function padNews() {
   for (const n of input.padNews.splice(0)) {
     toast = { text: (n.kind === 'ps' ? 'PLAYSTATION' : 'XBOX') + ' CONTROLLER ' + (n.on ? 'CONNECTED' : 'LOST'), t: 3 };
@@ -165,7 +165,7 @@ function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + 
 const game = { game: true };
 function play(o) {
   build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4 };
-  snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
+  input.chooseFirst(); quiet = 0; snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
 }
 const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
 
@@ -467,7 +467,8 @@ let lastT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now; clock += dt;
-  input.pollPads(clock); padNews();
+  input.pollPads(clock); padNews(); snd.watch();
+  if (screen === game && !S.mute && !snd.playing()) { if ((quiet += dt) > 2.5 && !toast) { toast = { text: 'NO SOUND? CLICK, TAP OR PRESS A KEY', t: 4 }; quiet = -20; } } else quiet = 0;
   if (input.ui.press.has('mute')) { input.ui.press.delete('mute'); toggleMute(); }
   if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); drawToast(dt); return; }
   menuInput(input.ui.taps.splice(0));
@@ -478,9 +479,10 @@ function frame(now) {
   scene.follow(M.ball, M.ball.vx, M.ball.vy, dt, vw, vh); scene.draw(g, M.snapshot(), vw, vh, dt);
   drawMenu(); drawToast(dt);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });
+for (const t of ['pageshow', 'focus']) addEventListener(t, () => snd.wake());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) snd.wake(); if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });
 goto(title);
 requestAnimationFrame(frame);
 
 // for automated testing: ?dev=1
-if (new URLSearchParams(location.search).get('dev')) window.dev = { touch: input.touch, get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };
+if (new URLSearchParams(location.search).get('dev')) window.dev = { touch: input.touch, snd, input, get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };

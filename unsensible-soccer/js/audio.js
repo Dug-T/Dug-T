@@ -1,36 +1,71 @@
 // All sound is made here with Web Audio: boots, whistle, crowd, creatures and a wee title tune.
 let ac, master, crowd, noiseBuf, tune = null, muted = false;
+let stuck = false, asked = 0, seenT = -1, seenAt = 0, level = 0, levelAt = 0, voices = 0;
+const now = () => performance.now();
 
-export function unlock() {
-  if (!ac) {
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
-    ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : .55; master.connect(ac.destination);
-    noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
-    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
-    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .6;
-    crowd = ac.createGain(); crowd.gain.value = 0; n.connect(f).connect(crowd).connect(master); n.start();
-  }
-  if (ac.state !== 'running') ac.resume().catch(() => {});
+function build() {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
+  ac = new AC(); stuck = false; asked = 0; seenT = -1; voices = 0; level = 0; levelAt = 0;
+  master = ac.createGain(); master.gain.value = muted ? 0 : .55;
+  // evens things out when a lot goes off at once, rather than letting it break up
+  const squash = ac.createDynamicsCompressor(); squash.threshold.value = -14; squash.ratio.value = 6;
+  master.connect(squash).connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .6;
+  crowd = ac.createGain(); crowd.gain.value = 0; n.connect(f).connect(crowd).connect(master); n.start();
+  const mine = ac;
+  ac.onstatechange = () => { if (ac === mine && ac.state !== 'running') setTimeout(wake, 300); };
 }
+// Ask a paused sound system to carry on. Browsers may refuse until there's a real press.
+export function wake() {
+  if (!ac || ac.state === 'running' || ac.state === 'closed') return;
+  try { const q = ac.resume(); if (q && q.catch) q.catch(() => {}); } catch { /* try again next press */ }
+}
+// Call on every kind of press. If earlier presses couldn't wake it, start again from scratch.
+export function unlock() {
+  if (ac && (stuck || ac.state === 'closed')) { const old = ac; ac = null; old.onstatechange = null; try { const q = old.close(); if (q && q.catch) q.catch(() => {}); } catch { /* already gone */ } }
+  if (!ac) build();
+  if (ac && ac.state !== 'running') { if (!asked) asked = now(); wake(); }
+}
+// Runs all the time: notices sound that has been refused, or says it's playing but has stopped.
+export function watch() {
+  if (!ac || document.hidden) { seenAt = now(); return; }
+  if (ac.state === 'running') {
+    asked = 0;
+    if (ac.currentTime !== seenT) { seenT = ac.currentTime; seenAt = now(); stuck = false; } else if (now() - seenAt > 1500) stuck = true;
+  } else { seenAt = now(); if (asked && now() - asked > 700) stuck = true; }
+}
+export const playing = () => !!ac && ac.state === 'running' && !stuck;
 export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : .55; }
 
+// Tidy up after each sound, and don't let hundreds pile up.
+function finish(src, ...nodes) { voices++; const mine = ac; src.onended = () => { if (mine === ac) voices--; for (const n of [src, ...nodes]) n.disconnect(); }; }
+const free = () => ac && ac.state === 'running' && !muted && voices < 70;
+
 function tone(f0, f1, t, vol, type = 'square', at = 0) {
-  if (!ac || ac.state !== 'running') return;
+  if (!free()) return;
   const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), n + t);
   g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t);
-  o.connect(g).connect(master); o.start(n); o.stop(n + t + .02);
+  o.connect(g).connect(master); finish(o, g); o.start(n); o.stop(n + t + .02);
 }
 function hiss(freq, t, vol, at = 0, type = 'bandpass') {
-  if (!ac || ac.state !== 'running') return;
+  if (!free()) return;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), n = ac.currentTime + at;
   s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
   g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t);
-  s.connect(f).connect(g).connect(master); s.start(n, Math.random() * 2); s.stop(n + t);
+  s.connect(f).connect(g).connect(master); finish(s, f, g); s.start(n, Math.random() * 2); s.stop(n + t);
 }
-export function crowdLevel(v, fast) { if (ac) crowd.gain.setTargetAtTime(v, ac.currentTime, fast ? .06 : .7); }
+// Called every frame, so only touch the volume when it needs to change. Loud moments get time to be heard.
+export function crowdLevel(v, fast) {
+  if (!ac || (!fast && (Math.abs(v - level) < .012 || now() - levelAt < 250))) return;
+  level = v; levelAt = now() + (fast ? 500 : 0);
+  const q = crowd.gain, t = ac.currentTime, from = q.value;
+  q.cancelScheduledValues(t); q.setValueAtTime(from, t); q.setTargetAtTime(v, t, fast ? .06 : .7);
+}
 
 const whistle = (t, at = 0) => { for (let i = 0; i < t * 30; i++) tone(i & 1 ? 2150 : 2350, 2250, .05, .09, 'square', at + i / 30); };
 export function sfx(type, e = {}) {
