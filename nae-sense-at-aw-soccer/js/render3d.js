@@ -397,10 +397,10 @@ export class Scene3D extends Scene {
     for (const f of this.flags) { f.rotation.y = s.wind ? (s.wind > 0 ? 0 : PI) : .5; f.userData.f.rotation.y = sin(t * (s.wind ? 16 : 5) + f.position.x) * .3; }
     const u = this.fans.userData.u; u.uT.value = t; u.uJ.value += ((this.joy > 0 ? 1 : 0) - u.uJ.value) * min(1, dt * 5); this.ads.userData.map.offset.x = t * .012 % 1;
     // camera: behind and above, so the controls point the same way as in the retro version
-    const N = this.near, asp0 = vw / vh, close = !!o.close, w = close ? { d: .36, p: .4, up: 10 } : o.replay ? { d: .62, p: .46, up: 8 } : s.ufo ? { d: 1, p: .52, up: 40 } : { d: 1, p: asp0 < 1 ? .8 : .72, up: 6 }, k = close !== this.close || o.replay !== this.rep ? 1 : 1 - Math.exp(-dt * 2.6); this.close = close; this.rep = o.replay;
-    for (const q in w) N[q] = mix(N[q], w[q], k);
-    const E = this.eye, asp = vw / vh; E.aspect = asp; E.fov = asp < 1 ? 50 : 34; const tn = Math.tan(E.fov * PI / 360), dist = max(125 / (tn * asp), 110 / tn) * N.d, half = dist * tn * asp, lim = max(0, half - 62), cx = lim > CX ? CX : max(lim, min(W - lim, this.cam.x)), jig = this.shake > 0 ? sin(t * 90) * 1.6 : 0;
-    E.position.set(cx + jig, N.up + sin(N.p) * dist, this.cam.y + cos(N.p) * dist); E.lookAt(cx + jig, N.up, this.cam.y); E.updateProjectionMatrix(); E.updateMatrixWorld();
+    const N = this.near, asp0 = vw / vh, close = !!o.close, w = o.view ? { yaw: 0, ...o.view } : close ? { d: .36, p: .4, up: 10 } : o.replay ? { d: .62, p: .46, up: 8 } : s.ufo ? { d: 1, p: .52, up: 40 } : { d: 1, p: asp0 < 1 ? .8 : .72, up: 6 }, k = o.view || close !== this.close || o.replay !== this.rep ? 1 : 1 - Math.exp(-dt * 2.6); this.close = close; this.rep = o.replay;
+    for (const q in w) N[q] = mix(N[q] || 0, w[q], k);
+    const E = this.eye, asp = vw / vh; E.aspect = asp; E.fov = asp < 1 ? 50 : 34; const tn = Math.tan(E.fov * PI / 360), dist = max(125 / (tn * asp), 110 / tn) * N.d, half = dist * tn * asp, lim = max(0, half - 62), cx = o.view ? this.cam.x : lim > CX ? CX : max(lim, min(W - lim, this.cam.x)), jig = this.shake > 0 ? sin(t * 90) * 1.6 : 0;
+    const yaw = o.view ? N.yaw : 0; E.position.set(cx + jig + sin(yaw) * cos(N.p) * dist, N.up + sin(N.p) * dist, this.cam.y + cos(yaw) * cos(N.p) * dist); E.lookAt(cx + jig, N.up, this.cam.y); E.updateProjectionMatrix(); E.updateMatrixWorld();
     // sun follows, moving in whole steps so shadows don't shimmer
     const area = asp < 1 ? 330 : 290, step = area * 2 / 2048 * 4, qx = Math.round(cx / step) * step, qz = Math.round((this.cam.y - 40) / step) * step, sh = this.sun.shadow.camera; this.sun.target.position.set(qx, 0, qz); this.sun.position.set(qx - 210, 400, qz + 130); this.sun.target.updateMatrixWorld(); if (sh.right !== area) { sh.left = sh.bottom = -area; sh.right = sh.top = area; sh.near = 50; sh.far = 900; sh.updateProjectionMatrix(); }
     this.weather(s, dt, cx);
@@ -419,6 +419,7 @@ export class Scene3D extends Scene {
   }
   // Draws it, and if the device is struggling uses fewer pixels, unless that doesn't help.
   paintFrame() {
+    if (this.fixed) { this.size(); return R.render(this.s3, this.eye); }       // filming: always best quality
     const now = performance.now(), gap = now - watch.t; watch.t = now;
     if (!watch.stop && gap < 250) { watch.sum += gap; if (++watch.n >= 90) {
       const avg = watch.sum / watch.n; watch.n = watch.sum = 0;
@@ -427,7 +428,7 @@ export class Scene3D extends Scene {
     if (detail < 2) this.sun.castShadow = false;
     this.size(); R.render(this.s3, this.eye);
   }
-  size() { const w = innerWidth, h = innerHeight; if (this.sz !== w + 'x' + h + 'x' + ratio) { this.sz = w + 'x' + h + 'x' + ratio; R.setPixelRatio(ratio); R.setSize(w, h); } }
+  size() { const [w, h] = this.fixed || [innerWidth, innerHeight]; if (this.sz !== w + 'x' + h + 'x' + ratio) { this.sz = w + 'x' + h + 'x' + ratio; R.setPixelRatio(ratio); R.setSize(w, h); } }
   arrow(g, x, y, c) { g.beginPath(); g.moveTo(x - 5, y - 1); g.lineTo(x + 5, y - 1); g.lineTo(x, y + 6); g.closePath(); g.lineJoin = 'round'; g.lineWidth = 2.5; g.strokeStyle = '#1a1622'; g.stroke(); g.fillStyle = c; g.fill(); }
   bubble(g, x, y, w, h, tx, tail, c) {
     const path = () => { g.beginPath(); g.roundRect(x, y, w, h, 5); if (tail) { g.moveTo(tx - 2, y + h - .5); g.lineTo(tx + 5, y + h - .5); g.lineTo(tx + 1, y + h + 5); g.closePath(); } };
