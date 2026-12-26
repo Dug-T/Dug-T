@@ -29,11 +29,11 @@ function caption(g, a, b, t, w, y) {
   if (b) text(g, b, x + w / 2, y + 26, GOLD, 1, .5, '#7a1420');
 }
 
-// One match to film. o: teams, pitch, humans, only: '2' for retro or '3' for 3D (else both)
+// One match to film. o: teams, pitch, hour (0 afternoon, 1 evening, 2 night), humans, only: '2' for retro or '3' for 3D (else both)
 function set(o = {}) {
   Math.random = dice(o.seed || 5);
   const teams = o.teams || [0, 3], pitch = o.pitch || 0, kit = kits(TEAMS[teams[0]], TEAMS[teams[1]], PITCHES[pitch].a);
-  const M = new Match({ teams, humans: o.humans || [false, false], nonsense: 2, pitch, half: 999, rand: dice(o.seed || 5) }), S = o.only === '3' ? null : new Scene(PITCHES[pitch], kit), S3 = o.only === '2' ? null : new Scene3D(PITCHES[pitch], kit);
+  const M = new Match({ teams, humans: o.humans || [false, false], nonsense: 2, pitch, half: 999, rand: dice(o.seed || 5) }), S = o.only === '3' ? null : new Scene(PITCHES[pitch], kit, o.hour), S3 = o.only === '2' ? null : new Scene3D(PITCHES[pitch], kit, o.hour);
   M.evT = 999; for (let i = 0; i < 60 * (o.warm || 6) || M.phase !== 'play'; i++) { M.step(1 / 60); if (i > 3000) break; }
   M.events.length = 0; const cam = { x: M.ball.x, y: M.ball.y }; for (const q of [S, S3]) if (q) q.cam = { ...cam }; if (S3) S3.fixed = [VW * K, VH * K];
   return { M, S, S3, all: [S, S3].filter(Boolean), kit, bubbles: [], zoom: 1, quiet: false, look(x, y) { for (const q of this.all) q.cam = { x, y }; } };
@@ -43,6 +43,7 @@ function advance(f, inp, steps = 2) {
   for (const e of f.M.events.splice(0)) {
     if (!f.quiet && !/^(msg|out|card)$/.test(e.type)) sounds.push({ t: T, type: e.type, e });
     if (e.type === 'punch') { const w = e.blocked ? 'BLOCK' : e.big ? ['SKELP!', 'DOOF!', 'THWACK!'][Math.random() * 3 | 0] : 'BIP'; for (const q of f.all) q.burst(e.x, e.y, w, e.big ? '#ff8a5c' : GOLD); }
+    if (e.type === 'goal') for (const q of f.all) q.party(e.t, f.M.ball.y > H / 2 ? 1 : 0);
     if (/^(goal|fight|ko)$/.test(e.type)) for (const q of f.all) q.joy = 9;
   }
 }
@@ -95,7 +96,7 @@ export const info = { bend };
 
 const daft = (type, a, b, o = {}) => ({
   len: o.len || 2.1, start() {
-    const f = this.f = set({ seed: o.seed || 21, teams: o.teams, pitch: o.pitch, warm: 7, only: o.wipe ? '' : '3' }), M = f.M; f.zoom = 1.6;
+    const f = this.f = set({ seed: o.seed || 21, teams: o.teams, pitch: o.pitch, hour: o.hour, warm: 7, only: o.wipe ? '' : '3' }), M = f.M; f.zoom = 1.6;
     M.ball.x = CX; M.ball.y = 330; if (M.owner) { M.owner.x = CX; M.owner.y = 336; } f.look(CX, 340);
     M.startEvent(type); const e = M.ev;
     if (e.beasts) e.beasts.forEach((q, i) => { q.dir = 1; q.x = type === 'sheep' ? 160 + i * 16 : 175; q.y = type === 'sheep' ? 305 + i * 47 % 80 : 340; });
@@ -111,8 +112,12 @@ const daft = (type, a, b, o = {}) => ({
     shoot(f, this.t, { x: q.x + (e && (e.beasts || type === 'piper') ? 14 : 0), y: q.y + 4 }, { cut: k, view: { d: mix(1.08 / 1.6, o.d || .42, low), p: mix(.8, o.p || .36, low), up: mix(6, 12, low), yaw: low * ((o.yaw || .35) - this.t * .16) } }); caption(g, b, a, this.t, VW, 290);
   },
 });
-const where = (i, name) => ({ len: 1.05, start() { this.f = set({ seed: 31 + i, pitch: i, teams: [[2, 7], [13, 8], [6, 10], [4, 11], [5, 12]][i], warm: 8 }); }, step() {
+const where = (i, name) => ({ len: 1.05, start() { this.f = set({ seed: 31 + i, pitch: i, hour: [1, 0, 0, 1, 2][i], teams: [[2, 7], [13, 8], [6, 10], [4, 11], [5, 12]][i], warm: 8 }); }, step() {
   advance(this.f); shoot(this.f, this.t, null, { cut: .5 + Math.sin(this.t * 3 + i) * .06 }); setSmooth(true); tag(g, '3D', 46, 12, RED); setSmooth(false); tag(g, 'RETRO', VW - 50, 12, '#1a1622', GOLD); setSmooth(true); caption(g, 'FIVE DAFT PITCHES', name, 1, VW, 290);
+} });
+
+const hour = (h, name) => ({ len: 1.5, start() { const f = this.f = set({ seed: 52 + h, warm: 8, only: '3', hour: h, teams: [[0, 6], [5, 7], [4, 0]][h] }); f.quiet = true; if (h === 2) f.S3.joy = 9; }, step() {
+  advance(this.f); shoot(this.f, this.t, { x: CX, y: 215 }, { view: { d: .8, p: .13, up: 74, yaw: (h - 1) * .1 - .1 + this.t * .08 } }); caption(g, name, 'SAME DAFT FOOTBALL', this.t + 1, VW, 290);
 } });
 
 const SHOTS = [
@@ -132,8 +137,9 @@ const SHOTS = [
     g.save(); g.translate(VW / 2, 60); g.scale(k, k); text(g, 'NOW IN 3D', 0, -14, this.t * 3 % 2 < 1 ? GOLD : '#ff8a5c', 4, .5, '#40102c'); g.restore();
     if (this.t > .5) caption(g, 'RETRO OR 3D?', 'SWITCH ANY TIME YE LIKE', this.t - .5, VW, 290);
   } },
+  hour(0, 'AFTERNOONS'), hour(1, 'BRAW SUNSETS'), hour(2, 'FLOODLIGHTS'),
   { len: 6.2, start() {
-    const f = this.f = set({ seed: 8, warm: 6, only: '3' }), M = f.M, a = M.teams[1].list[7], b = M.teams[0].list[7];
+    const f = this.f = set({ seed: 8, warm: 6, only: '3', hour: 1 }), M = f.M, a = M.teams[1].list[7], b = M.teams[0].list[7];
     M.phase = 'play'; b.x = 215; b.y = 350; a.x = 245; a.y = 352; a.st = b.st = 'run'; M.ball.x = 212; M.ball.y = 345; M.take(b); f.look(230, 350); this.crowd = M.players.filter(p => p !== a && p !== b);
     M.o.fights = 0; M.slide(a, { x: -1, y: -.05 }); this.a = a; this.b = b;
     say(f, b.id, 'REF! HE\'S KICKED ME!', .6, 1.9); say(f, a.id, "I KICKED THE BALL. YE WERE IN FRONT O' IT.", 2.35, 2.2); say(f, b.id, "THE BALL'S OWER THERE!", 4.4, 1.8);
@@ -144,7 +150,7 @@ const SHOTS = [
     shoot(this.f, this.t, { x: 232, y: 350 }, { view: { d: .36, p: .26, up: 23, yaw: .28 - this.t * .09 } }); caption(g, 'PLAYERS WHO ARGUE', 'IN SCOTS. OUT LOUD.', this.t, VW, 290);
   } },
   { len: 5.6, start() {
-    const f = this.f = set({ seed: 14, humans: [true, false], warm: 6, only: '3' }), M = f.M; M.o.difficulty = 1; M.golden = false; M.fightT = 0; f.zoom = 2;
+    const f = this.f = set({ seed: 14, humans: [true, false], warm: 6, only: '3', hour: 2 }), M = f.M; M.o.difficulty = 1; M.golden = false; M.fightT = 0; f.zoom = 2;
     M.restart('free', 0, 230, 350); M.teams[0].list[6].x = 220; M.teams[0].list[6].y = 350; M.teams[1].list[6].x = 240; M.teams[1].list[6].y = 350; M.startFight(M.teams[0].list[6], M.teams[1].list[6]); M.fight.t = .1; f.look(230, 345); this.n = 0;
     say(f, M.teams[0].list[6].id, 'HAUD MA HAT.', .1, 1.2);
   }, step() {
@@ -157,9 +163,9 @@ const SHOTS = [
     caption(g, 'THE MALKY BUTTON', 'HATS OFF. HAUNS UP. SCRAP.', this.t, VW, 290);
   } },
   daft('sheep', 'UTTER NONSENSE', 'SHEEP ON THE PITCH', { line: 'WHIT EWE LOOKIN AT?' }), daft('coo', 'UTTER NONSENSE', 'A HIGHLAND COO', { wipe: 1, len: 2.8, seed: 23, line: 'WHO SIGNED THE COO?' }),
-  daft('haggis', 'UTTER NONSENSE', 'A WILD HAGGIS', { seed: 24, teams: [5, 6] }), daft('piper', 'UTTER NONSENSE', 'A DANCE-ALONG PIPER', { seed: 25, teams: [7, 11], len: 2.4 }),
+  daft('haggis', 'UTTER NONSENSE', 'A WILD HAGGIS', { seed: 24, teams: [5, 6] }), daft('piper', 'UTTER NONSENSE', 'A DANCE-ALONG PIPER', { seed: 25, teams: [7, 11], len: 2.4, hour: 1 }),
   daft('heids', 'UTTER NONSENSE', 'BIG HEIDS', { wipe: 1, d: .66, p: .52, len: 2.6, seed: 26, line: 'MA HAT DISNAE FIT!' }), daft('gull', 'UTTER NONSENSE', 'A THIEVING SEAGULL', { seed: 27, teams: [4, 12] }),
-  { len: 5.2, start() { const f = this.f = set({ seed: 41, warm: 7, only: '3' }); f.M.score = [0, 1]; f.M.endHalf(); const u = f.M.ufo; u.t = 1; u.x = u.victim.x - 120; f.look(u.victim.x, u.victim.y - 20); f.M.events = [{ type: 'ufo' }]; },
+  { len: 5.2, start() { const f = this.f = set({ seed: 41, warm: 7, only: '3', hour: 2 }); f.M.score = [0, 1]; f.M.endHalf(); const u = f.M.ufo; u.t = 1; u.x = u.victim.x - 120; f.look(u.victim.x, u.victim.y - 20); f.M.events = [{ type: 'ufo' }]; },
     step() { advance(this.f); const v = this.f.M.ufo.victim; shoot(this.f, this.t, { x: v.x, y: v.y }, { view: { d: .72, p: .2, up: 58, yaw: -.3 + this.t * .1 } }); caption(g, 'A UFO AT HALF TIME', 'IT GIVES HIM BACK. SORT OF.', this.t, VW, 290); } },
   ...['PROPER GRASS', 'THE BOG', 'SNOW DAY', 'THE BEACH', 'CAR PARK'].map((n, i) => where(i, n)),
   { len: 4, start() { this.f = { bubbles: [] }; this.kits = TEAMS.map((q, i) => kits(q, TEAMS[(i + 5) % 16], '#3f9a4e')[0].out); }, step() {
@@ -168,7 +174,7 @@ const SHOTS = [
     for (let i = 0; i < n; i++) { const c = i % 4, r = i / 4 | 0, hop = Math.abs(Math.sin(this.t * 7 + i)) * 4, x = 3 + c * 66, y = 27 + r * 63 - hop; if (this.t < 2 || (i + r) % 2) g.drawImage(portrait(this.kits[i], c < 2 ? 1 : 3), x, y, 66, 66); else { g.imageSmoothingEnabled = false; g.drawImage(guy(this.kits[i], i * 3 + 5, 2, 'joy', (this.t * 6 + i | 0) & 1), x + 1, y, 64, 68); } g.imageSmoothingEnabled = true; }
     text(g, '16 DAFT CLUBS', VW / 2, 12, GOLD, 2, .5); caption(g, 'CUP, LEAGUE, 2 PLAYERS', 'PHONE, KEYBOARD, XBOX + PLAYSTATION PADS', this.t, VW, 290);
   } },
-  { len: 4.6, start() { this.f = set({ seed: 61, warm: 9, only: '3' }); this.f.S3.joy = 9; }, step() {
+  { len: 4.6, start() { this.f = set({ seed: 61, warm: 9, only: '3', hour: 1 }); this.f.S3.joy = 9; }, step() {
     advance(this.f); shoot(this.f, this.t, null, { view: { d: .8, p: .34, up: 20, yaw: -.4 + this.t * .12 } }); box(g, 0, 0, VW, VH, 'rgba(16,14,40,.62)'); logo(g, 74, 4, VW, this.t);
     box(g, 0, 170, VW, 26, RED); text(g, 'PLAY IT FREE NOW', VW / 2, 176, INK, 2, .5, '#7a1420');
     text(g, 'RETRO OR 3D. NO DOWNLOAD. NO SIGN-UP.', VW / 2, 206, INK, 1, .5); text(g, 'DUG-T.GITHUB.IO/DUG-T/', VW / 2, 232, GOLD, 1, .5); text(g, 'NAE-SENSE-AT-AW-SOCCER', VW / 2, 243, GOLD, 1, .5);
@@ -189,11 +195,11 @@ export function film(i, from, count, every = 1) {       // every: only draw one 
 
 // ------------------------------------------------------------- still pictures
 function still(type, w, h, o = {}) {
-  const three = !!o.view, [c, q] = three ? canvas(w * K, h * K) : canvas(w, h), f = set({ seed: o.seed || 21, teams: o.teams, pitch: o.pitch, warm: 7, only: three ? '3' : '2' }), M = f.M, S = f.all[0]; let at = { x: CX, y: 340 };
+  const three = !!o.view, [c, q] = three ? canvas(w * K, h * K) : canvas(w, h), f = set({ seed: o.seed || 21, teams: o.teams, pitch: o.pitch, hour: o.hour, warm: 7, only: three ? '3' : '2' }), M = f.M, S = f.all[0]; let at = { x: CX, y: 340 };
   f.quiet = true; M.ball.x = CX; M.ball.y = 335; if (M.owner) { M.owner.x = CX; M.owner.y = 341; }
   let bubbles = [];
   if (o.at) at = o.at;
-  if (type === 'argue') { const a = M.teams[0].list[7], b = M.teams[1].list[7]; for (const p of M.players) if (p !== a && p !== b && Math.hypot(p.x - 230, p.y - 340) < 60) p.y += 90; Object.assign(a, { x: 200, y: 366, fx: 1, fy: 0, st: 'run', vx: 0, vy: 0 }); Object.assign(b, { x: 262, y: 382, fx: -1, fy: 0, st: 'run', vx: 0, vy: 0 }); M.owner = null; bubbles = [{ id: a.id, text: o.a }, { id: b.id, text: o.b }]; at = o.at || { x: 230, y: 342 }; }
+  if (type === 'argue') { const a = M.teams[0].list[7], b = M.teams[1].list[7]; for (const p of M.players) if (p !== a && p !== b && Math.hypot(p.x - 230, p.y - 360) < 130) p.y += 270; Object.assign(a, { x: 200, y: 366, fx: 1, fy: 0, st: 'run', vx: 0, vy: 0 }); Object.assign(b, { x: 262, y: 382, fx: -1, fy: 0, st: 'run', vx: 0, vy: 0 }); M.owner = null; bubbles = [{ id: a.id, text: o.a }, { id: b.id, text: o.b }]; at = o.at || { x: 230, y: 342 }; }
   else if (type === 'fight') { const a = M.teams[0].list[6], b = M.teams[1].list[6]; a.x = 220; b.x = 240; a.y = b.y = 340; M.golden = false; M.fightT = 0; M.startFight(a, b); for (let k = 0; k < 260; k++) { M.fight.t = Math.min(M.fight.t, 1); for (const q of M.fight.f) { q.hp = 70; q.act = null; } M.step(1 / 60); } M.fight.f[0].act = 'hay'; M.fight.f[0].at = .5; M.fight.f[1].act = 'hit'; if (!three) S.burst(M.fight.x, M.fight.y - 6, 'SKELP!', '#ff8a5c'); else for (const p of M.players) if (p !== a && p !== b && p.y > M.fight.y + 14) p.y += 200; at = { x: M.fight.x, y: M.fight.y - 4 }; }
   else if (type === 'ufo') { M.score = [0, 1]; M.endHalf(); while (M.ufo.t < 4.1) M.step(1 / 60); at = { x: M.ufo.victim.x, y: M.ufo.victim.y - (three ? 0 : 44) }; }
   else {
@@ -224,7 +230,7 @@ export function poster() {
   split(g, still('argue', w, h, { ...say, b: '', at: { x: 250, y: 342 }, view: { d: .32, p: .3, up: 17 } }), still('argue', 152, h, { ...say, a: '', at: { x: 254, y: 366 } }), 6, 82, w, h, .47, 152);
   setSmooth(true); tag(g, '3D', 24, 146, RED); setSmooth(false); tag(g, 'RETRO', 228, 146, '#1a1622', GOLD);
   box(g, 4, 170, 262, 13, RED); text(g, 'PLAYERS WHO ARGUE, IN RETRO OR 3D', VW / 2, 173, INK, 1, .5, '#7a1420');
-  [['fight', 'THE MALKY', { seed: 14, view: { d: .3, p: .36, up: 14, yaw: -.2 } }], ['ufo', 'HALF-TIME UFO', { seed: 41, view: { d: .62, p: .2, up: 56 } }], ['coo', 'HIGHLAND COOS', { seed: 23, teams: [5, 6], view: { d: .25, p: .24, up: 12, yaw: .95 } }]].forEach(([t, l, o], k) => {
+  [['fight', 'THE MALKY', { seed: 14, view: { d: .3, p: .36, up: 14, yaw: -.2 } }], ['ufo', 'HALF-TIME UFO', { seed: 41, hour: 2, view: { d: .62, p: .2, up: 56 } }], ['coo', 'HIGHLAND COOS', { seed: 23, teams: [5, 6], hour: 1, view: { d: .25, p: .24, up: 12, yaw: .95 } }]].forEach(([t, l, o], k) => {
     const x = 6 + k * 88; big(g, still(t, 82, 91, o), x, 189, 82, 91); setSmooth(false); box(g, x - 2, 280, 86, 13, RED); text(g, l, x + 41, 283, INK, 1, .5, '#7a1420');
   });
   box(g, 0, 298, VW, 40, GOLD); text(g, 'PLAY FREE: NO DOWNLOAD', VW / 2, 303, '#40102c', 2, .5, null);
