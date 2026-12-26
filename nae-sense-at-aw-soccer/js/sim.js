@@ -68,6 +68,10 @@ export class Match {
     return { x, y: d < 0 ? H * (1 - u) : H * u };
   }
 
+  face(p, x, y, dt) {
+    const a = Math.atan2(p.fy, p.fx), w = Math.atan2(y, x), d = Math.atan2(Math.sin(w - a), Math.cos(w - a)), q = a + clamp(d, -11 * dt, 11 * dt);
+    p.fx = Math.cos(q); p.fy = Math.sin(q);
+  }
   // Nobody stands like a statue: players shuffle about their spot while they wait.
   shuffle(p, q, r) { const t = this.time * 1.5 + this.idleT * 1.5 + p.id * 2.3; q.x += Math.sin(t) * r; q.y += Math.cos(t * .83 + p.id) * r * .8; return q; }
 
@@ -726,7 +730,7 @@ export class Match {
     const human = T.human && p === T.ctrl, inp = human ? inputs[p.t] : null;
     p.dawdle = this.phase === 'play' && this.owner === p && len(p.vx, p.vy) < 25 ? (p.dawdle || 0) + dt : 0;       // standing about with the ball
     if (this.phase === 'dead' || this.phase === 'set' && !(this.sp.ready && p === this.sp.taker)) {
-      if (this.phase === 'set') { tgt = this.setTarget(p); sp *= 1.75; if (p !== this.sp.taker && !p.gk) this.shuffle(p, tgt, 7); }
+      if (this.phase === 'set') { tgt = this.setTarget(p); sp *= 1.75; }
     } else if (this.phase === 'set') { p.vx = p.vy = 0; return; }
     else if (this.phase === 'goal') tgt = this.party(p);
     else if (this.phase === 'play') {
@@ -745,14 +749,18 @@ export class Match {
     }
     if (tgt) {
       const dx = tgt.x - p.x, dy = tgt.y - p.y, d = len(dx, dy);
-      if (d > 2.5) { const k = Math.min(1, d / 10); mx = dx / d * k; my = dy / d * k; }
-    }
+      // Once he's reached his spot he stays put until it has moved well away; otherwise he'd turn back and forth on it.
+      const wait = this.phase === 'set' && p !== this.sp.taker;
+      p.there = wait && d < (p.there ? 14 : 4);
+      if (d > 2.5 && !p.there) { const k = Math.min(1, d / 10); mx = dx / d * k; my = dy / d * k; }
+    } else p.there = false;
     const l = len(mx, my); if (l > 1) { mx /= l; my /= l; }
     if (p.bitten && l > .15) { const a = Math.sin(this.time * 9 + p.id) * .9, q = mx; mx = mx * Math.cos(a) - my * Math.sin(a); my = q * Math.sin(a) + my * Math.cos(a); }       // flapping at midges
-    if (l > .15) { p.fx = mx / Math.min(l, 1); p.fy = my / Math.min(l, 1); const q = len(p.fx, p.fy); p.fx /= q; p.fy /= q; }
-    else if (tgt && this.phase !== 'goal' && !(this.phase === 'set' && p === this.sp.taker)) {
-      const d = dist(p, b) || 1; if (d > 8) { p.fx = (b.x - p.x) / d; p.fy = (b.y - p.y) / d; }
-    }
+    if (tgt) {                                 // face the way he's running, or watch the ball, turning at a sensible speed
+      const d = dist(p, b), taker = this.phase === 'set' && p === this.sp.taker;
+      p.jog = l > (p.jog ? .45 : .75) || taker && l > .15;
+      if (p.jog) this.face(p, mx, my, dt); else if (this.phase !== 'goal' && !taker && d > 8) this.face(p, b.x - p.x, b.y - p.y, dt);
+    } else if (l > .15) { const q = len(mx, my); p.fx = mx / q; p.fy = my / q; }
     const k = Math.min(1, this.pitch.grip * dt);
     p.vx += (mx * sp - p.vx) * k; p.vy += (my * sp - p.vy) * k;
     this.advance(p, dt);
@@ -1147,7 +1155,7 @@ export class Match {
   snapshot() {
     const b = this.ball, e = this.ev;
     return {
-      p: this.players.map(p => p.off || p.gone ? null : { t: p.t, i: p.i, x: p.x, y: p.y, z: p.z, fx: p.fx, fy: p.fy, st: p.st, an: p.anim, mv: len(p.vx, p.vy) > 12, k: p.kickT > 0, sw: p.swing > 0, alien: p.alien, jig: p.jig, pie: p.pie > 0, joy: this.phase === 'goal' && p.t === this.scoredT }),
+      p: this.players.map(p => p.off || p.gone ? null : { t: p.t, i: p.i, x: p.x, y: p.y, z: p.z, fx: p.fx, fy: p.fy, st: p.st, an: p.anim, mv: len(p.vx, p.vy) > 12, k: p.kickT > 0, sw: p.swing > 0, alien: p.alien, jig: p.jig, idle: !!p.there, pie: p.pie > 0, joy: this.phase === 'goal' && p.t === this.scoredT }),
       b: { x: b.x, y: b.y, z: b.z, r: b.roll, big: b.big > 0 },
       ufo: this.ufo ? { x: this.ufo.x, y: this.ufo.y, z: this.ufo.z, beam: this.ufo.beam } : null,
       fight: this.fight ? this.fight.f.map(f => ({ id: f.p.id, act: f.act, at: f.at, hp: f.hp, hx: f.hx, hy: f.hy })) : null,

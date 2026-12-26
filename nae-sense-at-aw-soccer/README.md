@@ -70,6 +70,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **2.0:** players no longer spin round while waiting for a kick-off, free kick, penalty, corner or throw-in: they stand, stretch, wave, bounce and argue. Matches in the afternoon, evening or under floodlights; turf, mud, sand and snow kicked up; a streak behind hard shots; nets that bulge; coloured smoke, camera flashes and flags in the stands; talking faces; and in 3D, a sky, hills and a castle, reflections, and a wave going round the crowd. More than twice as much arguing, with lines for the score, the pitch, the time of day and every kind of kick.
 - **1.9:** a 3D version of the whole game, picked with Version on the title screen. The retro version is unchanged.
 - **1.8:** computer players no longer stand still: they shuffle about, close you down if you dawdle on the ball, and there's a reminder when everyone's waiting for you to take a throw-in or free kick.
 - **1.7:** a new name, Nae Sense At Aw Soccer (it was Unsensible Soccer), and a new address. The old address sends people here.

@@ -8,10 +8,14 @@ const PW = W + MX * 2, PH = H + MY * 2;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 export const ADS = ['HOT PIES', 'BRIDIES 4 U', 'SOGGY CHIPS', 'TARTAN PAINT', 'LEFT-HANDED CUPS', 'NAE BOTHER', 'DAVE\'S SKIPS', 'MORE PIES', 'ELBOW GREASE', 'WALLY WAX'];
 
+const DIRT = {
+  'PROPER GRASS': ['#2f7a3c', '#7ccc70', '#6a4a2c'], 'THE BOG': ['#4a4024', '#8ba09c', '#c4d4d0'], 'SNOW DAY': ['#ffffff', '#d4e2f2', '#b4c8e0'], 'THE BEACH': ['#f0d898', '#c8a45c', '#fff0c8'], 'CAR PARK': ['#9a9ca8', '#4a4c56', '#ffd23e'],
+};
 export class Scene {
   // Draws everyone running in every direction before kick-off, so it needn't be done in the middle of play.
   warm(players) { for (const p of players) for (let d = 0; d < 8; d++) for (let f = 0; f < 4; f++) guy(this.kit[p.t][p.i ? 'out' : 'gk'], p.id * 5 + p.i, d, 'run', f); }
-  constructor(pitch, kit) {
+  constructor(pitch, kit, hour = 0) {        // hour: 0 afternoon, 1 evening, 2 night
+    this.hour = hour; this.bits = []; this.smoke = []; this.trail = []; this.net = { a: 0, v: 0, x: CX, z: 8, end: 0 };
     this.pitch = pitch; this.kit = kit; this.cam = { x: CX, y: H / 2 }; this.t = 0; this.joy = 0;
     this.shake = 0; this.fx = []; this.paint();
   }
@@ -78,6 +82,41 @@ export class Scene {
     return c;
   }
 
+  // Everything kicked up during play: turf, mud, sand, snow, the streak behind a hard shot, nets shaking, smoke in the stands.
+  effects(s, dt) {
+    if (!(dt > 0)) return;
+    const R = Math.random, dirt = DIRT[this.pitch.name], b = s.b, was = this.was, N = this.net;
+    const puff = (x, y, n, v, up, z = 0) => { for (let i = 0; i < n && this.bits.length < 150; i++) { const a = R() * 6.283, q = v * (.3 + R()); this.bits.push({ x, y, z: z + R(), vx: Math.cos(a) * q, vy: Math.sin(a) * q, vz: up * (.4 + R()), col: dirt[R() * dirt.length | 0], t: .35 + R() * .5 }); } };
+    if (was) {
+      s.p.forEach((p, i) => {
+        const o = was.p[i]; if (!p || !o) return;
+        const step = Math.floor(p.an / 14) !== Math.floor(o.an / 14), d = Math.hypot(p.x - o.x, p.y - o.y);
+        if (p.st === 'slide' && d > .3 && d < 20) puff(p.x, p.y, R() < .7 ? 2 : 1, 34, 60);
+        else if (p.mv && step && p.z < 1) { if (this.pitch.name !== 'PROPER GRASS') puff(p.x, p.y, this.pitch.rain ? 3 : 2, 16, this.pitch.rain ? 45 : 26); else if (R() < .16) puff(p.x, p.y, 1, 14, 34); }
+        if (p.k && !o.k) puff(p.x + p.fx * 5, p.y + p.fy * 5, 5, 30, 55);
+        if (p.st === 'down' && o.st !== 'down') puff(p.x, p.y, 8, 32, 50);
+      });
+      const dx = b.x - was.b.x, dy = b.y - was.b.y, d = Math.hypot(dx, dy), v = d / dt;
+      if (this.fall && b.z > was.b.z && d < 40) puff(b.x, b.y, 4, 22, 34);
+      this.fall = b.z < was.b.z - .25;
+      if (d < 40 && v > 185) this.trail.push({ x: b.x, y: b.y, z: b.z, t: .24 });
+      const end = b.y < H / 2 ? 0 : 1, deep = end ? b.y - H : -b.y, old = end ? was.b.y - H : -was.b.y;       // into the net
+      if (deep > 9 && old <= 9 && d < 40 && Math.abs(b.x - CX) < GOAL_HALF + 3) Object.assign(N, { v: Math.min(150, 50 + v * .4), x: b.x, z: b.z, end });
+    }
+    this.was = { b: { ...b }, p: s.p };
+    N.v += (-N.a * 260 - N.v * 5) * dt; N.a += N.v * dt;
+    for (const q of this.bits) { q.t -= dt; q.vz -= 210 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; if (q.z < 0) { q.z = 0; q.vx *= .8; q.vy *= .8; } }
+    for (const q of this.trail) q.t -= dt;
+    if (this.flare) {                        // coloured smoke behind the goal after a goal
+      const F = this.flare; F.t -= dt; F.n += dt * 16;
+      while (F.n > 1) { F.n--; const i = R() * 4 | 0; this.smoke.push({ x: CX + (i - 1.5) * 95 + R() * 8, y: F.end ? H + 58 : -58, z: 22, vx: 6 + R() * 10, vz: 20 + R() * 16, col: F.cols[i & 1], t: 3, r: .5 + R() * .5 }); }
+      if (F.t <= 0) this.flare = null;
+    }
+    for (const q of this.smoke) { q.t -= dt; q.x += q.vx * dt; q.z += q.vz * dt; }
+    for (const k of ['bits', 'trail', 'smoke']) if (this[k].length) this[k] = this[k].filter(q => q.t > 0);
+  }
+  party(t, end) { const K = this.kit[t].out; this.flare = { t: 2.6, n: 0, end, cols: [K.shirt, K.trim] }; }
+
   // comic-book bursts
   burst(x, y, word, col) { this.fx.push({ x, y, word, col, t: 0 }); if (this.fx.length > 4) this.fx.shift(); }
 
@@ -93,12 +132,13 @@ export class Scene {
   }
 
   goalFrame(g, y, sx, sy, far) {
+    const N = this.net, amp = N.end === (far ? 0 : 1) ? N.a : 0, pull = x => amp ? Math.round(amp * .8 * Math.exp(-(((x - sx(N.x)) / 22) ** 2))) : 0;
     // posts and bar stand up off the ground; the net hangs behind
     const x0 = sx(CX - GOAL_HALF), x1 = sx(CX + GOAL_HALF), gy = sy(y), back = sy(y + (far ? -19 : 19)), h = Math.round(BAR * .8);
     g.fillStyle = 'rgba(255,255,255,.42)';
     const t = Math.min(gy, back) - h, bot = Math.max(gy, back);
-    for (let x = x0; x <= x1; x += 4) g.fillRect(x, t, 1, bot - t);
-    for (let q = t; q <= bot; q += 4) g.fillRect(x0, q, x1 - x0, 1);
+    for (let x = x0; x <= x1; x += 4) { const k = pull(x); if (far) g.fillRect(x, t - k, 1, bot - t + k); else g.fillRect(x, t, 1, bot - t + k); }
+    for (let q = t; q <= bot; q += 4) { if (!amp) g.fillRect(x0, q, x1 - x0, 1); else for (let x = x0; x < x1; x += 4) g.fillRect(x, q + (far ? -1 : 1) * pull(x), Math.min(4, x1 - x), 1); }
     g.fillStyle = '#1a1622'; g.fillRect(x0 - 3, gy - h - 1, x1 - x0 + 6, 4); g.fillRect(x0 - 3, gy - h, 4, h + 2); g.fillRect(x1 - 1, gy - h, 4, h + 2);
     g.fillStyle = '#fff'; g.fillRect(x0 - 2, gy - h, x1 - x0 + 4, 2); g.fillRect(x0 - 2, gy - h, 2, h + 1); g.fillRect(x1, gy - h, 2, h + 1);
   }
@@ -111,7 +151,10 @@ export class Scene {
     g.fillStyle = '#302e40'; g.fillRect(0, 0, vw, vh);
     g.drawImage(this.base, -MX - cx, -MY - cy);
     g.drawImage(this.stands[this.joy > 0 ? (this.t * 7 & 1) : (this.t * .8 & 1) && 0], -MX - cx, -MY - cy);
-    const shadow = (x, y, w) => { g.fillStyle = 'rgba(10,14,30,.32)'; g.fillRect(sx(x) - w / 2, sy(y) - 1, w, 3); g.fillRect(sx(x) - w / 2 + 1, sy(y) - 2, w - 2, 5); };
+    this.effects(s, dt); this.stadium(g, vw, vh, sx, sy);
+    const shadow = (x, y, w) => { if (this.hour === 1) { g.fillStyle = 'rgba(40,14,40,.24)'; g.fillRect(sx(x), sy(y) - 1, w * 2, 3); g.fillRect(sx(x) + w, sy(y) - 2, w * 1.6, 3); } else if (this.hour === 2) { g.fillStyle = 'rgba(8,10,30,.2)'; for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(sx(x) + i * w * .6 - w / 2, sy(y) + j * 3 - 1, w, 2); } g.fillStyle = 'rgba(10,14,30,.32)'; g.fillRect(sx(x) - w / 2, sy(y) - 1, w, 3); g.fillRect(sx(x) - w / 2 + 1, sy(y) - 2, w - 2, 5); };
+    for (const q of this.trail) { g.fillStyle = `rgba(255,255,255,${(q.t * 2.6).toFixed(2)})`; const w = q.t > .12 ? 3 : 2; g.fillRect(sx(q.x) - 1, sy(q.y) - 3 - Math.round(q.z * .8), w, w); }
+    const talk = new Set((o.bubbles || []).filter(l => l.t < l.min).map(l => l.id));
     for (const n of s.pies || []) g.drawImage(A.pie, sx(n.x) - 6, sy(n.y) - 7);
     for (const n of s.bananas) g.drawImage(A.banana, sx(n.x) - 3, sy(n.y) - 5);
 
@@ -133,11 +176,14 @@ export class Scene {
         else if (p.jig) { pose = 'joy'; fr = this.t * 6 + id & 1; }
         else if (p.joy) { pose = 'joy'; fr = this.t * 6 & 1; }
         else if (p.k) { pose = 'kick'; fr = 0; }
-        const hop = p.joy || p.jig ? Math.abs(Math.sin(this.t * 9 + p.i)) * 4 : 0;
+        const act = p.idle && !talk.has(id) ? ((this.t / 2.2 | 0) + id * 7) % 11 : -1; if (act === 3 && p.i) { pose = 'joy'; fr = this.t * 4 & 1; }       // waiting about: waves, bounces, breathes
+        const hop = p.joy || p.jig ? Math.abs(Math.sin(this.t * 9 + p.i)) * 4 : act === 5 || act === 8 ? Math.abs(Math.sin(this.t * 8)) * 2 : 0;
         if (me) kit = bare(kit);
         const pic = guy(kit, p.alien ? ALIEN : id * 5 + p.i, dir, pose, fr), X = sx(p.x) - OX, Y = sy(p.y) - OY - Math.round(p.z * (s.ufo ? .8 : 1) + hop);
         if (s.e && s.e.type === 'heids' && !/slide|dive|down/.test(pose)) { g.drawImage(pic, 0, 15, 32, 19, X, Y + 15, 32, 19); g.drawImage(pic, 0, 0, 32, 15, X - 16, Y - 13, 64, 30); }
+        else if (p.idle && pose === 'run' && !hop && Math.sin(this.t * 3 + id) > .3) { g.drawImage(pic, 0, 21, 32, 13, X, Y + 21, 32, 13); g.drawImage(pic, 0, 0, 32, 21, X, Y + 1, 32, 21); }
         else g.drawImage(pic, X, Y);
+        if (talk.has(id) && dir < 5 && !/slide|dive|down/.test(pose) && !(s.e && s.e.type === 'heids')) { const w = Math.sin(this.t * 19) > 0 ? 2 : 1; g.fillStyle = '#5a1c24'; g.fillRect(X + OX - 1 + Math.round(p.fx * 2), Y + OY - 16, 2, w); }
         if (p.pie && (this.t * 10 + id & 1)) { g.fillStyle = '#ffd23e'; g.fillRect(X + 6 + (this.t * 40 + id * 5) % 20, Y + 16 + (this.t * 30) % 12, 2, 2); }
       }]);
     });
@@ -182,11 +228,35 @@ export class Scene {
       g.drawImage(ufo(), x - 33, y - 24);
       for (let i = 0; i < 5; i++) { g.fillStyle = (this.t * 8 + i | 0) % 3 ? '#ffd23e' : '#ffffff'; g.fillRect(x - 23 + i * 11, y - 1, 3, 2); }
     }
+    for (const q of this.bits) { g.fillStyle = q.col; g.fillRect(sx(q.x), sy(q.y) - Math.round(q.z * .8), q.t > .3 ? 2 : 1, q.t > .3 ? 2 : 1); }
+    for (const q of this.smoke) { const r = Math.round((3.4 - q.t) * 5 * q.r) + 3, x = sx(q.x), y = sy(q.y) - Math.round(q.z * .8); g.globalAlpha = Math.min(.42, q.t * .25); g.fillStyle = q.col; g.fillRect(x - r, y - (r >> 1), r * 2, r); g.fillRect(x - (r >> 1), y - r, r, r * 2); g.globalAlpha = 1; }
+    this.light(g, vw, vh);
     this.over(g, s, vw, vh, dt, o, (x, y, z, lift) => [sx(x), sy(y) - lift - Math.round(z)], (x, y) => [sx(x), sy(y)]);
     // weather
     if (this.pitch.rain) { g.fillStyle = 'rgba(200,220,255,.4)'; for (let i = 0; i < 70; i++) g.fillRect((i * 97 + this.t * 60 | 0) % vw, (i * 53 + this.t * 420 | 0) % vh, 1, 6); }
     if (this.pitch.snow) { g.fillStyle = '#ffffff'; for (let i = 0; i < 60; i++) g.fillRect(Math.round((i * 97 + Math.sin(this.t + i) * 12 + 20) % vw), (i * 53 + this.t * 45 | 0) % vh, 2, 2); }
     if (s.wind) { g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 26; i++) { const q = (i * 131 + this.t * 380 | 0) % (vw + 60) - 30; g.fillRect(s.wind > 0 ? q : vw - q, (i * 47) % vh, 18, 1); } }
+  }
+
+  // Cameras flashing in the crowd, and cloud shadows drifting over on a bright afternoon.
+  stadium(g, vw, vh, sx, sy) {
+    if (this.joy > 0 || this.hour === 2) for (let i = 0; i < (this.joy > 0 ? 9 : 3); i++) {
+      const k = Math.floor(this.t * 9 + i * .37), q = (n) => { const v = Math.sin(k * 12.9 + i * 78.2 + n * 37.7) * 43758.5; return v - Math.floor(v); };
+      const side = q(1) * 4 | 0, x = sx(side < 2 ? q(2) * (W + 160) - 80 : side < 3 ? -56 - q(3) * 30 : W + 56 + q(3) * 30), y = sy(side < 2 ? (side ? H + 58 + q(3) * 26 : -52 - q(3) * 32) : q(2) * H);
+      g.fillStyle = '#fff'; g.fillRect(x - 2, y, 5, 1); g.fillRect(x, y - 2, 1, 5); g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(x - 1, y - 1, 3, 3);
+    }
+    if (this.hour || this.pitch.rain || this.pitch.snow) return;
+    if (!this.cloud) { const c = this.cloud = mk(220, 130), q = c.getContext('2d'); q.fillStyle = '#0a1430'; for (const [x, y, r] of [[60, 70, 44], [105, 52, 48], [155, 74, 42], [100, 88, 38]]) for (let j = -r; j < r; j += 4) { const w = Math.round(Math.sqrt(r * r - j * j) / 4) * 4; q.fillRect(x - w, y + j, w * 2, 4); } }
+    g.globalAlpha = .1; for (let i = 0; i < 3; i++) { const span = W + 700, x = (this.t * 11 + i * span / 3) % span - 350; g.drawImage(this.cloud, sx(x), sy(90 + i * 230)); } g.globalAlpha = 1;
+  }
+  light(g, vw, vh) {                         // evening sun or floodlights
+    if (!this.hour) return;
+    const key = this.hour + ',' + vw + ',' + vh; if (this.lit !== key) {
+      this.lit = key; const q = this.hour === 1 ? g.createLinearGradient(0, 0, vw, vh) : g.createRadialGradient(vw / 2, vh / 2, 20, vw / 2, vh / 2, Math.hypot(vw, vh) * .56);
+      for (const [k, c] of this.hour === 1 ? [[0, '#ffe2b0'], [.55, '#ffc49a'], [1, '#d99ac0']] : [[0, '#e6eaff'], [.55, '#a4aee4'], [1, '#5c64a8']]) q.addColorStop(k, c);
+      this.glow = q;
+    }
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = this.glow; g.fillRect(0, 0, vw, vh); g.globalCompositeOperation = 'source-over';
   }
 
   // Sea mist: thick, with a clearer patch near the ball.

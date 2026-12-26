@@ -7,7 +7,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '1.9';
+const VERSION = '2.0';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -65,10 +65,10 @@ async function setLook() {
     catch (e) { console.error(e); S.look = 0; save(); toast = { text: 'COULDN\'T START THE 3D VERSION', t: 4 }; }
   }
   const want = !!S.look && !!three; if (want === modern) return;
-  try { modern = want; setSmooth(want); if (three) three.show(want); resize(); const o = scene; scene = newScene(o.pitch, o.kit); scene.cam = o.cam; scene.joy = o.joy; if (screen === game) scene.warm(M.players); }
+  try { modern = want; setSmooth(want); if (three) three.show(want); resize(); const o = scene; scene = newScene(o.pitch, o.kit, o.hour); scene.cam = o.cam; scene.joy = o.joy; if (screen === game) scene.warm(M.players); }
   catch (e) { console.error(e); if (!want) throw e; S.look = 0; save(); three.show(false); three = null; toast = { text: 'COULDN\'T START THE 3D VERSION', t: 4 }; return setLook(); }
 }
-const newScene = (pitch, kit) => modern ? new three.Scene3D(pitch, kit) : new Scene(pitch, kit);
+const newScene = (pitch, kit, hour) => modern ? new three.Scene3D(pitch, kit, hour) : new Scene(pitch, kit, hour);
 const teamNames = TEAMS.map(t => t.name);
 const notSame = key => d => { if (S.a === S.b) S[key] = (S[key] + d + TEAMS.length) % TEAMS.length; };
 const common = () => [pick('PITCH', PITCHES.map(p => p.name), 'pitch'), pick('HALF LENGTH', LENGTHS.map(l => l + ' SECS'), 'len'), pick('OPPONENTS', LEVELS, 'level'), pick('NONSENSE', DAFT, 'daft'), pick('FIGHTS', FIGHTS, 'fights'), pick('FORMATION', FORMS, 'form')];
@@ -187,11 +187,12 @@ const compScreen = kind => {
 
 // ------------------------------------------------------------- the match
 let tape = [], acc = 0;
+const pickOne = a => a[Math.random() * a.length | 0];
 function build(o) {
   const p = o.pitch ?? S.pitch, kit = kits(TEAMS[o.teams[0]], TEAMS[o.teams[1]], PITCHES[p].a);
   const forms = o.humans.map((h, i) => h ? FORMS[S.form] : FORMS[(o.teams[i] * 3) % 4]);
   M = new Match({ teams: o.teams, humans: o.humans, half: LENGTHS[S.len], difficulty: S.level, nonsense: S.daft, fights: S.fights, pitch: p, golden: o.golden, formations: forms });
-  scene = newScene(PITCHES[p], kit); tape = [];
+  scene = newScene(PITCHES[p], kit, PITCHES[p].rain ? pickOne([0, 0, 2]) : pickOne([0, 0, 1, 1, 2, 2])); tape = [];       // afternoon, evening or under the lights
 }
 function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
 const game = { game: true };
@@ -218,6 +219,11 @@ function heckle(e) {
   else if (e.type === 'msg' && e.ev) { const near = M.players.filter(p => !p.off && !p.gk).sort((a, b) => Math.hypot(a.x - M.ball.x, a.y - M.ball.y) - Math.hypot(b.x - M.ball.x, b.y - M.ball.y)); B.argue(e.ev, near[1].id, near[2].id, true); }
   else if (/^(munch|moo|squeak)$/.test(e.type) && e.p != null) B.argue(e.type, e.p);
 }
+// While everyone's waiting for a kick
+function natter() {
+  const s = M.sp, t = s.taker, o = M.teams[1 - s.team].list.filter(p => !p.off), k = o[0], near = o.slice(1).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+  if (s.type === 'penalty') G.banter.argue('penalty', k.id, t.id); else if (s.type !== 'throw' && near && Math.random() < .65) G.banter.argue(s.type, t.id, near.id);
+}
 const POW = ['POW!', 'BIFF!', 'DOOF!', 'SKELP!', 'THWACK!'];
 function handle(e) {
   snd.sfx(e.type, e);
@@ -232,7 +238,7 @@ function handle(e) {
   else if (e.type === 'save' && e.big) say('WHAT A SAVE!', 1.1);
   else if (e.type === 'card') say((e.card === 'red' ? 'RED CARD: ' : 'YELLOW CARD: ') + e.who, 2.4);
   else if (e.type === 'out') say({ throw: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK' }[e.what], 1);
-  else if (e.type === 'goal') { scene.joy = 4; scene.shake = .3; G.msg = null; G.goal = { ...e, t: 0 }; }
+  else if (e.type === 'goal') { scene.party(e.t, M.ball.y > H / 2 ? 1 : 0); scene.joy = 4; scene.shake = .3; G.msg = null; G.goal = { ...e, t: 0 }; }
 }
 
 function tickGame(dt) {
@@ -272,14 +278,18 @@ function tickGame(dt) {
     if (tape.length > 270) tape.shift();
     for (const e of M.events.splice(0)) handle(e);
     if (G.goal && M.phase === 'goal' && M.deadT < 1.4 && !G.shown) { G.shown = true; G.banter.clear(); G.replay = { tape: tape.slice(0, 200), f: 0 }; acc = 0; break; }
+    if (M.phase === 'set' && was !== 'set') natter();
     if (was === 'goal' && M.phase !== 'goal') { G.goal = null; G.shown = false; }
   }
   if (G.goal) G.goal.t += dt;
   G.banter.update(dt);
   if (G.banter.idle <= 0 && M.phase === 'play') {        // a bit of chat when it goes quiet
     const a = M.players.filter(p => !p.off && !p.gk).sort((p, q) => Math.hypot(p.x - M.ball.x, p.y - M.ball.y) - Math.hypot(q.x - M.ball.x, q.y - M.ball.y)), b = a.slice(1).find(p => p.t === a[0].t);
-    if (b) G.banter.argue('chat', b.id, a[0].id); G.banter.idle = 4;
+    const down = a[0] && M.score[1 - a[0].t] - M.score[a[0].t], q = Math.random();
+    if (b) G.banter.argue(q < .3 ? 'pitch' + PITCHES.indexOf(scene.pitch) : q < .42 && scene.hour ? 'hour' + scene.hour : q < .7 && down > 1 ? 'losing' : q < .6 && down < -1 ? 'winning' : 'chat', b.id, a[0].id); G.banter.idle = 4;
   }
+  if (M.phase === 'set' && M.sp.wait > 2.2 && !G.moaned) { G.moaned = true; const m = M.teams[M.sp.team].list.filter(p => !p.off && !p.gk && p !== M.sp.taker); if (m[0]) G.banter.argue('wait', pickOne(m).id, M.sp.taker.id); }
+  if (M.phase !== 'set') G.moaned = false;
   if (G.msgT > 0 && (G.msgT -= dt) <= 0) G.msg = null;
   const danger = Math.max(0, 1 - Math.min(M.ball.y, H - M.ball.y) / 200);
   if (M.phase !== 'goal' && M.phase !== 'fight') snd.crowdLevel(.05 + danger * .12);
