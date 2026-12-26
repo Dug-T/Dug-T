@@ -1,9 +1,9 @@
-// Keyboard, gamepads and touch, boiled down to a direction and three buttons (pass, shoot, tackle) per player.
+// Keyboard, gamepads and touch, boiled down to a direction and four buttons (pass, shoot, tackle, malky) per player.
 const keys = new Set();
-const P1 = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], pass: ['KeyJ'], shoot: ['KeyK'], tackle: ['KeyL'] };
-const P2 = { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], pass: ['KeyF'], shoot: ['KeyG'], tackle: ['KeyH'] };
+const P1 = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], pass: ['KeyJ'], shoot: ['KeyK'], tackle: ['KeyL'], malky: ['KeyI'] };
+const P2 = { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], pass: ['KeyF'], shoot: ['KeyG'], tackle: ['KeyH'], malky: ['KeyT'] };
 // extra keys when there's only one player
-const SOLO = { up: [], down: [], left: [], right: [], pass: ['KeyZ', 'Enter'], shoot: ['KeyX', 'Space'], tackle: ['KeyC', 'ShiftLeft', 'ShiftRight'] };
+const SOLO = { up: [], down: [], left: [], right: [], pass: ['KeyZ', 'Enter'], shoot: ['KeyX', 'Space'], tackle: ['KeyC', 'ShiftLeft', 'ShiftRight'], malky: ['KeyV'] };
 export const touch = { on: false, stick: null, fingers: new Map(), buttons: [], dx: 0, dy: 0, playing: false };
 export const ui = { press: new Set(), taps: [] };       // one-off presses for menus
 
@@ -54,7 +54,7 @@ export function start(canvas, toView, wake) {
 // Console and TV browsers can leave e.code empty, so fall back to the older numbers.
 const OLD = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 13: 'Enter', 27: 'Escape', 32: 'Space' };
 // Edge on Xbox can send controller buttons as key presses instead.
-const PADKEY = { 195: 'Enter', 196: 'KeyK', 197: 'KeyL', 199: 'KeyL', 202: 'KeyK', 203: 'ArrowUp', 204: 'ArrowDown', 205: 'ArrowLeft', 206: 'ArrowRight', 207: 'KeyP', 211: 'ArrowUp', 212: 'ArrowDown', 213: 'ArrowRight', 214: 'ArrowLeft' };
+const PADKEY = { 195: 'Enter', 196: 'KeyK', 197: 'KeyL', 198: 'KeyI', 199: 'KeyL', 200: 'KeyI', 202: 'KeyK', 203: 'ArrowUp', 204: 'ArrowDown', 205: 'ArrowLeft', 206: 'ArrowRight', 207: 'KeyP', 211: 'ArrowUp', 212: 'ArrowDown', 213: 'ArrowRight', 214: 'ArrowLeft' };
 const code = e => PADKEY[e.keyCode] || e.code || OLD[e.keyCode] || '';
 
 // ------------------------------------------------------------- controllers
@@ -64,8 +64,8 @@ export const padNews = [];             // 'joined' / 'left' messages for the gam
 const kindOf = id => /054c|sony|playstation|dualsense|dualshock|^wireless controller/i.test(id) ? 'ps' : 'xbox';
 // what to call the buttons, going by whatever was used last
 export function labels() {
-  if (device === 'pad') return padKind === 'ps' ? { pass: '\u00d7', shoot: '\u25cb', tackle: '\u25a1', move: 'STICK OR D-PAD', pad: true } : { pass: 'A', shoot: 'B', tackle: 'X', move: 'STICK OR D-PAD', pad: true };
-  return { pass: 'J', shoot: 'K', tackle: 'L', move: 'ARROWS OR WASD' };
+  if (device === 'pad') return padKind === 'ps' ? { pass: '\u00d7', shoot: '\u25cb', tackle: '\u25a1', malky: '\u25b3', move: 'STICK OR D-PAD', pad: true } : { pass: 'A', shoot: 'B', tackle: 'X', malky: 'Y', move: 'STICK OR D-PAD', pad: true };
+  return { pass: 'J', shoot: 'K', tackle: 'L', malky: 'I', move: 'ARROWS OR WASD' };
 }
 const joined = new Map();
 function watchPads(t) {
@@ -98,10 +98,10 @@ function pads() {
   try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected !== false && p.buttons.length > 3) : []; } catch { return []; }
 }
 // Some browsers hand over PlayStation pads in their raw button order.
-const STD = { a: 0, b: 1, x: 2, r1: 5, r2: 7, start: 9 };
-const RAW_PS = /Linux/.test(navigator.userAgent) ? { a: 0, b: 1, x: 3, r1: 5, r2: 7, start: 9 } : { a: 1, b: 2, x: 0, r1: 5, r2: 7, start: 9 };
+const STD = { a: 0, b: 1, x: 2, y: 3, l1: 4, r1: 5, r2: 7, start: 9 };
+const RAW_PS = /Linux/.test(navigator.userAgent) ? { a: 0, b: 1, x: 3, y: 2, l1: 4, r1: 5, r2: 7, start: 9 } : { a: 1, b: 2, x: 0, y: 3, l1: 4, r1: 5, r2: 7, start: 9 };
 // Raw Xbox pads come in two flavours: over a cable, and over Bluetooth (which has gaps in the numbering).
-const RAW_XBOX = { a: 0, b: 1, x: 2, r1: 5, r2: -1, start: 7 }, RAW_XBOX_BT = { a: 0, b: 1, x: 3, r1: 7, r2: 9, start: 11 };
+const RAW_XBOX = { a: 0, b: 1, x: 2, y: 3, l1: 4, r1: 5, r2: -1, start: 7 }, RAW_XBOX_BT = { a: 0, b: 1, x: 3, y: 4, l1: 6, r1: 7, r2: 9, start: 11 };
 function padRead(p) {
   const raw = p.mapping !== 'standard';
   const m = !raw ? STD : kindOf(p.id) === 'ps' ? RAW_PS : p.buttons.length >= 15 ? RAW_XBOX_BT : p.buttons.length <= 11 ? RAW_XBOX : STD;
@@ -113,7 +113,7 @@ function padRead(p) {
     // d-pad squashed into one axis: eight steps clockwise from up. A resting 0 before first use is ignored.
     held['hat' + p.index] = true; const a = Math.round((p.axes[9] + 1) * 3.5) * Math.PI / 4; x = Math.round(Math.sin(a)); y = -Math.round(Math.cos(a));
   } else if (p.axes.length === 8 && (p.axes[6] || p.axes[7])) { x = Math.sign(p.axes[6]); y = Math.sign(p.axes[7]); }
-  return { x, y, pass: b(m.a), shoot: b(m.b) || b(m.r2), tackle: b(m.x) || b(m.r1), back: b(m.b), start: b(m.start) };
+  return { x, y, pass: b(m.a), shoot: b(m.b) || b(m.r2), tackle: b(m.x) || b(m.r1), malky: b(m.y) || b(m.l1), back: b(m.b), start: b(m.start) };
 }
 // Controllers work the menus too; holding a direction repeats.
 export function pollPads(now) {
@@ -121,8 +121,8 @@ export function pollPads(now) {
   for (const p of pads()) {
     const r = padRead(p), h = held[p.index] || (held[p.index] = {});
     const s = { up: r.y < -.5, down: r.y > .5, left: r.x < -.5, right: r.x > .5, ok: r.pass, padback: r.back, pause: r.start };
-    if (r.x || r.y || r.pass || r.shoot || r.tackle || r.start) {
-      if (r.pass || r.shoot || r.tackle || r.start) { if (!h.woke) { h.woke = true; onPad(); } lastPad = p.index; h.used = true; } else h.woke = false;
+    if (r.x || r.y || r.pass || r.shoot || r.tackle || r.malky || r.start) {
+      if (r.pass || r.shoot || r.tackle || r.malky || r.start) { if (!h.woke) { h.woke = true; onPad(); } lastPad = p.index; h.used = true; } else h.woke = false;
       device = 'pad'; padKind = kindOf(p.id); touch.on = false;
     } else h.woke = false;
     for (const k in s) {
@@ -132,8 +132,8 @@ export function pollPads(now) {
     }
   }
 }
-function kb(m) { return { x: (any(m.right) ? 1 : 0) - (any(m.left) ? 1 : 0), y: (any(m.down) ? 1 : 0) - (any(m.up) ? 1 : 0), pass: any(m.pass), shoot: any(m.shoot), tackle: any(m.tackle) }; }
-const mix = (...a) => { const o = { x: 0, y: 0, pass: false, shoot: false, tackle: false }; for (const i of a) if (i) { if (i.x || i.y) { o.x = i.x; o.y = i.y; } for (const b of ['pass', 'shoot', 'tackle']) o[b] = o[b] || i[b]; } return o; };
+function kb(m) { return { x: (any(m.right) ? 1 : 0) - (any(m.left) ? 1 : 0), y: (any(m.down) ? 1 : 0) - (any(m.up) ? 1 : 0), pass: any(m.pass), shoot: any(m.shoot), tackle: any(m.tackle), malky: any(m.malky) }; }
+const mix = (...a) => { const o = { x: 0, y: 0, pass: false, shoot: false, tackle: false, malky: false }; for (const i of a) if (i) { if (i.x || i.y) { o.x = i.x; o.y = i.y; } for (const b of ['pass', 'shoot', 'tackle', 'malky']) o[b] = o[b] || i[b]; } return o; };
 
 // One player: any keys, any pad, or touch. Two players: arrows or pad 1, and WASD or pad 2.
 export function read(two) {
@@ -142,7 +142,7 @@ export function read(two) {
   if (two && first !== null) list = [...list.filter(p => p.index === first), ...list.filter(p => p.index !== first)];
   const g = list.map(padRead);
   const l = Math.hypot(touch.dx, touch.dy), go = l > .25;       // any push is a full-speed run
-  const t = touch.on ? { x: go ? touch.dx / l : 0, y: go ? touch.dy / l : 0, pass: pressing('pass'), shoot: pressing('shoot'), tackle: pressing('tackle') } : null;
+  const t = touch.on ? { x: go ? touch.dx / l : 0, y: go ? touch.dy / l : 0, pass: pressing('pass'), shoot: pressing('shoot'), tackle: pressing('tackle'), malky: pressing('malky') } : null;
   if (!two) return [mix(kb(P1), kb(P2), kb(SOLO), ...g, t)];
   if (g.length === 1) return first !== null ? [g[0], mix(kb(P1), kb(P2), t)] : [mix(kb(P1), kb(P2), t), g[0]];
   return g.length < 1 ? [mix(kb(P1), t), kb(P2)] : [mix(kb(P1), g[0], t), mix(kb(P2), g[1])];

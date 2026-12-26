@@ -6,17 +6,18 @@ Open `unsensible-soccer/index.html` from any web server (GitHub Pages works). No
 
 ## Controls
 
-| | Move | Pass | Shoot | Tackle |
-|---|---|---|---|---|
-| Keyboard | Arrows or WASD | J, Z or Enter | K, X or Space | L, C or Shift |
-| Two players: P1 | Arrows | J | K | L |
-| Two players: P2 | WASD | F | G | H |
-| Xbox controller | Stick or d-pad | A | B or RT | X or RB |
-| PlayStation controller | Stick or d-pad | Cross | Circle or R2 | Square or R1 |
-| Phone or tablet | Left thumb | Blue button | Red button | Yellow button |
+| | Move | Pass | Shoot | Tackle | Malky |
+|---|---|---|---|---|---|
+| Keyboard | Arrows or WASD | J, Z or Enter | K, X or Space | L, C or Shift | I or V |
+| Two players: P1 | Arrows | J | K | L | I |
+| Two players: P2 | WASD | F | G | H | T |
+| Xbox controller | Stick or d-pad | A | B or RT | X or RB | Y or LB |
+| PlayStation controller | Stick or d-pad | Cross | Circle or R2 | Square or R1 | Triangle or L1 |
+| Phone or tablet | Left thumb | Blue button | Red button | Yellow button | Purple button |
 
 - **Pass** goes straight away to the team-mate you're facing. Without the ball it changes player.
 - **Shoot** charges while held: longer is harder.
+- **Malky** skelps the nearest opponent. Hats come off and it's a scrap, but the other side get a free kick.
 - **Tackle** slides in.
 - **Pass or Shoot under a high ball** jumps for a header.
 - **Aftertouch:** just after a kick, keep steering. Sideways bends the ball, pulling back lifts it.
@@ -37,7 +38,9 @@ There are five pitches, and each plays differently: grass, bog (slow and heavy),
 
 ## Banter
 
-The players argue in Scots, in speech bubbles and out loud, about fouls, tackles, goals, misses, throw-ins, fights and whatever has wandered on to the pitch. Voices come from the device: a Scottish one if it has one (on an iPhone, Fiona can be added under Settings, Accessibility), then British. With no voices, they grumble. **Player Voices** turns the talking off and leaves the bubbles. All the lines are in `js/banter.js`.
+The players argue in Scots, in speech bubbles and out loud, about fouls, tackles, goals, misses, throw-ins, fights and whatever has wandered on to the pitch. The voices are recordings in `sound/voices.bin`, played through the game's own sound. **Player Voices** turns the talking off and leaves the bubbles. All the lines are in `js/lines.js`; after changing one, `tools/voices.py` records it again.
+
+The voices were made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and a model trained on the [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) (University of Edinburgh, CC BY 4.0), using its Scottish speakers.
 
 ## Controllers and consoles
 
@@ -49,7 +52,7 @@ On an **Xbox Series X|S**, open the game's page in Microsoft Edge. If the contro
 
 ## Fights
 
-As in ice hockey, a bad tackle can turn into a scrap: hats come off, everyone makes a ring, and the loser gets 20 seconds in the sin bin. You can also start one by pressing Tackle beside an opponent just after the whistle. Pass jabs, Shoot wallops, Tackle blocks. Jabs stop a wallop, wallops break a block, blocks soak up jabs, and non-stop jabbing tires you out. Set how often under **Fights**, or turn them off.
+As in ice hockey, a bad tackle can turn into a scrap: hats come off, everyone makes a ring, and the loser gets 20 seconds in the sin bin. Press Malky to start one yourself and get the first dig in, or press Tackle beside an opponent just after the whistle. Pass jabs, Shoot wallops, Tackle blocks. Jabs stop a wallop, wallops break a block, blocks soak up jabs, and non-stop jabbing tires you out. Set how often under **Fights**, or turn them off.
 
 ## Half time
 
@@ -63,9 +66,14 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **1.6:** a Malky button that starts a fight; new recorded Scottish voices that don't hold the game up or knock the sound out; smoother play, with quicker sea mist; the trailer and a page for sharing it.
 - **1.5:** eight new kinds of nonsense, with Utter Nonsense as the starting setting; players argue in Scots, in bubbles and out loud.
 - **1.4:** sound on iPhone when playing with a controller: it's only started by a real tap, a message asks for one, and switching Sound on starts it afresh.
 - **1.3:** sound: starts from a controller, comes back after a call or switching apps, no longer builds up a backlog, and says so if the browser is blocking it. Controllers: the right player in two-player matches, raw-order Xbox pads, short wireless drop-outs ignored, Edge on Xbox sending buttons as keys.
 - **1.2:** Xbox and PlayStation controllers: right button names, rumble, d-pad menus, pause on disconnect; full screen; television-safe edges.
 - **1.1:** separate Pass, Shoot and Tackle buttons, changing player, full-speed touch running; fights and the sin bin; the half-time UFO.
 - **1.0:** first version.
+
+## Trailer and sharing
+
+`share/` holds the trailer, the Facebook post picture, the link preview picture and a page with the post ready to copy: https://dug-t.github.io/Dug-T/unsensible-soccer/share/. They're all drawn by the game engine; `node tools/trailer.mjs` makes them again (`stills` for just the pictures). It needs Playwright and ffmpeg.

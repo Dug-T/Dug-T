@@ -6,7 +6,7 @@ export const W = 460, H = 700, CX = W / 2;
 export const GOAL_HALF = 38, BAR = 24, BOX_HALF = 100, BOX_DEPTH = 90, PEN_SPOT = 64, CIRCLE = 56;
 const G = 320;
 export const MAX_CHARGE = .5;           // seconds holding SHOOT for full power
-const NONE = { x: 0, y: 0, pass: false, shoot: false, tackle: false };
+const NONE = { x: 0, y: 0, pass: false, shoot: false, tackle: false, malky: false };
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const len = Math.hypot;
@@ -398,6 +398,7 @@ export class Match {
   clock(dt) {
     this.time += dt;
     if (this.fightT > 0) this.fightT -= dt;
+    for (const p of this.players) if (p.swing > 0) p.swing -= dt;
     for (const p of this.players) if (p.bin > 0 && (p.bin -= dt) <= 0) {
       p.off = false; p.st = 'run'; p.z = p.vx = p.vy = 0; p.x = 2; p.y = H / 2; p.cool = 0;
       this.emit('msg', { text: p.name + ' IS BACK ON' });
@@ -491,9 +492,9 @@ export class Match {
   }
 
   humanInput(t, inp, dt) {
-    const hit = { pass: inp.pass && !t.prev.pass, shoot: inp.shoot && !t.prev.shoot, tackle: inp.tackle && !t.prev.tackle };
+    const hit = { pass: inp.pass && !t.prev.pass, shoot: inp.shoot && !t.prev.shoot, tackle: inp.tackle && !t.prev.tackle, malky: inp.malky && !t.prev.malky };
     const letGo = !inp.shoot && t.prev.shoot;
-    t.prev = { pass: !!inp.pass, shoot: !!inp.shoot, tackle: !!inp.tackle };
+    t.prev = { pass: !!inp.pass, shoot: !!inp.shoot, tackle: !!inp.tackle, malky: !!inp.malky };
     if (t.lock > 0) t.lock -= dt;
     const p = t.ctrl, b = this.ball;
     // SHOOT charges up while it's held and goes when it's let go, or at full power
@@ -514,6 +515,7 @@ export class Match {
       const c = charging(); if (c >= 0) this.humanShoot(q, c);
       return;
     }
+    if (hit.malky && (this.phase === 'play' || this.phase === 'dead') && p && !p.off && !p.gk && p.st === 'run') { t.charge = -1; this.malky(p); return; }
     // a late dig after the whistle starts a fight
     if (this.phase === 'dead' && hit.tackle && p && !p.off && !p.gk) {
       const o = this.active(1 - t.i).filter(o => !o.gk).sort((a, c) => dist(a, p) - dist(c, p))[0];
@@ -548,16 +550,28 @@ export class Match {
 
   // ------------------------------------------------------------- fighting
   // Hats come off, everyone gathers round. A jab is quick and stops a wallop; a wallop breaks a block; a block soaks up jabs.
-  startFight(p, q) {
-    if (!this.o.fights || this.golden || this.fightT > 0 || p.off || q.off || p.gk || q.gk) return false;
+  // The MALKY button: skelp whoever's nearest, and it all kicks off.
+  malky(p) {
+    if (p.swing > 0) return;
+    p.swing = .4;
+    const o = this.active(1 - p.t).filter(o => !o.gk).sort((a, c) => dist(a, p) - dist(c, p))[0], d = o ? dist(o, p) : 99;
+    if (d > 44) { p.vx *= .2; p.vy *= .2; this.emit('swing'); return; }           // fresh air
+    p.fx = (o.x - p.x) / (d || 1); p.fy = (o.y - p.y) / (d || 1);
+    this.emit('punch', { big: true, x: o.x, y: o.y });
+    if (this.phase === 'play') this.foul(p, o, true); else this.startFight(p, o, true);
+    if (!this.fight) { o.st = 'down'; o.stT = .9; }       // scraps are off, or there's only just been one
+  }
+  startFight(p, q, malky) {
+    if (!this.o.fights || this.golden || this.fightT > (malky ? 9 : 0) || p.off || q.off || p.gk || q.gk) return false;
     const pair = p.t ? [q, p] : [p, q];
     const x = clamp((p.x + q.x) / 2, 40, W - 40), y = clamp((p.y + q.y) / 2, 50, H - 30), s = pair[0].x <= pair[1].x ? 1 : -1;
     for (const o of this.players) { o.st = 'run'; o.z = 0; o.vx = o.vy = 0; }
     this.owner = null; this.after = null; this.ball.held = false;
     this.fight = { x, y, t: 0, over: 0, f: pair.map((o, i) => ({ p: o, side: i ? s : -s, hp: 100, act: '', at: 0, ai: .3, q: '', landed: false, firm: 0, tired: 0, hx: o.x, hy: o.y + 8 })) };
+    if (malky) { this.fight.f[q.t].hp = 85; p.swing = 0; }          // the first one's free
     for (const t of this.teams) { t.charge = -1; t.pend = null; }
     this.phase = 'fight';
-    this.emit('fight', { a: pair[0].name, b: pair[1].name, ids: [pair[0].id, pair[1].id] });
+    this.emit('fight', { a: pair[0].name, b: pair[1].name, ids: malky ? [p.id, q.id] : [pair[0].id, pair[1].id], malky: !!malky });
     return true;
   }
 
@@ -577,7 +591,7 @@ export class Match {
     }
     const cmds = this.teams.map(t => {
       const inp = inputs[t.i] || NONE, c = { jab: inp.pass && !t.prev.pass, hay: inp.shoot && !t.prev.shoot, block: !!inp.tackle };
-      if (t.human) t.prev = { pass: !!inp.pass, shoot: !!inp.shoot, tackle: !!inp.tackle };
+      if (t.human) t.prev = { pass: !!inp.pass, shoot: !!inp.shoot, tackle: !!inp.tackle, malky: !!inp.malky };
       return c;
     });
     if (F.over > 0) { if ((F.over -= dt) <= 0) this.endFight(); return; }
@@ -997,14 +1011,15 @@ export class Match {
     this.take(p); return true;
   }
 
-  foul(p, o) {
+  foul(p, o, malky) {
     this.stats[p.t].fouls++;
     this.emit('whistle', {});
     this.owner = null;
     const behind = p.fx * o.fx + p.fy * o.fy > .5, r = this.rand();
     let card = null;
     this.emit('foul', { a: p.id, b: o.id });
-    if (r < (behind ? .03 : .01)) card = 'red';
+    if (malky && this.o.fights && !this.golden && this.fightT <= 9) card = null;       // the fight's punishment enough
+    else if (r < (behind ? .03 : .01)) card = 'red';
     else if (r < (behind ? .36 : .14)) { p.yellow++; card = p.yellow > 1 ? 'red' : 'yellow'; }
     if (card === 'red' && this.active(p.t).length <= 6) card = 'yellow';     // keep enough for a game
     const pen = this.inBox(p.t, o.x, o.y);
@@ -1012,7 +1027,7 @@ export class Match {
     if (card === 'red') p.off = true;
     if (pen) { this.emit('msg', { text: 'PENALTY!' }); this.restart('penalty', o.t, CX, this.goalY(o.t) + (this.goalY(o.t) ? -PEN_SPOT : PEN_SPOT), 1.4); }
     else { if (!card) this.emit('msg', { text: 'FREE KICK' }); this.restart('free', o.t, clamp(o.x, 8, W - 8), clamp(o.y, 8, H - 8), 1.2); }
-    if (card !== 'red' && this.rand() < [0, .22, .75][this.o.fights]) this.startFight(p, o);
+    if (malky) this.startFight(p, o, true); else if (card !== 'red' && this.rand() < [0, .22, .75][this.o.fights]) this.startFight(p, o);
   }
 
   // ------------------------------------------------------------- nonsense
@@ -1127,7 +1142,7 @@ export class Match {
   snapshot() {
     const b = this.ball, e = this.ev;
     return {
-      p: this.players.map(p => p.off || p.gone ? null : { t: p.t, i: p.i, x: p.x, y: p.y, z: p.z, fx: p.fx, fy: p.fy, st: p.st, an: p.anim, mv: len(p.vx, p.vy) > 12, k: p.kickT > 0, alien: p.alien, jig: p.jig, pie: p.pie > 0, joy: this.phase === 'goal' && p.t === this.scoredT }),
+      p: this.players.map(p => p.off || p.gone ? null : { t: p.t, i: p.i, x: p.x, y: p.y, z: p.z, fx: p.fx, fy: p.fy, st: p.st, an: p.anim, mv: len(p.vx, p.vy) > 12, k: p.kickT > 0, sw: p.swing > 0, alien: p.alien, jig: p.jig, pie: p.pie > 0, joy: this.phase === 'goal' && p.t === this.scoredT }),
       b: { x: b.x, y: b.y, z: b.z, r: b.roll, big: b.big > 0 },
       ufo: this.ufo ? { x: this.ufo.x, y: this.ufo.y, z: this.ufo.z, beam: this.ufo.beam } : null,
       fight: this.fight ? this.fight.f.map(f => ({ id: f.p.id, act: f.act, at: f.at, hp: f.hp, hx: f.hx, hy: f.hy })) : null,

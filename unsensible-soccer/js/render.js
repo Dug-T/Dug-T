@@ -9,6 +9,8 @@ const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; 
 const ADS = ['HOT PIES', 'BRIDIES 4 U', 'SOGGY CHIPS', 'TARTAN PAINT', 'LEFT-HANDED CUPS', 'NAE BOTHER', 'DAVE\'S SKIPS', 'MORE PIES', 'ELBOW GREASE', 'WALLY WAX'];
 
 export class Scene {
+  // Draws everyone running in every direction before kick-off, so it needn't be done in the middle of play.
+  warm(players) { for (const p of players) for (let d = 0; d < 8; d++) for (let f = 0; f < 4; f++) guy(this.kit[p.t][p.i ? 'out' : 'gk'], p.id * 5 + p.i, d, 'run', f); }
   constructor(pitch, kit) {
     this.pitch = pitch; this.kit = kit; this.cam = { x: CX, y: H / 2 }; this.t = 0; this.joy = 0;
     this.base = this.paintPitch();
@@ -128,6 +130,7 @@ export class Scene {
           pose = { '': 'guard', win: 'joy' }[me.act] || me.act;
           fr = pose === 'jab' ? (me.at > .07 && me.at < .2 ? 1 : 0) : pose === 'hay' ? (me.at > .42 && me.at < .64 ? 1 : 0) : pose === 'guard' || pose === 'joy' ? (this.t * 5 + id) & 1 : 0;
         }
+        else if (p.sw) { pose = 'jab'; fr = 1; }
         else if (p.jig) { pose = 'joy'; fr = this.t * 6 + id & 1; }
         else if (p.joy) { pose = 'joy'; fr = this.t * 6 & 1; }
         else if (p.k) { pose = 'kick'; fr = 0; }
@@ -171,10 +174,14 @@ export class Scene {
     }
     if (e && e.type === 'haar') {                 // sea mist: thick, with a clearer patch near the ball
       const k = Math.min(1, e.t / 1.5, Math.max(0, (13 - e.t) / 1.5));
-      for (let y = -8; y < vh; y += 8) for (let x = -8; x < vw; x += 8) {
-        const d = Math.hypot(x + 4 - sx(b.x), y + 4 - sy(b.y)), n = Math.sin((x + cx) * .021 + this.t * .7) + Math.sin((y + cy) * .034 - this.t * .5 + (x + cx) * .012);
-        const q = Math.max(0, Math.min(.9, (d - 34) / 105 + n * .13)) * k; if (q > .03) { g.fillStyle = `rgba(222,230,236,${q.toFixed(2)})`; g.fillRect(x, y, 8, 8); }
+      const mw = Math.ceil(vw / 8), mh = Math.ceil(vh / 8);
+      if (!this.mist || this.mist.width !== mw || this.mist.height !== mh) { this.mist = mk(mw, mh); this.mistG = this.mist.getContext('2d'); this.mistD = this.mistG.createImageData(mw, mh); const a = this.mistD.data; for (let i = 0; i < a.length; i += 4) { a[i] = 222; a[i + 1] = 230; a[i + 2] = 236; } }
+      const a = this.mistD.data, bx = sx(b.x), by = sy(b.y); let i = 3;
+      for (let y = 4; y < mh * 8; y += 8) for (let x = 4; x < mw * 8; x += 8, i += 4) {
+        const n = Math.sin((x + cx) * .021 + this.t * .7) + Math.sin((y + cy) * .034 - this.t * .5 + (x + cx) * .012);
+        a[i] = Math.max(0, Math.min(.9, (Math.hypot(x - bx, y - by) - 34) / 105 + n * .13)) * k * 255;
       }
+      this.mistG.putImageData(this.mistD, 0, 0); const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; g.drawImage(this.mist, 0, 0, mw * 8, mh * 8); g.imageSmoothingEnabled = sm;
     }
     if (s.ufo) {
       const u = s.ufo, x = sx(u.x), y = sy(u.y) - Math.round(u.z * .8 + Math.sin(this.t * 3) * 3), gy = sy(u.y);

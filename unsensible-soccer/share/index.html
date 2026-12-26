@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Share Unsensible Soccer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Unsensible Soccer: football, but dafter">
+<meta property="og:description" content="Watch the trailer, then play it free in your browser.">
+<meta property="og:image" content="https://dug-t.github.io/Dug-T/unsensible-soccer/share/share.jpg">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #241a4a; color: #fff4d8; font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { color: #ffd23e; font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 20px; margin: 32px 0 8px; }
+p { margin: 0 0 12px; }
+.post { background: #fffdf4; color: #1a1622; border-radius: 12px; overflow: hidden; }
+#words { padding: 16px; white-space: pre-line; user-select: text; -webkit-user-select: text; }
+video, img { display: block; width: 100%; height: auto; }
+video { aspect-ratio: 4 / 5; background: #10121c; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+button, .b { flex: 1 1 200px; min-height: 48px; padding: 12px; border: 0; border-radius: 8px; background: #e8402c; color: #fff; font: 600 17px system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+.b { background: #ffd23e; color: #40102c; }
+button:focus-visible, .b:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Share Unsensible Soccer</h1>
+<p>Copy the words, then share the video or the picture and paste the words in.</p>
+<div class="post">
+<div id="words">⚽ I've made a football game. It is not sensible.
+
+🗣️ Players who argue with each other, in Scots, out loud
+🥊 A Malky button. Hats off, and it's a scrap
+🛸 A UFO at half time (it gives him back, sort of)
+🐮 Highland coos, sheep, a wild haggis and a piper on the pitch
+🏆 16 daft clubs, five daft pitches, a cup and a league
+🎮 Phone, keyboard, Xbox or PlayStation pad. Two players too!
+
+Free in your browser. No download, no sign-up.
+👉 https://dug-t.github.io/Dug-T/unsensible-soccer/
+
+Who's the biggest bampot you know? Tag them. 👇</div>
+<video src="trailer.mp4" poster="post.png" controls playsinline preload="metadata"></video>
+</div>
+<div class="row"><button id="copy">Copy the words</button><button data-f="trailer.mp4" data-t="video/mp4">Share the video</button></div>
+<h2>Or post a picture</h2>
+<div class="post"><img src="post.png" width="1080" height="1350" alt="Unsensible Soccer poster: players arguing, a scrap, a half-time UFO, a Highland cow and a piper. Play free, no download."></div>
+<div class="row"><button data-f="post.png" data-t="image/png">Share the picture</button><a class="b" href="../">Play the game</a></div>
+</main>
+<script>
+const words = document.getElementById('words').textContent;
+document.getElementById('copy').onclick = async e => {
+  const b = e.currentTarget;
+  try { await navigator.clipboard.writeText(words); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren(document.getElementById('words')); b.textContent = 'Selected: now copy it'; }
+  setTimeout(() => b.textContent = 'Copy the words', 2500);
+};
+// Fetched early, because a phone only opens its share sheet straight after the tap.
+for (const b of document.querySelectorAll('[data-f]')) {
+  const name = 'unsensible-soccer-' + b.dataset.f; let file = null;
+  const get = () => fetch(b.dataset.f).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(d => file = new File([d], name, { type: b.dataset.t })).catch(() => {});
+  get();
+  b.onclick = async () => {
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* closed again */ } return; }
+    const a = document.createElement('a'); a.href = b.dataset.f; a.download = name; a.click();
+  };
+}
+</script>
+</body>
+</html>
