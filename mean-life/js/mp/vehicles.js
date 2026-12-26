@@ -19,6 +19,9 @@ export const VDEFS = {
   // the quad: one rider out in the open, no gun; the fastest thing on the map, and SPACE makes it jump
   quad: { name: 'QUAD BIKE', icon: '🏍', seats: 1, r: 0.95, h: 1.1, hb: [0.62, 0.95, 1.0], hp: 150, max: 22, accel: 16, turn: 2.6, hop: 7.5, rk: 0.55,
     seat: [[0, 0.41, 0.12]], camD: 5.5, camH: 2.2, horn: 'hornQuad' },
+  // the scooter: a little Italian-style two-wheeler for one. Nippy, it leans into the corners, and it goes "meep"
+  scooter: { name: 'WEE SCOOTER', icon: '🛵', seats: 1, r: 0.8, h: 1.2, hb: [0.38, 1.0, 0.95], hp: 110, max: 19, accel: 15, turn: 3.0, lean: true, rk: 0.4,
+    seat: [[0, 0.38, 0.22]], camD: 5, camH: 2.1, horn: 'hornScoot' },
   kami: { name: 'KAMIKAZE ROCKET', icon: '🚀', seats: 1, r: 0.8, h: 3.9, hb: [0.55, 3.9, 0.55], hp: 60, rocket: true, seat: [[0, 1.2, 0]], camD: 7, camH: 1.5 },
 };
 // the gunners' weapons (damage goes to the host as it is)
@@ -51,7 +54,7 @@ function sat(A, B) {
 const _A = { x: 0, z: 0, c: 1, s: 0, w: 1, l: 1 }, _B = { x: 0, z: 0, c: 1, s: 0, w: 1, l: 1 };
 
 // ---------- the looks: headlights (at night), tyre marks, burnt-out wrecks ----------
-const HEADLIGHTS = { jeep: [0.6, 1.02, -1.91], barbie: [0.6, 0.95, -1.93], tank: [0.6, 1.1, -2.6], quad: [0.22, 0.72, -0.95] };
+const HEADLIGHTS = { jeep: [0.6, 1.02, -1.91], barbie: [0.6, 0.95, -1.93], tank: [0.6, 1.1, -2.6], quad: [0.22, 0.72, -0.95], scooter: [0, 1.02, -0.78] };
 const GROUND_DUST = { snow: [0.93, 0.96, 1], ground: [0.45, 0.36, 0.26], road: [0.55, 0.55, 0.56] };
 const TRACK_TINT = { snow: 0x4c5466, ground: 0x1e1610, road: 0x18181a };
 const CHAR = new THREE.MeshStandardMaterial({ color: 0x1b1816, roughness: 0.95, metalness: 0.2 });
@@ -81,6 +84,7 @@ const MAT = {
   tank: M(0x4b5a3c, { r: 0.8 }), tankD: M(0x343f2a, { r: 0.85 }), track: M(0x2a2a2a, { r: 0.95, m: 0.3 }),
   rocketW: M(0xf2f2f2, { r: 0.4, m: 0.3 }), rocketR: M(0xe0251b, { r: 0.4, m: 0.3 }), pad: M(0x5a5f66, { r: 0.6, m: 0.6 }), hazard: M(0xf2c218, { r: 0.6 }),
   jacket: M(0x2b3f66, { r: 0.8 }), quad: M(0xff6a14, { r: 0.35, m: 0.35 }), quadD: M(0x1e2024, { r: 0.6, m: 0.5 }),
+  mint: M(0x8fd8c0, { r: 0.3, m: 0.25 }), cream: M(0xf4ecd8, { r: 0.6 }),
   eye: M(0xffffff, { r: 0.3 }), pupil: M(0x111111, { r: 0.3 }),
 };
 function part(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
@@ -257,6 +261,54 @@ function buildQuad(def) {
   return { g, wheels: wh, rider };
 }
 
+// the scooter: rounded mint-green body, a leg shield, a round headlight on the bars, chrome trim, and a front wheel that steers
+function buildScooter() {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const steer = new THREE.Group(); steer.position.set(0, 0, -0.62); g.add(steer);
+  const wh = wheels(body, [[0, 0.56]], 0.2, 0.12, MAT.tyre, MAT.chrome);
+  wh.unshift(...wheels(steer, [[0, 0]], 0.2, 0.12, MAT.tyre, MAT.chrome));
+  // the back: a fat rounded body over the engine, the seat on top, a chrome rack and a tail light
+  const rear = part(body, S(0.36, 18), MAT.mint, 0, 0.5, 0.45); rear.scale.set(0.95, 0.75, 1.35);
+  part(body, B(0.5, 0.1, 0.62), MAT.cream, 0, 0.73, 0.32);                       // the seat
+  part(body, B(0.52, 0.04, 0.2), MAT.chrome, 0, 0.66, 0.86);                     // rack
+  part(body, B(0.12, 0.06, 0.04), MAT.tail, 0, 0.62, 0.97);
+  part(body, C(0.035, 0.045, 0.28, 8), MAT.chrome, 0.2, 0.3, 0.78, Math.PI / 2);  // exhaust
+  // the floorboard you put your feet on, and the leg shield curving up at the front
+  part(body, B(0.42, 0.06, 0.62), MAT.mint, 0, 0.28, -0.12);
+  for (const s of [-1, 1]) part(body, B(0.03, 0.03, 0.6), MAT.chrome, s * 0.21, 0.32, -0.12);
+  const shield = part(body, B(0.52, 0.62, 0.06), MAT.mint, 0, 0.6, -0.48); shield.rotation.x = 0.18;
+  part(body, B(0.54, 0.03, 0.07), MAT.chrome, 0, 0.92, -0.53, 0.18);
+  part(body, B(0.1, 0.06, 0.02), MAT.chrome, 0, 0.5, -0.53, 0.18);                // a badge
+  // the front: a mudguard over the wheel, the steering column, bars, a headlight and two mirrors (turning with the bars)
+  const guard = part(steer, S(0.24, 14), MAT.mint, 0, 0.26, 0); guard.scale.set(0.55, 0.4, 1.0);
+  part(steer, C(0.035, 0.035, 0.75, 8), MAT.chrome, 0, 0.62, 0.08, -0.2);
+  part(steer, B(0.16, 0.12, 0.16), MAT.mint, 0, 1.0, 0.16);
+  part(steer, C(0.02, 0.02, 0.62, 8), MAT.chrome, 0, 1.03, 0.18, 0, 0, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    part(steer, C(0.028, 0.028, 0.12, 8), MAT.seat, s * 0.3, 1.03, 0.18, 0, 0, Math.PI / 2);
+    part(steer, C(0.008, 0.008, 0.2, 6), MAT.chrome, s * 0.24, 1.13, 0.2, 0, 0, s * 0.3);
+    part(steer, C(0.05, 0.05, 0.015, 12), MAT.chrome, s * 0.28, 1.23, 0.2, Math.PI / 2);
+  }
+  part(steer, C(0.075, 0.075, 0.05, 14), MAT.chrome, 0, 1.02, 0.07, Math.PI / 2);
+  part(steer, S(0.06, 12), MAT.light, 0, 1.02, 0.045);
+  // a rider, seen only by whoever is driving it, sitting up straight with their feet on the board
+  const rider = new THREE.Group(); rider.userData.fx = true; rider.visible = false; g.add(rider);
+  const limb = (a, b, r, mat) => {
+    const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A), o = part(rider, C(r, r * 0.85, d.length(), 8), mat, 0, 0, 0);
+    o.position.copy(A).addScaledVector(d, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  };
+  part(rider, B(0.38, 0.52, 0.24), MAT.jacket, 0, 1.08, 0.3, -0.08);
+  part(rider, S(0.15, 14), MAT.cream, 0, 1.5, 0.26);
+  part(rider, B(0.22, 0.06, 0.04), MAT.glass, 0, 1.49, 0.12);
+  for (const s of [-1, 1]) {
+    limb([s * 0.2, 1.26, 0.28], [s * 0.3, 1.03, -0.44], 0.05, MAT.jacket);
+    limb([s * 0.12, 0.82, 0.36], [s * 0.15, 0.78, -0.05], 0.07, MAT.seat);
+    limb([s * 0.15, 0.78, -0.05], [s * 0.14, 0.34, -0.12], 0.055, MAT.seat);
+    part(rider, B(0.1, 0.08, 0.2), MAT.tyre, s * 0.14, 0.35, -0.18);
+  }
+  return { g, wheels: wh, rider, steer, body };
+}
+
 function buildRocket() {
   const g = new THREE.Group();
   const pad = new THREE.Group(); g.add(pad);
@@ -278,7 +330,7 @@ function buildRocket() {
   part(body, B(0.55, 0.04, 0.05), MAT.pupil, 0, 2.25, -0.35);
   return { g, rocket: r, pad };
 }
-const BUILD = { jeep: buildJeep, barbie: buildBarbie, tank: buildTank, quad: buildQuad, kami: buildRocket };
+const BUILD = { jeep: buildJeep, barbie: buildBarbie, tank: buildTank, quad: buildQuad, scooter: buildScooter, kami: buildRocket };
 
 // ---------- one vehicle (also something to shoot at: a target like the players' avatars) ----------
 class Vehicle {
@@ -366,7 +418,10 @@ class Vehicle {
     // springs: the nose lifts when it speeds up and dips when it brakes; it leans out on the turns
     const k = Math.min(1, dt * 6), soft = D.armored ? 0.35 : 1;
     this.pitchV += (Math.max(-0.07, Math.min(0.07, acc * 0.006 * soft)) - this.pitchV) * k;
-    this.rollV += (Math.max(-0.08, Math.min(0.08, -yr * sp * 0.006 * soft)) - this.rollV) * k;
+    if (D.lean) {   // a two-wheeler leans INTO the turn, and the bars turn with it
+      this.rollV += (Math.max(-0.4, Math.min(0.42, yr * sp * 0.06)) - this.rollV) * Math.min(1, dt * 5);
+      if (this.model.steer) this.model.steer.rotation.y += (Math.max(-0.5, Math.min(0.5, yr * 0.25)) - this.model.steer.rotation.y) * Math.min(1, dt * 8);
+    } else this.rollV += (Math.max(-0.08, Math.min(0.08, -yr * sp * 0.006 * soft)) - this.rollV) * k;
     if (sp > 6 && !D.armored) this.pitchV += (Math.random() - 0.5) * (D.hop ? 0.02 : 0.008);   // (bumpy ground; the quad bounces more)
     // the quad in the air: its nose comes up, and it lands with a thump and a puff
     if (D.hop) {
@@ -733,6 +788,7 @@ export class Vehicles {
     let keys;
     const pad = this.G.padActive && this.G.padActive();
     if (D.rocket) keys = pad ? 'Sticks to steer on the way down' : T ? 'Drag to steer on the way down' : 'Mouse (or WASD) to steer on the way down';
+    else if (this.my.s === 0 && D.seats < 2 && !D.hop) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · Y: get out' : T ? 'Joystick: drive · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · E: get out';
     else if (this.my.s === 0 && D.seats < 2) keys = pad ? 'Left stick (or RT / LT): drive · A: jump · Y: get out' : T ? 'Joystick: drive · JUMP: jump · USE: get out' : 'W/S: drive · A/D: steer · SPACE: jump · E: get out';
     else if (this.my.s === 0) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · LB/RB: to the gun · Y: get out' : T ? 'Joystick: drive · JUMP: horn · SWAP: to the gun · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · Q: to the gun · E: get out';
     else keys = `${VGUNS[D.gun].name} · ` + (pad ? 'RT: shoot · LB/RB: drive · Y: get out' : T ? 'FIRE: shoot · SWAP: drive · USE: get out' : 'Click: shoot · Q: drive · E: get out');

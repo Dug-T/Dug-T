@@ -13,8 +13,8 @@ export const CUT_WEAPONS = ['shotgun', 'chainsaw'];
 // (the order matters: players send each other the index)
 // (the last few are vehicles: a gunner's gun, running someone over, a kamikaze rocket and a wreck going up)
 export const WEAPON_LIST = ['wrench', 'pistol', 'shotgun', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'chicken', 'pie', 'confetti',
-  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm', 'zapper', 'ufo', 'probe', 'mace'];
-const SOUND = { zapper: 'zap', sniper: 'sniper', minigun: 'turret', haggis: 'thunk', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
+  'vmg', 'vglitter', 'vcannon', 'roadkill', 'kami', 'vboom', 'jetboom', 'sniper', 'minigun', 'haggis', 'storm', 'zapper', 'ufo', 'probe', 'mace', 'crossbow'];
+const SOUND = { crossbow: 'xbowFire', zapper: 'zap', sniper: 'sniper', minigun: 'turret', haggis: 'thunk', pistol: 'pistol', shotgun: 'shotgun', smg: 'smg', laser: 'laser', confetti: 'party', rocket: 'rocket', pie: 'pieFire' };
 
 // what another player is holding: simple shapes, enough to tell the weapons apart
 const held = {};
@@ -25,6 +25,11 @@ function heldModel(w) {
   const B = (w_, h, d) => new THREE.BoxGeometry(w_, h, d), C = (r1, r2, h) => new THREE.CylinderGeometry(r1, r2, h, 10);
   const dark = M(0x1a1c1f);
   if (w === 'wrench') add(B(0.05, 0.05, 0.5), M(0xc4cad0), 0, 0, -0.2);
+  else if (w === 'crossbow') {
+    add(B(0.05, 0.06, 0.6), M(0x7a4a24), 0, 0, -0.12);
+    const bow = add(B(0.6, 0.02, 0.03), M(0x3c4146), 0, 0.02, -0.38);
+    add(B(0.012, 0.012, 0.42), M(0xc4cad0), 0, 0.045, -0.18);
+  }
   else if (w === 'mace') {   // the haft pointing forward, the spiked ball dangling from the end on its chain
     const iron = M(0x3a3d42);
     add(C(0.025, 0.022, 0.45), M(0x6b4524), 0, 0, -0.18, Math.PI / 2);
@@ -298,7 +303,7 @@ export class Avatar {
     const cp = Math.cos(this.pitch), d = [-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp], dv = new THREE.Vector3(...d);
     if (w === 'flamer') { W.flameFx(m, dv); if (Math.random() < 0.3) g.sound.play('flame', at); return; }
     g.sound.play(SOUND[w] || 'smg', at);
-    if (w === 'rocket' || w === 'pie' || w === 'haggis') { W.spawnProj(w, m.clone().addScaledVector(dv, 0.3), dv, false); return; }
+    if (w === 'rocket' || w === 'pie' || w === 'haggis' || w === 'crossbow') { W.spawnProj(w === 'crossbow' ? 'bolt' : w, m.clone().addScaledVector(dv, 0.3), dv, false, WDEFS[w]); return; }
     this.flash.visible = true; this.flashT = 0.06;
     g.fx.flash(m.x, m.y, m.z, w === 'laser' ? 0x55ccff : w === 'zapper' ? 0x7dff5a : 0xffc070, 8, 0.06);
     if (w === 'confetti') { W.confettiFx(m, dv); return; }

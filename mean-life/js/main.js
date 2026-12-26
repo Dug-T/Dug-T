@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '5.7';
+export const VERSION = '5.8';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -946,7 +946,7 @@ function updateItems(dt) {
       // multiplayer: an ammo box tops up every gun you have
       case 'ammobox': {
         const got = [];
-        for (const [k, amt, cap] of [['pistol', 12, 150], ['smg', 30, 240], ['shotgun', 6, 48], ...['laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis'].map(k => [k, Math.ceil(WDEFS[k].give / 2), WDEFS[k].max])]) {
+        for (const [k, amt, cap] of [['pistol', 12, 150], ['smg', 30, 240], ['shotgun', 6, 48], ...['laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis', 'crossbow'].map(k => [k, Math.ceil(WDEFS[k].give / 2), WDEFS[k].max])]) {
           if (!P.has[k]) continue;
           const a = WDEFS[k].ammo;
           if ((P.ammo[a] || 0) < cap) { P.ammo[a] = Math.min(cap, (P.ammo[a] || 0) + amt); got.push(k); }

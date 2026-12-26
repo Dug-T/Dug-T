@@ -1,7 +1,7 @@
 // The player's arsenal: view models, firing, reloading and switching.
 import * as THREE from 'three';
 import { makeWrench, makePistol, makeShotgun, makeSMG, makeGravGun, addHands, setCounter } from './models.js';
-import { MAKERS, rocketMesh, pieMesh, haggisMesh } from './arsenal.js';
+import { MAKERS, rocketMesh, pieMesh, haggisMesh, boltMesh } from './arsenal.js';
 import { rayBox } from './physics.js';
 import { rayHitbox, aimedPart } from './hitbox.js';
 
@@ -42,11 +42,14 @@ export const WDEFS = {
     give: 10, max: 30, kick: 1.5, shake: 0.35, pitchKick: 0.045, flashColor: 0xffd0a0, line: 'Right click to look down the scope. Aye, ah see ye.', pos: [0.17, -0.18, -0.5], rot: [0, 0.03, 0], scale: 0.8 },
   minigun: { name: 'WEE BESSIE', slot: 4, rate: 0.05, dmg: 7, mag: 120, ammo: 'belts', spread: 0.05, pellets: 1, reload: 3.0, sound: 'turret', auto: true, spin: true,
     give: 120, max: 360, kick: 0.3, shake: 0.12, pitchKick: 0.004, line: 'She\'s no wee. She\'s no a lady either.', pos: [0.2, -0.24, -0.5], rot: [0, 0.03, 0], scale: 0.85 },
+  // the crossbow: one bolt at a time, a real projectile that flies fast and drops a little, and sticks in walls
+  crossbow: { name: 'HIGHLANDER CROSSBOW', slot: 2, proj: 'bolt', rate: 0.5, dmg: 85, mag: 1, ammo: 'bolts', reload: 1.1, sound: 'xbowFire', speed: 62, drop: 2.5,
+    give: 8, max: 24, kick: 0.9, shake: 0.15, pitchKick: 0.02, line: 'Quiet, deadly, and very, very old-fashioned.', pos: [0.14, -0.17, -0.55], rot: [0, 0.02, 0], scale: 0.72 },
   haggis: { name: 'HAGGIS LAUNCHER', slot: 5, proj: 'haggis', rate: 0.75, dmg: 95, radius: 4.2, mag: 4, ammo: 'haggis', reload: 2.0, sound: 'thunk', speed: 17, drop: 13, fuse: 1.8, bounce: true,
     give: 6, max: 16, kick: 1.0, shake: 0.3, pitchKick: 0.03, line: 'Great chieftain o\' the puddin\'-race. Now it explodes.', pos: [0.18, -0.2, -0.5], rot: [0, 0.03, 0], scale: 0.8 },
 };
-export const ORDER = ['mace', 'wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'sniper', 'shotgun', 'confetti', 'smg', 'flamer', 'minigun', 'rocket', 'pie', 'haggis', 'grav'];
-export const EXTRA = ['bat', 'chicken', 'chainsaw', 'laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis'];
+export const ORDER = ['mace', 'wrench', 'bat', 'chicken', 'chainsaw', 'pistol', 'laser', 'sniper', 'crossbow', 'shotgun', 'confetti', 'smg', 'flamer', 'minigun', 'rocket', 'pie', 'haggis', 'grav'];
+export const EXTRA = ['bat', 'chicken', 'chainsaw', 'laser', 'confetti', 'flamer', 'rocket', 'pie', 'sniper', 'minigun', 'haggis', 'crossbow'];
 const CONFETTI = [[1, 0.3, 0.3], [1, 0.7, 0.15], [1, 0.95, 0.3], [0.3, 1, 0.5], [0.3, 0.7, 1], [0.7, 0.35, 1]];
 
 export class Weapons {
@@ -146,6 +149,7 @@ export class Weapons {
     const g = this.g, P = g.player;
     this.cd -= dt;
     this.updateProj(dt);
+    if (this.stuck && this.stuck.length) this.pickStuck();
     // switching: lower (switching > 0) then raise (switching < 0)
     if (this.switching > 0) {
       this.switching -= dt;
@@ -229,7 +233,7 @@ export class Weapons {
     if (g.muzzleFlash && !d.melee) g.muzzleFlash(this.cur, d);
     if (d.flame) { this.flameFx(muzzle, this._v); this.flameHit(d, cam.position, this._v); this.kick = 0.15; return; }
     if (d.proj) {
-      this.spawnProj(d.proj, cam.position.clone().addScaledVector(this._v, 0.6).addScaledVector(this._u, -0.08), this._v.clone(), true);
+      this.spawnProj(d.proj, cam.position.clone().addScaledVector(this._v, 0.6).addScaledVector(this._u, -0.08), this._v.clone(), true, d);
       P.pitch += d.pitchKick; g.vmFlash = 0.05;
       if (d.proj === 'rocket') g.fx.flash(muzzle.x, muzzle.y, muzzle.z, 0xffa050, 20, 0.1);
       return;
@@ -360,6 +364,7 @@ export class Weapons {
     if (d.saw && input.fire && P.alive) { px += (Math.random() - 0.5) * 0.008; py += (Math.random() - 0.5) * 0.008; }
     if (d.saw && m.userData.chain) m.userData.chain.position.z = input.fire ? (g.time * 3) % 0.025 : 0;
     if (m.userData.warhead) m.userData.warhead.visible = P.mag.rocket > 0 && !this.reloading;
+    if (m.userData.bolt) { const on = P.mag.crossbow > 0 && !this.reloading; m.userData.bolt.visible = on; m.userData.string.position.z = on ? 0.07 : -0.02; }
     if (m.userData.pie) m.userData.pie.visible = P.mag.pie > 0 && !(this.reloading && this.reloadT < d.reload * 0.6);
     if (m.userData.pilot) m.userData.pilot.scale.setScalar(0.8 + Math.random() * 0.4 + (input.fire ? 0.6 : 0));
     if (m.userData.glow) m.userData.glow.color.setHSL(0.55, 1, 0.55 + Math.sin(g.time * 6) * 0.1 + this.kick * 0.3);
@@ -463,10 +468,21 @@ export class Weapons {
   // live: fired by me (it does damage); otherwise it only shows someone else's shot
   // (D: the projectile's own numbers, for one that isn't a weapon of yours, like the tank's shell)
   spawnProj(kind, pos, dir, live, D = WDEFS[kind]) {
-    const mesh = kind === 'pie' ? pieMesh() : kind === 'haggis' ? haggisMesh() : rocketMesh();
+    const mesh = kind === 'pie' ? pieMesh() : kind === 'haggis' ? haggisMesh() : kind === 'bolt' ? boltMesh() : rocketMesh();
     if (kind === 'vshell') mesh.scale.setScalar(1.4);
     mesh.position.copy(pos); this.g.scene.add(mesh);
     this.proj.push({ kind, D, pos: pos.clone(), vel: dir.clone().multiplyScalar(D.speed), live, t: 0, mesh });
+  }
+  // walk over a bolt stuck in the floor or low on a wall to pull it out and use it again
+  pickStuck() {
+    const g = this.g, P = g.player;
+    if (!P.has.crossbow || !P.alive) return;
+    for (const s of this.stuck) {
+      const q = s.m.position;
+      if (Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > 1.1 || q.y - P.pos.y > 1.6 || (P.ammo.bolts || 0) >= WDEFS.crossbow.max) continue;
+      P.ammo.bolts = (P.ammo.bolts || 0) + 1; g.scene.remove(s.m); this.stuck.splice(this.stuck.indexOf(s), 1);
+      g.sound.play('pickup'); return;
+    }
   }
   updateProj(dt) {
     if (!this.proj.length || this._projFrame === this.g.time) return;
@@ -482,7 +498,7 @@ export class Weapons {
         if (!e.alive || !e.spawned) continue;
         for (const hb of e.hitboxes()) {
           const t = rayBox(o, da, [hb.mn[0] - 0.12, hb.mn[1] - 0.12, hb.mn[2] - 0.12], [hb.mx[0] + 0.12, hb.mx[1] + 0.12, hb.mx[2] + 0.12], best);
-          if (t !== null && t < best) { best = t; hitE = e; }
+          if (t !== null && t < best) { best = t; hitE = e; p.part = hb.part; }
         }
       }
       // someone else's rocket or pie flying into me
@@ -507,6 +523,9 @@ export class Weapons {
       if (p.kind === 'haggis') {
         p.mesh.rotation.x += dt * 9; p.mesh.rotation.z += dt * 4;
         if (Math.random() < 0.6) g.fx.add.spawn(p.pos.x, p.pos.y + 0.1, p.pos.z, (Math.random() - 0.5) * 0.8, 0.8, (Math.random() - 0.5) * 0.8, 1, 0.7, 0.25, 1, 0.08, 0.02, 0.3, 2, 0);
+      } else if (p.kind === 'bolt') {
+        p.mesh.lookAt(p.pos.x + dir.x, p.pos.y + dir.y, p.pos.z + dir.z);
+        if (Math.random() < 0.5) g.fx.norm.spawn(p.pos.x, p.pos.y, p.pos.z, 0, 0, 0, 0.8, 0.8, 0.85, 0.25, 0.04, 0.02, 0.18, 0, 1);
       } else if (p.kind !== 'pie') {
         p.mesh.lookAt(p.pos.x + dir.x, p.pos.y + dir.y, p.pos.z + dir.z);
         g.fx.norm.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 0.55, 0.55, 0.55, 0.45, 0.12, 0.7, 1.0, -0.2, 1);
@@ -527,6 +546,24 @@ export class Weapons {
       if (y < 0.4) g.fx.splat(x, z, 0xfff4d8, 1.1, 0.9);
       g.sound.play('splat', { x, z });
       if (p.live && hitE) { hitE.hurt(p.D.dmg, p.vel.x / p.D.speed, p.vel.z / p.D.speed, 'body', { x, y, z }, { pie: true, raw: true }); if (g.showHit) g.showHit(false); }
+      return;
+    }
+    if (p.kind === 'bolt') {
+      // into someone: it hurts (headshots hurt a lot); into a wall or the floor: it sticks there, quivering, for a while
+      if (hitE) {
+        if (p.live) {
+          const part = p.part || 'body', n = p.vel.length() || 1;
+          // (creatures do their own headshot sums; another player's damage is sent as it is)
+          hitE.hurt(hitE.def ? p.D.dmg : part === 'head' ? p.D.dmg * 2.5 : p.D.dmg, p.vel.x / n, p.vel.z / n, part, { x, y, z }, hitE.def ? undefined : { raw: true });
+          if (g.showHit) g.showHit(part === 'head');
+        }
+        g.sound.play('xbowFlesh', { x, z });
+        return;
+      }
+      g.sound.play('xbowThunk', { x, z }); g.fx.sparks(x, y, z, 3);
+      const stuck = boltMesh(); stuck.position.copy(p.pos); stuck.quaternion.copy(p.mesh.quaternion); g.scene.add(stuck);
+      (this.stuck ||= []).push({ m: stuck, t: g.time });
+      while (this.stuck.length > 16 || (this.stuck.length && g.time - this.stuck[0].t > 20)) g.scene.remove(this.stuck.shift().m);
       return;
     }
     // a rocket (or a haggis): explode (and scorch the ground)

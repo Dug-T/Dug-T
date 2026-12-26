@@ -55,7 +55,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // what bots carry (picked at random each time they spawn), and how they use it:
 // rate (seconds between shots), dmg, range (where they like to fight from), reach (the furthest they shoot), and hit chance
-const BOT_WEAPONS = ['pistol', 'shotgun', 'smg', 'smg', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'pistol', 'shotgun', 'sniper', 'minigun', 'haggis', 'mace'];
+const BOT_WEAPONS = ['pistol', 'shotgun', 'smg', 'smg', 'smg', 'rocket', 'laser', 'flamer', 'chainsaw', 'bat', 'pistol', 'shotgun', 'sniper', 'minigun', 'haggis', 'mace', 'crossbow'];
 const BOT_USE = {
   pistol: { rate: 0.32, dmg: 9.6, range: 12, reach: 38 }, smg: { rate: 0.11, dmg: 6, range: 12, reach: 38 }, shotgun: { rate: 1.0, range: 5, reach: 20 },
   rocket: { rate: 1.6, dmg: 60, range: 14, reach: 38, p: 0.55 }, laser: { rate: 0.9, dmg: 30, range: 16, reach: 38, p: 1.2 },
@@ -64,6 +64,7 @@ const BOT_USE = {
   mace: { rate: 0.85, dmg: 40, range: 0.9, reach: 2.6, p: 0.75, melee: true, knock: 8 },
   sniper: { rate: 1.7, dmg: 45, range: 24, reach: 60, p: 1.1 }, minigun: { rate: 0.06, dmg: 3.2, range: 12, reach: 34 },
   haggis: { rate: 1.6, dmg: 50, range: 12, reach: 22, p: 0.5 },
+  crossbow: { rate: 1.6, dmg: 45, range: 16, reach: 40, p: 1.0 },
   zapper: { rate: 0.75, dmg: 10, range: 11, reach: 30, p: 1.0 },
 };
 // how good the bots are (the host picks): reaction time, turning speed, chance to hit, damage,
@@ -250,7 +251,7 @@ const MAPS = {
     about: 'Outdoors at dawn: a forest clearing, groves of pines to fight round, and a road past a ruined relay hut.',
     spawns: [[2, 8], [2, 19], [4, 9], [4, 18], [6, 8], [6, 19], [4, 12], [4, 15]],
     ctf: [11, 28], hill: [44, 28], hillR: 7.5,   // (the hill is the bunker in the middle)
-    vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5], ['quad', 7, 11.6]],
+    vehicles: [['jeep', 9, 10.2], ['barbie', 9, 16.8], ['tank', 10, 13.5], ['quad', 7, 11.6], ['scooter', 6, 15.8]],
     // buildings you can go into (see houses.js): the relay hut in the middle, and a log cabin on each side
     houses: [{ x: 20, y: 12, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
       { x: 7, y: 23, w: 3, h: 3, kind: 'wood', doors: ['e1'], win: ['n1', 'w1', 's1'] }],
@@ -292,7 +293,7 @@ const MAPS = {
     about: 'Outdoors at night: a snowy freight yard between warehouses and shipping containers, under the aurora.',
     spawns: [[2, 8], [2, 17], [4, 9], [4, 16], [6, 8], [6, 17], [4, 12], [5, 13]],
     ctf: [7, 26], hill: [42, 26], hillR: 7.5,
-    vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13], ['quad', 7, 11]],
+    vehicles: [['jeep', 10, 8.3], ['barbie', 10, 16.7], ['tank', 9, 13], ['quad', 7, 11], ['scooter', 7, 12.6]],
     // buildings you can go into: the guard post in the middle, and two warehouses on each side
     houses: [{ x: 19, y: 11, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1'], win: ['n1', 'n2', 's1', 's2'] },
       { x: 8, y: 3, w: 6, h: 5, kind: 'concrete', doors: ['e2', 's4'], win: ['n1', 'n4', 'w2', 'e0', 's1'] },
@@ -334,7 +335,7 @@ const MAPS = {
     about: 'Outdoors, extra large: a Highland glen at dawn, with crofts, a distillery, pine woods and a crossroads. Made for battle royale.',
     spawns: [[2, 23], [2, 32], [4, 24], [4, 31], [6, 23], [6, 32], [4, 26], [4, 30]],
     ctf: [5, 56], hill: [72, 56], hillR: 8,
-    vehicles: [['jeep', 10, 22.2], ['barbie', 10, 33.8], ['tank', 11, 28], ['jeep', 26, 52.2], ['quad', 10, 25.5], ['quad', 10, 32]],
+    vehicles: [['jeep', 10, 22.2], ['barbie', 10, 33.8], ['tank', 11, 28], ['jeep', 26, 52.2], ['quad', 10, 25.5], ['quad', 10, 32], ['scooter', 6, 24.5]],
     houses: [{ x: 34, y: 6, w: 4, h: 4, kind: 'concrete', mid: true, doors: ['w1', 'e1', 's1'], win: ['n1', 'n2'] },
       { x: 33, y: 44, w: 6, h: 5, kind: 'concrete', mid: true, doors: ['n2', 'w2', 'e2'], win: ['s1', 's4', 'n0', 'n5'] },
       { x: 12, y: 21, w: 3, h: 3, kind: 'wood', doors: ['e1'], win: ['n1', 's1', 'w1'] },
@@ -387,7 +388,7 @@ const MAPS = {
     about: 'Outdoors at sundown: a wee Scottish town, with a main street of shops, a kirk, cottages and back gardens. Made for the alien invasion.',
     spawns: [[20, 18], [20, 19], [19, 17], [19, 20], [21, 18], [21, 19], [23, 15], [24, 23]],
     ctf: [9, 38], hill: [48, 38], hillR: 7,
-    vehicles: [['jeep', 9, 17.7], ['barbie', 14, 20.3], ['quad', 7, 19.5]],
+    vehicles: [['jeep', 9, 17.7], ['barbie', 14, 20.3], ['quad', 7, 19.5], ['scooter', 12, 18.5]],
     // the shops on the main street (each with its name over the door), the kirk, and cottages round the edge
     houses: [
       { x: 7, y: 12, w: 4, h: 4, kind: 'harl', mid: true, doors: ['s1'], win: ['s2', 's3', 'n1', 'w1'], shop: ['MORAG\'S CHIPPY', 'Deep-fried everything', '#1d4f8a'] },
@@ -481,7 +482,7 @@ const MAPS = {
   },
 };
 // weapons and ammo boxes, scattered over each half of the map (the same on both sides), away from the bases
-const PICKUP_WEAPONS = ['rocket', 'minigun', 'laser', 'sniper', 'flamer', 'haggis', 'shotgun', 'confetti', 'pie', 'chainsaw', 'bat', 'chicken'];  // most central first
+const PICKUP_WEAPONS = ['rocket', 'minigun', 'laser', 'sniper', 'crossbow', 'flamer', 'haggis', 'shotgun', 'confetti', 'pie', 'chainsaw', 'bat', 'chicken'];  // most central first
 function scatter(k) {
   const L = k.level, W = k.W, H = k.H, mid = (W - 1) / 2;
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -549,7 +550,7 @@ const ARENA = {
     for (const w of ['shotgun', 'grav', ...EXTRA]) P.has[w] = false;
     const br = this.isBR && this.isBR();
     for (const w of ['wrench', 'pistol', 'smg']) P.has[w] = w !== 'smg' || !br;
-    Object.assign(P.ammo, { pistol: br ? 12 : 30, shells: 0, smg: 30, cells: 0, confetti: 0, fuel: 0, rockets: 0, pies: 0, rounds: 0, belts: 0, haggis: 0 });
+    Object.assign(P.ammo, { pistol: br ? 12 : 30, shells: 0, smg: 30, cells: 0, confetti: 0, fuel: 0, rockets: 0, pies: 0, rounds: 0, belts: 0, haggis: 0, bolts: 0 });
     Object.assign(P.mag, { pistol: 12, shotgun: 0, smg: br ? 0 : 30 });
     P.health = 100; P.armor = 0;
     // (and the morning star, in hand: in every mode)
@@ -1476,7 +1477,7 @@ const ARENA = {
     if (!this.isHost) { if (K && K !== V) K.k++; if (V) V.d++; }
     const col = (x) => x ? `<span style="color:${this.isInv() && x.team === 1 ? '#7dff5a' : '#' + new THREE.Color(TEAM_COLORS[x.team]).getHexString()}">${esc(x.name)}</span>` : '';
     const wk = WEAPON_LIST[m.w];
-    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', mace: '⛓ STAR', chicken: '🐔', pie: '🥧', confetti: '🎉',
+    const wn = { wrench: '🔧', pistol: 'P-9', shotgun: '12G', smg: 'K-7', rocket: 'RPG', laser: 'LANCE', flamer: 'BBQ', chainsaw: 'SAW', bat: 'BONK', mace: '⛓ STAR', crossbow: '🏹 BOLT', chicken: '🐔', pie: '🥧', confetti: '🎉',
       vmg: '🚙 MG', vglitter: '💖 SPARKLE', vcannon: 'TANK', roadkill: 'ROADKILL', kami: '🚀 KAMIKAZE', vboom: '💥', jetboom: '🎒💥', sniper: 'LONG TAM', minigun: 'BESSIE', haggis: '🐑 HAGGIS', storm: '🌀 STORM', zapper: '👽 ZAP', ufo: '🛸 UFO', probe: '🛸 PROBED' }[wk] || '';
     const self = K && m.k === m.v;
     if (!K && (wk === 'ufo' || wk === 'probe')) this.addFeed(`${col(V)} <span style="color:#9dff7a">${wk === 'probe' ? 'was abducted and probed! 🛸' : 'was zapped by a UFO 🛸'}</span>`, true);
