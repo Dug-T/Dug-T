@@ -1,0 +1,60 @@
+# Unsensible Soccer
+
+A daft top-down football game for the browser, in the spirit of the fast football games of the Amiga days. It is an original game: the code, sprites, sounds, music, clubs and players are all its own. Players wear hats.
+
+Open `unsensible-soccer/index.html` from any web server (GitHub Pages works). Nothing needs installing; every sprite and sound is made in code.
+
+## Controls
+
+| | Move | Pass | Shoot | Tackle |
+|---|---|---|---|---|
+| Keyboard | Arrows or WASD | J, Z or Enter | K, X or Space | L, C or Shift |
+| Two players: P1 | Arrows | J | K | L |
+| Two players: P2 | WASD | F | G | H |
+| Xbox controller | Stick or d-pad | A | B or RT | X or RB |
+| PlayStation controller | Stick or d-pad | Cross | Circle or R2 | Square or R1 |
+| Phone or tablet | Left thumb | Blue button | Red button | Yellow button |
+
+- **Pass** goes straight away to the team-mate you're facing. Without the ball it changes player.
+- **Shoot** charges while held: longer is harder.
+- **Tackle** slides in.
+- **Pass or Shoot under a high ball** jumps for a header.
+- **Aftertouch:** just after a kick, keep steering. Sideways bends the ball, pulling back lifts it.
+- **Throw-ins, corners, free kicks, penalties:** aim with the stick, then pass short or shoot long.
+- P or Esc pauses, M mutes.
+
+## Modes
+
+- **Friendly** and **Two Players** (one keyboard, or gamepads).
+- **The Daft Cup:** 16 teams, knockout. A draw goes to next goal wins, with a player from each side going home for tea every 20 seconds.
+- **The League of Sorts:** 8 teams, 7 matches. Cup and league progress is saved in the browser.
+
+## Nonsense
+
+Turn it off, or up, before a match: a dog that steals the ball, a seagull that carries it away, gales, banana skins, moles and a beach ball. There are five pitches, and each plays differently: grass, bog (slow and heavy), snow (slippy), beach and car park (bouncy).
+
+## Controllers and consoles
+
+Xbox and PlayStation controllers work over USB or Bluetooth on a computer, phone or tablet: connect one and press a button. The game shows the right button names, rumbles where the browser allows it, and pauses if a controller drops out. For two players, use two controllers, or one controller against the keyboard. Menu/Options pauses.
+
+On an **Xbox Series X|S**, open the game's page in Microsoft Edge. If the controller moves a pointer instead of the players, hold the Menu button to swap Edge over to game controls. A **PlayStation 5** has no proper web browser, so playing on the console itself isn't supported; its controllers are. Neither has been tested on a real console.
+
+## Fights
+
+As in ice hockey, a bad tackle can turn into a scrap: hats come off, everyone makes a ring, and the loser gets 20 seconds in the sin bin. You can also start one by pressing Tackle beside an opponent just after the whistle. Pass jabs, Shoot wallops, Tackle blocks. Jabs stop a wallop, wallops break a block, blocks soak up jabs, and non-stop jabbing tires you out. Set how often under **Fights**, or turn them off.
+
+## Half time
+
+A UFO turns up and takes a player from whichever side is losing (or either, if it's level). He's back for the second half, green and a good bit faster. Any button skips it, and turning Nonsense off cancels the visit.
+
+## Files
+
+- `js/sim.js`: the match engine, with no drawing in it. `js/data.js`: clubs, formations, pitches.
+- `js/render.js`, `js/sprites.js`, `js/font.js`: drawing. `js/audio.js`: sound. `js/input.js`: controls. `js/main.js`: menus, cup, league, replays.
+- `node test/sim.mjs [matches] [first]` plays whole matches and checks nothing breaks; `node test/controls.mjs [matches] [level]` checks the controls and the difficulty.
+
+## Version history
+
+- **1.2:** Xbox and PlayStation controllers: right button names, rumble, d-pad menus, pause on disconnect; full screen; television-safe edges.
+- **1.1:** separate Pass, Shoot and Tackle buttons, changing player, full-speed touch running; fights and the sin bin; the half-time UFO.
+- **1.0:** first version.
