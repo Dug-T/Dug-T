@@ -35,6 +35,14 @@ assert(shot(idle, 4).v < plain.v - 40, 'holding SHOOT longer hits it harder');
     longest = Math.max(longest, k);
   }
   assert(worst < 40, 'nobody freezes: ' + worst); assert(longest < 540, 'a dawdler loses the ball: ' + longest); }
+// nobody spins on the spot while waiting for a kick
+for (const type of ['kickoff', 'throw', 'corner', 'free', 'penalty', 'goalkick']) for (const team of [0, 1]) {
+  const m = new Match({ teams: [2, 5], humans: [true, false], nonsense: 0, fights: 0 }), gy = m.goalY(team), d = Math.sign(gy - 1) || -1;
+  m.phase = 'play'; m.restart(type, team, type === 'throw' ? 4 : type === 'corner' ? 2 : type === 'free' ? 180 : 230, type === 'corner' ? gy : type === 'penalty' ? gy - d * 64 : type === 'goalkick' ? (gy ? 30 : m.goalY(1 - team) - 30) : 330, .2);
+  const at = () => m.players.map(p => Math.atan2(p.fy, p.fx)), sum = m.players.map(() => 0); let was = at(), secs = 0;
+  for (let i = 0; i < 360; i++) { if (m.phase === 'set') m.sp.wait = 0; m.step(1 / 60); const now = at(); if (i > 200 && m.phase === 'set') { secs += 1 / 60; now.forEach((a, j) => { sum[j] += Math.abs(Math.atan2(Math.sin(a - was[j]), Math.cos(a - was[j]))); }); } was = now; }
+  assert(secs > 2, type + ' waits'); assert(Math.max(...sum) / secs / 6.283 < .5, 'spinning at a ' + type + ': ' + Math.max(...sum) / secs / 6.283);
+}
 // half time: the UFO takes one of the losing side, who comes back changed
 { const m = new Match({ teams: [0, 1], humans: [false, false], fights: 0 }); m.score = [0, 2]; m.endHalf(); const v = m.ufo.victim; assert(v.t === 0); let took = false; for (let i = 0; i < 660; i++) { m.step(1 / 60); took = took || v.gone; } assert(took && v.alien && !v.gone && m.half === 2, 'abducted and returned'); }
 // every bit of nonsense starts, does its thing and clears off
