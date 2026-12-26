@@ -116,14 +116,15 @@ function seg(parent, a, b, r, m) {
 }
 
 function nameTag(text, color) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const g = c.getContext('2d');
-  g.font = 'bold 30px "Russo One", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(text, 128, 34);
-  g.fillStyle = '#' + new THREE.Color(color).getHexString(); g.fillText(text, 128, 34);
+  const c = document.createElement('canvas'), F = 'bold 44px "Russo One", Arial, sans-serif';
+  let g = c.getContext('2d'); g.font = F;
+  c.width = Math.min(512, Math.ceil(g.measureText(text).width) + 28); c.height = 64;
+  g = c.getContext('2d'); g.font = F; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 8; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(text, c.width / 2, 34);
+  g.fillStyle = '#' + new THREE.Color(color).getHexString(); g.fillText(text, c.width / 2, 34);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
-  s.scale.set(1.3, 0.33, 1); s.renderOrder = 10;
+  s.userData.w = 0.36 * c.width / 64; s.scale.set(s.userData.w, 0.36, 1); s.renderOrder = 10;
   return s;
 }
 
@@ -249,7 +250,7 @@ export class Avatar {
     this.bubbleT = 3.5;
   }
 
-  setTeamView(myTeam) { this.tag.visible = this.team === myTeam; this.friendly = this.team === myTeam; }   // (battle royale: myTeam -1, nobody's a friend)
+  setTeamView(myTeam) { this.friendly = this.team === myTeam; this.tag.visible = this.friendly; }   // (battle royale: myTeam -1, nobody's a friend)
 
   // new state from the network (or from the host's own simulation)
   set(x, y, z, yaw, pitch, crouch, weapon) {
@@ -344,6 +345,22 @@ export class Avatar {
     if (part === 'head') this.game.fx.mist(q.x, q.y, q.z, this.look === 'alien' ? 0x55e040 : 0xa01818, this.game.goreOn ? 10 : 5);
   }
 
+  // everyone's name floats over their head: teammates' always (through walls too), everyone else's only while
+  // you can actually see them, and not too far off (so a name never gives away someone hiding behind a wall)
+  nameView(dt) {
+    const g = this.game, cam = g.camera.position, t = this.tag;
+    const d = Math.hypot(this.pos.x - cam.x, this.pos.y + 1.8 - cam.y, this.pos.z - cam.z);
+    if (this.hidden) { t.visible = false; return; }
+    if (this.friendly) t.visible = true;
+    else {
+      this.losT = (this.losT || 0) - dt;
+      if (this.losT <= 0) { this.losT = 0.15 + Math.random() * 0.1; this.seen = d < 45 && g.los(cam.x, cam.y, cam.z, this.pos.x, this.pos.y + 1.7, this.pos.z); }
+      t.visible = !!this.seen;
+    }
+    // (a little bigger further off, so it stays readable)
+    const k = Math.max(1, Math.min(3.4, d * 0.11));
+    t.scale.set(t.userData.w * k, 0.36 * k, 1); t.position.y = 2.15 + (k - 1) * 0.13;
+  }
   update(dt) {
     const m = this.mesh;
     if (this.fxU.hitK.value > 0) this.fxU.hitK.value = Math.max(0, this.fxU.hitK.value - dt * 7);
@@ -361,6 +378,7 @@ export class Avatar {
       const k = Math.min(1, this.deadT / 0.6), e = 1 - (1 - k) * (1 - k);
       m.rotation.set(-e * 1.4, this.yaw, 0);
       m.position.set(this.pos.x, this.pos.y + Math.sin(e * Math.PI) * 0.15, this.pos.z);
+      this.tag.visible = false;
       if (this.deadT > 3) {
         const u = Math.min(1, (this.deadT - 3) / 1.5);
         m.position.y -= u * u * 1.2;
@@ -371,6 +389,7 @@ export class Avatar {
     }
     // in a tank or a rocket: out of sight (riding in a jeep: sat down, no gun out)
     m.visible = !this.hidden; this.gun.visible = !this.riding;
+    this.nameView(dt);
     // a parachute (battle royale: floating down at the start)
     if (this.chute && !this.chuteMesh) { this.chuteMesh = chuteModel(this.team); this.chuteMesh.position.y = 1.5; m.add(this.chuteMesh); }
     if (this.chuteMesh) { this.chuteMesh.visible = !!this.chute; if (this.chute) this.chuteMesh.rotation.z = Math.sin(this.game.time * 1.3 + this.id) * 0.08; }
