@@ -12,7 +12,7 @@ import { Gravity } from './gravity.js';
 import { rayBox } from './physics.js';
 import { rayHitbox } from './hitbox.js';
 import { Gore } from './gore.js';
-import { Pads, PadMenu, BTN, setDeadZone } from './gamepad.js';
+import { Pads, PadMenu, BTN, setDeadZone, psText } from './gamepad.js';
 import { initTipJar } from './tipjar.js';
 import { portal, PORTAL } from './portal.js';
 import { initSupporters, applyFinish, choice as supChoice, isSupporter } from './supporters.js';
@@ -25,7 +25,7 @@ import { TitleMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 // the game's version: each new change goes up by 0.1 (shown on the title screen and the pause menu)
-export const VERSION = '5.9';
+export const VERSION = '6.0';
 for (const el of document.querySelectorAll('.ver')) el.textContent = 'Version ' + VERSION;
 export const CHAPTERS = [
   { num: 1, title: 'Resonance' },
@@ -634,10 +634,15 @@ if (isTouch) {
 // ---------- game controllers (see gamepad.js for the layout) ----------
 const pads = new Pads(), padMenu = new PadMenu();
 game.padActive = () => pads.active;
+// a controller prompt in the buttons of the pad in use (written for an Xbox layout; PlayStation pads get ✕ ○ □ △, L1, R2...)
+game.padText = (s) => pads.ps ? psText(s) : s;
+const padMaps = [...document.querySelectorAll('.padMap:not(#padInfo)')].map(el => [el, el.innerHTML]);
+const padLabels = () => { for (const [el, html] of padMaps) el.innerHTML = game.padText(html); };
 let padCrouch = false, padSprint = false, padShake = 0;
 pads.onChange = (what, id) => {
   document.body.classList.toggle('pad', pads.active);
   document.body.classList.toggle('padOn', pads.idx >= 0);
+  if (what === 'connected' || what === 'active') padLabels();
   if (what === 'connected') showPickup('🎮 Controller connected' + (id ? ': ' + id.replace(/\(.*\)/, '').trim().slice(0, 40) : ''));
   if (what === 'disconnected') { showPickup('🎮 Controller disconnected'); input.fire = false; }
 };
@@ -810,7 +815,7 @@ const timers = [];
 game.say = say;
 game.setObjective = setObjective;
 game.later = (sec, fn) => timers.push({ t: game.time + sec, fn });
-game.act = (what) => (pads.active ? 'Press Y to ' : isTouch ? 'Tap USE to ' : 'Press [E] to ') + what;
+game.act = (what) => (pads.active ? game.padText('Press Y to ') : isTouch ? 'Tap USE to ' : 'Press [E] to ') + what;
 game.updateFlow = (force) => updateFlow(force);
 game.saveCheckpoint = () => saveCheckpoint();
 game.whiteout = (dur) => {
@@ -941,7 +946,7 @@ function updateItems(dt) {
       case 'smgammo': if (P.ammo.smg >= 240) ok = false; else { P.ammo.smg = Math.min(240, P.ammo.smg + 45); msg = '+45 SMG ROUNDS'; sound.play('pickup'); } break;
       case 'shells': if (P.ammo.shells >= 48) ok = false; else { P.ammo.shells = Math.min(48, P.ammo.shells + 8); msg = '+8 SHELLS'; sound.play('pickup'); } break;
       case 'grav': weapons.give('grav'); msg = 'Picked up: G-TETHER FIELD MANIPULATOR'; sound.play('gravGrab'); sound.play('weapon');
-        setTimeout(() => showPickup(pads.active ? 'G-TETHER: LT grabs crates and barrels, RT launches them' : isTouch ? 'G-TETHER: GRAB button picks up crates and barrels, FIRE launches them' : 'G-TETHER: [RIGHT CLICK] grab / drop · [LEFT CLICK] launch or punt · [5] select'), 2300); break;
+        setTimeout(() => showPickup(pads.active ? game.padText('G-TETHER: LT grabs crates and barrels, RT launches them') : isTouch ? 'G-TETHER: GRAB button picks up crates and barrels, FIRE launches them' : 'G-TETHER: [RIGHT CLICK] grab / drop · [LEFT CLICK] launch or punt · [5] select'), 2300); break;
       case 'keycard': P.hasCard = true; msg = 'Picked up: SECURITY KEYCARD'; sound.play('keycard'); break;
       // multiplayer: an ammo box tops up every gun you have
       case 'ammobox': {
