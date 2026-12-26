@@ -1,7 +1,7 @@
 // Every sprite is drawn here in code, a pixel block at a time. Players are wee round folk in daft hats.
 const OUT = '#1a1622';
-const SKINS = ['#f6c79c', '#e0a06a', '#a86a3c', '#6e4426', '#fbd8b8'];
-const HAIRS = ['#3a2414', '#c8602a', '#e8c050', '#17151c', '#8a8a92'];
+export const SKINS = ['#f6c79c', '#e0a06a', '#a86a3c', '#6e4426', '#fbd8b8'];
+export const HAIRS = ['#3a2414', '#c8602a', '#e8c050', '#17151c', '#8a8a92'];
 export const ALIEN = 999;
 export const CW = 32, CH = 34, OX = 16, OY = 28;       // cell size, and where the feet are
 

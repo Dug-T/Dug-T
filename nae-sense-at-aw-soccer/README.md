@@ -1,8 +1,8 @@
 # Nae Sense At Aw Soccer
 
-A daft top-down football game for the browser, in the spirit of the fast football games of the Amiga days. It is an original game: the code, sprites, sounds, music, clubs and players are all its own. Players wear hats.
+A daft football game for the browser, in retro pixels or in 3D, in the spirit of the fast football games of the Amiga days. It is an original game: the code, sprites, sounds, music, clubs and players are all its own. Players wear hats.
 
-Open `nae-sense-at-aw-soccer/index.html` from any web server (GitHub Pages works). Nothing needs installing; every sprite and sound is made in code.
+Open `nae-sense-at-aw-soccer/index.html` from any web server (GitHub Pages works). Nothing needs installing; every sprite, 3D model and sound is made in code.
 
 ## Controls
 
@@ -23,6 +23,10 @@ Open `nae-sense-at-aw-soccer/index.html` from any web server (GitHub Pages works
 - **Aftertouch:** just after a kick, keep steering. Sideways bends the ball, pulling back lifts it.
 - **Throw-ins, corners, free kicks, penalties:** aim with the stick, then pass short or shoot long.
 - P or Esc pauses, M mutes.
+
+## Retro and 3D
+
+**Version** on the title screen (and the pause menu) switches between the retro game and the 3D one, and is remembered. Both draw the same match, so they play exactly the same. The 3D version is only downloaded when it's chosen, uses fewer pixels if the device is struggling, and goes back to retro if there's no 3D to be had. It uses [three.js](https://threejs.org) (MIT licence, in `lib/`).
 
 ## Modes
 
@@ -61,11 +65,12 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 ## Files
 
 - `js/sim.js`: the match engine, with no drawing in it. `js/data.js`: clubs, formations, pitches.
-- `js/render.js`, `js/sprites.js`, `js/font.js`: drawing. `js/audio.js`: sound. `js/input.js`: controls. `js/main.js`: menus, cup, league, replays.
+- `js/render.js`, `js/sprites.js`, `js/font.js`: drawing. `js/render3d.js`: the 3D version. `js/audio.js`: sound. `js/input.js`: controls. `js/main.js`: menus, cup, league, replays.
 - `node test/sim.mjs [matches] [first]` plays whole matches and checks nothing breaks; `node test/controls.mjs [matches] [level]` checks the controls and the difficulty.
 
 ## Version history
 
+- **1.9:** a 3D version of the whole game, picked with Version on the title screen. The retro version is unchanged.
 - **1.8:** computer players no longer stand still: they shuffle about, close you down if you dawdle on the ball, and there's a reminder when everyone's waiting for you to take a throw-in or free kick.
 - **1.7:** a new name, Nae Sense At Aw Soccer (it was Unsensible Soccer), and a new address. The old address sends people here.
 - **1.6:** a Malky button that starts a fight; new recorded Scottish voices that don't hold the game up or knock the sound out; smoother play, with quicker sea mist; the trailer and a page for sharing it.
