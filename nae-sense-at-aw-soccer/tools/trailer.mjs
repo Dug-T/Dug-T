@@ -9,7 +9,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'share'), tmp = join(process.env.TRAILER_TMP || tmpdir(), 'unsensible-trailer');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'share'), tmp = join(process.env.TRAILER_TMP || tmpdir(), 'nae-sense-trailer');
 rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true }); mkdirSync(out, { recursive: true });
 const srv = createServer((q, r) => {
   const p = q.url.split('?')[0]; if (p === '/') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end('<!DOCTYPE html><body>'); }
