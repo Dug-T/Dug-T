@@ -62,6 +62,6 @@ if (pick !== 'stills') {
   }, { sounds, speech, len });
   writeFileSync(join(tmp, 'a.webm'), Buffer.from(webm, 'base64'));
   ff('-framerate', '30', '-i', join(tmp, 'f%05d.jpg'), '-i', join(tmp, 'a.webm'), '-t', String(len), '-vf', 'format=yuv420p', '-af', `loudnorm=I=-15:TP=-1.5:LRA=9,afade=t=out:st=${len - 1.2}:d=1.2`,
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', join(out, 'trailer.mp4'));
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '27', '-maxrate', '3500k', '-bufsize', '7000k', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', join(out, 'trailer.mp4'));
 }
 await browser.close(); srv.close();
