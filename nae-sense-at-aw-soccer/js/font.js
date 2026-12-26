@@ -19,10 +19,23 @@ function glyph(ch, col) {
   }
   return c;
 }
+// The 3D version writes in a smooth rounded font instead, squeezed to take up the same room.
+let smooth = false; const widths = new Map();
+export const setSmooth = on => { smooth = on; };
+function neat(g, s, x, y, col, k, align, shadow) {
+  s = s.replace(/\*/g, '\u2605').replace(/>/g, '\u203a').replace(/</g, '\u2039');
+  g.font = `800 ${9.4 * k}px ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, "Segoe UI", Roboto, sans-serif`; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  const key = s + k; let w = widths.get(key); if (w === undefined) { if (widths.size > 900) widths.clear(); widths.set(key, w = g.measureText(s).width); }
+  const room = textW(s, k), q = Math.min(1, room / w);
+  g.save(); g.translate(x + (room - w * q) * (s.length === 1 ? .5 : align), y + 7 * k); g.scale(q, 1);
+  if (shadow && k > 1) { g.lineJoin = 'round'; g.lineWidth = k * 1.5; g.strokeStyle = shadow; g.strokeText(s, 0, k * .4); } else if (shadow) { g.globalAlpha *= .55; g.fillStyle = shadow; g.fillText(s, .5, .7); g.globalAlpha /= .55; }
+  g.fillStyle = col; g.fillText(s, 0, 0); g.restore();
+}
 export const textW = (s, k = 1) => s.length * 6 * k - k;
 // align: 0 left, .5 centre, 1 right
 export function text(g, s, x, y, col = '#fff', k = 1, align = 0, shadow = '#10121c') {
   s = String(s).toUpperCase();
+  if (smooth) return neat(g, s, x - textW(s, k) * align, y, col, k, align, shadow);
   x = Math.round(x - textW(s, k) * align); y = Math.round(y);
   for (const pass of shadow ? [shadow, col] : [col]) {
     const o = pass === shadow ? k : 0;

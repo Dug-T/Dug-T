@@ -2,15 +2,16 @@ import { TEAMS, PITCHES, FORMATIONS } from './data.js';
 import { Match, CX, H, MAX_CHARGE } from './sim.js';
 import { Scene } from './render.js';
 import { kits, guy, props } from './sprites.js';
-import { text, textW } from './font.js';
+import { text, textW, setSmooth } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '1.8';
+const VERSION = '1.9';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
+let three = null, modern = false;       // the 3D version, once it's loaded, and whether it's in use
 let vw = 320, vh = 240, scale = 1, safe = { l: 0, r: 0, t: 0, b: 0 };
 
 // ------------------------------------------------------------- saved settings
@@ -21,7 +22,7 @@ const store = {
 };
 const save = () => store.set('settings', S);
 const old = store.get('settings', { v: 5 }); if (!old.v) old.v = 1;
-const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, v: 5, ...old };
+const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, look: 0, v: 5, ...old };
 if (S.v !== 5) { S.v = 5; S.daft = 2; }       // full nonsense from 1.5 on, for old players too (once: it can still be turned down)
 save();
 snd.setMuted(S.mute); setVoices(S.voices && !S.mute); loadVoices();
@@ -32,9 +33,10 @@ function resize() {
   scale = Math.max(1, Math.floor(Math.min(w / 256, h / 224)));
   while (scale > 1 && Math.max(w, h) / scale < 300) scale--;
   vw = Math.ceil(w / scale); vh = Math.ceil(h / scale);
-  canvas.width = vw; canvas.height = vh;
+  const k = modern ? scale * Math.min(1, 2 / d) : 1;       // 3D: menus and scores drawn sharp, not in big pixels
+  canvas.width = Math.round(vw * k); canvas.height = Math.round(vh * k); canvas.style.imageRendering = modern ? 'auto' : '';
   canvas.style.width = vw * scale / d + 'px'; canvas.style.height = vh * scale / d + 'px';
-  g.imageSmoothingEnabled = false;
+  g.setTransform(k, 0, 0, k, 0, 0); g.imageSmoothingEnabled = modern;
   // keep clear of notches
   const p = document.createElement('div');
   p.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
@@ -54,6 +56,19 @@ let M, scene, G, screen, rows = [], sel = 0, hits = [], clock = 0;
 const btn = (label, go, o = {}) => ({ label, go, ...o });
 const pick = (label, list, key, after) => ({ label, value: () => list[S[key]], turn: d => { S[key] = (S[key] + d + list.length) % list.length; if (after) after(d); save(); } });
 function goto(s) { if (G && s !== game) { G.banter.clear(); } screen = s; sel = 0; input.touch.playing = false; if (s.enter) s.enter(); rows = s.rows ? s.rows() : []; }
+// Retro or 3D. The 3D part is a big download, so it's only fetched when it's wanted.
+const LOOKS = ['RETRO', '3D'];
+const lookRow = () => ({ label: 'VERSION', value: () => S.look && !modern ? 'LOADING 3D' : LOOKS[S.look], turn: () => { S.look = 1 - S.look; save(); setLook(); }, big: true });
+async function setLook() {
+  if (S.look && !three) {
+    try { const m = await import('./render3d.js'); m.start(); three = m; }
+    catch (e) { console.error(e); S.look = 0; save(); toast = { text: 'COULDN\'T START THE 3D VERSION', t: 4 }; }
+  }
+  const want = !!S.look && !!three; if (want === modern) return;
+  try { modern = want; setSmooth(want); if (three) three.show(want); resize(); const o = scene; scene = newScene(o.pitch, o.kit); scene.cam = o.cam; scene.joy = o.joy; if (screen === game) scene.warm(M.players); }
+  catch (e) { console.error(e); if (!want) throw e; S.look = 0; save(); three.show(false); three = null; toast = { text: 'COULDN\'T START THE 3D VERSION', t: 4 }; return setLook(); }
+}
+const newScene = (pitch, kit) => modern ? new three.Scene3D(pitch, kit) : new Scene(pitch, kit);
 const teamNames = TEAMS.map(t => t.name);
 const notSame = key => d => { if (S.a === S.b) S[key] = (S[key] + d + TEAMS.length) % TEAMS.length; };
 const common = () => [pick('PITCH', PITCHES.map(p => p.name), 'pitch'), pick('HALF LENGTH', LENGTHS.map(l => l + ' SECS'), 'len'), pick('OPPONENTS', LEVELS, 'level'), pick('NONSENSE', DAFT, 'daft'), pick('FIGHTS', FIGHTS, 'fights'), pick('FORMATION', FORMS, 'form')];
@@ -63,7 +78,7 @@ const title = {
   rows: () => [
     btn('FRIENDLY', () => goto(setup(false))), btn('TWO PLAYERS', () => goto(setup(true))),
     btn('THE DAFT CUP', () => goto(compScreen('cup'))), btn('THE LEAGUE OF SORTS', () => goto(compScreen('league'))),
-    btn('HOW TO PLAY', () => goto(help)), soundRow(), voiceRow(),
+    btn('HOW TO PLAY', () => goto(help)), lookRow(), soundRow(), voiceRow(),
     ...(document.fullscreenEnabled ? [btn('FULL SCREEN', fullScreen)] : []),
   ],
 };
@@ -176,7 +191,7 @@ function build(o) {
   const p = o.pitch ?? S.pitch, kit = kits(TEAMS[o.teams[0]], TEAMS[o.teams[1]], PITCHES[p].a);
   const forms = o.humans.map((h, i) => h ? FORMS[S.form] : FORMS[(o.teams[i] * 3) % 4]);
   M = new Match({ teams: o.teams, humans: o.humans, half: LENGTHS[S.len], difficulty: S.level, nonsense: S.daft, fights: S.fights, pitch: p, golden: o.golden, formations: forms });
-  scene = new Scene(PITCHES[p], kit); tape = [];
+  scene = newScene(PITCHES[p], kit); tape = [];
 }
 function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
 const game = { game: true };
@@ -235,7 +250,7 @@ function tickGame(dt) {
   }
   if (pr.has('pause') || pr.has('back') || pauseTap) {       // (a pad's shoot button isn't 'back' here)
     G.paused = true; sel = 0; hush(); input.touch.playing = false; input.release();
-    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), soundRow(), voiceRow(), btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
+    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), lookRow(), soundRow(), voiceRow(), btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
     pr.clear(); return;
   }
   if (M.finished) {
@@ -274,7 +289,7 @@ function swallow() { G.hush = true; }
 
 // ------------------------------------------------------------- drawing
 const INK = '#fff4d8', GOLD = '#ffd23e', DIM = '#a8a4bc';
-const panel = (x, y, w, h, c = 'rgba(16,18,28,.82)') => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const panel = (x, y, w, h, c = 'rgba(16,18,28,.82)') => { g.fillStyle = c; if (modern && w < vw && h > 4) { g.beginPath(); g.roundRect(x, y, w, h, Math.min(5, h / 2.6)); g.fill(); } else g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 
 function drawRows(y, w) {
   hits = [];
@@ -316,6 +331,7 @@ function drawLogo(y) {
   text(g, 'AT AW SOCCER', vw / 2, y + 8 * k + 5, INK, k - 1, .5, '#40102c');
 }
 function big(T, kit, x, y, dir) {
+  if (modern) return g.drawImage(three.portrait(kit, dir), x - 40, y - 66, 80, 80);
   g.save(); g.translate(Math.round(x), Math.round(y)); g.drawImage(guy(kit, 5, dir, 'run', (clock * 6 | 0) % 4), -32, -56, 64, 68); g.restore();
 }
 function drawMenu() {
@@ -416,7 +432,7 @@ function banner(a, b, col = GOLD) {
 const low = () => vh - safe.b - (input.touch.on && vw < 330 ? 136 : 50);
 function touchPads() {
   const t = input.touch; if (!t.on) return;
-  const circ = (x, y, r, c) => { g.fillStyle = c; for (let q = -r; q <= r; q++) { const w = Math.sqrt(r * r - q * q) | 0; g.fillRect(Math.round(x) - w, Math.round(y) + q, w * 2, 1); } };
+  const circ = (x, y, r, c) => { g.fillStyle = c; if (modern) { g.beginPath(); g.arc(x, y, r, 0, 7); return g.fill(); } for (let q = -r; q <= r; q++) { const w = Math.sqrt(r * r - q * q) | 0; g.fillRect(Math.round(x) - w, Math.round(y) + q, w * 2, 1); } };
   const s = t.stick || { x: safe.l + 46, y: vh - safe.b - 50 };
   circ(s.x, s.y, 27, 'rgba(255,255,255,.13)'); circ(s.x + t.dx * 22, s.y + t.dy * 22, 12, 'rgba(255,255,255,.4)');
   const fight = M.phase === 'fight', me = M.teams.find(q => q.human), ball = me && (M.owner === me.ctrl || M.phase === 'set');
@@ -436,7 +452,7 @@ function drawGame(dt) {
   if (G.replay) {
     const r = G.replay, s = r.tape[r.f | 0], n = r.tape[Math.min(r.tape.length - 1, (r.f | 0) + 1)];
     if (!r.f || r.f < 1) { scene.cam.x = s.b.x; scene.cam.y = s.b.y; }
-    scene.follow(s.b, 0, 0, dt, vw, vh); scene.draw(g, s, vw, vh, dt);
+    scene.follow(s.b, 0, 0, dt, vw, vh); scene.draw(g, s, vw, vh, dt, { replay: true, next: n, mix: r.f % 1 });
     if (clock * 2 % 2 < 1.3) text(g, 'REPLAY', vw / 2, safe.t + 8, GOLD, 2, .5);
     text(g, 'PRESS PASS TO SKIP', vw / 2, vh - safe.b - 12, INK, 1, .5);
     return;
@@ -479,7 +495,7 @@ function pausedMenu() { panel(0, 0, vw, vh, 'rgba(16,14,40,.6)'); text(g, 'PAUSE
 function drawFight(dt) {
   const F = M.fight, w = Math.ceil(vw / 2), h = Math.ceil(vh / 2);
   scene.follow({ x: F.x, y: F.y - 6 }, 0, 0, G.paused ? 0 : dt * 1.6, w, h);
-  g.save(); g.scale(2, 2); scene.draw(g, M.snapshot(), w, h, G.paused ? 0 : dt, { bubbles: G.banter.live.slice(-1), top: (safe.t >> 1) + 17 }); g.restore();
+  g.save(); g.scale(2, 2); scene.draw(g, M.snapshot(), w, h, G.paused ? 0 : dt, { close: true, bubbles: G.banter.live.slice(-1), top: (safe.t >> 1) + 17 }); g.restore();
   // health bars, one side each
   const bw = Math.min(150, Math.floor((vw - safe.l - safe.r - 50) / 2)), y = safe.t + 6;
   F.f.forEach((f, i) => {
@@ -527,8 +543,8 @@ function frame(now) {
 }
 for (const t of ['pageshow', 'focus']) addEventListener(t, () => snd.wake());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) snd.wake(); if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });
-goto(title);
+goto(title); setLook();
 requestAnimationFrame(frame);
 
 // for automated testing: ?dev=1
-if (new URLSearchParams(location.search).get('dev')) window.dev = { touch: input.touch, snd, input, get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };
+if (new URLSearchParams(location.search).get('dev')) window.dev = { get modern() { return modern; }, get hits() { return hits.map((h, i) => ({ x: (h.x + h.w * .7) * scale / (window.devicePixelRatio || 1), y: (h.y + h.h / 2) * scale / (window.devicePixelRatio || 1), label: rows[i].label })); }, setLook,  touch: input.touch, snd, input, get M() { return M; }, get G() { return G; }, get scene() { return scene; }, S, play, title, store };

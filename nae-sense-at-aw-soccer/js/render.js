@@ -6,17 +6,16 @@ import { text, textW } from './font.js';
 export const MX = 92, MY = 88;      // space round the pitch for boards and stands
 const PW = W + MX * 2, PH = H + MY * 2;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const ADS = ['HOT PIES', 'BRIDIES 4 U', 'SOGGY CHIPS', 'TARTAN PAINT', 'LEFT-HANDED CUPS', 'NAE BOTHER', 'DAVE\'S SKIPS', 'MORE PIES', 'ELBOW GREASE', 'WALLY WAX'];
+export const ADS = ['HOT PIES', 'BRIDIES 4 U', 'SOGGY CHIPS', 'TARTAN PAINT', 'LEFT-HANDED CUPS', 'NAE BOTHER', 'DAVE\'S SKIPS', 'MORE PIES', 'ELBOW GREASE', 'WALLY WAX'];
 
 export class Scene {
   // Draws everyone running in every direction before kick-off, so it needn't be done in the middle of play.
   warm(players) { for (const p of players) for (let d = 0; d < 8; d++) for (let f = 0; f < 4; f++) guy(this.kit[p.t][p.i ? 'out' : 'gk'], p.id * 5 + p.i, d, 'run', f); }
   constructor(pitch, kit) {
     this.pitch = pitch; this.kit = kit; this.cam = { x: CX, y: H / 2 }; this.t = 0; this.joy = 0;
-    this.base = this.paintPitch();
-    this.stands = [0, 1].map(f => this.paintCrowd(f));
-    this.shake = 0; this.fx = [];
+    this.shake = 0; this.fx = []; this.paint();
   }
+  paint() { this.base = this.paintPitch(); this.stands = [0, 1].map(f => this.paintCrowd(f)); }
 
   paintPitch() {
     const c = mk(PW, PH), g = c.getContext('2d'), P = this.pitch;
@@ -172,17 +171,7 @@ export class Scene {
       const a = i * 2.4 + this.t * (3 + i % 5), q = 3 + (i * 7 % 21); g.fillStyle = i % 4 ? '#1a1622' : '#5a5468';
       g.fillRect(sx(e.x + Math.cos(a) * q), sy(e.y - 12 + Math.sin(a * 1.3) * q * .8), 1 + (i % 3 === 0), 1);
     }
-    if (e && e.type === 'haar') {                 // sea mist: thick, with a clearer patch near the ball
-      const k = Math.min(1, e.t / 1.5, Math.max(0, (13 - e.t) / 1.5));
-      const mw = Math.ceil(vw / 8), mh = Math.ceil(vh / 8);
-      if (!this.mist || this.mist.width !== mw || this.mist.height !== mh) { this.mist = mk(mw, mh); this.mistG = this.mist.getContext('2d'); this.mistD = this.mistG.createImageData(mw, mh); const a = this.mistD.data; for (let i = 0; i < a.length; i += 4) { a[i] = 222; a[i + 1] = 230; a[i + 2] = 236; } }
-      const a = this.mistD.data, bx = sx(b.x), by = sy(b.y); let i = 3;
-      for (let y = 4; y < mh * 8; y += 8) for (let x = 4; x < mw * 8; x += 8, i += 4) {
-        const n = Math.sin((x + cx) * .021 + this.t * .7) + Math.sin((y + cy) * .034 - this.t * .5 + (x + cx) * .012);
-        a[i] = Math.max(0, Math.min(.9, (Math.hypot(x - bx, y - by) - 34) / 105 + n * .13)) * k * 255;
-      }
-      this.mistG.putImageData(this.mistD, 0, 0); const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; g.drawImage(this.mist, 0, 0, mw * 8, mh * 8); g.imageSmoothingEnabled = sm;
-    }
+    if (e && e.type === 'haar') this.haar(g, e, vw, vh, sx(b.x), sy(b.y), cx, cy);
     if (s.ufo) {
       const u = s.ufo, x = sx(u.x), y = sy(u.y) - Math.round(u.z * .8 + Math.sin(this.t * 3) * 3), gy = sy(u.y);
       if (u.beam > 0) for (let q = y; q < gy + 5; q += 2) {
@@ -193,42 +182,69 @@ export class Scene {
       g.drawImage(ufo(), x - 33, y - 24);
       for (let i = 0; i < 5; i++) { g.fillStyle = (this.t * 8 + i | 0) % 3 ? '#ffd23e' : '#ffffff'; g.fillRect(x - 23 + i * 11, y - 1, 3, 2); }
     }
+    this.over(g, s, vw, vh, dt, o, (x, y, z, lift) => [sx(x), sy(y) - lift - Math.round(z)], (x, y) => [sx(x), sy(y)]);
+    // weather
+    if (this.pitch.rain) { g.fillStyle = 'rgba(200,220,255,.4)'; for (let i = 0; i < 70; i++) g.fillRect((i * 97 + this.t * 60 | 0) % vw, (i * 53 + this.t * 420 | 0) % vh, 1, 6); }
+    if (this.pitch.snow) { g.fillStyle = '#ffffff'; for (let i = 0; i < 60; i++) g.fillRect(Math.round((i * 97 + Math.sin(this.t + i) * 12 + 20) % vw), (i * 53 + this.t * 45 | 0) % vh, 2, 2); }
+    if (s.wind) { g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 26; i++) { const q = (i * 131 + this.t * 380 | 0) % (vw + 60) - 30; g.fillRect(s.wind > 0 ? q : vw - q, (i * 47) % vh, 18, 1); } }
+  }
+
+  // Sea mist: thick, with a clearer patch near the ball.
+  haar(g, e, vw, vh, bx, by, cx, cy) {
+    const k = Math.min(1, e.t / 1.5, Math.max(0, (13 - e.t) / 1.5));
+    const mw = Math.ceil(vw / 8), mh = Math.ceil(vh / 8);
+    if (!this.mist || this.mist.width !== mw || this.mist.height !== mh) { this.mist = mk(mw, mh); this.mistG = this.mist.getContext('2d'); this.mistD = this.mistG.createImageData(mw, mh); const a = this.mistD.data; for (let i = 0; i < a.length; i += 4) { a[i] = 222; a[i + 1] = 230; a[i + 2] = 236; } }
+    const a = this.mistD.data; let i = 3;
+    for (let y = 4; y < mh * 8; y += 8) for (let x = 4; x < mw * 8; x += 8, i += 4) {
+      const n = Math.sin((x + cx) * .021 + this.t * .7) + Math.sin((y + cy) * .034 - this.t * .5 + (x + cx) * .012);
+      a[i] = Math.max(0, Math.min(.9, (Math.hypot(x - bx, y - by) - 34) / 105 + n * .13)) * k * 255;
+    }
+    this.mistG.putImageData(this.mistD, 0, 0); const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = !!this.s3; g.drawImage(this.mist, 0, 0, mw * 8, mh * 8); g.imageSmoothingEnabled = sm;
+  }
+
+  // Everything written over the top. at() gives the place a person's head is, gnd() a spot on the pitch.
+  over(g, s, vw, vh, dt, o, at, gnd) {
     for (const f of this.fx) {
-      f.t += dt; const x = sx(f.x), y = sy(f.y) - 22 - Math.round(f.t * 22), w = textW(f.word) + 6;
-      g.fillStyle = '#1a1622'; g.fillRect(x - w / 2 - 1, y - 4, w + 2, 15); g.fillRect(x - w / 2 - 4, y, w + 8, 7);
-      g.fillStyle = f.col; g.fillRect(x - w / 2, y - 3, w, 13); g.fillRect(x - w / 2 - 3, y + 1, w + 6, 5);
+      f.t += dt; const [x, y] = at(f.x, f.y, f.t * 22, 22), w = textW(f.word) + 6;
+      this.boom(g, x, y, w, f.col);
       text(g, f.word, x, y, '#1a1622', 1, .5, null);
     }
     this.fx = this.fx.filter(f => f.t < .5);
 
     // markers over the players being controlled
     for (const m of o.markers || []) {
-      const x = sx(m.x), y = sy(m.y) - 34 - Math.round(m.z || 0) + (Math.sin(this.t * 8) > 0 ? 1 : 0);
-      g.fillStyle = '#1a1622'; g.fillRect(x - 4, y - 1, 9, 3); g.fillRect(x - 3, y + 2, 7, 1); g.fillRect(x - 2, y + 3, 5, 1); g.fillRect(x - 1, y + 4, 3, 1);
-      g.fillStyle = m.col; g.fillRect(x - 3, y, 7, 1); g.fillRect(x - 2, y + 1, 5, 1); g.fillRect(x - 1, y + 2, 3, 1); g.fillRect(x, y + 3, 1, 1);
-      if (m.aim) { g.fillStyle = m.col; for (let i = 2; i < 7; i++) g.fillRect(sx(m.x + m.aim.x * i * 7) - 1, sy(m.y + m.aim.y * i * 7) - 1, 2, 2); }
+      const [x, y0] = at(m.x, m.y, m.z || 0, 34), y = y0 + (Math.sin(this.t * 8) > 0 ? 1 : 0);
+      this.arrow(g, x, y, m.col);
+      if (m.aim) { g.fillStyle = m.col; for (let i = 2; i < 7; i++) { const [ax, ay] = gnd(m.x + m.aim.x * i * 7, m.y + m.aim.y * i * 7); g.fillRect(ax - 1, ay - 1, 2, 2); } }
       if (m.charge > 0) { g.fillStyle = '#1a1622'; g.fillRect(x - 9, y - 7, 19, 4); g.fillStyle = m.charge > .4 ? '#ffb02c' : '#7af07a'; g.fillRect(x - 8, y - 6, Math.round(17 * Math.min(1, m.charge)), 2); }
     }
     const seen = [];
     for (const l of o.bubbles || []) {
       const p = s.p[l.id]; if (!p) continue;
       const rows = ['']; for (const w of l.text.split(' ')) { const i = rows.length - 1; if ((rows[i] + ' ' + w).length > Math.min(19, (vw - 20) / 6 | 0) && rows[i]) rows.push(w); else rows[i] = rows[i] ? rows[i] + ' ' + w : w; }
-      const w = Math.max(...rows.map(q => textW(q))) + 9, h = rows.length * 9 + 6, px = sx(p.x);
-      let x = Math.round(Math.max(3, Math.min(vw - w - 3, px - w / 2))), y = sy(p.y) - 36 - h - Math.round(p.z || 0);
+      const w = Math.max(...rows.map(q => textW(q))) + 9, h = rows.length * 9 + 6, [px, py] = at(p.x, p.y, 0, 0);
+      let x = Math.round(Math.max(3, Math.min(vw - w - 3, px - w / 2))), y = at(p.x, p.y, p.z || 0, 36)[1] - h;
       y = Math.max(o.top || 20, Math.min(vh - h - 20, y));
       for (const q of seen) if (x < q.x + q.w && x + w > q.x && y < q.y + q.h + 2 && y + h + 2 > q.y) y = q.y - h - 3 > (o.top || 20) ? q.y - h - 3 : q.y + q.h + 3;
       seen.push({ x, y, w, h });
       const col = this.kit[p.t].out.shirt, tx = Math.max(x + 5, Math.min(x + w - 8, px));
-      g.fillStyle = '#1a1622'; g.fillRect(x - 1, y, w + 2, h); g.fillRect(x, y - 1, w, h + 2);
-      if (y + h < sy(p.y)) { g.fillRect(tx - 1, y + h, 6, 3); g.fillRect(tx, y + h + 3, 3, 2); }
-      g.fillStyle = '#fffdf4'; g.fillRect(x, y, w, h); if (y + h < sy(p.y)) { g.fillRect(tx, y + h, 4, 2); g.fillRect(tx + 1, y + h + 2, 1, 1); }
-      g.fillStyle = col; g.fillRect(x, y, w, 2);
+      this.bubble(g, x, y, w, h, tx, y + h < py, col);
       rows.forEach((q, i) => text(g, q, x + 5, y + 5 + i * 9, '#1a1622', 1, 0, null));
     }
-    // weather
-    if (this.pitch.rain) { g.fillStyle = 'rgba(200,220,255,.4)'; for (let i = 0; i < 70; i++) g.fillRect((i * 97 + this.t * 60 | 0) % vw, (i * 53 + this.t * 420 | 0) % vh, 1, 6); }
-    if (this.pitch.snow) { g.fillStyle = '#ffffff'; for (let i = 0; i < 60; i++) g.fillRect(Math.round((i * 97 + Math.sin(this.t + i) * 12 + 20) % vw), (i * 53 + this.t * 45 | 0) % vh, 2, 2); }
-    if (s.wind) { g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 26; i++) { const q = (i * 131 + this.t * 380 | 0) % (vw + 60) - 30; g.fillRect(s.wind > 0 ? q : vw - q, (i * 47) % vh, 18, 1); } }
+  }
+  boom(g, x, y, w, col) {
+    g.fillStyle = '#1a1622'; g.fillRect(x - w / 2 - 1, y - 4, w + 2, 15); g.fillRect(x - w / 2 - 4, y, w + 8, 7);
+    g.fillStyle = col; g.fillRect(x - w / 2, y - 3, w, 13); g.fillRect(x - w / 2 - 3, y + 1, w + 6, 5);
+  }
+  arrow(g, x, y, col) {
+    g.fillStyle = '#1a1622'; g.fillRect(x - 4, y - 1, 9, 3); g.fillRect(x - 3, y + 2, 7, 1); g.fillRect(x - 2, y + 3, 5, 1); g.fillRect(x - 1, y + 4, 3, 1);
+    g.fillStyle = col; g.fillRect(x - 3, y, 7, 1); g.fillRect(x - 2, y + 1, 5, 1); g.fillRect(x - 1, y + 2, 3, 1); g.fillRect(x, y + 3, 1, 1);
+  }
+  bubble(g, x, y, w, h, tx, tail, col) {
+    g.fillStyle = '#1a1622'; g.fillRect(x - 1, y, w + 2, h); g.fillRect(x, y - 1, w, h + 2);
+    if (tail) { g.fillRect(tx - 1, y + h, 6, 3); g.fillRect(tx, y + h + 3, 3, 2); }
+    g.fillStyle = '#fffdf4'; g.fillRect(x, y, w, h); if (tail) { g.fillRect(tx, y + h, 4, 2); g.fillRect(tx + 1, y + h + 2, 1, 1); }
+    g.fillStyle = col; g.fillRect(x, y, w, 2);
   }
 
   radar(g, s, x, y) {
