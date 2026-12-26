@@ -5,8 +5,8 @@
 <title>Share Nae Sense At Aw Soccer</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta property="og:title" content="Nae Sense At Aw Soccer: football, but dafter">
-<meta property="og:description" content="Watch the trailer, then play it free in your browser.">
-<meta property="og:image" content="https://dug-t.github.io/Dug-T/nae-sense-at-aw-soccer/share/share.jpg">
+<meta property="og:description" content="Now in 3D. Watch the trailer, then play it free in your browser.">
+<meta property="og:image" content="https://dug-t.github.io/Dug-T/nae-sense-at-aw-soccer/share/share.jpg?v=3d">
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; background: #241a4a; color: #fff4d8; font: 17px/1.5 system-ui, sans-serif; }
@@ -30,7 +30,9 @@ button:focus-visible, .b:focus-visible { outline: 3px solid #fff; outline-offset
 <p>Copy the words, then share the video or the picture and paste the words in.</p>
 <div class="post">
 <div id="words">⚽ I've made a football game. It makes nae sense at aw.
+And now it's in 3D. 🕶️
 
+👾 Play it retro or in 3D, and switch any time ye like
 🗣️ Players who argue with each other, in Scots, out loud
 🥊 A Malky button. Hats off, and it's a scrap
 🛸 A UFO at half time (it gives him back, sort of)
@@ -42,11 +44,11 @@ Free in your browser. No download, no sign-up.
 👉 https://dug-t.github.io/Dug-T/nae-sense-at-aw-soccer/
 
 Who's the biggest bampot you know? Tag them. 👇</div>
-<video src="trailer.mp4" poster="post.png" controls playsinline preload="metadata"></video>
+<video src="trailer.mp4?v=3d" poster="post.png?v=3d" controls playsinline preload="metadata"></video>
 </div>
 <div class="row"><button id="copy">Copy the words</button><button data-f="trailer.mp4" data-t="video/mp4">Share the video</button></div>
 <h2>Or post a picture</h2>
-<div class="post"><img src="post.png" width="1080" height="1350" alt="Nae Sense At Aw Soccer poster: players arguing, a scrap, a half-time UFO, a Highland cow and a piper. Play free, no download."></div>
+<div class="post"><img src="post.png?v=3d" width="1080" height="1350" alt="Nae Sense At Aw Soccer poster: players arguing, half in 3D and half in retro pixels, then a scrap, a half-time UFO and a Highland cow in 3D. Play free, no download."></div>
 <div class="row"><button data-f="post.png" data-t="image/png">Share the picture</button><a class="b" href="../">Play the game</a></div>
 </main>
 <script>
@@ -60,11 +62,11 @@ document.getElementById('copy').onclick = async e => {
 // Fetched early, because a phone only opens its share sheet straight after the tap.
 for (const b of document.querySelectorAll('[data-f]')) {
   const name = 'nae-sense-at-aw-soccer-' + b.dataset.f; let file = null;
-  const get = () => fetch(b.dataset.f).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(d => file = new File([d], name, { type: b.dataset.t })).catch(() => {});
+  const get = () => fetch(b.dataset.f + '?v=3d').then(r => { if (!r.ok) throw 0; return r.blob(); }).then(d => file = new File([d], name, { type: b.dataset.t })).catch(() => {});
   get();
   b.onclick = async () => {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* closed again */ } return; }
-    const a = document.createElement('a'); a.href = b.dataset.f; a.download = name; a.click();
+    const a = document.createElement('a'); a.href = b.dataset.f + '?v=3d'; a.download = name; a.click();
   };
 }
 </script>

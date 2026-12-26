@@ -83,4 +83,4 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Trailer and sharing
 
-`share/` holds the trailer, the Facebook post picture, the link preview picture and a page with the post ready to copy: https://dug-t.github.io/Dug-T/nae-sense-at-aw-soccer/share/. They're all drawn by the game engine; `node tools/trailer.mjs` makes them again (`stills` for just the pictures). It needs Playwright and ffmpeg.
+`share/` holds the trailer, the Facebook post picture, the link preview picture and a page with the post ready to copy: https://dug-t.github.io/Dug-T/nae-sense-at-aw-soccer/share/. They're all drawn by the game engine; `node tools/trailer.mjs` makes them again (`stills` for just the pictures, `preview` for a quick look at the shots; the whole film takes a while, as the 3D is drawn without a graphics chip). It needs Playwright and ffmpeg.
