@@ -5,6 +5,12 @@
 // In menus the d-pad or left stick moves between buttons, A presses, B goes back.
 // Driving: the left stick, or RT to go and LT to brake / reverse.
 
+// a PlayStation pad (DualSense, DualShock 4, or anything else Sony's): its id names it, or carries Sony's vendor number, 054c
+export const isPlayStation = (id) => /054c|dualsense|dualshock|playstation|sony|^wireless controller/i.test(id || '');
+// a prompt written for an Xbox layout, in PlayStation buttons: A ✕, B ○, X □, Y △, LB/RB L1/R1, LT/RT L2/R2, Menu Options, View Create
+const PS = { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', LS: 'L3', RS: 'R3', Menu: 'Options', View: 'Create' };
+export function psText(s) { return s.replace(/\b(LB|RB|LT|RT|LS|RS|Menu|View|[ABXY])\b/g, (m) => PS[m]); }
+
 // the browser's "standard" button numbers
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 // the dead zone round the middle of each stick (the pause menu can widen it, for worn sticks that drift)
@@ -29,6 +35,7 @@ export class Pads {
     addEventListener('gamepadconnected', (e) => { if (notPad(e.gamepad)) return; this.idx = e.gamepad.index; this.name = e.gamepad.id; this.onChange && this.onChange('connected', e.gamepad.id); });
     addEventListener('gamepaddisconnected', (e) => { if (e.gamepad.index === this.idx) { this.idx = -1; this.setActive(false); this.onChange && this.onChange('disconnected', e.gamepad.id); } });
   }
+  get ps() { return isPlayStation(this.name); }
   setActive(on) { if (this.active !== on) { this.active = on; this.onChange && this.onChange(on ? 'active' : 'idle'); } }
 
   get pad() {

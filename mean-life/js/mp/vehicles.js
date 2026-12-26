@@ -752,7 +752,7 @@ export class Vehicles {
   prompt() {
     if (this.my || !this.G.player.alive) return '';
     const v = this.nearest(); if (!v) return '';
-    const key = this.G.padActive && this.G.padActive() ? 'Y' : this.G.isTouch ? 'USE' : 'E';
+    const key = this.G.padActive && this.G.padActive() ? this.G.padText('Y') : this.G.isTouch ? 'USE' : 'E';
     if (v.def.rocket) return `${key}: ride the KAMIKAZE ROCKET`;
     return !v.seats[0] ? `${key}: drive the ${v.def.name}` : `${key}: man the ${v.def.name}'s gun`;
   }
@@ -792,7 +792,8 @@ export class Vehicles {
     else if (this.my.s === 0 && D.seats < 2) keys = pad ? 'Left stick (or RT / LT): drive · A: jump · Y: get out' : T ? 'Joystick: drive · JUMP: jump · USE: get out' : 'W/S: drive · A/D: steer · SPACE: jump · E: get out';
     else if (this.my.s === 0) keys = pad ? 'Left stick (or RT / LT): drive · A: horn · LB/RB: to the gun · Y: get out' : T ? 'Joystick: drive · JUMP: horn · SWAP: to the gun · USE: get out' : 'W/S: drive · A/D: steer · SPACE: horn · Q: to the gun · E: get out';
     else keys = `${VGUNS[D.gun].name} · ` + (pad ? 'RT: shoot · LB/RB: drive · Y: get out' : T ? 'FIRE: shoot · SWAP: drive · USE: get out' : 'Click: shoot · Q: drive · E: get out');
-    this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${pad ? 'X' : T ? 'RELOAD' : 'R'} to get free</div>` : '');
+    if (pad) keys = this.G.padText(keys);
+    this.hint.innerHTML = `<b>${D.icon} ${D.name}</b> <span class="hp"><i></i></span><div>${keys}</div>` + (!D.rocket && this.my.s === 0 ? `<div class="stuck" style="display:none;color:#ffd24a">Stuck? Press ${pad ? this.G.padText('X') : T ? 'RELOAD' : 'R'} to get free</div>` : '');
     this._stuckShown = false; this._stk = null;
     this.hint.classList.add('show'); this._hp = -1;
   }
