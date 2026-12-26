@@ -1,8 +1,8 @@
-# Unsensible Soccer
+# Nae Sense At Aw Soccer
 
 A daft top-down football game for the browser, in the spirit of the fast football games of the Amiga days. It is an original game: the code, sprites, sounds, music, clubs and players are all its own. Players wear hats.
 
-Open `unsensible-soccer/index.html` from any web server (GitHub Pages works). Nothing needs installing; every sprite and sound is made in code.
+Open `nae-sense-at-aw-soccer/index.html` from any web server (GitHub Pages works). Nothing needs installing; every sprite and sound is made in code.
 
 ## Controls
 
@@ -66,6 +66,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **1.7:** a new name, Nae Sense At Aw Soccer (it was Unsensible Soccer), and a new address. The old address sends people here.
 - **1.6:** a Malky button that starts a fight; new recorded Scottish voices that don't hold the game up or knock the sound out; smoother play, with quicker sea mist; the trailer and a page for sharing it.
 - **1.5:** eight new kinds of nonsense, with Utter Nonsense as the starting setting; players argue in Scots, in bubbles and out loud.
 - **1.4:** sound on iPhone when playing with a controller: it's only started by a real tap, a message asks for one, and switching Sound on starts it afresh.
@@ -76,4 +77,4 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Trailer and sharing
 
-`share/` holds the trailer, the Facebook post picture, the link preview picture and a page with the post ready to copy: https://dug-t.github.io/Dug-T/unsensible-soccer/share/. They're all drawn by the game engine; `node tools/trailer.mjs` makes them again (`stills` for just the pictures). It needs Playwright and ffmpeg.
+`share/` holds the trailer, the Facebook post picture, the link preview picture and a page with the post ready to copy: https://dug-t.github.io/Dug-T/nae-sense-at-aw-soccer/share/. They're all drawn by the game engine; `node tools/trailer.mjs` makes them again (`stills` for just the pictures). It needs Playwright and ffmpeg.

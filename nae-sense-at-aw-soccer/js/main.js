@@ -7,13 +7,14 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '1.6';
+const VERSION = '1.7';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
 let vw = 320, vh = 240, scale = 1, safe = { l: 0, r: 0, t: 0, b: 0 };
 
 // ------------------------------------------------------------- saved settings
+// (kept under the game's first name, Unsensible Soccer, so nobody loses theirs)
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('unsensible.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('unsensible.' + k, JSON.stringify(v)); } catch { /* private browsing */ } },
@@ -309,10 +310,10 @@ function menuInput(taps) {
 }
 
 function drawLogo(y) {
-  const k = vw > 330 ? 4 : 3, a = 'UNSENSIBLE', w = textW(a, k), x = (vw - w) / 2;
+  const k = vw > 330 ? 4 : 3, a = 'NAE SENSE', w = textW(a, k), x = (vw - w) / 2;
   // each letter wobbles on its own
   [...a].forEach((c, i) => text(g, c, x + i * 6 * k, y + Math.round(Math.sin(clock * 3 + i * .9) * 2), i % 2 ? '#ff8a5c' : GOLD, k, 0, '#40102c'));
-  text(g, 'SOCCER', vw / 2, y + 8 * k + 5, INK, k, .5, '#40102c');
+  text(g, 'AT AW SOCCER', vw / 2, y + 8 * k + 5, INK, k - 1, .5, '#40102c');
 }
 function big(T, kit, x, y, dir) {
   g.save(); g.translate(Math.round(x), Math.round(y)); g.drawImage(guy(kit, 5, dir, 'run', (clock * 6 | 0) % 4), -32, -56, 64, 68); g.restore();

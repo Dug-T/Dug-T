@@ -16,9 +16,9 @@ export const sounds = [], speech = [];
 const box = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
 
 function logo(g, y, k, w, t) {
-  const a = 'UNSENSIBLE', x = (w - textW(a, k)) / 2;
+  const a = 'NAE SENSE', x = (w - textW(a, k)) / 2;
   [...a].forEach((c, i) => text(g, c, x + i * 6 * k, y + Math.round(Math.sin(t * 3 + i * .9) * 2), i % 2 ? '#ff8a5c' : GOLD, k, 0, '#40102c'));
-  text(g, 'SOCCER', w / 2, y + 8 * k + 5, INK, k, .5, '#40102c');
+  text(g, 'AT AW SOCCER', w / 2, y + 8 * k + 5, INK, k - 1, .5, '#40102c');
 }
 function caption(g, a, b, t, w, y) {
   const inn = Math.min(1, t * 6), k = textW(a, 2) < w - 12 ? 2 : 1, h = b ? 38 : 24, x = Math.round((1 - inn) * -w);
@@ -142,7 +142,7 @@ const SHOTS = [
   { len: 4.6, start() { this.f = set({ seed: 61, warm: 9 }); }, step() {
     advance(this.f); shoot(this.f, this.t); box(g, 0, 0, VW, VH, 'rgba(16,14,40,.62)'); logo(g, 74, 4, VW, this.t);
     box(g, 0, 170, VW, 26, RED); text(g, 'PLAY IT FREE NOW', VW / 2, 176, INK, 2, .5, '#7a1420');
-    text(g, 'NO DOWNLOAD. NO SIGN-UP.', VW / 2, 206, INK, 1, .5); text(g, 'DUG-T.GITHUB.IO/DUG-T/', VW / 2, 232, GOLD, 1, .5); text(g, 'UNSENSIBLE-SOCCER', VW / 2, 243, GOLD, 1, .5);
+    text(g, 'NO DOWNLOAD. NO SIGN-UP.', VW / 2, 206, INK, 1, .5); text(g, 'DUG-T.GITHUB.IO/DUG-T/', VW / 2, 232, GOLD, 1, .5); text(g, 'NAE-SENSE-AT-AW-SOCCER', VW / 2, 243, GOLD, 1, .5);
   } },
 ];
 export const length = SHOTS.reduce((a, s) => a + s.len, 0);
