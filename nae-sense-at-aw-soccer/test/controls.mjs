@@ -26,6 +26,15 @@ assert(shot(idle, 4).v < plain.v - 40, 'holding SHOOT longer hits it harder');
   let [m, q] = near(25); assert(m.phase === 'fight' && m.fight.f[1].p === q && m.fight.f[1].hp === 85, 'MALKY starts a fight'); assert(m.events.some(e => e.type === 'fight' && e.malky)); while (m.phase === 'fight') run(m, 1, idle); for (let i = 0; i < 900 && m.phase !== 'play'; i++) run(m, 1, idle); assert(m.phase === 'play', 'and the match carries on');
   [m] = near(120); assert(m.phase === 'play' && m.events.some(e => e.type === 'swing'), 'MALKY misses from far away');
   [m, q] = near(25, { fights: 0 }); assert(m.phase !== 'fight' && q.st === 'down' && m.stats[0].fouls === 1, 'with scraps off it is a foul'); }
+// stand still with the ball on the easiest level: they keep moving, and somebody comes and takes it
+{ let worst = 0, longest = 0;
+  for (let n = 0; n < 30; n++) {
+    const m = new Match({ teams: [0, 1], humans: [true, false], nonsense: 0, fights: 0, difficulty: 0, half: 999 }); m.teams[0].skill = 5; m.teams[1].skill = 1; while (m.phase !== 'play') run(m, 1, idle);
+    const p = m.teams[0].list[8]; p.x = CX; p.y = 380; m.take(p); m.ball.x = CX; m.ball.y = 373; let k = 0, still = 0;
+    while (k++ < 1800 && m.phase === 'play' && !(m.owner && m.owner.t)) { run(m, 1, idle); still = m.teams[1].list.some(q => !q.off && !q.gk && Math.hypot(q.vx, q.vy) > 10) ? 0 : still + 1; worst = Math.max(worst, still); }
+    longest = Math.max(longest, k);
+  }
+  assert(worst < 40, 'nobody freezes: ' + worst); assert(longest < 540, 'a dawdler loses the ball: ' + longest); }
 // half time: the UFO takes one of the losing side, who comes back changed
 { const m = new Match({ teams: [0, 1], humans: [false, false], fights: 0 }); m.score = [0, 2]; m.endHalf(); const v = m.ufo.victim; assert(v.t === 0); let took = false; for (let i = 0; i < 660; i++) { m.step(1 / 60); took = took || v.gone; } assert(took && v.alien && !v.gone && m.half === 2, 'abducted and returned'); }
 // every bit of nonsense starts, does its thing and clears off

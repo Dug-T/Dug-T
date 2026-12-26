@@ -46,7 +46,7 @@ export class Match {
     this.ball = { x: CX, y: H / 2, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, roll: 0, big: 0 };
     this.owner = null; this.last = null; this.recv = null; this.recvT = 0; this.after = null;
     this.ev = null; this.evT = this.o.nonsense > 1 ? 5 : 14 + this.rand() * 10; this.bananas = []; this.moles = []; this.pies = [];
-    this.wind = 0; this.fight = null; this.fightT = 0; this.ufo = null;
+    this.idleT = 0; this.wind = 0; this.fight = null; this.fightT = 0; this.ufo = null;
     this.firstKick = this.rand() < .5 ? 0 : 1;
     for (const p of this.players) { const q = this.formPos(p, .5, 0); p.x = q.x; p.y = q.y; }
     this.restart('kickoff', this.firstKick, CX, H / 2, 0);
@@ -67,6 +67,9 @@ export class Match {
     const x = clamp(CX + (d < 0 ? 1 : -1) * p.v0 * W * .42 + bv * 55, 12, W - 12);
     return { x, y: d < 0 ? H * (1 - u) : H * u };
   }
+
+  // Nobody stands like a statue: players shuffle about their spot while they wait.
+  shuffle(p, q, r) { const t = this.time * 1.5 + this.idleT * 1.5 + p.id * 2.3; q.x += Math.sin(t) * r; q.y += Math.cos(t * .83 + p.id) * r * .8; return q; }
 
   // ------------------------------------------------------------- restarts
   restart(type, team, x, y, delay = .9) {
@@ -454,7 +457,7 @@ export class Match {
 
   stepSet(dt) {
     const s = this.sp, p = s.taker;
-    s.t += dt;
+    s.t += dt; this.idleT += dt;
     if (p.off) { this.beginSet(); return; }
     if (!s.ready) {
       const q = this.setTarget(p);
@@ -721,8 +724,9 @@ export class Match {
 
     let mx = 0, my = 0, tgt = null;
     const human = T.human && p === T.ctrl, inp = human ? inputs[p.t] : null;
+    p.dawdle = this.phase === 'play' && this.owner === p && len(p.vx, p.vy) < 25 ? (p.dawdle || 0) + dt : 0;       // standing about with the ball
     if (this.phase === 'dead' || this.phase === 'set' && !(this.sp.ready && p === this.sp.taker)) {
-      if (this.phase === 'set') { tgt = this.setTarget(p); sp *= 1.75; }
+      if (this.phase === 'set') { tgt = this.setTarget(p); sp *= 1.75; if (p !== this.sp.taker && !p.gk) this.shuffle(p, tgt, 7); }
     } else if (this.phase === 'set') { p.vx = p.vy = 0; return; }
     else if (this.phase === 'goal') tgt = this.party(p);
     else if (this.phase === 'play') {
@@ -777,6 +781,7 @@ export class Match {
         return this.predict(p, sp);
       }
       if (p === r.cover && !oursHas) {
+        if (!T.human && this.owner && this.owner.dawdle > .8) return { x: b.x, y: b.y };       // two of them close in on a dawdler
         if (!this.owner && d < 60) return this.predict(p, sp);
         if (T.human && this.owner && this.up(p.t, b.y) < .4) return { x: b.x, y: b.y };       // help out near our own goal
         const oy = this.ownY(p.t), dx = CX - b.x, dy = oy - b.y, L = len(dx, dy) || 1, k = Math.min(34, L * .5);
@@ -789,7 +794,7 @@ export class Match {
       for (const o of this.players) if (o.t !== p.t && !o.off && !o.gk) { const e = dist(o, q); if (e < md) { md = e; m = o; } }
       if (m) { const oy = this.ownY(p.t); q.x += (m.x - q.x) * .6; q.y += (m.y + Math.sign(oy - m.y) * 12 - q.y) * .4; }
     }
-    return q;
+    return this.shuffle(p, q, 15);
   }
 
   // sliding, falling, jumping, diving
@@ -980,7 +985,7 @@ export class Match {
         }
       } else if (this.owner.t !== p.t && !this.owner.gk && d < reach) {
         const human = T.human && p === T.ctrl, vs = this.teams[this.owner.t].human;
-        const rate = (human ? 4.5 : vs ? [.7, 1.05, 2.2][this.o.difficulty] : 2.4) * (1 + (T.skill - this.teams[this.owner.t].skill) * .14);
+        const rate = (human ? 4.5 : vs ? [.7, 1.05, 2.2][this.o.difficulty] : 2.4) * (1 + (T.skill - this.teams[this.owner.t].skill) * .14) + (human ? 0 : Math.max(0, this.owner.dawdle - 1) * 1.5);       // dawdle and you'll lose it
         if (this.rand() < rate * dt) { this.owner.cool = .5; this.emit('tackle', { a: p.id, b: this.owner.id }); this.take(p); }
       }
     }

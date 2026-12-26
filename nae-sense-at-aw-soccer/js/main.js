@@ -7,7 +7,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '1.7';
+const VERSION = '1.8';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -412,6 +412,8 @@ function banner(a, b, col = GOLD) {
   const k = textW(a, 3) < vw - 10 ? 3 : textW(a, 2) < vw - 10 ? 2 : 1, y = Math.round(vh * .26);
   panel(0, y - 6, vw, 7 * k + (b ? 24 : 12)); text(g, a, vw / 2, y, col, k, .5); if (b) text(g, b, vw / 2, y + 7 * k + 5, INK, 1, .5);
 }
+// Where messages go: near the bottom, but clear of the buttons on a narrow phone.
+const low = () => vh - safe.b - (input.touch.on && vw < 330 ? 136 : 50);
 function touchPads() {
   const t = input.touch; if (!t.on) return;
   const circ = (x, y, r, c) => { g.fillStyle = c; for (let q = -r; q <= r; q++) { const w = Math.sqrt(r * r - q * q) | 0; g.fillRect(Math.round(x) - w, Math.round(y) + q, w * 2, 1); } };
@@ -454,6 +456,10 @@ function drawGame(dt) {
     const k = input.labels(), t = `${k.pass} PASS  ${k.shoot} SHOOT  ${k.tackle} TACKLE  ${k.malky} MALKY`, w = textW(t) + 12;
     panel((vw - w) / 2, vh - safe.b - 34, w, 15); text(g, t, vw / 2, vh - safe.b - 30, INK, 1, .5);
   }
+  if (M.phase === 'set' && M.teams[M.sp.team].human && M.sp.ready && M.sp.wait > 1.5 && G.msgT <= 0) {       // everyone's waiting on you
+    const k = input.touch.on ? { pass: '', shoot: '' } : input.labels(), t = `YOUR BALL: ${k.pass} PASS OR ${k.shoot} SHOOT`.replace(/ {2,}/g, ' '), w = textW(t) + 12, y = low();
+    panel((vw - w) / 2, y - 4, w, 15); text(g, t, vw / 2, y, GOLD, 1, .5);
+  }
   if (G.goal) banner(G.goal.own ? 'OWN GOAL!' : 'GOAL!', G.goal.who + '  ' + M.score.join('-'), clock * 8 % 2 < 1 ? GOLD : '#ff8a5c');
   else if (M.phase === 'half') {
     const u = M.ufo;
@@ -464,7 +470,7 @@ function drawGame(dt) {
     }
   }
   else if (G.intro > 0 && !G.msg) banner(TEAMS[G.o.teams[0]].name, 'V ' + TEAMS[G.o.teams[1]].name, INK);
-  else if (G.msg) { const w = textW(G.msg) + 12, y = vh - safe.b - 50; panel((vw - w) / 2, y - 4, w, 15); text(g, G.msg, vw / 2, y, INK, 1, .5); }
+  else if (G.msg) { const w = textW(G.msg) + 12, y = low(); panel((vw - w) / 2, y - 4, w, 15); text(g, G.msg, vw / 2, y, INK, 1, .5); }
   if (G.paused) pausedMenu();
   else if (M.phase !== 'half') touchPads();
 }
