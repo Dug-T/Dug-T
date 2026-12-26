@@ -66,6 +66,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **1.8:** computer players no longer stand still: they shuffle about, close you down if you dawdle on the ball, and there's a reminder when everyone's waiting for you to take a throw-in or free kick.
 - **1.7:** a new name, Nae Sense At Aw Soccer (it was Unsensible Soccer), and a new address. The old address sends people here.
 - **1.6:** a Malky button that starts a fight; new recorded Scottish voices that don't hold the game up or knock the sound out; smoother play, with quicker sea mist; the trailer and a page for sharing it.
 - **1.5:** eight new kinds of nonsense, with Utter Nonsense as the starting setting; players argue in Scots, in bubbles and out loud.
