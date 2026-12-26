@@ -6,7 +6,7 @@ import { text, textW } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
 
-const VERSION = '1.3';
+const VERSION = '1.4';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -42,7 +42,7 @@ addEventListener('resize', resize); resize();
 input.start(canvas, e => {
   const d = window.devicePixelRatio || 1;
   return { x: e.clientX * d / scale, y: e.clientY * d / scale, w: vw, h: vh };
-}, () => { snd.unlock(); if (screen !== game) snd.music(true); });
+}, real => { snd.unlock(real); if (screen !== game) snd.music(true); });
 
 // ------------------------------------------------------------- menus
 let screen, rows = [], sel = 0, hits = [], clock = 0;
@@ -58,7 +58,7 @@ const title = {
   rows: () => [
     btn('FRIENDLY', () => goto(setup(false))), btn('TWO PLAYERS', () => goto(setup(true))),
     btn('THE DAFT CUP', () => goto(compScreen('cup'))), btn('THE LEAGUE OF SORTS', () => goto(compScreen('league'))),
-    btn('HOW TO PLAY', () => goto(help)), { label: 'SOUND', value: () => S.mute ? 'OFF' : 'ON', turn: toggleMute },
+    btn('HOW TO PLAY', () => goto(help)), soundRow(),
     ...(document.fullscreenEnabled ? [btn('FULL SCREEN', fullScreen)] : []),
   ],
 };
@@ -66,7 +66,7 @@ function fullScreen() {
   const q = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   if (q && q.catch) q.catch(() => { toast = { text: 'PRESS F11 FOR FULL SCREEN', t: 3 }; });
 }
-let toast = null, quiet = 0;
+let toast = null;
 function padNews() {
   for (const n of input.padNews.splice(0)) {
     toast = { text: (n.kind === 'ps' ? 'PLAYSTATION' : 'XBOX') + ' CONTROLLER ' + (n.on ? 'CONNECTED' : 'LOST'), t: 3 };
@@ -75,9 +75,20 @@ function padNews() {
 }
 function drawToast(dt) {
   if (!toast) return; if ((toast.t -= dt) <= 0) { toast = null; return; }
-  const w = textW(toast.text) + 14, y = vh - safe.b - 54; panel((vw - w) / 2, y, w, 15, '#2a58b8'); text(g, toast.text, vw / 2, y + 4, INK, 1, .5);
+  const w = textW(toast.text) + 14, y = vh - safe.b - (screen === game ? 54 : 30); panel((vw - w) / 2, y, w, 15, '#2a58b8'); text(g, toast.text, vw / 2, y + 4, INK, 1, .5);
 }
-function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); save(); }
+function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); save(); if (!S.mute) chirp = .35; }
+const soundRow = () => ({ label: 'SOUND', value: () => S.mute ? 'OFF' : snd.playing() ? 'ON' : TOUCH ? 'TAP SCREEN' : 'PRESS A KEY', turn: toggleMute });
+const TOUCH = navigator.maxTouchPoints > 0;
+let chirp = 0, silent = 0;
+// The browser is holding the sound back: keep saying so until it's fixed.
+function drawNoSound(dt) {
+  if (chirp > 0 && snd.playing() && (chirp -= dt) <= 0) snd.sfx('ok');
+  silent = S.mute || snd.playing() ? 0 : silent + dt;
+  if (silent < 1.5 || clock * 1.5 % 2 > 1.6) return;
+  const t = TOUCH ? 'TAP THE SCREEN FOR SOUND' : 'CLICK OR PRESS A KEY FOR SOUND', w = textW(t) + 14, y = safe.t + (screen === game ? 22 : 2);
+  panel((vw - w) / 2, y, w, 15, '#e8402c'); text(g, t, vw / 2, y + 4, INK, 1, .5);
+}
 
 const setup = two => ({
   head: two ? 'TWO PLAYERS' : 'FRIENDLY', back: () => goto(title), kits: true,
@@ -165,7 +176,7 @@ function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + 
 const game = { game: true };
 function play(o) {
   build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4 };
-  input.chooseFirst(); quiet = 0; snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
+  input.chooseFirst(); snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
 }
 const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
 
@@ -200,7 +211,7 @@ function tickGame(dt) {
   }
   if (pr.has('pause') || pr.has('back') || pauseTap) {       // (a pad's shoot button isn't 'back' here)
     G.paused = true; sel = 0; input.touch.playing = false; input.release();
-    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), { label: 'SOUND', value: () => S.mute ? 'OFF' : 'ON', turn: toggleMute }, btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
+    rows = [btn('CARRY ON', () => { G.paused = false; rows = []; input.touch.playing = true; swallow(); }), soundRow(), btn(G.o.golden || G.o.pitch !== undefined ? 'ABANDON MATCH' : 'QUIT', () => G.o.done(null))];
     pr.clear(); return;
   }
   if (M.finished) {
@@ -468,16 +479,15 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now; clock += dt;
   input.pollPads(clock); padNews(); snd.watch();
-  if (screen === game && !S.mute && !snd.playing()) { if ((quiet += dt) > 2.5 && !toast) { toast = { text: 'NO SOUND? CLICK, TAP OR PRESS A KEY', t: 4 }; quiet = -20; } } else quiet = 0;
   if (input.ui.press.has('mute')) { input.ui.press.delete('mute'); toggleMute(); }
-  if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); drawToast(dt); return; }
+  if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); drawToast(dt); drawNoSound(dt); return; }
   menuInput(input.ui.taps.splice(0));
   if (screen === game) return;
   // a match nobody is playing carries on behind the menus
   acc += dt; while (acc >= STEP) { acc -= STEP; M.step(STEP); if (M.events.some(e => e.type === 'goal')) scene.joy = 3; M.events.length = 0; }
   if (M.finished) demo();
   scene.follow(M.ball, M.ball.vx, M.ball.vy, dt, vw, vh); scene.draw(g, M.snapshot(), vw, vh, dt);
-  drawMenu(); drawToast(dt);
+  drawMenu(); drawToast(dt); drawNoSound(dt);
 }
 for (const t of ['pageshow', 'focus']) addEventListener(t, () => snd.wake());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) snd.wake(); if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });

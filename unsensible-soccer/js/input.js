@@ -19,12 +19,12 @@ export function start(canvas, toView, wake) {
     if (!e.repeat) { keys.add(code(e)); touch.on = false; device = 'keys'; }
     const m = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'ok', Enter: 'ok', KeyF: 'ok', KeyJ: 'ok', KeyK: 'ok', KeyZ: 'ok', KeyX: 'ok', Escape: 'back', KeyP: 'pause', KeyM: 'mute' }[code(e)];
     if (m && (!e.repeat || /up|down|left|right/.test(m))) ui.press.add(m);
-    wake();
+    wake(true);
   });
   addEventListener('keyup', e => keys.delete(code(e)));
   addEventListener('blur', () => { keys.clear(); release(); });
   canvas.addEventListener('pointerdown', e => {
-    e.preventDefault(); wake();
+    e.preventDefault(); wake(false);
     const v = toView(e);
     ui.taps.push(v);
     if (e.pointerType === 'mouse') return;
@@ -45,8 +45,8 @@ export function start(canvas, toView, wake) {
     touch.fingers.delete(e.pointerId);
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  for (const t of ['pointerup', 'touchend', 'click']) addEventListener(t, wake, { passive: true });       // iPhones only count a finger lifting
-  onPad = wake;
+  for (const t of ['touchend', 'click', 'mousedown']) addEventListener(t, () => wake(true), { passive: true, capture: true });
+  onPad = () => wake(false);
   canvas.addEventListener('touchstart', e => e.preventDefault(), { passive: false });       // stops iPhone zoom and callouts
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 }

@@ -37,6 +37,8 @@ Turn it off, or up, before a match: a dog that steals the ball, a seagull that c
 
 Xbox and PlayStation controllers work over USB or Bluetooth on a computer, phone or tablet: connect one and press a button. The game shows the right button names, rumbles where the browser allows it, and pauses if a controller drops out. For two players, use two controllers, or one controller against the keyboard: whoever starts the match is player 1. Menu/Options pauses.
 
+On an iPhone or iPad, tap the screen once for sound: Safari doesn't count controller buttons as permission to play it. The game says so until you do.
+
 On an **Xbox Series X|S**, open the game's page in Microsoft Edge. If the controller moves a pointer instead of the players, hold the Menu button to swap Edge over to game controls. A **PlayStation 5** has no proper web browser, so playing on the console itself isn't supported; its controllers are. Neither has been tested on a real console.
 
 ## Fights
@@ -55,6 +57,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **1.4:** sound on iPhone when playing with a controller: it's only started by a real tap, a message asks for one, and switching Sound on starts it afresh.
 - **1.3:** sound: starts from a controller, comes back after a call or switching apps, no longer builds up a backlog, and says so if the browser is blocking it. Controllers: the right player in two-player matches, raw-order Xbox pads, short wireless drop-outs ignored, Edge on Xbox sending buttons as keys.
 - **1.2:** Xbox and PlayStation controllers: right button names, rumble, d-pad menus, pause on disconnect; full screen; television-safe edges.
 - **1.1:** separate Pass, Shoot and Tackle buttons, changing player, full-speed touch running; fights and the sin bin; the half-time UFO.

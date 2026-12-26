@@ -1,16 +1,14 @@
 // All sound is made here with Web Audio: boots, whistle, crowd, creatures and a wee title tune.
 let ac, master, crowd, noiseBuf, tune = null, muted = false;
-let stuck = false, asked = 0, seenT = -1, seenAt = 0, level = 0, levelAt = 0, voices = 0;
+let stuck = false, asked = 0, seenT = -1, seenAt = 0, level = 0, levelAt = 0, ends = [], byHand = false, renew = false, lastWake = 0;
 const now = () => performance.now();
 
 function build() {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
-  ac = new AC(); stuck = false; asked = 0; seenT = -1; voices = 0; level = 0; levelAt = 0;
+  ac = new AC(); stuck = renew = false; asked = 0; seenT = -1; ends = []; level = 0; levelAt = 0;
   master = ac.createGain(); master.gain.value = muted ? 0 : .55;
-  // evens things out when a lot goes off at once, rather than letting it break up
-  const squash = ac.createDynamicsCompressor(); squash.threshold.value = -14; squash.ratio.value = 6;
-  master.connect(squash).connect(ac.destination);
+  master.connect(ac.destination);
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
@@ -24,11 +22,21 @@ export function wake() {
   if (!ac || ac.state === 'running' || ac.state === 'closed') return;
   try { const q = ac.resume(); if (q && q.catch) q.catch(() => {}); } catch { /* try again next press */ }
 }
-// Call on every kind of press. If earlier presses couldn't wake it, start again from scratch.
-export function unlock() {
-  if (ac && (stuck || ac.state === 'closed')) { const old = ac; ac = null; old.onstatechange = null; try { const q = old.close(); if (q && q.catch) q.catch(() => {}); } catch { /* already gone */ } }
-  if (!ac) build();
-  if (ac && ac.state !== 'running') { if (!asked) asked = now(); wake(); }
+// Call on every press. real: a finger lifting, a click or a key. Safari on iPhone only lets sound start from
+// one of those: a controller button doesn't count, and sound made before the first one may never play.
+// So the sound is only ever made, or made again from scratch, on a real press.
+const TOUCH = navigator.maxTouchPoints > 0;
+export function unlock(real) {
+  if (!real) { if (!ac && !TOUCH) { build(); byHand = false; } wake(); return; }
+  if (ac && (stuck || renew || ac.state === 'closed' || (ac.state !== 'running' && !byHand))) {
+    const old = ac; ac = null; old.onstatechange = null;
+    try { const q = old.close(); if (q && q.catch) q.catch(() => {}); } catch { /* already gone */ }
+  }
+  if (!ac) {
+    build(); if (!ac) return; byHand = true;
+    const b = ac.createBufferSource(); b.buffer = ac.createBuffer(1, 1, 22050); b.connect(ac.destination); b.start(0);      // a silent blip, which opens the door on iPhones
+  }
+  if (ac.state !== 'running') { if (!asked) asked = now(); wake(); }
 }
 // Runs all the time: notices sound that has been refused, or says it's playing but has stopped.
 export function watch() {
@@ -36,28 +44,33 @@ export function watch() {
   if (ac.state === 'running') {
     asked = 0;
     if (ac.currentTime !== seenT) { seenT = ac.currentTime; seenAt = now(); stuck = false; } else if (now() - seenAt > 1500) stuck = true;
-  } else { seenAt = now(); if (asked && now() - asked > 700) stuck = true; }
+  } else { seenAt = now(); if (seenAt - lastWake > 1000) { lastWake = seenAt; wake(); } if (asked && now() - asked > 700) stuck = true; }
 }
 export const playing = () => !!ac && ac.state === 'running' && !stuck;
-export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : .55; }
+export function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : .55; if (!m) renew = true; }       // switching on starts afresh at the next real press
 
 // Tidy up after each sound, and don't let hundreds pile up.
-function finish(src, ...nodes) { voices++; const mine = ac; src.onended = () => { if (mine === ac) voices--; for (const n of [src, ...nodes]) n.disconnect(); }; }
-const free = () => ac && ac.state === 'running' && !muted && voices < 70;
+// Counted by when each one is due to end, as Safari doesn't always say when it has.
+function finish(src, end, ...nodes) { ends.push(end); src.onended = () => { for (const n of [src, ...nodes]) n.disconnect(); }; }
+function free() {
+  if (!ac || ac.state !== 'running' || muted) return false;
+  if (ends.length > 60) ends = ends.filter(t => t > ac.currentTime);
+  return ends.length < 90;
+}
 
 function tone(f0, f1, t, vol, type = 'square', at = 0) {
   if (!free()) return;
   const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), n + t);
   g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t);
-  o.connect(g).connect(master); finish(o, g); o.start(n); o.stop(n + t + .02);
+  o.connect(g).connect(master); finish(o, n + t, g); o.start(n); o.stop(n + t + .02);
 }
 function hiss(freq, t, vol, at = 0, type = 'bandpass') {
   if (!free()) return;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), n = ac.currentTime + at;
   s.buffer = noiseBuf; f.type = type; f.frequency.value = freq;
   g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + t);
-  s.connect(f).connect(g).connect(master); finish(s, f, g); s.start(n, Math.random() * 2); s.stop(n + t);
+  s.connect(f).connect(g).connect(master); finish(s, n + t, f, g); s.start(n, Math.random() * 2); s.stop(n + t);
 }
 // Called every frame, so only touch the volume when it needs to change. Loud moments get time to be heard.
 export function crowdLevel(v, fast) {
