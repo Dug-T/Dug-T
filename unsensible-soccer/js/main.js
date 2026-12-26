@@ -5,9 +5,9 @@ import { kits, guy, props } from './sprites.js';
 import { text, textW } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
-import { Banter, prime, setVoices, hush } from './banter.js';
+import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '1.5';
+const VERSION = '1.6';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -23,7 +23,7 @@ const old = store.get('settings', { v: 5 }); if (!old.v) old.v = 1;
 const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, v: 5, ...old };
 if (S.v !== 5) { S.v = 5; S.daft = 2; }       // full nonsense from 1.5 on, for old players too (once: it can still be turned down)
 save();
-snd.setMuted(S.mute); setVoices(S.voices && !S.mute);
+snd.setMuted(S.mute); setVoices(S.voices && !S.mute); loadVoices();
 
 function resize() {
   const d = window.devicePixelRatio || 1, w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
@@ -46,7 +46,7 @@ addEventListener('resize', resize); resize();
 input.start(canvas, e => {
   const d = window.devicePixelRatio || 1;
   return { x: e.clientX * d / scale, y: e.clientY * d / scale, w: vw, h: vh };
-}, real => { snd.unlock(real); if (real && S.voices && !S.mute) prime(); if (screen !== game) snd.music(true); });
+}, real => { snd.unlock(real); if (screen !== game) snd.music(true); });
 
 // ------------------------------------------------------------- menus
 let M, scene, G, screen, rows = [], sel = 0, hits = [], clock = 0;
@@ -109,7 +109,7 @@ const help = {
   lines: ['', '', '', '',
     'WITH THE BALL', 'HOLD SHOOT LONGER FOR MORE POWER', 'KEEP STEERING AFTER A KICK TO', 'BEND IT, OR PULL BACK TO LIFT IT', '',
     'WITHOUT THE BALL', 'PASS CHANGES PLAYER', 'PASS OR SHOOT HEADS A HIGH BALL', '',
-    'WITH YOUR HAT OFF', 'PASS JABS, SHOOT WALLOPS,', 'TACKLE BLOCKS. JABS STOP WALLOPS,', 'WALLOPS BREAK BLOCKS.'],
+    'MALKY STARTS A FIGHT. IN A FIGHT:', 'PASS JABS, SHOOT WALLOPS,', 'TACKLE BLOCKS. JABS STOP WALLOPS,', 'WALLOPS BREAK BLOCKS.'],
 };
 
 // ------------------------------------------------------------- cup and league
@@ -180,7 +180,7 @@ function build(o) {
 function demo() { const a = Math.random() * 16 | 0; build({ teams: [a, (a + 1 + (Math.random() * 15 | 0)) % 16], humans: [false, false], pitch: Math.random() * 5 | 0 }); }
 const game = { game: true };
 function play(o) {
-  build(o); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4, banter: new Banter((id, n) => { if (S.voices) snd.blether(id, n); }) };
+  build(o); scene.warm(M.players); G = { o, msg: null, msgT: 0, paused: false, replay: null, full: 0, intro: 4, banter: new Banter((id, n) => { if (S.voices) snd.blether(id, n); }) };
   input.chooseFirst(); snd.music(false); goto(game); input.touch.playing = true; input.ui.taps.length = 0;
 }
 const say = (t, s = 2) => { G.msg = t; G.msgT = s; };
@@ -192,7 +192,7 @@ function heckle(e) {
   };
   const l = M.last;
   if (e.type === 'foul') B.argue('foul', e.b, e.a, true);
-  else if (e.type === 'fight') B.argue('fight', e.ids[0], e.ids[1], true);
+  else if (e.type === 'fight') B.argue(e.malky ? 'malky' : 'fight', e.ids[0], e.ids[1], true);
   else if (e.type === 'ko') B.argue('ko', e.a, null, true);
   else if (e.type === 'goal') { if (e.own) B.argue('own', mate(l, l.t), l.id, true); else B.argue('goal', M.hero.id, id(M.teams[1 - e.t].list[0]), true); }
   else if (e.type === 'tackle') { if (Math.random() < .4) B.argue('tackle', e.a, e.b); }
@@ -246,7 +246,7 @@ function tickGame(dt) {
   pr.clear();
   if (G.intro > 0) G.intro -= dt;
   const r = input.read(two), inp = two ? r : M.teams[0].human ? [r[0], null] : [null, r[0]];
-  if (G.hush) { if (inp.some(i => i && (i.pass || i.shoot || i.tackle))) inp.forEach(i => { if (i) i.pass = i.shoot = i.tackle = false; }); else G.hush = false; }
+  if (G.hush) { if (inp.some(i => i && (i.pass || i.shoot || i.tackle || i.malky))) inp.forEach(i => { if (i) i.pass = i.shoot = i.tackle = i.malky = false; }); else G.hush = false; }
   acc += Math.min(dt, .1);
   while (acc >= STEP) {
     acc -= STEP;
@@ -338,10 +338,10 @@ function drawMenu() {
   const slack = Math.max(0, vh - safe.b - y - 210) * .25; y += slack;
   if (screen.lines) {
     const k = input.labels();
-    const top = input.touch.on ? ['LEFT THUMB RUNS', 'RIGHT THUMB: PASS, SHOOT, TACKLE'] :
-      [`PASS ${k.pass}   SHOOT ${k.shoot}   TACKLE ${k.tackle}`, k.pad ? 'OR RIGHT TRIGGER, RIGHT BUMPER' : '(OR Z X C, ENTER AND SPACE)', 'MOVE WITH ' + k.move];
+    const top = input.touch.on ? ['LEFT THUMB RUNS', 'RIGHT THUMB: PASS, SHOOT, TACKLE, MALKY'] :
+      [`PASS ${k.pass}  SHOOT ${k.shoot}  TACKLE ${k.tackle}  MALKY ${k.malky}`, k.pad ? 'OR RIGHT TRIGGER AND THE BUMPERS' : '(OR Z X C V, ENTER AND SPACE)', 'MOVE WITH ' + k.move];
     const lines = [...top, ...screen.lines.slice(3)];
-    lines.forEach((l, i) => text(g, l, vw / 2, y + i * 10, /^(WITH|JUST)/.test(l) ? GOLD : INK, 1, .5)); y += lines.length * 10 + 6;
+    lines.forEach((l, i) => text(g, l, vw / 2, y + i * 10, /^(WITH|JUST|MALKY)/.test(l) ? GOLD : INK, 1, .5)); y += lines.length * 10 + 6;
   }
   if (screen.kits) {
     const k = kits(TEAMS[S.a], TEAMS[S.b], '#3f9a4e'), solo = screen.solo;
@@ -422,6 +422,7 @@ function touchPads() {
     { id: 'pass', x: x - 82, y: y - 30, r: 21, label: fight ? 'JAB' : 'PASS', c: '64,140,240', lit: true },
     { id: 'shoot', x: x - 32, y: y - 46, r: 24, label: fight ? 'WALLOP' : 'SHOOT', c: '232,64,44', lit: true },
     { id: 'tackle', x: x - 82, y: y - 80, r: 21, label: fight ? 'BLOCK' : 'TACKLE', c: '240,170,40', lit: fight || !ball },
+    ...fight ? [] : [{ id: 'malky', x: x - 32, y: y - 100, r: 21, label: 'MALKY', c: '150,70,200', lit: true }],
   ];
   for (const b of t.buttons) {
     circ(b.x, b.y, b.r + 1, 'rgba(16,18,28,.35)'); circ(b.x, b.y, b.r, `rgba(${b.c},${input.pressing(b.id) ? .95 : b.lit ? .6 : .28})`);
@@ -449,7 +450,7 @@ function drawGame(dt) {
   hud();
   if (M.finished) return drawFull();
   if (G.intro > 0 && !input.touch.on && !(M.teams[0].human && M.teams[1].human)) {
-    const k = input.labels(), t = `${k.pass} PASS   ${k.shoot} SHOOT   ${k.tackle} TACKLE`, w = textW(t) + 12;
+    const k = input.labels(), t = `${k.pass} PASS  ${k.shoot} SHOOT  ${k.tackle} TACKLE  ${k.malky} MALKY`, w = textW(t) + 12;
     panel((vw - w) / 2, vh - safe.b - 34, w, 15); text(g, t, vw / 2, vh - safe.b - 30, INK, 1, .5);
   }
   if (G.goal) banner(G.goal.own ? 'OWN GOAL!' : 'GOAL!', G.goal.who + '  ' + M.score.join('-'), clock * 8 % 2 < 1 ? GOLD : '#ff8a5c');

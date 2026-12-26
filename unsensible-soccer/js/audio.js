@@ -1,6 +1,6 @@
 // All sound is made here with Web Audio: boots, whistle, crowd, creatures and a wee title tune.
 let ac, master, crowd, noiseBuf, tune = null, muted = false;
-let stuck = false, asked = 0, seenT = -1, seenAt = 0, level = 0, levelAt = 0, ends = [], byHand = false, renew = false, lastWake = 0;
+let stuck = false, asked = 0, seenT = -1, seenAt = 0, level = 0, levelAt = 0, ends = [], byHand = false, renew = false, lastWake = 0, made = {};
 const now = () => performance.now();
 
 function build() {
@@ -8,7 +8,8 @@ function build() {
   if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
   ac = new AC(); stuck = renew = false; asked = 0; seenT = -1; ends = []; level = 0; levelAt = 0;
   master = ac.createGain(); master.gain.value = muted ? 0 : .55;
-  master.connect(ac.destination);
+  const cap = ac.createDynamicsCompressor(); cap.threshold.value = -10; cap.knee.value = 6; cap.ratio.value = 12; cap.attack.value = .003; cap.release.value = .15;      // stops a busy moment crackling
+  master.connect(cap).connect(ac.destination); prepare();
   noiseBuf = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
@@ -80,6 +81,35 @@ export function crowdLevel(v, fast) {
   q.cancelScheduledValues(t); q.setValueAtTime(from, t); q.setTargetAtTime(v, t, fast ? .06 : .7);
 }
 
+// Long sounds with dozens of notes are worked out when the sound starts up, then played as a single recording.
+const RATE = 16000;
+function record(name, len, notes) {
+  const b = made[name] = ac.createBuffer(1, len * RATE, RATE), d = b.getChannelData(0);
+  for (const [f, at, t, vol, hold] of notes) {
+    const a = at * RATE | 0, n = Math.min(d.length - a, t * RATE | 0), st = f / RATE; let ph = 0;
+    for (let i = 0; i < n; i++) { ph += st; if (ph > 1) ph -= 1; d[a + i] += (ph * 2 - 1) * vol * (hold ? Math.min(1, i / 400, (n - i) / 400) : 1 - i / n); }
+  }
+}
+function prepare() {
+  record('buzz', 3, Array.from({ length: 30 }, (_, i) => [880 + Math.random() * 260, i * .095, .15, .05]));
+  // a drone, and a tune made up on the spot
+  const bag = [466, 524, 587, 622, 699, 784, 830, 932], l = [[116.5, 0, 10.4, .07, 1], [233.4, 0, 10.4, .045, 1]]; let n = 3;
+  for (let i = 0; i < 48; i++) { n = Math.max(0, Math.min(7, n + (Math.random() * 5 | 0) - 2)); l.push([bag[n], .6 + i * .2, i % 4 ? .2 : .19, .07, 1]); }
+  record('pipes', 10.4, l);
+}
+function replay(name) {
+  if (!free()) return;
+  const s = ac.createBufferSource(); s.buffer = made[name]; s.connect(master); finish(s, ac.currentTime + made[name].duration); s.start();
+}
+// The players' voices: small sound files, unpacked by the browser.
+export function decode(data) { try { return ac ? ac.decodeAudioData(data) : null; } catch { return null; } }
+export function voice(buf, rate) {
+  if (!ac || ac.state !== 'running') return null;
+  const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = 1.5;
+  s.connect(g).connect(master); finish(s, ac.currentTime + buf.duration / rate, g); s.start(); return s;
+}
+export function stopVoice(s) { try { s.stop(); } catch { /* already finished */ } }
+
 const whistle = (t, at = 0) => { for (let i = 0; i < t * 30; i++) tone(i & 1 ? 2150 : 2350, 2250, .05, .09, 'square', at + i / 30); };
 export function sfx(type, e = {}) {
   switch (type) {
@@ -101,6 +131,7 @@ export function sfx(type, e = {}) {
     case 'card': tone(330, 330, .12, .14); tone(247, 247, .25, .14, 'square', .13); break;
     case 'fight': tone(1320, 1300, .5, .16, 'triangle'); tone(1320, 1300, .5, .16, 'triangle', .22); crowdLevel(.4, true); break;
     case 'punch': if (e.blocked) hiss(400, .07, .3); else { hiss(e.big ? 500 : 900, e.big ? .16 : .08, e.big ? .7 : .45); tone(e.big ? 150 : 210, 45, e.big ? .2 : .1, .5, 'triangle'); } if (e.big) crowdLevel(.5, true); break;
+    case 'swing': hiss(1100, .14, .35); break;
     case 'ko': for (const a of [0, .16, .32]) tone(1320, 1300, .3, .16, 'triangle', a); crowdLevel(.6, true); break;
     case 'ufo': for (let i = 0; i < 26; i++) tone(i & 1 ? 420 : 610, i & 1 ? 610 : 420, .24, .05, 'sine', i * .22); break;
     case 'beam': for (let i = 0; i < 14; i++) tone(200 + i * 70, 260 + i * 80, .22, .07, 'sawtooth', i * .2); break;
@@ -110,20 +141,14 @@ export function sfx(type, e = {}) {
     case 'squeak': tone(700, 1500, .09, .12, 'square'); tone(1200, 600, .12, .12, 'square', .1); break;
     case 'munch': for (const a of [0, .12, .24]) hiss(1800, .07, .35, a); break;
     case 'foghorn': tone(82, 78, 1.6, .4, 'sawtooth'); tone(123, 117, 1.6, .2, 'sawtooth'); break;
-    case 'buzz': for (let i = 0; i < 24; i++) tone(880 + Math.random() * 260, 900 + Math.random() * 260, .13, .035, 'sawtooth', i * .1); break;
-    case 'pipes': {                      // a drone, and a tune made up on the spot
-      const bag = [466, 524, 587, 622, 699, 784, 830, 932]; let n = 3;
-      for (let i = 0; i < 10; i++) { tone(116.5, 116.5, 1.25, .1, 'sawtooth', i); tone(233, 233, 1.25, .06, 'sawtooth', i); }
-      for (let i = 0; i < 48; i++) { n = Math.max(0, Math.min(7, n + (Math.random() * 5 | 0) - 2)); tone(bag[n], bag[n], i % 4 ? .19 : .26, .07, 'square', .6 + i * .2); }
-      break;
-    }
+    case 'buzz': case 'pipes': replay(type); break;
     case 'move': tone(520, 560, .04, .07); break;
     case 'ok': tone(520, 540, .06, .1); tone(780, 800, .1, .1, 'square', .06); break;
   }
 }
 
 // Grumbling noises, for when there's no real voice to say a line.
-export function blether(id, n) { const f = 110 + id * 37 % 120; for (let i = 0; i < Math.min(16, n / 2.5); i++) tone(f * (.85 + Math.random() * .5), f * (.8 + Math.random() * .4), .075, .1, 'sawtooth', i * .085); }
+export function blether(id, n) { const f = 110 + id * 37 % 120; for (let i = 0; i < Math.min(10, n / 3); i++) tone(f * (.85 + Math.random() * .5), f * (.8 + Math.random() * .4), .075, .1, 'sawtooth', i * .085); }
 
 // Title tune: an oom-pah march written for this game. Numbers are semitones above A2; null is a rest.
 const BASS = [0, 7, 0, 7, 5, 12, 5, 12, 3, 10, 3, 10, 7, 14, 7, 11];

@@ -9,12 +9,13 @@ const cache = new Map();
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 // Dark one-pixel edge round whatever has been drawn.
+const INK = [26, 22, 34];          // OUT, as numbers
 function outline(c) {
   const g = c.getContext('2d'), w = c.width, h = c.height, im = g.getImageData(0, 0, w, h), a = im.data, o = mk(w, h), q = o.getContext('2d');
-  q.fillStyle = OUT;
-  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && a[(y * w + x) * 4 + 3] > 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) q.fillRect(x, y, 1, 1);
-  q.drawImage(c, 0, 0);
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && a[(y * w + x) * 4 + 3] > 0, edge = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) edge.push((y * w + x) * 4);
+  for (const i of edge) { a[i] = INK[0]; a[i + 1] = INK[1]; a[i + 2] = INK[2]; a[i + 3] = 255; }
+  q.putImageData(im, 0, 0);
   return o;
 }
 
@@ -34,10 +35,12 @@ function hat(r, kind, kit, y) {
 
 const FIGHT = { guard: 1, jab: 1, hay: 1, block: 1, hit: 1 };
 // dir: 0 = right, clockwise in eighths. pose: run, slide, down, dive, joy, kick
+// One canvas, used over and over, and kept off the graphics chip: reading it back from there makes a phone stutter.
+const scratch = mk(32, 34), scratchG = scratch.getContext('2d', { willReadFrequently: true });
 export function guy(kit, look, dir, pose, frame) {
   const key = [kit.id, look, dir, pose, frame].join();
   let c = cache.get(key); if (c) return c;
-  const raw = mk(CW, CH), g = raw.getContext('2d');
+  const raw = scratch, g = scratchG; g.clearRect(0, 0, CW, CH);
   const r = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(OX + x, OY + y, w, h); };
   const alien = look === ALIEN, skin = alien ? '#7ae05a' : SKINS[(look * 3 + 1) % 5], hair = HAIRS[(look * 7 + 2) % 5];
   const a = dir * Math.PI / 4, fx = Math.round(Math.cos(a) * 1.2), fy = Math.round(Math.sin(a) * 1.2);
@@ -100,7 +103,7 @@ export function guy(kit, look, dir, pose, frame) {
 // A hat on its own, for when they come off in a fight.
 export function looseHat(kit) {
   const key = kit.id + 'hat'; let c = cache.get(key);
-  if (!c) { const raw = mk(16, 14), g = raw.getContext('2d'); hat((x, y, w, h, col) => { g.fillStyle = col; g.fillRect(8 + x, 10 + y, w, h); }, kit.hat, kit, 0); c = outline(raw); cache.set(key, c); }
+  if (!c) { const raw = mk(16, 14), g = raw.getContext('2d', { willReadFrequently: true }); hat((x, y, w, h, col) => { g.fillStyle = col; g.fillRect(8 + x, 10 + y, w, h); }, kit.hat, kit, 0); c = outline(raw); cache.set(key, c); }
   return c;
 }
 export const bare = kit => ({ ...kit, id: kit.id + 'b', hat: 'none' });

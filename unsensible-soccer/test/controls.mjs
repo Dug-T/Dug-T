@@ -21,6 +21,11 @@ assert(shot(idle, 4).v < plain.v - 40, 'holding SHOOT longer hits it harder');
   m.restart('free', 0, 200, 300); assert(m.startFight(m.teams[0].list[9], m.teams[1].list[5]), 'fight starts');
   let n = 0; while (m.phase === 'fight' && n < 2000) run(m, 1, { ...idle, pass: n++ % 20 < 10 });
   const b = m.players.filter(p => p.bin > 0); assert(b.length === 1 && b[0].off, 'loser is binned'); for (let i = 0; i < 6000 && b[0].bin > 0; i++) run(m, 1, idle); assert(!b[0].off, 'and comes back'); }
+// MALKY: starts a scrap with whoever's close, misses if nobody is, and is just a foul with scraps off
+{ const near = (gap, o = {}) => { const m = new Match({ teams: [0, 1], humans: [true, false], nonsense: 0, ...o }); while (m.phase !== 'play') run(m, 1, idle); const p = m.teams[0].list[10], q = m.teams[1].list[5]; for (const x of m.teams[1].list) if (x !== q) x.x = 5, x.y = 5; p.x = CX; p.y = 300; q.x = CX + gap; q.y = 300; m.take(p); m.ball.x = CX; m.ball.y = 293; run(m, 1, idle); m.events.length = 0; run(m, 1, { ...idle, malky: true }); return [m, q]; };
+  let [m, q] = near(25); assert(m.phase === 'fight' && m.fight.f[1].p === q && m.fight.f[1].hp === 85, 'MALKY starts a fight'); assert(m.events.some(e => e.type === 'fight' && e.malky)); while (m.phase === 'fight') run(m, 1, idle); for (let i = 0; i < 900 && m.phase !== 'play'; i++) run(m, 1, idle); assert(m.phase === 'play', 'and the match carries on');
+  [m] = near(120); assert(m.phase === 'play' && m.events.some(e => e.type === 'swing'), 'MALKY misses from far away');
+  [m, q] = near(25, { fights: 0 }); assert(m.phase !== 'fight' && q.st === 'down' && m.stats[0].fouls === 1, 'with scraps off it is a foul'); }
 // half time: the UFO takes one of the losing side, who comes back changed
 { const m = new Match({ teams: [0, 1], humans: [false, false], fights: 0 }); m.score = [0, 2]; m.endHalf(); const v = m.ufo.victim; assert(v.t === 0); let took = false; for (let i = 0; i < 660; i++) { m.step(1 / 60); took = took || v.gone; } assert(took && v.alien && !v.gone && m.half === 2, 'abducted and returned'); }
 // every bit of nonsense starts, does its thing and clears off

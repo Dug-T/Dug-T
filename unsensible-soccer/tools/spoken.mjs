@@ -1,0 +1,8 @@
+// Prints every line as [what's shown, how to say it, who starts it], for tools/voices.py.
+import { LINES } from '../js/lines.js';
+// How a line should be said, where spelling alone would trip up a voice made for English.
+const SAY = { HAUD: 'hawd', HAUDIN: 'hawdin', YE: 'yee', "YE'VE": 'yeev', "YE'RE": 'yeer', "YE'D": 'yeed', AH: 'ah', "AH'M": 'ahm', "AH'LL": 'ahl', "AH'VE": 'ahv', TAE: 'tay', NAE: 'nay', DAE: 'day', DAEIN: 'day-in', WHIT: 'whit', "WHIT'S": 'whits', HAW: 'haw', BA: 'baw', "BA'S": 'baws', AFF: 'aff', OOT: 'oot', OOTSIDE: 'oot-side', ROON: 'roon', ROOND: 'roond', DOON: 'doon', HEID: 'heed', HEIDS: 'heeds', "HEID'S": 'heeds', HOOSE: 'hoose', GREENHOOSE: 'greenhoose', COO: 'coo', DUG: 'dug', "DUG'S": 'dugs', WAN: 'wan', FUR: 'fur', MA: 'mah', MAW: 'maw', AYE: 'eye', NAW: 'naw', NO: 'no', YOINK: 'yoink', GRUN: 'grun', "GRUN'S": 'gruns', AIN: 'ain', FA: 'faw', "FA'": 'faw', BRAW: 'braw', GOWK: 'gowk', LOUPIN: 'lowpin', SAIR: 'sair', YIN: 'yin', TELT: 'telt', WI: 'wee', PIT: 'pit', HAUNS: 'hawns', GOAT: 'got', COONCIL: "coon-sil", "COONCIL'S": 'coon-sils', OWER: 'our', OOR: 'oor', CANNAE: 'cannay', DINNAE: 'dinnay', DISNAE: 'diznay', WILLNAE: 'willnay', NAEBODY: 'naybuddy', TROOSERS: 'troosers', JAIKET: 'jaykit', MOT: 'M.O.T.', AIPPLES: 'ayples', MAIR: 'mair', ONYMAIR: 'onny-mair', ONTAE: 'ontay', TATTIE: 'tatty', NUMPTY: 'numpty', FITBA: 'fitbaw', HAME: 'haim', O: 'oh', "O'": 'oh', AN: 'an', TWINTY: 'twinty', GIE: 'gee', TAES: 'tays' };
+const spoken = t => t.replace(/[A-Z']+/g, w => SAY[w] || SAY[w.replace(/^'|'$/g, '')] || w.toLowerCase());
+
+let row = 0;
+console.log(JSON.stringify(Object.values(LINES).flat().flatMap(r => { row++; return r.map((l, i) => [l, spoken(l), row, i % 2]); })));
