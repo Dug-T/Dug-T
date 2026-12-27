@@ -2,7 +2,7 @@
 // controllers on to the page. Nothing here can change that, so this offers the way out to the proper browser.
 const ua = navigator.userAgent, IOS = /iPhone|iPad|iPod/.test(ua);
 const app = (/Instagram/.test(ua) && 'Instagram') || (/Messenger/.test(ua) && 'Messenger') || (/FBAN|FBAV|FB_IAB/.test(ua) && 'Facebook') || (/TikTok|musical_ly|BytedanceWebview/.test(ua) && 'TikTok') || (/Snapchat/.test(ua) && 'Snapchat') || '';
-let card = null;
+let card = null, onLeave = () => {}, onStay = () => {};
 if (app) {
   const url = location.origin + location.pathname, bare = url.replace(/^https?:\/\//, ''), to = IOS ? 'x-safari-' + url : `intent://${bare}#Intent;scheme=https;action=android.intent.action.VIEW;end`;
   card = document.createElement('div'); card.id = 'inapp'; card.hidden = true;
@@ -15,8 +15,17 @@ if (app) {
     if (!ok) { const t = document.createElement('textarea'); t.value = url; t.readOnly = true; t.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; document.body.append(t); t.select(); t.setSelectionRange(0, 999); try { ok = document.execCommand('copy'); } catch { /* shown below */ } t.remove(); }
     copy.textContent = ok ? 'Copied' : 'Copy link'; if (!ok) card.querySelector('.how').textContent = url;
   };
+  // A page can't close the app's browser, so once they've gone the game here stops dead, sound and all.
+  link.addEventListener('click', () => {
+    onLeave(); try { window.close(); } catch { /* not allowed, as expected */ }
+    const end = document.createElement('div'); end.id = 'gone';
+    end.innerHTML = `<div><b>Game stopped here</b><p>It's opening in ${IOS ? 'Safari' : 'your browser'}. You can close this page.</p><button class="copy">Copy link</button><button class="stay">Play here instead</button></div>`;
+    end.querySelector('.copy').onclick = e => { copy.onclick(); setTimeout(() => { e.target.textContent = copy.textContent; }, 150); };
+    end.querySelector('.stay').onclick = () => { end.remove(); onStay(); };
+    document.body.append(end);
+  });
   document.body.append(card);
 }
-export const inApp = app;
+export function leaving(stop, start) { onLeave = stop; onStay = start; }
 export function offer(on) { if (card && card.hidden === on) card.hidden = !on; }        // only on the title screen
 export function padWorks() { if (card) { card.remove(); card = null; } }
