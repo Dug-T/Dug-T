@@ -26,7 +26,7 @@ Open `nae-sense-at-aw-soccer/index.html` from any web server (GitHub Pages works
 
 ## Retro and 3D
 
-**Version** on the title screen (and the pause menu) switches between the retro game and the 3D one, and is remembered. Both draw the same match, so they play exactly the same. The 3D version is only downloaded when it's chosen, uses fewer pixels if the device is struggling, and goes back to retro if there's no 3D to be had. It uses [three.js](https://threejs.org) (MIT licence, in `lib/`).
+**Version** on the title screen (and the pause menu) switches between the 3D game, which it starts with, and the retro one, and is remembered. Both draw the same match, so they play exactly the same. The 3D version uses fewer pixels if the device is struggling, and goes back to retro if there's no 3D to be had. It uses [three.js](https://threejs.org) (MIT licence, in `lib/`).
 
 ## Modes
 
@@ -70,6 +70,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **2.1:** starts in 3D (Retro is still there under Version); a ref who follows play and shows cards, linesmen with flags, and two managers on the touchline, all with things to say; nearly 700 lines of arguing. In 3D: patterned strips, players who watch the ball, footprints and slide marks that stay on the pitch, reflecting puddles with rain on them, drifting cloud shadows, dugouts, photographers, a scoreboard, goal messages on the boards, fireworks, an airship, and new cameras for kick-off and goals.
 - **2.0:** players no longer spin round while waiting for a kick-off, free kick, penalty, corner or throw-in: they stand, stretch, wave, bounce and argue. Matches in the afternoon, evening or under floodlights; turf, mud, sand and snow kicked up; a streak behind hard shots; nets that bulge; coloured smoke, camera flashes and flags in the stands; talking faces; and in 3D, a sky, hills and a castle, reflections, and a wave going round the crowd. More than twice as much arguing, with lines for the score, the pitch, the time of day and every kind of kick.
 - **1.9:** a 3D version of the whole game, picked with Version on the title screen. The retro version is unchanged.
 - **1.8:** computer players no longer stand still: they shuffle about, close you down if you dawdle on the ball, and there's a reminder when everyone's waiting for you to take a throw-in or free kick.

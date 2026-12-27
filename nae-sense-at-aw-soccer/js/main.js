@@ -1,13 +1,13 @@
 import { TEAMS, PITCHES, FORMATIONS } from './data.js';
 import { Match, CX, H, MAX_CHARGE } from './sim.js';
-import { Scene } from './render.js';
+import { Scene, REFEREE, GAFFER } from './render.js';
 import { kits, guy, props } from './sprites.js';
 import { text, textW, setSmooth } from './font.js';
 import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '2.0';
+const VERSION = '2.1';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -22,8 +22,9 @@ const store = {
 };
 const save = () => store.set('settings', S);
 const old = store.get('settings', { v: 5 }); if (!old.v) old.v = 1;
-const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, look: 0, v: 5, ...old };
-if (S.v !== 5) { S.v = 5; S.daft = 2; }       // full nonsense from 1.5 on, for old players too (once: it can still be turned down)
+const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, look: 1, v: 6, ...old };
+if (S.v < 5) S.daft = 2;       // full nonsense from 1.5 on, for old players too (once: it can still be turned down)
+if (S.v < 6) { S.v = 6; S.look = 1; }        // 3D to start with from 2.1 on, for old players too (once: Retro is remembered after that)
 save();
 snd.setMuted(S.mute); setVoices(S.voices && !S.mute); loadVoices();
 
@@ -61,8 +62,9 @@ const LOOKS = ['RETRO', '3D'];
 const lookRow = () => ({ label: 'VERSION', value: () => S.look && !modern ? 'LOADING 3D' : LOOKS[S.look], turn: () => { S.look = 1 - S.look; save(); setLook(); }, big: true });
 async function setLook() {
   if (S.look && !three) {
-    try { const m = await import('./render3d.js'); m.start(); three = m; }
-    catch (e) { console.error(e); S.look = 0; save(); toast = { text: 'COULDN\'T START THE 3D VERSION', t: 4 }; }
+    let m; try { m = await import('./render3d.js'); m.start(); three = m; }
+    catch (e) { console.error(e); S.look = 0; if (m) save();       // no 3D on this device, so don't keep trying; a failed download gets another go next time
+      toast = { text: 'COULDN\'T START THE 3D VERSION', t: 4 }; }
   }
   const want = !!S.look && !!three; if (want === modern) return;
   try { modern = want; setSmooth(want); if (three) three.show(want); resize(); const o = scene; scene = newScene(o.pitch, o.kit, o.hour); scene.cam = o.cam; scene.joy = o.joy; if (screen === game) scene.warm(M.players); }
@@ -208,7 +210,8 @@ function heckle(e) {
     const l = M.players.filter(q => !q.off && !q.gone && q !== p && (t == null || q.t === t)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)); return id(l[0]);
   };
   const l = M.last;
-  if (e.type === 'foul') B.argue('foul', e.b, e.a, true);
+  if (e.type === 'card') B.argue(e.card, REFEREE, id(M.players.find(p => p.name === e.who)) ?? M.players.find(p => p.name === e.who).id, true);
+  else if (e.type === 'foul') B.argue(Math.random() < .3 ? 'ref' : 'foul', e.b, e.a, true);
   else if (e.type === 'fight') B.argue(e.malky ? 'malky' : 'fight', e.ids[0], e.ids[1], true);
   else if (e.type === 'ko') B.argue('ko', e.a, null, true);
   else if (e.type === 'goal') { if (e.own) B.argue('own', mate(l, l.t), l.id, true); else B.argue('goal', M.hero.id, id(M.teams[1 - e.t].list[0]), true); }
@@ -236,8 +239,8 @@ function handle(e) {
   else if (e.type === 'ko') { say(e.who + ' WINS!', 2.2); scene.joy = 3; }
   else if (e.type === 'post') { say('OFF THE WOODWORK!', 1.2); scene.shake = .2; }
   else if (e.type === 'save' && e.big) say('WHAT A SAVE!', 1.1);
-  else if (e.type === 'card') say((e.card === 'red' ? 'RED CARD: ' : 'YELLOW CARD: ') + e.who, 2.4);
-  else if (e.type === 'out') say({ throw: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK' }[e.what], 1);
+  else if (e.type === 'card') scene.signal({ card: e.card }), say((e.card === 'red' ? 'RED CARD: ' : 'YELLOW CARD: ') + e.who, 2.4);
+  else if (e.type === 'out') scene.signal({ flag: true }), say({ throw: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK' }[e.what], 1);
   else if (e.type === 'goal') { scene.party(e.t, M.ball.y > H / 2 ? 1 : 0); scene.joy = 4; scene.shake = .3; G.msg = null; G.goal = { ...e, t: 0 }; }
 }
 
@@ -286,7 +289,9 @@ function tickGame(dt) {
   if (G.banter.idle <= 0 && M.phase === 'play') {        // a bit of chat when it goes quiet
     const a = M.players.filter(p => !p.off && !p.gk).sort((p, q) => Math.hypot(p.x - M.ball.x, p.y - M.ball.y) - Math.hypot(q.x - M.ball.x, q.y - M.ball.y)), b = a.slice(1).find(p => p.t === a[0].t);
     const down = a[0] && M.score[1 - a[0].t] - M.score[a[0].t], q = Math.random();
-    if (b) G.banter.argue(q < .3 ? 'pitch' + PITCHES.indexOf(scene.pitch) : q < .42 && scene.hour ? 'hour' + scene.hour : q < .7 && down > 1 ? 'losing' : q < .6 && down < -1 ? 'winning' : 'chat', b.id, a[0].id); G.banter.idle = 4;
+    const boss = Math.random();
+    if (b && boss < .2) G.banter.argue('gaffer', GAFFER + b.t, b.id); else if (b && boss < .32) G.banter.argue('refchat', b.id, REFEREE); else if (b && boss < .36) G.banter.argue('bosses', GAFFER, GAFFER + 1);
+    else if (b) G.banter.argue(q < .3 ? 'pitch' + PITCHES.indexOf(scene.pitch) : q < .42 && scene.hour ? 'hour' + scene.hour : q < .7 && down > 1 ? 'losing' : q < .6 && down < -1 ? 'winning' : 'chat', b.id, a[0].id); G.banter.idle = 4;
   }
   if (M.phase === 'set' && M.sp.wait > 2.2 && !G.moaned) { G.moaned = true; const m = M.teams[M.sp.team].list.filter(p => !p.off && !p.gk && p !== M.sp.taker); if (m[0]) G.banter.argue('wait', pickOne(m).id, M.sp.taker.id); }
   if (M.phase !== 'set') G.moaned = false;
@@ -475,7 +480,7 @@ function drawGame(dt) {
     const p = t.ctrl, sp = M.phase === 'set' && M.sp.taker === p && M.sp.ready;
     markers.push({ x: p.x, y: p.y, z: p.z, col: t.i ? '#5ad8ff' : GOLD, charge: t.charge / MAX_CHARGE, aim: sp || (p.gk && M.owner === p) ? { x: p.fx, y: p.fy } : null });
   }
-  scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { markers, bubbles: G.banter.live, top: safe.t + (silent > 1.5 ? 41 : 22) });
+  scene.draw(g, M.snapshot(), vw, vh, G.paused ? 0 : dt, { intro: G.intro / 4, markers, bubbles: G.banter.live, top: safe.t + (silent > 1.5 ? 41 : 22) });
   hud();
   if (M.finished) return drawFull();
   if (G.intro > 0 && !input.touch.on && !(M.teams[0].human && M.teams[1].human)) {

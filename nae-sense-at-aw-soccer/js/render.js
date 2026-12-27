@@ -11,12 +11,16 @@ export const ADS = ['HOT PIES', 'BRIDIES 4 U', 'SOGGY CHIPS', 'TARTAN PAINT', 'L
 const DIRT = {
   'PROPER GRASS': ['#2f7a3c', '#7ccc70', '#6a4a2c'], 'THE BOG': ['#4a4024', '#8ba09c', '#c4d4d0'], 'SNOW DAY': ['#ffffff', '#d4e2f2', '#b4c8e0'], 'THE BEACH': ['#f0d898', '#c8a45c', '#fff0c8'], 'CAR PARK': ['#9a9ca8', '#4a4c56', '#ffd23e'],
 };
+// The ref, his linesmen and the two managers. They're only for show: they never touch the ball.
+const staff = (id, shirt, trim, shorts, hat) => { const k = { id, shirt, trim, shorts, shorts2: shirt, hat }; return { out: k, gk: k }; };
+const STAFF = [staff('REF', '#24222e', '#ffd23e', '#24222e', 'tam'), staff('LIN', '#ff6a2c', '#fff4a0', '#24222e', 'cap'), staff('GAF', '#4a4e66', '#c8323e', '#3a3d52', 'bowler')];
+export const REFEREE = 22, GAFFER = 25;       // where they come in the list of people: the managers are 25 and 26
 export class Scene {
   // Draws everyone running in every direction before kick-off, so it needn't be done in the middle of play.
   warm(players) { for (const p of players) for (let d = 0; d < 8; d++) for (let f = 0; f < 4; f++) guy(this.kit[p.t][p.i ? 'out' : 'gk'], p.id * 5 + p.i, d, 'run', f); }
   constructor(pitch, kit, hour = 0) {        // hour: 0 afternoon, 1 evening, 2 night
     this.hour = hour; this.bits = []; this.smoke = []; this.trail = []; this.net = { a: 0, v: 0, x: CX, z: 8, end: 0 };
-    this.pitch = pitch; this.kit = kit; this.cam = { x: CX, y: H / 2 }; this.t = 0; this.joy = 0;
+    this.pitch = pitch; this.kit = [kit[0], kit[1], ...STAFF]; this.cam = { x: CX, y: H / 2 }; this.t = 0; this.joy = 0;
     this.shake = 0; this.fx = []; this.paint();
   }
   paint() { this.base = this.paintPitch(); this.stands = [0, 1].map(f => this.paintCrowd(f)); }
@@ -83,6 +87,26 @@ export class Scene {
   }
 
   // Everything kicked up during play: turf, mud, sand, snow, the streak behind a hard shot, nets shaking, smoke in the stands.
+  staff(s, dt) {
+    const M = this.men || (this.men = [[2, CX + 46, H / 2 + 30], [3, -12, H * .25], [3, W + 12, H * .75], [4, -23, H / 2 - 40], [4, -23, H / 2 + 40]].map(([t, x, y]) => ({ t, i: 1, x, y, z: 0, fx: t === 2 ? 0 : x < CX ? 1 : -1, fy: t === 2 ? -1 : 0, st: 'run', an: 0, mv: false, idle: true, side: 1 })));
+    if (!(dt > 0)) return M;
+    const b = s.b, g = this.sign; if (g && (g.t -= dt) <= 0) this.sign = null;
+    M.forEach((m, n) => {
+      let x = m.x, y = m.y, near = 5, far = 14, v = 88; m.card = m.flag = m.joy = false;
+      if (n === 0) {                         // the ref keeps up with play, out of the road
+        if (Math.abs(b.x - CX) > 60) m.side = b.x > CX ? -1 : 1;
+        x = b.x + m.side * 52; y = b.y + 26; near = 8; far = 30; if (s.fight) { const f = s.p[s.fight[0].id]; if (f) { x = f.x + 74; y = f.y + 10; } }
+        x = Math.max(12, Math.min(W - 12, x)); y = Math.max(20, Math.min(H - 12, y)); v = Math.min(135, 60 + Math.hypot(x - m.x, y - m.y) * .7); m.card = g && g.card;
+      } else if (n < 3) { y = n === 1 ? Math.max(4, Math.min(H / 2 - 60, b.y)) : Math.max(H / 2 + 10, Math.min(H - 4, b.y)); v = 105; m.flag = !!g && g.flag && (n === 1) === (b.x < CX); }
+      else { y = H / 2 + (n === 3 ? -40 : 40) + Math.sin(this.t * .35 + n * 2) * 13; v = 34; m.joy = s.p.some(p => p && p.joy && p.t === n - 3); }
+      const dx = x - m.x, dy = y - m.y, d = Math.hypot(dx, dy); m.mv = d > (m.mv ? near : far) && !m.card && !m.flag && !m.joy; m.idle = !m.mv;
+      const wx = m.mv ? dx : b.x - m.x, wy = m.mv ? dy : b.y - m.y, a = Math.atan2(m.fy, m.fx), q = Math.atan2(wy, wx), c = a + Math.max(-9 * dt, Math.min(9 * dt, Math.atan2(Math.sin(q - a), Math.cos(q - a)))); m.fx = Math.cos(c); m.fy = Math.sin(c);
+      if (m.mv) { const k = Math.min(d, v * dt) / d; m.x += dx * k; m.y += dy * k; m.an += d * k; }
+    });
+    return M;
+  }
+  signal(what) { this.sign = { t: 1.9, ...what }; }
+
   effects(s, dt) {
     if (!(dt > 0)) return;
     const R = Math.random, dirt = DIRT[this.pitch.name], b = s.b, was = this.was, N = this.net;
@@ -151,6 +175,7 @@ export class Scene {
     g.fillStyle = '#302e40'; g.fillRect(0, 0, vw, vh);
     g.drawImage(this.base, -MX - cx, -MY - cy);
     g.drawImage(this.stands[this.joy > 0 ? (this.t * 7 & 1) : (this.t * .8 & 1) && 0], -MX - cx, -MY - cy);
+    s = { ...s, p: [...s.p, ...this.staff(s, dt)] };
     this.effects(s, dt); this.stadium(g, vw, vh, sx, sy);
     const shadow = (x, y, w) => { if (this.hour === 1) { g.fillStyle = 'rgba(40,14,40,.24)'; g.fillRect(sx(x), sy(y) - 1, w * 2, 3); g.fillRect(sx(x) + w, sy(y) - 2, w * 1.6, 3); } else if (this.hour === 2) { g.fillStyle = 'rgba(8,10,30,.2)'; for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.fillRect(sx(x) + i * w * .6 - w / 2, sy(y) + j * 3 - 1, w, 2); } g.fillStyle = 'rgba(10,14,30,.32)'; g.fillRect(sx(x) - w / 2, sy(y) - 1, w, 3); g.fillRect(sx(x) - w / 2 + 1, sy(y) - 2, w - 2, 5); };
     for (const q of this.trail) { g.fillStyle = `rgba(255,255,255,${(q.t * 2.6).toFixed(2)})`; const w = q.t > .12 ? 3 : 2; g.fillRect(sx(q.x) - 1, sy(q.y) - 3 - Math.round(q.z * .8), w, w); }
@@ -183,6 +208,8 @@ export class Scene {
         if (s.e && s.e.type === 'heids' && !/slide|dive|down/.test(pose)) { g.drawImage(pic, 0, 15, 32, 19, X, Y + 15, 32, 19); g.drawImage(pic, 0, 0, 32, 15, X - 16, Y - 13, 64, 30); }
         else if (p.idle && pose === 'run' && !hop && Math.sin(this.t * 3 + id) > .3) { g.drawImage(pic, 0, 21, 32, 13, X, Y + 21, 32, 13); g.drawImage(pic, 0, 0, 32, 21, X, Y + 1, 32, 21); }
         else g.drawImage(pic, X, Y);
+        if (p.card) { g.fillStyle = '#1a1622'; g.fillRect(X + OX + 5, Y + OY - 33, 7, 9); g.fillStyle = p.card === 'red' ? '#e8302c' : '#ffd83a'; g.fillRect(X + OX + 6, Y + OY - 32, 5, 7); g.fillStyle = kit.shirt; g.fillRect(X + OX + 6, Y + OY - 24, 2, 11); }
+        if (p.t === 3) { const u = p.flag, q = p.x < CX ? 6 : -7; g.fillStyle = '#f4ecd0'; g.fillRect(X + OX + q, Y + OY - (u ? 34 : 9), 1, 11); g.fillStyle = this.t * 4 & 1 || !u ? '#ffd23e' : '#ff5a3a'; g.fillRect(X + OX + q + 1, Y + OY - (u ? 34 : 4), 6, 5); }
         if (talk.has(id) && dir < 5 && !/slide|dive|down/.test(pose) && !(s.e && s.e.type === 'heids')) { const w = Math.sin(this.t * 19) > 0 ? 2 : 1; g.fillStyle = '#5a1c24'; g.fillRect(X + OX - 1 + Math.round(p.fx * 2), Y + OY - 16, 2, w); }
         if (p.pie && (this.t * 10 + id & 1)) { g.fillStyle = '#ffd23e'; g.fillRect(X + 6 + (this.t * 40 + id * 5) % 20, Y + 16 + (this.t * 30) % 12, 2, 2); }
       }]);
