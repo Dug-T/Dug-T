@@ -8,7 +8,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '2.5';
+const VERSION = '2.6';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -245,7 +245,7 @@ function handle(e) {
   else if (e.type === 'save' && e.big) say('WHAT A SAVE!', 1.1);
   else if (e.type === 'card') scene.signal({ card: e.card }), say((e.card === 'red' ? 'RED CARD: ' : 'YELLOW CARD: ') + e.who, 2.4);
   else if (e.type === 'out') scene.signal({ flag: true }), say({ throw: 'THROW-IN', corner: 'CORNER', goalkick: 'GOAL KICK' }[e.what], 1);
-  else if (e.type === 'goal') { scene.party(e.t, M.ball.y > H / 2 ? 1 : 0); scene.joy = 4; scene.shake = .3; G.msg = null; G.goal = { ...e, t: 0 }; }
+  else if (e.type === 'goal') { scene.party(e.t, M.ball.y > H / 2 ? 1 : 0); scene.hero = M.hero && !e.own && e.who === M.hero.name ? { t: e.t, name: M.hero.name } : null; scene.joy = 4; scene.shake = .3; G.msg = null; G.goal = { ...e, t: 0 }; }
 }
 
 function tickGame(dt) {
@@ -556,13 +556,13 @@ function frame(now) {
   const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now; clock += dt;
   input.pollPads(clock); padNews(); snd.watch();
   if (input.ui.press.has('mute')) { input.ui.press.delete('mute'); toggleMute(); }
-  if (screen === game) { tickGame(dt); if (screen === game) drawGame(dt); drawToast(dt); drawNoSound(dt); return; }
+  if (screen === game) { tickGame(dt); if (screen === game) { drawGame(dt); if (scene.thunder) { scene.thunder = false; snd.sfx('thunder'); } } drawToast(dt); drawNoSound(dt); return; }
   menuInput(input.ui.taps.splice(0));
   if (screen === game) return;
   // a match nobody is playing carries on behind the menus
   acc += dt; while (acc >= STEP) { acc -= STEP; M.step(STEP); if (M.events.some(e => e.type === 'goal')) scene.joy = 3; M.events.length = 0; }
   if (M.finished) demo();
-  scene.follow(M.ball, M.ball.vx, M.ball.vy, dt, vw, vh); scene.draw(g, M.snapshot(), vw, vh, dt);
+  scene.follow(M.ball, M.ball.vx, M.ball.vy, dt, vw, vh); scene.draw(g, M.snapshot(), vw, vh, dt); scene.thunder = false;
   drawMenu(); drawToast(dt); drawNoSound(dt);
 }
 for (const t of ['pageshow', 'focus']) addEventListener(t, () => snd.wake());

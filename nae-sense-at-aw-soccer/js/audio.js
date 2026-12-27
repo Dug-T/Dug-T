@@ -142,6 +142,7 @@ export function sfx(type, e = {}) {
     case 'beam': for (let i = 0; i < 14; i++) tone(200 + i * 70, 260 + i * 80, .22, .07, 'sawtooth', i * .2); break;
     case 'zap': tone(1800, 90, .4, .18, 'square'); break;
     case 'baa': for (let i = 0; i < 7; i++) tone(i & 1 ? 400 : 460, 420, .06, .1, 'sawtooth', i * .055); break;
+    case 'thunder': for (let i = 0; i < 5; i++) tone(125 - i * 11, 48, .9, .17, 'sawtooth', .7 + i * .22); tone(48, 26, 2.2, .3, 'triangle', .7); break;
     case 'moo': tone(150, 190, .3, .22, 'sawtooth'); tone(190, 95, .7, .22, 'sawtooth', .28); break;
     case 'squeak': tone(700, 1500, .09, .12, 'square'); tone(1200, 600, .12, .12, 'square', .1); break;
     case 'munch': for (const a of [0, .12, .24]) hiss(1800, .07, .35, a); break;
