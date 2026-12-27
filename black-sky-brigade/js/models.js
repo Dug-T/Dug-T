@@ -25,7 +25,7 @@ class Rig { // bones plus the geometry stuck to them
     const R = (yy, r) => [x, yy, z, ...(Array.isArray(r) ? r : [r, r])]; this.g.add(tube([R(y + prof[0] * 0.95, prof[0] * 0.3), R(y + prof[0] * 0.75, prof[0] * 0.7), R(y + prof[0] * 0.38, prof[0] * 0.93), R(y, prof[0]), R(y - l1 * 0.35, prof[1]), R(j + e, prof[2]), R(j, prof[2]), R(j - e, prof[2])]), null, c, M, { bone: w }); this.g.add(tube([R(j + e * 0.4, prof[2]), R(j - e, prof[2]), R(j - l2 * 0.4, prof[3]), R(j - l2, prof[4])]), null, c2, M2, { bone: w }); return [a, b];
   }
   finish(o = {}) {
-    const root = new THREE.Group(), geo = this.g.build(), M = mats(), sk = new THREE.Skeleton(this.bones), mk = (m) => { const s = new THREE.SkinnedMesh(geo, m); s.frustumCulled = false; return s; };
+    const root = new THREE.Group(), geo = this.g.build(), M = mats(), sk = new THREE.Skeleton(this.bones), mk = (m) => { const s = new THREE.SkinnedMesh(geo, m); s.boundingSphere = new THREE.Sphere(V(0, 1, 0), 3.2); return s; };
     const body = mk(o.show ? M.show : o.unique ? o.unique : M.unit); body.castShadow = body.receiveShadow = true; body.add(this.bones[0]); this.bones[0].updateMatrixWorld(true); body.updateMatrixWorld(true); sk.calculateInverses(); body.bind(sk, new THREE.Matrix4()); body.renderOrder = 3; root.add(body);
     if (o.ghost) { const g = mk(ghost(o.ghost)); g.bind(sk, new THREE.Matrix4()); g.renderOrder = 2; root.add(g); this.ghost = g; } this.body = body; return root;
   }

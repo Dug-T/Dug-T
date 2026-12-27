@@ -31,4 +31,5 @@ On iPhone, pair the controller in Settings, Bluetooth, then press any button in 
 
 ## Version history
 
+- **1.1**: Runs far more smoothly on phones: the picture is drawn with much less work and the same look, only what is on the screen is drawn, and sharpness adjusts quickly to hold the frame rate.
 - **1.0**: First version.
