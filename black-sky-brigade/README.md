@@ -36,6 +36,7 @@ On iPhone, pair the controller in Settings, Bluetooth, then press any button in 
 
 ## Version history
 
+- **1.5**: Max graphics only: rain leaves puddles and wet stone that reflect the street, with rings where drops land, and every lamp throws real shadows (`js/max.js`).
 - **1.4**: A Max graphics setting above Ultra, offered on computers only: the scene is drawn at up to twice the screen's width and height and shrunk, with bigger shadow maps, thicker grass, heavier rain, finer corner shading, crisper textures and more lights from shots and blasts.
 - **1.3**: Weapons are handed out by the player: an armoury in the Barracks, a Kit button beside each soldier before a mission, a question when something new is bought or built, and any gun for anybody. Two bigger aircraft to buy, the Albatross and the Sea Eagle, for squads of up to ten. Trundlers and Muckle Trundlers: robot cannons on tracks to buy and take along.
 - **1.2**: Three sizes of crashed ship to walk inside and a new mission, Sleeping Giant. Four new battlefields: ruined castle, seafront funfair, railway station and sea platform. Five new creatures: Clype, Limpet, Smirr, Brooder and Bellman. New guns (Kittiwake, harpoon, Beltane Burner, Cold Snap, The Long Goodbye, Static, Sunspot), fire bombs and cold flasks. Every base menu can be closed to see the whole island, which turns, zooms and can be tapped.
