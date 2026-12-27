@@ -22,6 +22,12 @@
 html, body { margin: 0; height: 100%; background: #10121c; overflow: hidden; overscroll-behavior: none; }
 #c { image-rendering: pixelated; }
 canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#inapp { position: fixed; z-index: 5; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; box-sizing: border-box; padding: 14px 16px; border-radius: 12px; background: #fff4d8; color: #2a1020; font: 15px/1.35 system-ui, sans-serif; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+#inapp[hidden] { display: none; }
+#inapp b { font-size: 17px; } #inapp p { margin: 4px 0 10px; } #inapp .how { margin: 8px 0 0; font-size: 13px; opacity: .8; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#inapp div { display: flex; gap: 8px; } #inapp a, #inapp .copy { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; font: 600 16px system-ui, sans-serif; text-decoration: none; background: #e8402c; color: #fff; }
+#inapp .copy { flex: .7; background: #2a1020; } #inapp .x { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; border: 0; background: none; color: #2a1020; font-size: 26px; line-height: 1; }
+@media (max-height: 480px) { #inapp { left: auto; max-width: 300px; } }
 </style>
 </head>
 <body>
