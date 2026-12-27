@@ -41,7 +41,7 @@ if (pick !== 'stills') {
     const r = await o.page.evaluate(() => ({ sounds: F.sounds, speech: F.speech, info: F.info })); sounds.push(...r.sounds); speech.push(...r.speech); info = r.info; await o.browser.close();
   }));
   sounds.sort((a, b) => a.t - b.t); speech.sort((a, b) => a.t - b.t);
-  console.log(n, 'frames', info, sounds.length, 'sounds'); if (info.bend < 0) throw Error('no free kick went in');
+  console.log(n, 'frames', info, sounds.length, 'sounds'); if (info.bend < 0 || info.net < 0) throw Error('a shot meant to go in didn\'t');
   if (pick === 'preview') { await browser.close(); srv.close(); process.exit(); }
   // play the soundtrack for real, with the game's own sounds, and record it
   const len = n / 30, webm = await page.evaluate(async ({ sounds, speech, len }) => {

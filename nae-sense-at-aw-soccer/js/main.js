@@ -7,7 +7,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '2.1';
+const VERSION = '2.2';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -214,11 +214,11 @@ function heckle(e) {
   else if (e.type === 'foul') B.argue(Math.random() < .3 ? 'ref' : 'foul', e.b, e.a, true);
   else if (e.type === 'fight') B.argue(e.malky ? 'malky' : 'fight', e.ids[0], e.ids[1], true);
   else if (e.type === 'ko') B.argue('ko', e.a, null, true);
-  else if (e.type === 'goal') { if (e.own) B.argue('own', mate(l, l.t), l.id, true); else B.argue('goal', M.hero.id, id(M.teams[1 - e.t].list[0]), true); }
+  else if (e.type === 'goal') { if (e.own) B.argue('own', mate(l, l.t), l.id, true); else if (Math.random() < .22) B.argue('gafgoal', GAFFER + e.t, GAFFER + 1 - e.t, true); else B.argue('goal', M.hero.id, id(M.teams[1 - e.t].list[0]), true); }
   else if (e.type === 'tackle') { if (Math.random() < .4) B.argue('tackle', e.a, e.b); }
   else if (e.type === 'save' && e.big && M.owner && M.owner.gk) B.argue('save', M.owner.id, mate(M.owner, 1 - M.owner.t));
   else if (e.type === 'post' && l) B.argue('post', l.id, null, true);
-  else if (e.type === 'out' && l) { if (e.what === 'throw') { if (Math.random() < .55) B.argue('throwin', mate(l, 1 - l.t), l.id); } else if (e.what === 'goalkick' && !l.off) B.argue('miss', l.id, mate(l)); }
+  else if (e.type === 'out' && l) { if (e.what === 'throw') { if (Math.random() < .25) B.argue('lino', l.id, REFEREE + (M.ball.x < CX ? 1 : 2)); else if (Math.random() < .5) B.argue('throwin', mate(l, 1 - l.t), l.id); } else if (e.what === 'goalkick' && !l.off) B.argue('miss', l.id, mate(l)); }
   else if (e.type === 'msg' && e.ev) { const near = M.players.filter(p => !p.off && !p.gk).sort((a, b) => Math.hypot(a.x - M.ball.x, a.y - M.ball.y) - Math.hypot(b.x - M.ball.x, b.y - M.ball.y)); B.argue(e.ev, near[1].id, near[2].id, true); }
   else if (/^(munch|moo|squeak)$/.test(e.type) && e.p != null) B.argue(e.type, e.p);
 }
@@ -286,6 +286,9 @@ function tickGame(dt) {
   }
   if (G.goal) G.goal.t += dt;
   G.banter.update(dt);
+  if (scene.monster === 1 && scene.nessT < 8.8 && M.phase === 'play' && !G.banter.live.length && !G.banter.queue.length) {
+    const a = M.players.filter(p => !p.off && !p.gk).sort((p, q) => Math.hypot(p.x - M.ball.x, p.y - M.ball.y) - Math.hypot(q.x - M.ball.x, q.y - M.ball.y)); if (a[2]) { scene.monster = 2; G.banter.argue('nessie', a[1].id, a[2].id, true); }
+  }
   if (G.banter.idle <= 0 && M.phase === 'play') {        // a bit of chat when it goes quiet
     const a = M.players.filter(p => !p.off && !p.gk).sort((p, q) => Math.hypot(p.x - M.ball.x, p.y - M.ball.y) - Math.hypot(q.x - M.ball.x, q.y - M.ball.y)), b = a.slice(1).find(p => p.t === a[0].t);
     const down = a[0] && M.score[1 - a[0].t] - M.score[a[0].t], q = Math.random();
