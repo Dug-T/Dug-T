@@ -1,5 +1,5 @@
 // The long game: days, money, soldiers, research, the workshop, the store and the radar. Plain data in, plain data out.
-import { WEAPONS, ITEMS, ARMOURS, CLASSES, PERKS, RESEARCH, BUILDS, FACILITIES, SECTORS, TOWNS, MISSIONS, FIRST, LAST, NICK, RANKS, XP_FOR, ALIENS } from './data.js';
+import { WEAPONS, ITEMS, ARMOURS, CLASSES, PERKS, RESEARCH, BUILDS, FACILITIES, SECTORS, TOWNS, MISSIONS, BIOMES, SHIPS, FIRST, LAST, NICK, RANKS, XP_FOR, ALIENS } from './data.js';
 import { rng, makeMap } from './maps.js';
 import { newBattle } from './tactics.js';
 
@@ -23,7 +23,7 @@ export const level = (C) => Math.min(7, 1 + Math.floor((C.day - 1) / 20));
 export const squadMax = (C) => (hasFac(C, 'drill') ? 6 : 5);
 export const power = (C) => { let have = 5, use = 0; for (const f of [...C.built, ...C.building.map((b) => b.f)]) { const p = FACILITIES[f].power; if (p < 0 && C.built.includes(f)) { /* counted below */ } else if (p > 0) use += p; } have += 5 * C.built.filter((f) => f === 'turbine').length; return { have, use }; };
 function refreshRecruits(C) { C.recruits = []; const cl = Object.keys(CLASSES).filter((c) => c !== 'wally'); for (let k = 0; k < 4; k++) { const s = newSoldier(C, pick(C, cl)); if (hasFac(C, 'drill')) { s.xp = XP_FOR[1]; s.rank = 1; s.pend = 1; s.aim += 3; } s.price = 25 + (hasFac(C, 'drill') ? 10 : 0) + Math.round((s.aim - 64) * 1.5); s.kit = [null, null]; C.recruits.push(s); } }
-export function mission(C, type, o) { const lv = o.level || level(C); return { id: C.nextId++, type, seed: ri(C, 1, 1e9), level: lv, days: (hasFac(C, 'mast') ? 6 : 4), tod: pick(C, ['night', 'dusk', 'night', 'dawn', 'day']), weather: pick(C, ['clear', 'rain', 'haar', 'clear', 'snow']), biome: pick(C, MISSIONS[type].biome), reward: { money: 45 + lv * 9 }, ...o }; }
+export function mission(C, type, o) { const lv = o.level || level(C), m = { id: C.nextId++, type, seed: ri(C, 1, 1e9), level: lv, days: (hasFac(C, 'mast') ? 6 : 4), tod: pick(C, ['night', 'dusk', 'night', 'dawn', 'day']), weather: pick(C, ['clear', 'rain', 'haar', 'clear', 'snow']), biome: pick(C, MISSIONS[type].biome), reward: { money: 45 + lv * 9 }, ...o }; if (/^(town|harbour)$/.test(m.biome) || o.biome) return m; m.place += BIOMES[m.biome][1]; return m; }
 
 // ---------- a day goes by ----------
 export function nextDay(C) { // returns a list of things worth stopping for
@@ -35,12 +35,14 @@ export function nextDay(C) { // returns a list of things worth stopping for
   if (C.kestrel.hp < 100) C.kestrel.hp = Math.min(100, C.kestrel.hp + 12); if (C.day % 7 === 0) refreshRecruits(C);
   for (const m of [...C.missions]) { if (m.days > 90) continue; m.days--; if (m.days <= 0) { C.missions.splice(C.missions.indexOf(m), 1); dread(C, m.sector, m.type === 'crash' ? 0 : 2); if (m.type !== 'crash') tell(`Nobody came to ${m.place}. Dread rises in ${secName(m.sector)}.`, 'bad', 'ops'); else tell('The wreck has sunk into the peat. Too late to salvage it.', 'bad', 'ops'); } }
   if (C.stats.missions > 0) {
-    if (--C.nextMission <= 0) { C.nextMission = ri(C, 6, 9) - Math.min(2, Math.floor(level(C) / 4)); const open = SECTORS.filter((s) => !C.sectors[s.id].lost && !C.missions.some((m) => m.sector === s.id)); if (open.length) { const s = pick(C, open), type = pick(C, ['clear', 'rescue', 'device', 'clear', 'rescue']); const m = mission(C, type, { sector: s.id, place: pick(C, TOWNS[s.id]) }); C.missions.push(m); tell(`${MISSIONS[type].name} at ${m.place}, ${s.name}.`, 'bad', 'ops'); } }
-    if (!C.contact && --C.nextPod <= 0) { C.nextPod = ri(C, 9, 13); C.contact = { hp: 60 + level(C) * 14, max: 60 + level(C) * 14, dmg: 8 + level(C) * 2, sector: pick(C, SECTORS).id, level: level(C) }; tell('A Murk pod is crossing our airspace. The Kestrel can intercept it.', 'bad', 'air'); }
+    if (--C.nextMission <= 0) { C.nextMission = ri(C, 6, 9) - Math.min(2, Math.floor(level(C) / 4)); const open = SECTORS.filter((s) => !C.sectors[s.id].lost && !C.missions.some((m) => m.sector === s.id)); if (open.length) { const s = pick(C, open), giant = level(C) >= 3 && C.missions.every((q) => q.type !== 'core') && R(C) < 0.18, type = giant ? 'core' : pick(C, ['clear', 'rescue', 'device', 'clear', 'rescue']); const m = mission(C, type, { sector: s.id, place: giant ? pick(C, MOORS) : pick(C, TOWNS[s.id]), ...(giant ? { ship: 3, biome: 'glen' } : {}) }); C.missions.push(m); tell(`${MISSIONS[type].name} at ${m.place}, ${s.name}.`, 'bad', 'ops'); } }
+    if (!C.contact && --C.nextPod <= 0) { C.nextPod = ri(C, 9, 13); const z = shipSize(C), h = Math.round((60 + level(C) * 14) * [0, 0.85, 1.05, 1.3][z]); C.contact = { ship: z, hp: h, max: h, dmg: 8 + level(C) * 2, sector: pick(C, SECTORS).id, level: level(C) }; tell(`A Murk ${SHIPS[z].name} is crossing our airspace. The Kestrel can intercept it.`, 'bad', 'air'); }
   }
   if (Math.floor((C.day - 1) / 28) > C.month) { C.month++; const g = income(C); C.money += g; tell(`The monthly whip-round came in: £${g}.`, 'good', 'ops'); }
   const lost = SECTORS.filter((s) => C.sectors[s.id].lost).length; if (lost >= 3 && !C.lost) { C.lost = true; out.push({ t: 'Three regions have gone dark.', k: 'lost' }); } return out;
 }
+const MOORS = ['Rannoch Moor', 'Ben Dreich', 'Loch Gloaming', 'Glen Wheesht', 'The Black Moss'];
+const shipSize = (C) => { const r = R(C), l = level(C); return l < 2 ? (r < 0.45 ? 1 : 2) : l < 4 ? (r < 0.2 ? 1 : r < 0.75 ? 2 : 3) : r < 0.4 ? 2 : 3; };
 export const income = (C) => SECTORS.reduce((n, s) => n + (C.sectors[s.id].lost ? 0 : 55 - C.sectors[s.id].dread * 5), 60);
 export const secName = (id) => SECTORS.find((s) => s.id === id).name;
 function dread(C, id, n) { const s = C.sectors[id]; if (s.lost) return; if (n > 0 && hasFac(C, 'mast') && n > 1) n--; s.dread = Math.max(0, Math.min(6, s.dread + n)); if (s.dread >= 6) { s.lost = true; say(C, `${secName(id)} has gone dark.`, 'bad'); } }
@@ -51,12 +53,12 @@ export const thing = (k) => WEAPONS[k] || ITEMS[k] || ARMOURS[k];
 export const canPay = (C, cost, n = 1) => Object.entries(cost).every(([k, v]) => C[k] >= v * n);
 const pay = (C, cost) => { for (const k in cost) C[k] -= cost[k]; };
 export const buildCost = (C, k) => { const c = { ...BUILDS[k].cost }; if (c.metal && hasFac(C, 'forge')) c.metal = Math.ceil(c.metal * 0.67); return c; };
-export const canResearch = (C, k) => { const r = RESEARCH[k]; return !done(C, k) && r.need.every((n) => done(C, n)) && (!r.facility || hasFac(C, r.facility)); };
+export const canResearch = (C, k) => { const r = RESEARCH[k]; return !done(C, k) && r.need.every((n) => done(C, n)) && (!r.facility || hasFac(C, r.facility)) && (!r.wreck || C.stats.wrecks > 0); };
 export function startResearch(C, k) { const r = RESEARCH[k]; if (C.research.now || !canResearch(C, k) || !canPay(C, r.cost)) return false; pay(C, r.cost); C.research.now = k; C.research.left = r.days; return true; }
 export const canBuild = (C, k) => !BUILDS[k].need || done(C, BUILDS[k].need);
 export function startBuild(C, k) { const c = buildCost(C, k); if (!canBuild(C, k) || !canPay(C, c) || C.queue.length >= 8) return false; pay(C, c); C.queue.push({ k, left: BUILDS[k].work, all: BUILDS[k].work, cost: c }); return true; }
 export function cancelBuild(C, i) { const q = C.queue[i]; if (!q) return; for (const k in q.cost) C[k] += q.cost[k]; C.queue.splice(i, 1); }
-export const SHOP = ['carbine', 'shotgun', 'longrifle', 'lmg', 'frag', 'smoke', 'medkit', 'scope', 'boots'];
+export const SHOP = ['carbine', 'shotgun', 'longrifle', 'lmg', 'smg', 'harpoon', 'frag', 'smoke', 'medkit', 'scope', 'boots'];
 export const price = (k) => (WEAPONS[k] || ITEMS[k]).price;
 export function buy(C, k) { const p = price(k); if (C.money < p) return false; C.money -= p; C.stock[k] = (C.stock[k] || 0) + 1; return true; }
 export const SELL = { metal: 4, glim: 9, body: 8 };
@@ -89,7 +91,7 @@ export function toUnit(C, s) { // a soldier as the battle sees them
   return { sid: s.id, kind: s.hero ? 'wally' : 'soldier', name: nm(s), hero: !!s.hero, cls: s.cls, rank: s.rank, hp, aim, stride, nerve: s.nerve, armour: a.armour, suit: s.armour, weapon: s.gun, side2: s.side || 'pistol', perks, items, uses, look: s.look, gloves: a.tier > 1 ? a.tier * 2 - 2 : 0, sentryUp: done(C, 'arc') ? 2 : 0 };
 }
 export function startMission(C, m, ids) {
-  const squad = ids.map((id) => C.soldiers.find((s) => s.id === id)).filter((s) => s && !s.wound).slice(0, squadMax(C)); const map = makeMap(m.type, m.biome, m.seed, m.place);
+  const squad = ids.map((id) => C.soldiers.find((s) => s.id === id)).filter((s) => s && !s.wound).slice(0, squadMax(C)); const map = makeMap(m.type, m.biome, m.seed, m.place, m.ship);
   return newBattle({ map, squad: squad.map((s) => toUnit(C, s)), type: m.type, level: m.level, seed: m.seed, easy: C.easy, lore: done(C, 'murk'), first: m.first, met: [...C.met], tod: m.tod, weather: m.weather, mission: m.id });
 }
 export function finishMission(C, B) { // what the battle meant for the campaign
@@ -97,7 +99,7 @@ export function finishMission(C, B) { // what the battle meant for the campaign
   C.missions.splice(C.missions.indexOf(m), 1); C.met = [...new Set([...C.met, ...B.met])]; C.stats.missions++; C.stats.kills += B.stats.kills; C.stats.saved += B.saved;
   for (const u of B.units) {
     if (u.side !== 'p' || !u.sid) continue; const s = C.soldiers.find((q) => q.id === u.sid); if (!s) continue; const r = { id: s.id, name: nm(s), kills: u.kills, up: 0, state: 'ok' }; s.missions++; s.kills += u.kills; s.xp += u.xp + (won ? 14 : 4);
-    for (const it of ['frag', 'smoke', 'medkit', 'midges', 'net', 'arcbomb', 'tonic']) { const left = u.items.find((q) => q.k === it); if (s.kit.includes(it) && it !== 'medkit' && ITEMS[it].use && (!left || left.n === 0)) s.kit[s.kit.indexOf(it)] = null; } // used kit is gone
+    for (const it of ['frag', 'smoke', 'medkit', 'midges', 'net', 'arcbomb', 'tonic', 'firebomb', 'coldflask']) { const left = u.items.find((q) => q.k === it); if (s.kit.includes(it) && it !== 'medkit' && ITEMS[it].use && (!left || left.n === 0)) s.kit[s.kit.indexOf(it)] = null; } // used kit is gone
     const lost = u.dead || (u.down && !u.out && !won && !u.hero) || (!won && !u.out && !u.hero && !u.dead && B.over === 'left');
     if (lost && !u.hero) { r.state = 'dead'; C.dead.push({ name: nm(s), cls: s.cls, rank: s.rank, kills: s.kills, day: C.day, place: m.place, look: s.look }); C.soldiers.splice(C.soldiers.indexOf(s), 1); if (won || B.over === 'left') { put(C, s.gun); put(C, s.armour); put(C, s.side); for (const k of s.kit) put(C, k); } say(C, `${nm(s)} fell at ${m.place}.`, 'bad'); }
     else { r.up = rankUp(C, s); const miss = u.maxhp - u.hp; if (u.down) { s.wound = 10; r.state = 'grave'; } else if (miss > 0) { s.wound = Math.max(1, Math.round((miss / u.maxhp) * 7)); r.state = 'hurt'; } r.days = s.wound; if (u.hero && !won && u.down) say(C, 'Wally Man was dragged out by his cape. He will be back.', 'bad'); }
@@ -105,7 +107,7 @@ export function finishMission(C, B) { // what the battle meant for the campaign
   }
   // refill whatever the store can replace, so nobody goes out with empty pockets by accident
   if (won) {
-    const bodies = B.units.filter((u) => u.side === 'a' && u.dead).length, k = m.type === 'crash' ? 2.4 : 1; const L = { money: m.reward.money + B.saved * 12, metal: Math.round((bodies * 1.3 + 4) * k), glim: Math.round((bodies * 0.7 + 2) * k), body: Math.round(bodies * 0.8), live: B.caught.length + (m.type === 'crash' && done(C, 'nets') && !done(C, 'talk') && R(C) < 0.4 ? 1 : 0) }; for (const q in L) C[q] += L[q]; rep.loot = L; dread(C, m.sector, -2); for (const s of SECTORS) if (s.id !== m.sector && R(C) < 0.25) dread(C, s.id, -1);
+    const bodies = B.units.filter((u) => u.side === 'a' && u.dead).length, ship = m.type === 'crash' || m.type === 'core', k = ship ? SHIPS[m.ship || 2].loot : 1; if (ship) C.stats.wrecks = (C.stats.wrecks || 0) + 1; const L = { money: m.reward.money + B.saved * 12, metal: Math.round((bodies * 1.3 + 4) * k), glim: Math.round((bodies * 0.7 + 2) * k), body: Math.round(bodies * 0.8), live: B.caught.length + (ship && done(C, 'nets') && !done(C, 'talk') && R(C) < 0.4 ? 1 : 0) }; for (const q in L) C[q] += L[q]; rep.loot = L; dread(C, m.sector, -2); for (const s of SECTORS) if (s.id !== m.sector && R(C) < 0.25) dread(C, s.id, -1);
     say(C, `Victory at ${m.place}.`, 'good'); if (m.type === 'spire') C.won = true;
   } else { dread(C, m.sector, 2); say(C, `We lost ${m.place}.`, 'bad'); if (m.type === 'spire') C.missions.push({ ...m, id: C.nextId++, seed: m.seed + 1 }); if (m.first) C.nextMission = 3; }
   C.squad = C.squad.filter((id) => C.soldiers.some((s) => s.id === id)); return rep;
@@ -114,7 +116,7 @@ export function finishMission(C, B) { // what the battle meant for the campaign
 export function dogfight(C, move) { // one exchange; move: 'close', 'steady', 'evade'
   const c = C.contact, k = C.kestrel, gun = done(C, 'kestrel') ? 2 : 1, M = { close: [1.5, 1.6], steady: [1, 1], evade: [0.55, 0.35] }[move]; const hit = R(C) < (move === 'close' ? 0.85 : move === 'steady' ? 0.75 : 0.6), hurt = R(C) < (move === 'close' ? 0.8 : move === 'steady' ? 0.65 : 0.4); const d = hit ? Math.round(ri(C, 20, 30) * M[0] * gun) : 0, h = hurt ? Math.round(ri(C, c.dmg, Math.round(c.dmg * 1.6)) * M[1]) : 0;
   c.hp = Math.max(0, c.hp - d); if (c.hp > 0) k.hp = Math.max(0, k.hp - h); c.round = (c.round || 0) + 1; let end = '';
-  if (c.hp <= 0) { end = 'won'; C.missions.push(mission(C, 'crash', { sector: c.sector, place: pick(C, ['Rannoch Moor', 'Ben Dreich', 'Loch Gloaming', 'Glen Wheesht', 'The Black Moss']), days: 5, biome: 'glen' })); say(C, 'The Kestrel brought down a pod. The wreck is on the radar.', 'good'); }
+  if (c.hp <= 0) { end = 'won'; C.missions.push(mission(C, 'crash', { sector: c.sector, place: pick(C, MOORS), ship: c.ship || 2, days: 5, biome: 'glen' })); say(C, `The Kestrel brought down a ${SHIPS[c.ship || 2].name}. The wreck is on the radar.`, 'good'); }
   else if (k.hp <= 0) { end = 'lost'; k.hp = 1; say(C, 'The Kestrel limped home on fire.', 'bad'); dread(C, c.sector, 1); } else if (c.round >= 6) { end = 'fled'; say(C, 'The pod got away.', 'bad'); dread(C, c.sector, 1); }
   if (end) C.contact = null; return { d, h: c.hp > 0 ? h : 0, end };
 }

@@ -16,6 +16,8 @@ export const team = (B, s) => B.units.filter((u) => u.side === s && up(u));
 export const byId = (B, id) => B.units.find((u) => u.id === id);
 export const at = (B, x, y) => B.units.find((u) => alive(u) && u.x === x && u.y === y);
 export const open = (B, x, y) => inside(B, x, y) && !B.map.cov[idx(B, x, y)] && B.map.kind[idx(B, x, y)] !== 'water';
+// a Limpet that has clamped down is two points tougher
+export const armourOf = (t) => Math.max(0, (t.armour || 0) + (t.kind === 'limpet' && t.brace ? 2 : 0) - (t.shred || 0)), timed = (B) => B.type === 'device' || B.type === 'core';
 const hostile = (a, b) => (a.side === 'a') !== (b.side === 'a');
 
 // ---------- sight ----------
@@ -69,6 +71,7 @@ export function coverAt(B, x, y, from) { // cover a cell gives against somebody 
 }
 export function anyCover(B, x, y) { return D4.map(([a, b]) => (inside(B, x + a, y + b) ? B.map.cov[idx(B, x + a, y + b)] : 0)); }
 export function rangeMod(kind, d) {
+  if (kind === 'flat') return 0;
   if (kind === 'short') return d <= 4 ? 25 - Math.round(d * 3) : Math.max(-60, Math.round((5 - d) * 8)); if (kind === 'short2') return d <= 4 ? 10 : Math.max(-40, Math.round((5 - d) * 5));
   if (kind === 'long') return d < 5 ? Math.round((d - 5) * 9) : 5; return d <= 4 ? 10 : Math.max(-30, Math.round((8 - d) * 2.5));
 }
@@ -76,18 +79,18 @@ export const weapon = (u, side) => WEAPONS[side ? u.side2 : u.weapon];
 export function odds(B, a, t, o = {}) { // chance to hit, and every reason for it
   const w = o.w || weapon(a, o.pistol), d = dist(a, t), parts = [['Aim', a.aim]]; const add = (n, v) => v && parts.push([n, Math.round(v)]);
   add('Weapon', w.aim); if (!w.melee) add(d <= 4 ? 'Close range' : 'Distance', rangeMod(w.range, d)); add('Defence', -(t.def || 0));
-  const cov = w.melee || t.fly || t.big ? 0 : coverAt(B, t.x, t.y, a), eff = cov === 1 && has(t, 'lowdown') ? 2 : cov, flank = !w.melee && !cov && !t.fly && !t.big && t.kind !== 'sentry';
-  add(eff === 2 ? 'High cover' : 'Low cover', eff === 2 ? -40 : eff === 1 ? -22 : 0); if (t.brace) add('Braced', eff ? -20 : -10);
+  const cov = w.melee || w.nocover || t.fly || t.big ? 0 : coverAt(B, t.x, t.y, a), eff = cov === 1 && has(t, 'lowdown') ? 2 : cov, flank = !w.melee && !w.nocover && !cov && !t.fly && !t.big && t.kind !== 'sentry';
+  add(eff === 2 ? 'High cover' : 'Low cover', (eff === 2 ? -40 : eff === 1 ? -22 : 0) * (w.pierce ? 0.5 : 1)); if (t.marked) add('Marked by a Clype', 14); if (t.brace) add('Braced', eff ? -20 : -10);
   if (B.smokes.some((s) => Math.hypot(s.x - t.x, s.y - t.y) <= s.r)) add('Smoke', -25); if (a.pinned) add('Pinned down', -35); if (a.bitten) add('Midges', -30); if (a.dazed) add('Dazzled', -25); if (a.scared) add('Shaken', -15);
   if (has(a, 'steady') && !a.moved) add('Steady Hands', 12); if (has(a, 'closeup') && d <= 4.3) add('In Your Face', 15); if (has(a, 'vulture') && t.hp < t.maxhp) add('Vulture', 15); if (has(t, 'ghost') && d > 9) add('Hard to Find', -15);
   if (o.guard && !has(a, 'watchful')) add('Guard shot', -15); add(o.name || 'Ability', o.aim || 0); if (B.easy && a.side === 'p') add('Easy', 10); if (B.easy && a.side === 'a') add('Easy', -10);
   const pct = Math.max(w.melee ? 20 : 3, Math.min(100, parts.reduce((s, p) => s + p[1], 0)));
   let crit = (w.crit || 0) + (flank ? 35 : 0) + (o.crit || 0) + (has(a, 'closeup') && d <= 4.3 ? 15 : 0) + (has(a, 'vulture') && t.hp < t.maxhp ? 15 : 0); if (t.big) crit = Math.min(crit, 15); crit = Math.max(0, Math.min(100, crit));
-  const bonus = (has(a, 'mighty') ? 2 : 0) + (a.side === 'p' && B.lore && (t.kind === 'skitter' || t.kind === 'husker') ? 1 : 0) + (a.dmgUp || 0), k = o.mult || 1, arm = Math.max(0, (t.armour || 0) - (t.shred || 0)) + (has(t, 'shrug') ? 1 : 0);
+  const bonus = (has(a, 'mighty') ? 2 : 0) + (a.side === 'p' && B.lore && (t.kind === 'skitter' || t.kind === 'husker') ? 1 : 0) + (a.dmgUp || 0), k = o.mult || 1, arm = (w.pierce ? 0 : armourOf(t)) + (has(t, 'shrug') ? 1 : 0);
   return { pct: Math.round(pct), crit: Math.round(crit), parts, flank, cover: eff, lo: Math.max(1, Math.round((w.dmg[0] + bonus) * k) - arm), hi: Math.max(1, Math.round((w.dmg[1] + bonus) * k) - arm) };
 }
 export function targets(B, u, o = {}) {
-  const w = o.w || weapon(u, o.pistol); return B.units.filter((t) => up(t) && hostile(u, t) && !(t.side === 'c') && (u.side === 'a' || spotted(B, t)) && (w.melee ? dist(u, t) < 1.6 : sees(B, u, t, u.side === 'p' ? 24 : 17)));
+  const w = o.w || weapon(u, o.pistol); return B.units.filter((t) => up(t) && hostile(u, t) && !(t.side === 'c') && (u.side === 'a' || spotted(B, t)) && (w.melee ? dist(u, t) < 1.6 : (!w.max || dist(u, t) <= w.max) && sees(B, u, t, u.side === 'p' ? 24 : 17)));
 }
 
 // ---------- hurting ----------
@@ -118,7 +121,7 @@ function blast(B, ev, x, y, r, dmg, by, o = {}) {
   ev.push({ e: 'blast', x, y, r, k: o.acid ? 'acid' : o.arc ? 'arc' : 'fire' }); const m = B.map, extra = by && has(by, 'bigbang') ? 2 : 0;
   const hit = B.units.filter((t) => alive(t) && !(t.down && t.hero) && Math.hypot(t.x - x, t.y - y) <= r && (Math.hypot(t.x - x, t.y - y) < 1.5 || clear(B, x, y, t.x, t.y)));
   for (let b = Math.floor(y - r); b <= y + r; b++) for (let a = Math.floor(x - r); a <= x + r; a++) if (inside(B, a, b) && Math.hypot(a - x, b - y) <= r) { breakCell(B, ev, idx(B, a, b), roll(B, 6, 11), by); if ((o.fire || o.acid) && !m.cov[idx(B, a, b)] && rand(B) < (o.acid ? 0.6 : 0.3) && m.kind[idx(B, a, b)] !== 'water') { const i = idx(B, a, b); if (!B.fires.some((f) => f.i === i)) { B.fires.push({ i, t: 2, k: o.acid ? 'acid' : 'fire' }); ev.push({ e: 'ignite', i, k: o.acid ? 'acid' : 'fire' }); } } }
-  for (const t of hit) { const arm = o.arc ? 0 : Math.max(0, (t.armour || 0) - (t.shred || 0)); hurt(B, ev, t, Math.max(1, roll(B, dmg[0], dmg[1]) + extra - arm - (has(t, 'shrug') ? 1 : 0)), by); }
+  for (const t of hit) { const arm = o.arc ? 0 : armourOf(t); hurt(B, ev, t, Math.max(1, roll(B, dmg[0], dmg[1]) + extra - arm - (has(t, 'shrug') ? 1 : 0)), by); }
 }
 
 // ---------- waking the Murk ----------
@@ -130,12 +133,14 @@ function look(B, ev, final = true) { // update what is in view; report anything 
 }
 
 // ---------- shooting ----------
+function ignite(B, ev, x, y) { if (!open(B, x, y)) return; const i = idx(B, x, y); if (!B.fires.some((f) => f.i === i)) { B.fires.push({ i, t: 2, k: 'fire' }); ev.push({ e: 'ignite', i, k: 'fire' }); } }
+function freeze(B, ev, t) { if (t.kind === 'sentry') return; t.frozen = 1; ev.push({ e: 'note', id: t.id, text: 'FROZEN', c: t.side === 'a' ? 'good' : 'bad' }); }
 function shoot(B, ev, a, t, o = {}) {
   const w = o.w || weapon(a, o.pistol), od = odds(B, a, t, o), r = rand(B) * 100, hit = r < od.pct, crit = hit && rand(B) * 100 < od.crit; let dmg = 0;
-  if (hit) { dmg = roll(B, w.dmg[0], w.dmg[1]) + (has(a, 'mighty') ? 2 : 0) + (a.side === 'p' && B.lore && (t.kind === 'skitter' || t.kind === 'husker') ? 1 : 0) + (a.dmgUp || 0); dmg = Math.round(dmg * (o.mult || 1) * (crit ? 1.5 : 1)); dmg = Math.max(1, dmg - Math.max(0, (t.armour || 0) - (t.shred || 0)) - (has(t, 'shrug') ? 1 : 0)); }
+  if (hit) { dmg = roll(B, w.dmg[0], w.dmg[1]) + (has(a, 'mighty') ? 2 : 0) + (a.side === 'p' && B.lore && (t.kind === 'skitter' || t.kind === 'husker') ? 1 : 0) + (a.dmgUp || 0); dmg = Math.round(dmg * (o.mult || 1) * (crit ? 1.5 : 1)); dmg = Math.max(1, dmg - (w.pierce ? 0 : armourOf(t)) - (has(t, 'shrug') ? 1 : 0)); }
   ev.push({ e: 'shot', from: a.id, to: t.id, hit, crit, w: o.pistol ? a.side2 : a.weapon, guard: !!o.guard, kill: hit && dmg >= t.hp + (t.shield || 0) && t.side === 'a', pct: od.pct });
   if (a.side === 'p') { B.stats.shots++; if (hit) B.stats.hits++; }
-  if (hit) { if (w.shred) t.shred = (t.shred || 0) + w.shred; hurt(B, ev, t, dmg, a, { crit }); if (w === WEAPONS.dazzle && up(t) && !t.hero) { t.dazed = 2; ev.push({ e: 'note', id: t.id, text: 'DAZZLED', c: 'bad' }); } if (w === WEAPONS.spit) blast(B, ev, t.x, t.y, 1.5, [1, 1], null, { acid: true }); }
+  if (hit) { if (w.shred) t.shred = (t.shred || 0) + w.shred; hurt(B, ev, t, dmg, a, { crit }); if (w === WEAPONS.dazzle && up(t) && !t.hero) { t.dazed = 2; ev.push({ e: 'note', id: t.id, text: 'DAZZLED', c: 'bad' }); } if (up(t) && w.pins) { t.pinned = 2; ev.push({ e: 'note', id: t.id, text: 'STUCK FAST', c: 'good' }); } if (up(t) && w.freeze) freeze(B, ev, t); if (w.fire) for (const [p, q] of [[0, 0], ...D4]) if ((!p && !q) || rand(B) < 0.35) ignite(B, ev, t.x + p, t.y + q); if (w === WEAPONS.spit) blast(B, ev, t.x, t.y, 1.5, [1, 1], null, { acid: true }); }
   else { // a miss chews up the cover it hit
     let best = -1, bc = 0; for (const [p, q] of D4) { const x = t.x + p, y = t.y + q; if (!inside(B, x, y)) continue; const c = B.map.cov[idx(B, x, y)]; const s = (p * (a.x - t.x) + q * (a.y - t.y)); if (c && s > bc) { bc = s; best = idx(B, x, y); } } if (best >= 0 && !w.melee) breakCell(B, ev, best, w.shred ? 5 : 2 + (w.tier || 1), a);
     if (up(t) && has(t, 'reflex') && !t.reflexed && !o.guard && a.side === 'a' && up(a) && t.side === 'p' && t.ammo > 0 && sees(B, t, a, 24)) { t.reflexed = 1; t.ammo--; ev.push({ e: 'note', id: t.id, text: 'QUICK ON THE DRAW', c: 'good' }); shoot(B, ev, t, a, { guard: true }); }
@@ -144,7 +149,7 @@ function shoot(B, ev, a, t, o = {}) {
 function guards(B, ev, mover) { // reaction fire from everybody on guard
   for (const g of B.units) {
     if (!up(mover)) return; if (!up(g) || !g.guard || !hostile(g, mover) || g === mover) continue; if (g.side === 'p' && !spotted(B, mover)) continue; const w = weapon(g);
-    if (w.melee || (g.ammo <= 0)) continue; if (!sees(B, g, mover, 14)) continue; const od = odds(B, g, mover, { guard: true }); if (od.pct < 15) continue;
+    if (w.melee || (g.ammo <= 0)) continue; if ((w.max && dist(g, mover) > w.max) || !sees(B, g, mover, 14)) continue; const od = odds(B, g, mover, { guard: true }); if (od.pct < 15) continue;
     g.guard--; if (g.clip < 90) g.ammo--; shoot(B, ev, g, mover, { guard: true });
   }
 }
@@ -193,7 +198,8 @@ export function doThrow(B, u, k, x, y) {
     if (k === 'smoke') { B.smokes.push({ x, y, r: d.r, t: 2 }); ev.push({ e: 'smoke', x, y, r: d.r }); }
     else if (k === 'midges') { ev.push({ e: 'midges', x, y, r: d.r }); for (const t of B.units) if (up(t) && t.side === 'a' && Math.hypot(t.x - x, t.y - y) <= d.r) { t.bitten = 2; hurt(B, ev, t, 1, u); if (up(t)) ev.push({ e: 'note', id: t.id, text: 'BITTEN', c: 'good' }); } }
     else if (k === 'flare') { B.flares.push({ x, y, r: d.r, t: 2 }); ev.push({ e: 'flare', x, y, r: d.r }); }
-    else blast(B, ev, x, y, d.r, d.dmg, u, { arc: k === 'arcbomb', fire: k === 'rocket' });
+    else if (k === 'coldflask') { ev.push({ e: 'cold', x, y, r: d.r }); for (const t of B.units) if (up(t) && Math.hypot(t.x - x, t.y - y) <= d.r && t.side !== 'c') { hurt(B, ev, t, roll(B, 1, 2), u); if (up(t)) freeze(B, ev, t); } }
+    else { blast(B, ev, x, y, d.r, d.dmg, u, { arc: k === 'arcbomb', fire: k === 'rocket' || k === 'firebomb' }); if (k === 'firebomb') for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= d.r) ignite(B, ev, x + a, y + b); }
   });
 }
 export function doAlly(B, u, t, k = 'medkit') {
@@ -207,7 +213,7 @@ export function doNet(B, u, t) {
 export function doSmash(B, u, t) { // Wally Wallop: leap next to the target and thump it
   const p = PERKS.smash; if (u.ap < p.ap || u.cool.smash || dist(u, t) > p.range || !sees(B, u, t)) return null; let best = null;
   for (const [a, b] of D8) { const x = t.x + a, y = t.y + b; if (!open(B, x, y) || (at(B, x, y) && at(B, x, y) !== u)) continue; const d = Math.hypot(u.x - x, u.y - y); if (!best || d < best[2]) best = [x, y, d]; } if (!best) return null;
-  return wrap(B, (ev) => { pay(u, p.ap); u.cool.smash = p.cool + 1; u.x = best[0]; u.y = best[1]; u.moved = true; ev.push({ e: 'smash', id: u.id, to: t.id, x: u.x, y: u.y }); hurt(B, ev, t, Math.max(1, roll(B, 5, 8) + (has(u, 'mighty') ? 2 : 0) + (u.gloves || 0) - Math.max(0, (t.armour || 0) - (t.shred || 0))), u); if (up(t)) { t.dazed = 1; } });
+  return wrap(B, (ev) => { pay(u, p.ap); u.cool.smash = p.cool + 1; u.x = best[0]; u.y = best[1]; u.moved = true; ev.push({ e: 'smash', id: u.id, to: t.id, x: u.x, y: u.y }); hurt(B, ev, t, Math.max(1, roll(B, 5, 8) + (has(u, 'mighty') ? 2 : 0) + (u.gloves || 0) - armourOf(t)), u); if (up(t)) { t.dazed = 1; } });
 }
 export function doSelf(B, u, k) {
   if (k === 'tonic') { const s = u.items.find((i) => i.k === k && i.n > 0); if (!s) return null; return wrap(B, (ev) => { s.n--; u.ap += 2; ev.push({ e: 'note', id: u.id, text: '+2 ACTIONS', c: 'good' }, { e: 'buff', id: u.id }); }); }
@@ -228,17 +234,17 @@ export function doEvac(B, u) { if (!canEvac(B, u) || u.ap < 1) return null; retu
 function startSide(B, ev, side) {
   for (const u of B.units) {
     if (u.side !== side || !alive(u)) continue; u.ap = u.side === 'a' && u.big ? 4 : AP; u.dash = 0; u.moved = false; u.guard = 0; u.brace = false; u.chained = 0; u.reflexed = 0; for (const k in u.cool) if (u.cool[k] > 0) u.cool[k]--;
-    if (u.bitten) u.ap--; if (u.scared) u.ap--; u.shieldT = 0;
+    if (u.bitten) u.ap--; if (u.scared) u.ap--; if (u.frozen) u.ap = Math.max(u.big ? 2 : 1, u.ap - 2); u.shieldT = 0;
     if (u.down && !u.hero) { u.down--; if (u.down <= 0) { u.dead = true; ev.push({ e: 'die', id: u.id, by: 0, bled: true }); shock(B, ev, u); } else ev.push({ e: 'note', id: u.id, text: `BLEEDING ${u.down}`, c: 'bad' }); }
     if (up(u)) hazards(B, ev, u); if (u.kind === 'sentry' && up(u)) { u.ap = 0; u.guard = 2; }
   }
 }
-function endSide(B, side) { for (const u of B.units) if (u.side === side) for (const k of ['pinned', 'bitten', 'dazed', 'scared']) if (u[k] > 0) u[k]--; }
+function endSide(B, side) { for (const u of B.units) if (u.side === side) for (const k of ['pinned', 'bitten', 'dazed', 'scared', 'marked', 'frozen']) if (u[k] > 0) u[k]--; }
 export function endTurn(B) { // the Murk take their whole turn, then it is the squad's again
   const ev = []; endSide(B, 'p'); B.side = 'a'; ev.push({ e: 'turn', side: 'a' }); startSide(B, ev, 'a');
   for (const u of [...B.units]) { if (B.over) break; if (u.side === 'a' && up(u)) { act(B, ev, u); check(B, ev); } }
   if (!B.over) { civTurn(B, ev); endSide(B, 'a'); for (const l of ['fires', 'smokes', 'flares']) { B[l] = B[l].filter((f) => --f.t > 0); } ev.push({ e: 'weather', fires: B.fires.map((f) => f.i), smokes: B.smokes.length }); 
-    if (B.timer > 0 && !B.beaconOff) { B.timer--; ev.push({ e: 'timer', n: B.timer }); if (B.timer <= 0) { B.over = 'lost'; B.why = 'The beacon lit. The black sky spread.'; ev.push({ e: 'over', r: 'lost' }); return ev; } }
+    if (B.timer > 0 && !B.beaconOff) { B.timer--; ev.push({ e: 'timer', n: B.timer }); if (B.timer <= 0) { B.over = 'lost'; B.why = B.type === 'core' ? 'The core woke, and the Leviathan took half the glen with it.' : 'The beacon lit. The black sky spread.'; ev.push({ e: 'over', r: 'lost' }); return ev; } }
     if (B.waves.length && B.turn + 1 >= B.waves[0].turn) { const w = B.waves.shift(); drop(B, ev, w.kinds); } }
   if (!B.over) { B.turn++; B.side = 'p'; ev.push({ e: 'turn', side: 'p', n: B.turn }); startSide(B, ev, 'p'); look(B, ev); check(B, ev); } return ev;
 }
@@ -253,7 +259,7 @@ export function check(B, ev) {
   if (!men.some(up)) { const out = men.some((u) => u.out); B.over = out && !foes ? 'won' : out ? 'left' : 'lost'; B.why = B.over === 'left' ? 'The squad got away.' : 'Nobody was left standing.'; ev.push({ e: 'over', r: B.over }); return; }
   const lostCiv = B.type === 'rescue' && B.saved + B.units.filter((u) => u.side === 'c' && up(u) && !u.fake).length < B.goal; if (lostCiv) { B.over = 'lost'; B.why = 'Too many neighbours were lost.'; ev.push({ e: 'over', r: 'lost' }); return; }
   if (B.type === 'spire') { if (!B.units.some((u) => u.kind === 'undertow' && alive(u))) { B.over = 'won'; ev.push({ e: 'over', r: 'won' }); } return; }
-  if (foes || B.waves.length && B.type === 'device' && !B.beaconOff) return; if (B.type === 'device' && !B.beaconOff) return; if (B.units.some((u) => u.side === 'c' && u.fake && up(u)) && B.saved < B.goal) return; if (B.type === 'rescue' && B.saved < B.goal) return;
+  if (foes || B.waves.length && timed(B) && !B.beaconOff) return; if (timed(B) && !B.beaconOff) return; if (B.units.some((u) => u.side === 'c' && u.fake && up(u)) && B.saved < B.goal) return; if (B.type === 'rescue' && B.saved < B.goal) return;
   B.over = 'won'; ev.push({ e: 'over', r: 'won' });
 }
 
@@ -268,6 +274,10 @@ function act(B, ev, u) {
   while (up(u) && u.ap > 0 && !B.over && guardN++ < 6) {
     const can = foes.filter(up); if (!can.length) return;
     if (u.kind === 'lamper' && !u.cool.ward) { const pal = B.units.filter((o) => o.side === 'a' && up(o) && o !== u && !o.big && !(o.shield > 0) && dist(o, u) < 9).sort((a, b) => b.maxhp - a.maxhp)[0]; if (pal && u.ap >= 1) { pal.shield = 4 + Math.floor(B.level / 2); u.cool.ward = 2; u.ap--; ev.push({ e: 'ward', id: u.id, to: pal.id, n: pal.shield }); continue; } }
+    if (u.kind === 'clype' && !u.cool.mark && u.ap >= 1) { const t = can.filter((q) => q.side === 'p' && q.kind !== 'sentry' && !q.marked && sees(B, u, q, 14)).sort((a, b) => a.hp - b.hp)[0]; if (t) { t.marked = 2; u.cool.mark = 2; u.ap--; ev.push({ e: 'mark', id: u.id, to: t.id }); continue; } }
+    if (u.kind === 'smirr' && !u.cool.blink && u.ap >= 3) { const s = blinkSpot(B, u, can); if (s) { u.cool.blink = 3; u.ap--; u.x = s[0]; u.y = s[1]; u.moved = true; u.movedN = 2; ev.push({ e: 'blink', id: u.id, x: u.x, y: u.y }); look(B, ev); continue; } }
+    if (u.kind === 'brooder' && !u.cool.brood && (u.broods || 0) < 2 && u.ap >= 2) { u.broods = (u.broods || 0) + 1; u.cool.brood = 3; u.ap -= 2; ev.push({ e: 'brood', id: u.id }); for (let k = 0; k < (B.level >= 5 ? 2 : 1) + (B.easy ? 0 : 1); k++) { const p = near(B, u.x, u.y); if (!p) continue; const a = alien(B, 'skitter', p[0], p[1], u.pod); a.awake = true; ev.push({ e: 'spawn', id: a.id }); } look(B, ev); continue; }
+    if (u.kind === 'bellman' && !u.cool.toll && u.ap >= 1) { const ears = can.filter((q) => q.side === 'p' && q.kind !== 'sentry' && dist(q, u) < 10 && sees(B, u, q, 10)); if (ears.length) { u.cool.toll = 3; u.ap--; ev.push({ e: 'toll', id: u.id }); for (const q of ears) if (!q.scared) nerveTest(B, ev, q, 5); for (const o of B.units) if (o.side === 'a' && up(o) && o !== u && !o.big && !(o.shield > 0) && dist(o, u) < 7) { o.shield = 2 + Math.floor(B.level / 3); ev.push({ e: 'ward', id: u.id, to: o.id, n: o.shield, quiet: 1 }); } continue; } }
     if (u.kind === 'undertow' && !u.cool.call && u.hp < u.maxhp * (u.phase ? 0.35 : 0.7)) { u.phase = (u.phase || 0) + 1; u.cool.call = 5; u.ap = 0; ev.push({ e: 'roar', id: u.id }); drop(B, ev, u.phase > 1 ? ['stilter', 'skitter'] : ['husker', 'skitter']); return; }
     if (u.kind === 'maw' && !u.cool.lob && u.ap >= 2) { const t = can.filter((q) => q.side === 'p' && dist(q, u) < 11 && dist(q, u) > 2.5 && spottedBy(B, q)).sort((a, b) => cluster(B, b) - cluster(B, a))[0]; if (t && (cluster(B, t) > 1 || rand(B) < 0.4)) { u.cool.lob = 3; u.ap -= 2; ev.push({ e: 'throw', id: u.id, k: 'spit', x: t.x, y: t.y }); blast(B, ev, t.x, t.y, 2, [3, 4 + Math.floor(B.level / 3)], u, { acid: true }); continue; } }
     // where to stand: weigh the best shot from there against how exposed it is
@@ -282,7 +292,10 @@ function act(B, ev, u) {
     if (here && u.ap >= w.ap) { u.ap -= w.ap; shoot(B, ev, u, here.t, {}); continue; }
     if (!w.melee && u.ap >= 1 && rand(B) < 0.6) { u.guard = 1; ev.push({ e: 'guard', id: u.id }); } break;
   }
-  u.movedN = 0; u.shotN = 0;
+  if (u.kind === 'limpet' && up(u) && !B.over) { u.brace = true; ev.push({ e: 'clamp', id: u.id }); } u.movedN = 0; u.shotN = 0;
+}
+function blinkSpot(B, u, foes) { // somewhere open, close, and on the wrong side of somebody's cover
+  let best = null, bs = 0; for (const t of foes) { if (t.side !== 'p' || dist(t, u) > 14) continue; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const x = t.x + a, y = t.y + b, d = Math.hypot(a, b); if (d < 1.6 || d > 4.3 || !open(B, x, y) || at(B, x, y) || !clear(B, x, y, t.x, t.y)) continue; const s = 10 - coverAt(B, t.x, t.y, { x, y }) * 4 - d * 0.5 + rand(B) * 2 - (t.hero ? 1 : 0); if (s > bs) { bs = s; best = [x, y]; } } } return best;
 }
 const spottedBy = (B, t) => B.units.some((a) => a.side === 'a' && up(a) && a.awake && sees(B, a, t, 16));
 const cluster = (B, t) => B.units.filter((o) => o.side === 'p' && up(o) && dist(o, t) <= 2.1).length;
@@ -298,9 +311,9 @@ export function unit(o) { const w = WEAPONS[o.weapon]; return { hp: o.hp, maxhp:
 export function alienStats(k, level) { const a = ALIENS[k], up1 = Math.max(0, level - 1), hp = Math.round(a.hp * (1 + up1 * 0.09)); return { name: a.name, hp, maxhp: hp, aim: Math.min(95, a.aim + Math.round(up1 * 1.3)), def: a.def, stride: a.stride, armour: a.armour + (level >= 6 ? 1 : 0), weapon: k === 'husker' && level >= 4 ? 'thorn2' : a.weapon, nerve: a.nerve, fly: !!a.fly, big: !!a.big, dmgUp: Math.floor(up1 / 4), clip: 99, ammo: 99 }; }
 export function alien(B, k, x, y, pod) { const s = alienStats(k, B.level), u = unit({ id: B.nextId++, side: 'a', kind: k, x, y, pod, ...s }); u.awake = false; B.units.push(u); return u; }
 export function podList(level, type, R) { // which Murk turn up: level climbs with the calendar
-  const L = [['husker', 'skitter'], ['husker', 'husker']]; if (type === 'first') return [['skitter', 'skitter'], ['husker'], ['husker', 'skitter'], ['husker', 'skitter']];
-  if (type === 'spire') return [['husker', 'skitter'], ['lamper', 'husker'], ['stilter'], ['neebur']]; const n = Math.min(6, 3 + Math.floor((level + 1) / 3)), out = [], pool = [['husker', 'skitter'], ['skitter', 'skitter', 'skitter'], ['husker', 'husker']]; if (level >= 2) pool.push(['lamper', 'husker'], ['lamper', 'skitter', 'skitter']); if (level >= 3) pool.push(['stilter'], ['neebur', 'skitter']); if (level >= 4) pool.push(['maw'], ['stilter', 'lamper']); if (level >= 5) pool.push(['maw', 'husker'], ['neebur', 'neebur'], ['stilter', 'husker', 'lamper']); if (level >= 6) pool.push(['maw', 'lamper'], ['stilter', 'stilter']);
-  for (let k = 0; k < n; k++) out.push(pool[Math.floor(Math.pow(R(), 0.75) * pool.length)]); return out;
+  if (type === 'first') return [['skitter', 'skitter'], ['husker'], ['husker', 'skitter'], ['husker', 'skitter']];
+  if (type === 'spire') return [['husker', 'skitter'], ['lamper', 'husker'], ['stilter'], ['neebur']]; const n = Math.min(6, 3 + Math.floor((level + 1) / 3)) + (type === 'core' ? 1 : 0), out = [], pool = [['husker', 'skitter'], ['skitter', 'skitter', 'skitter'], ['husker', 'husker']]; if (level >= 2) pool.push(['lamper', 'husker'], ['clype', 'skitter'], ['lamper', 'skitter', 'skitter']); if (level >= 3) pool.push(['limpet', 'skitter'], ['stilter'], ['neebur', 'skitter']); if (level >= 4) pool.push(['clype', 'husker'], ['smirr'], ['maw'], ['stilter', 'lamper']); if (level >= 5) pool.push(['brooder'], ['limpet', 'lamper'], ['maw', 'husker'], ['neebur', 'neebur'], ['stilter', 'husker', 'lamper']); if (level >= 6) pool.push(['brooder', 'skitter'], ['bellman'], ['maw', 'lamper'], ['stilter', 'stilter']);
+  for (let k = 0; k < n; k++) out.push(pool[Math.floor(Math.pow(R(), 0.75) * pool.length)]); if ((type === 'crash' && level >= 4) || type === 'core') out[0] = level >= 5 ? ['bellman', 'husker'] : ['bellman']; return out;
 }
 export function newBattle(o) { // o: { map, squad: [units], type, level, seed, easy, lore, tod, weather }
   const B = { map: JSON.parse(JSON.stringify(o.map)), type: o.type, level: o.level, rs: o.seed >>> 0 || 7, units: [], nextId: 1, turn: 1, side: 'p', smokes: [], fires: [], flares: [], broken: [], seen: [], met: o.met || [], waves: [], saved: 0, goal: 0, timer: 0, caught: [], stats: { kills: 0, shots: 0, hits: 0, dmg: 0 }, easy: !!o.easy, lore: !!o.lore, over: '', why: '', tod: o.tod || 'dusk', weather: o.weather || 'clear', mission: o.mission || 0 };
@@ -308,7 +321,7 @@ export function newBattle(o) { // o: { map, squad: [units], type, level, seed, e
   const pods = o.pods || podList(o.level, o.first ? 'first' : o.type, R); let k = 0; if (o.type === 'spire') { const p = near(B, m.boss[0], m.boss[1]); alien(B, 'undertow', p[0], p[1], 0); }
   for (const kinds of pods) { const [x, y] = m.pods[k++ % m.pods.length]; for (const kind of kinds) { const p = near(B, x, y); if (p) alien(B, kind, p[0], p[1], k); } }
   if (o.type === 'rescue' || o.first) { const n = o.first ? 2 : 5; for (const [x, y] of m.civs.slice(0, n)) { const p = near(B, x, y); if (p) B.units.push(unit({ id: B.nextId++, side: 'c', kind: 'civ', name: 'Neighbour', x: p[0], y: p[1], hp: 3, aim: 0, stride: 4, weapon: 'pistol', look: roll(B, 1, 9999) })); } if (o.type === 'rescue') { B.goal = 2; if (o.level >= 2) { const c = B.units.filter((u) => u.side === 'c'); c[roll(B, 0, c.length - 1)].fake = 1; } } }
-  if (o.type === 'device') { B.timer = 9; B.waves = [{ turn: 5, kinds: o.level >= 4 ? ['husker', 'lamper'] : ['skitter', 'skitter'] }]; } if (o.level >= 3 && o.type === 'clear' && !o.first) B.waves = [{ turn: 4 + roll(B, 0, 2), kinds: ['husker', 'skitter'] }];
+  if (o.type === 'core') B.timer = 13; if (o.type === 'device') { B.timer = 10; B.waves = [{ turn: 5, kinds: o.level >= 4 ? ['husker', 'lamper'] : ['skitter', 'skitter'] }]; } if (o.level >= 3 && o.type === 'clear' && !o.first) B.waves = [{ turn: 4 + roll(B, 0, 2), kinds: ['husker', 'skitter'] }];
   const ev = []; look(B, ev); return B;
 }
 export { idx, near };
