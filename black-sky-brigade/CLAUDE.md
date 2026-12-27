@@ -7,6 +7,7 @@
 - Everything is made in code: no downloads at run time. Three.js is in `lib/`.
 - Soldiers and creatures are one skinned mesh each (`models.js`). Bones are numbered in the order they are made: hips, chest, head, left thigh and shin, right thigh and shin, feet, then arms.
 - All materials come from `mats()` in `fx.js`, which patches in the fog of war, lamplight, cut-away roofs, rain and snow. The map is welded by material; `World.smash` collapses the parts of a broken cell.
+- Speed on phones: the scene is drawn once into one buffer (`post.js`); don't add full-size passes, `discard` or CSS `backdrop-filter`. Only open houses use the `...Cut` materials, because throwing pixels away is slow. Sky light is a formula (`setEnv`), not an environment map. Welded meshes are split by house and patch (`pieces`) so what is off the screen is skipped. Shadow maps update every second frame on High. Measure with the `bench` and `parts` scenes, before and after.
 - iPhone shaders: never `pow()` a negative number, never `smoothstep(a, b)` with a >= b.
 - Controllers are read only in `input.js`. Code uses Xbox names; show buttons with `glyph('A')` (also `LB`, `View`, `Menu`), which gives the PS5 names on a PS5 controller. Every screen must work by touch, controller, and keyboard and mouse. Menus are found through `.layer`, `data-back`, `data-first` and `data-key`.
 - Sound can start only from a tap, click or key press.

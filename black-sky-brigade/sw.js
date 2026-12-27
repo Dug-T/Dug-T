@@ -11,8 +11,8 @@ self.addEventListener('install', (e) => {
     const files = ((html.match(/var files = \[([^\]]+)\]/) || [])[1] || '').match(/'([^']+)'/g) || [];
     const urls = ['./', 'js/version.js', 'style.css', 'manifest.webmanifest', 'img/icon.png', 'img/icon-512.png',
       'lib/three.module.min.js',
-      'lib/postprocessing/EffectComposer.js', 'lib/postprocessing/RenderPass.js', 'lib/postprocessing/ShaderPass.js', 'lib/postprocessing/MaskPass.js', 'lib/postprocessing/Pass.js', 'lib/postprocessing/UnrealBloomPass.js', 'lib/postprocessing/OutputPass.js',
-      'lib/postprocessing/GTAOPass.js', 'lib/shaders/GTAOShader.js', 'lib/shaders/PoissonDenoiseShader.js', 'lib/math/SimplexNoise.js', 'lib/shaders/CopyShader.js', 'lib/shaders/LuminosityHighPassShader.js', 'lib/shaders/OutputShader.js',
+      'lib/postprocessing/Pass.js',
+      'lib/postprocessing/GTAOPass.js', 'lib/shaders/GTAOShader.js', 'lib/shaders/PoissonDenoiseShader.js', 'lib/math/SimplexNoise.js', 'lib/shaders/CopyShader.js',
       ...(ver ? files.map((f) => `js/${f.slice(1, -1)}.js?v=${ver}`) : [])];
     await Promise.all(urls.map((u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? c.put(u, r) : null)).catch(() => null)));
   })());

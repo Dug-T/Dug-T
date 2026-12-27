@@ -7,7 +7,24 @@ export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const C3 = (h) => new THREE.Color(h);
 
 const blank = (v) => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
-export const U = { uFow: { value: blank([255, 255, 255, 255]) }, uLamp: { value: blank([0, 0, 0, 255]) }, uMap: { value: new THREE.Vector4(1, 1, 0, 0) }, uTime: { value: 0 }, uOpen: { value: new Float32Array(32).fill(99) }, uNoise: { value: null }, uLampK: { value: 1 }, uHaze: { value: C3(0x0b1220) }, uWet: { value: 0 }, uWhite: { value: 0 }, uShroud: { value: C3(0x0a1322) } };
+export const U = { uFow: { value: blank([255, 255, 255, 255]) }, uLamp: { value: blank([0, 0, 0, 255]) }, uMap: { value: new THREE.Vector4(1, 1, 0, 0) }, uTime: { value: 0 }, uOpen: { value: new Float32Array(32).fill(99) }, uNoise: { value: null }, uLampK: { value: 1 }, uHaze: { value: C3(0x0b1220) }, uWet: { value: 0 }, uWhite: { value: 0 }, uShroud: { value: C3(0x0a1322) }, uE: { value: [V(), V(), V(), V()] }, uTop: { value: C3(0) }, uHor: { value: C3(0) }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: C3(0) } };
+
+// ---------- cheaper light and shadow ----------
+// The sky's own light is worked out from a few numbers instead of being looked up in a picture: far less work for every pixel.
+export function setEnv(L) {
+  const top = C3(L.top), hor = C3(L.hor), sun = C3(L.sun), sd = V(...L.dir).normalize(), K = L.env, e = [V(), V(), V(), V()], n = 1200, d = V(), c = new THREE.Color(), put = (d, c, w) => { const r = V(c.r, c.g, c.b).multiplyScalar(w); e[0].addScaledVector(r, 1 / (4 * PI)); e[1].addScaledVector(r, d.x / (2 * PI)); e[2].addScaledVector(r, d.y / (2 * PI)); e[3].addScaledVector(r, d.z / (2 * PI)); };
+  for (let i = 0; i < n; i++) { const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), a = i * 2.39996; d.set(Math.cos(a) * r, y, Math.sin(a) * r); if (y > 0) c.copy(hor).lerp(top, 1 - Math.pow(1 - y, 2.6)); else c.copy(hor).multiplyScalar(0.5); put(d, c, (4 * PI) / n); }
+  put(sd, c.copy(sun).multiplyScalar(5), 0.07); put(V(-50, 12, 30).normalize(), c.set(0xffa050).multiplyScalar(2), 0.043); U.uE.value = e.map((v) => v.multiplyScalar(K)); U.uTop.value.copy(top).multiplyScalar(K); U.uHor.value.copy(hor).multiplyScalar(K); U.uSunD.value.copy(sd); U.uSunC.value.copy(sun).multiplyScalar(0.056 * K);
+}
+{ const S = THREE.ShaderChunk, a = '#if defined( SHADOWMAP_TYPE_PCF )', b = '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', q = S.shadowmap_pars_fragment, i = q.indexOf(a), j = q.indexOf(b); // soft edges from 9 looks at the shadow map instead of 17
+  if (i > 0 && j > i) S.shadowmap_pars_fragment = q.slice(0, i + a.length) + `
+      vec2 sp = shadowCoord.xy * shadowMapSize, sf = fract(sp), st = 1.0 / shadowMapSize, sb = (floor(sp) - .5) * st; vec3 wx = vec3(1.0 - sf.x, 1.0, sf.x), wy = vec3(1.0 - sf.y, 1.0, sf.y);
+      #define SHC(x, y) texture2DCompare(shadowMap, sb + vec2(x, y) * st, shadowCoord.z)
+      shadow = (dot(wx, vec3(SHC(0., 0.), SHC(1., 0.), SHC(2., 0.))) * wy.x + dot(wx, vec3(SHC(0., 1.), SHC(1., 1.), SHC(2., 1.))) + dot(wx, vec3(SHC(0., 2.), SHC(1., 2.), SHC(2., 2.))) * wy.z) * .25;
+    ` + q.slice(j);
+  // flashes are dark nearly all the time: skip their sums when they are
+  S.lights_fragment_begin = S.lights_fragment_begin.replace(/(getPointLightInfo\( pointLight, geometryPosition, directLight \);)([\s\S]*?)(RE_Direct\( directLight[^;]*;)/, 'if (pointLight.color.r + pointLight.color.g > 0.0) { $1 $2 $3 }');
+}
 
 // ---------- noise and painted textures ----------
 let seed = 7; export const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; export const reseed = (s) => { seed = (Math.abs(s | 0) % 2147483646) + 1; };
@@ -22,7 +39,7 @@ export function normalFrom(src, k, w = src.width, h = src.height, wrap = true) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = H[y * w + ((x - 1 + w) % w)], r = H[y * w + ((x + 1) % w)], u = H[((y - 1 + h) % h) * w + x], b = H[((y + 1) % h) * w + x]; const nx = (l - r) * k, ny = (b - u) * k, q = 1 / Math.sqrt(nx * nx + ny * ny + 1), i = (y * w + x) * 4; d[i] = (nx * q * 0.5 + 0.5) * 255; d[i + 1] = (ny * q * 0.5 + 0.5) * 255; d[i + 2] = (q * 0.5 + 0.5) * 255; d[i + 3] = 255; }
   g.putImageData(im, 0, 0); return tex(c, wrap, false);
 }
-export function tex(c, wrap = true, srgb = true) { const t = new THREE.CanvasTexture(c); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; return t; }
+export function tex(c, wrap = true, srgb = true) { const t = new THREE.CanvasTexture(c); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; }
 const T = {}; let N512;
 function speckle(g, field, n, k, tint = [1, 1, 1]) { const im = g.getImageData(0, 0, n, n), d = im.data; for (let i = 0; i < n * n; i++) { const v = (field[i] - 0.5) * k; d[i * 4] += v * tint[0]; d[i * 4 + 1] += v * tint[1]; d[i * 4 + 2] += v * tint[2]; } g.putImageData(im, 0, 0); }
 export function makeTextures() {
@@ -43,15 +60,17 @@ export function makeTextures() {
 export const textures = T;
 
 // ---------- the shader patch ----------
-const VP = `attribute vec3 aM; attribute float aB; varying vec3 vM; varying vec3 vW; varying vec3 vL; varying float vCut; uniform float uOpen[32]; uniform float uTime;\n`;
-const FP = `varying vec3 vM; varying vec3 vW; varying vec3 vL; varying float vCut; uniform sampler2D uFow, uLamp, uNoise; uniform vec4 uMap; uniform float uTime, uLampK, uWet, uWhite; uniform vec3 uHaze, uShroud;\n`;
-export function fx(m, o = {}) {
+const VP = `attribute vec3 aM; attribute float aB; varying vec3 vM; varying vec3 vW; varying vec3 vL; uniform float uTime;\n`;
+const CV = 'varying float vCut; uniform float uOpen[32];\n', CF = 'varying float vCut;\n';
+const FP = `varying vec3 vM; varying vec3 vW; varying vec3 vL; uniform sampler2D uFow, uLamp, uNoise; uniform vec3 uE[4], uTop, uHor, uSunD, uSunC; uniform vec4 uMap; uniform float uTime, uLampK, uWet, uWhite; uniform vec3 uHaze, uShroud;\n`;
+export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away, which phone GPUs hate, so only open houses use it
+  const pbr = m.isMeshStandardMaterial;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, o.uniforms || {});
-    s.vertexShader = VP + (o.vhead || '') + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvM = aM; vL = position; vCut = ${o.cut ? 'uOpen[int(aB + .5)]' : '99.'};\n${o.vert || ''}`)
+    s.vertexShader = VP + (o.cut ? CV : '') + (o.vhead || '') + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvM = aM; vL = position; ${o.cut ? 'vCut = uOpen[int(aB + .5)];' : ''}\n${o.vert || ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvW = (modelMatrix * wq).xyz;');
-    let f = FP + (o.fhead || '') + s.fragmentShader;
-    f = f.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vW.y > vCut) discard;');
+    let f = FP + (o.cut ? CF : '') + (o.fhead || '') + s.fragmentShader;
+    if (o.cut) f = f.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vW.y > vCut) discard;');
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\nvec3 nz = ${o.skin ? 'texture2D(uNoise, vL.xy * 1.7 + vL.z * .6).rgb' : 'texture2D(uNoise, (vW.xz + vW.y * vec2(.7, .9)) * .37).rgb'}; float wear = nz.r * .6 + nz.g * .4;\ndiffuseColor.rgb *= ${o.flat ? '1.0' : o.skin ? '(.84 + wear * .32)' : '(.72 + wear * .56)'};\n${o.color || ''}`);
     f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.m ? 'roughnessFactor = clamp(vM.x + (nz.g - .5) * .25, .05, 1.0);' : ''}${o.rough || ''}\nif (uWet > 0.0) roughnessFactor = mix(roughnessFactor, roughnessFactor * .45, uWet);`);
     if (o.m) f = f.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vM.y;');
@@ -63,8 +82,11 @@ export function fx(m, o = {}) {
       if (uWhite > 0.0) { float up = clamp(wn.y * 1.6 - .5, 0.0, 1.0) * uWhite * smoothstep(.25, .6, nz.r + .2) * ${o.skin || o.noSnow ? '0.0' : '1.0'}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .55, .63), up); }
       totalEmissiveRadiance += diffuseColor.rgb * lamp * uLampK * (.55 + .45 * clamp(wn.y * .5 + .6, 0.0, 1.0)) * (1.0 - smoothstep(1.8, 5.5, vW.y));
       ${o.emis || ''}`);
+    f = f.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      vec3 eIrr = max(uE[0] + uE[1] * wn.x + uE[2] * wn.y + uE[3] * wn.z, 0.0);
+      ${pbr ? `iblIrradiance += eIrr * PI; { vec3 rd = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); float ro = material.roughness, hq = 1.0 - clamp(rd.y, 0.0, 1.0), se = mix(90.0, 3.0, sqrt(ro)); vec3 sk = mix(uHor * .5, mix(uTop, uHor, hq * hq * hq), smoothstep(-.12 - ro * .3, .04 + ro * .3, rd.y)); radiance += mix(sk, eIrr, ro * ro) + uSunC * (se + 1.0) * pow(max(dot(rd, uSunD), 0.0), se); }` : 'irradiance += eIrr * PI;'}`);
     f = f.replace('#include <fog_fragment>', `
-      if (vCut < 50.0) gl_FragColor.rgb += vec3(1.0, .62, .2) * smoothstep(vCut - .05, vCut, vW.y) * .5;
+      ${o.cut ? 'if (vCut < 50.0)' : 'if (false)'} gl_FragColor.rgb += vec3(1.0, .62, .2) * ${o.cut ? 'smoothstep(vCut - .05, vCut, vW.y)' : '0.0'} * .5;
       ${o.noFow ? '' : `float fw = texture2D(uFow, muv).r; vec2 od = max(-muv, muv - 1.0) * uMap.xy; float away = max(max(od.x, od.y), 0.0); fw = max(fw, 0.0);
       float lum = dot(gl_FragColor.rgb, vec3(.3, .55, .15)); vec3 dim = mix(vec3(lum), gl_FragColor.rgb, .45) * .34 + uShroud * (.32 + nz.r * .2);
       gl_FragColor.rgb = mix(dim, gl_FragColor.rgb, fw);
@@ -76,11 +98,11 @@ export function fx(m, o = {}) {
 }
 const MAT = {};
 export function mats() {
-  if (MAT.plain) return MAT; const S = (p) => new THREE.MeshStandardMaterial(p);
-  MAT.plain = fx(S({ vertexColors: true }), { m: 1, cut: 1 }); MAT.free = fx(S({ vertexColors: true }), { m: 1, skin: 1, noSnow: 1 }); MAT.unit = fx(S({ vertexColors: true }), { m: 1, skin: 1 }); MAT.show = fx(S({ vertexColors: true }), { m: 1, skin: 1, noFow: 1 });
-  for (const k of ['stone', 'brick', 'harl', 'slate', 'tin', 'hull']) MAT[k] = fx(S({ vertexColors: true, map: T[k].map, normalMap: T[k].normalMap, roughness: k === 'hull' ? 0.42 : k === 'slate' ? 0.6 : 0.88, metalness: k === 'hull' ? 0.35 : k === 'tin' ? 0.3 : 0 }), { cut: 1 });
+  if (MAT.plain) return MAT; const S = (p) => new THREE.MeshStandardMaterial(p), M = (p) => new THREE.MeshLambertMaterial(p);
+  for (const c of [0, 1]) MAT['plain' + (c ? 'Cut' : '')] = fx(S({ vertexColors: true }), { m: 1, cut: c }); MAT.free = fx(S({ vertexColors: true }), { m: 1, skin: 1, noSnow: 1 }); MAT.unit = fx(S({ vertexColors: true }), { m: 1, skin: 1 }); MAT.show = fx(S({ vertexColors: true }), { m: 1, skin: 1, noFow: 1 });
+  for (const k of ['stone', 'brick', 'harl', 'slate', 'tin', 'hull']) for (const c of [0, 1]) { const p = { vertexColors: true, map: T[k].map, normalMap: T[k].normalMap }; MAT[k + (c ? 'Cut' : '')] = fx(/stone|brick|harl/.test(k) ? M(p) : S({ ...p, roughness: k === 'hull' ? 0.42 : k === 'slate' ? 0.6 : 0.88, metalness: k === 'hull' ? 0.35 : k === 'tin' ? 0.3 : 0 }), { cut: c }); }
   const sway = 'float ws = sin(uTime * 1.4 + position.x * .8 + position.z * 1.1) * .035 * max(position.y - .8, 0.0); transformed.x += ws; transformed.z += ws * .6;';
-  for (const k of ['leaf', 'needle']) MAT[k] = fx(S({ vertexColors: true, map: T[k].map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), { vert: sway, normal: 'normal = normalize(vNormal);' });
+  for (const k of ['leaf', 'needle']) MAT[k] = fx(M({ vertexColors: true, map: T[k].map, alphaTest: 0.45, side: THREE.DoubleSide }), { vert: sway, normal: 'normal = normalize(vNormal);' });
   return MAT;
 }
 
@@ -117,4 +139,9 @@ export class Geo {
   }
 }
 const _c = new THREE.Color();
+// Share one big geometry between several meshes, one for each house and one for each patch of ground, so what is off the screen is skipped.
+export function pieces(g, size = 11) {
+  const ix = g.index.array, p = g.attributes.position.array, b = g.attributes.aB.array, sets = new Map(); for (let i = 0; i < ix.length; i += 3) { const a = ix[i], id = b[a] | 0, k = id ? 'b' + id : ((p[a * 3] / size) | 0) + ',' + Math.floor(p[a * 3 + 2] / size) + (p[a * 3] < 0 ? '-' : ''); let s = sets.get(k); if (!s) sets.set(k, (s = { id, ix: [], lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] })); for (let k2 = 0; k2 < 3; k2++) { const v = ix[i + k2]; s.ix.push(v); for (let q = 0; q < 3; q++) { const w = p[v * 3 + q]; if (w < s.lo[q]) s.lo[q] = w; if (w > s.hi[q]) s.hi[q] = w; } } }
+  return [...sets.values()].map((s) => { const q = new THREE.BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(g.attributes.position.count > 65535 ? new THREE.Uint32BufferAttribute(s.ix, 1) : new THREE.Uint16BufferAttribute(s.ix, 1)); const B = new THREE.Box3(V(...s.lo), V(...s.hi)); q.boundingBox = B; q.boundingSphere = B.getBoundingSphere(new THREE.Sphere()); q.boundingSphere.radius += 0.15; return { g: q, id: s.id }; });
+}
 export function mesh(geo, mat, cast = true) { const m = new THREE.Mesh(geo.build ? geo.build() : geo, mat); m.castShadow = cast; m.receiveShadow = true; return m; }
