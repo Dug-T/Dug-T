@@ -7,7 +7,8 @@ export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const C3 = (h) => new THREE.Color(h);
 
 const blank = (v) => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
-export const U = { uFow: { value: blank([255, 255, 255, 255]) }, uLamp: { value: blank([0, 0, 0, 255]) }, uMap: { value: new THREE.Vector4(1, 1, 0, 0) }, uTime: { value: 0 }, uOpen: { value: new Float32Array(32).fill(99) }, uNoise: { value: null }, uLampK: { value: 1 }, uHaze: { value: C3(0x0b1220) }, uWet: { value: 0 }, uWhite: { value: 0 }, uShroud: { value: C3(0x0a1322) }, uE: { value: [V(), V(), V(), V()] }, uTop: { value: C3(0) }, uHor: { value: C3(0) }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: C3(0) } };
+export const U = { uFow: { value: blank([255, 255, 255, 255]) }, uLamp: { value: blank([0, 0, 0, 255]) }, uMap: { value: new THREE.Vector4(1, 1, 0, 0) }, uTime: { value: 0 }, uOpen: { value: new Float32Array(32).fill(99) }, uNoise: { value: null }, uLampK: { value: 1 }, uHaze: { value: C3(0x0b1220) }, uWet: { value: 0 }, uWhite: { value: 0 }, uShroud: { value: C3(0x0a1322) }, uE: { value: [V(), V(), V(), V()] }, uTop: { value: C3(0) }, uHor: { value: C3(0) }, uSunD: { value: V(0, 1, 0) }, uSunC: { value: C3(0) },
+  uLampN: { value: 0 }, uLampA: { value: null }, uLampS: { value: null }, uLampP: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uLampC: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirK: { value: 0 } }; // the second line: Max only (max.js)
 
 // ---------- cheaper light and shadow ----------
 // The sky's own light is worked out from a few numbers instead of being looked up in a picture: far less work for every pixel.
@@ -65,13 +66,25 @@ export const textures = T;
 const VP = `attribute vec3 aM; attribute float aB; varying vec3 vM; varying vec3 vW; varying vec3 vL; uniform float uTime;\n`;
 const CV = 'varying float vCut; uniform float uOpen[32];\n', CF = 'varying float vCut;\n';
 const FP = `varying vec3 vM; varying vec3 vW; varying vec3 vL; uniform sampler2D uFow, uLamp, uNoise; uniform vec3 uE[4], uTop, uHor, uSunD, uSunC; uniform vec4 uMap; uniform float uTime, uLampK, uWet, uWhite; uniform vec3 uHaze, uShroud;\n`;
+// Max: every lamp on its own, with its shadow. Each lamp's picture looks straight down from the lamp
+const LAMPF = `uniform int uLampN; uniform highp sampler2DArray uLampA; uniform highp sampler2DShadow uLampS; uniform vec4 uLampP[16], uLampC[16];
+  float lampSee(int i, vec4 P, float ext, vec3 p) {
+    float h = P.y - p.y; if (h < .17) return 1.0; vec2 d = p.xz - P.xz, t = d / (h * ext); float ed = max(abs(t.x), abs(t.y)); if (ed > .96) return 1.0;
+    float n = 12.0, f = .12, hh = h - .02, z = ((n + f) - 2.0 * n * f / hh) / (n - f) * .5 + .5; vec2 o = vec2(float(i - (i / 4) * 4), float(i / 4)), c = vec2(t.x, -t.y) * .5 + .5;
+    float r = (.012 + .009 * length(d)) / (h * ext) * .5, a = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.283, s = 0.0;
+    for (int k = 0; k < 10; k++) { float b = a + float(k) * 2.4; s += textureLod(uLampS, vec3((clamp(c + vec2(cos(b), sin(b)) * r * sqrt((float(k) + .5) * .1) * 2.0, .002, .998) + o) * .25, z), 0.0); }
+    return mix(s * .1, 1.0, smoothstep(.8, .96, ed));
+  }
+  vec3 lampSum(vec2 uv, vec3 p) { vec3 s = vec3(0.0); for (int i = 0; i < uLampN; i++) { vec4 P = uLampP[i]; vec2 d = p.xz - P.xz; if (dot(d, d) > (P.w + .7) * (P.w + .7)) continue; float b = textureLod(uLampA, vec3(uv, float(i)), 0.0).r; b *= b; if (b < .001) continue; s += uLampC[i].rgb * b * lampSee(i, P, uLampC[i].w, p); } return min(s * 1.969, 3.2); }
+`;
+let lampsOn = false; const every = []; export function lampGlsl(on) { if (on === lampsOn) return; lampsOn = on; for (const w of every) { const m = w.deref(); if (m) m.needsUpdate = true; } }
 export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away, which phone GPUs hate, so only open houses use it
   const pbr = m.isMeshStandardMaterial;
-  m.onBeforeCompile = (s) => {
+  if (window.WeakRef) every.push(new WeakRef(m)); m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, o.uniforms || {});
     s.vertexShader = VP + (o.cut ? CV : '') + (o.vhead || '') + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvM = aM; vL = position; ${o.cut ? 'vCut = uOpen[int(aB + .5)];' : ''}\n${o.vert || ''}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvW = (modelMatrix * wq).xyz;');
-    let f = FP + (o.cut ? CF : '') + (o.fhead || '') + s.fragmentShader;
+    let f = FP + (lampsOn ? LAMPF : '') + (o.cut ? CF : '') + (o.fhead || '') + s.fragmentShader;
     if (o.cut) f = f.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vW.y > vCut) discard;');
     f = f.replace('#include <color_fragment>', `#include <color_fragment>\nvec3 nz = ${o.skin ? 'texture2D(uNoise, vL.xy * 1.7 + vL.z * .6).rgb' : 'texture2D(uNoise, (vW.xz + vW.y * vec2(.7, .9)) * .37).rgb'}; float wear = nz.r * .6 + nz.g * .4;\ndiffuseColor.rgb *= ${o.flat ? '1.0' : o.skin ? '(.84 + wear * .32)' : '(.72 + wear * .56)'};\n${o.color || ''}`);
     f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.m ? 'roughnessFactor = clamp(vM.x + (nz.g - .5) * .25, .05, 1.0);' : ''}${o.rough || ''}\nif (uWet > 0.0) roughnessFactor = mix(roughnessFactor, roughnessFactor * .45, uWet);`);
@@ -79,7 +92,7 @@ export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away
     if (o.normal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal}`);
     f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       vec2 muv = (vW.xz - uMap.zw) / uMap.xy; vec3 wn = inverseTransformDirection(normal, viewMatrix);
-      vec3 lamp = texture2D(uLamp, muv + wn.xz * .012).rgb; lamp *= lamp * 3.2;
+      vec3 lamp; ${lampsOn ? 'if (uLampN > 0) lamp = lampSum(muv + wn.xz * .012, vW + wn * .05); else' : ''} { lamp = texture2D(uLamp, muv + wn.xz * .012).rgb; lamp *= lamp * 3.2; }
       ${o.m ? 'totalEmissiveRadiance += diffuseColor.rgb * vM.z;' : ''}
       if (uWhite > 0.0) { float up = clamp(wn.y * 1.6 - .5, 0.0, 1.0) * uWhite * smoothstep(.25, .6, nz.r + .2) * ${o.skin || o.noSnow ? '0.0' : '1.0'}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .55, .63), up); }
       totalEmissiveRadiance += diffuseColor.rgb * lamp * uLampK * (.55 + .45 * clamp(wn.y * .5 + .6, 0.0, 1.0)) * (1.0 - smoothstep(${o.lid ? '1.9, 2.25' : '1.8, 5.5'}, vW.y));
@@ -88,6 +101,7 @@ export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away
       vec3 eIrr = max(uE[0] + uE[1] * wn.x + uE[2] * wn.y + uE[3] * wn.z, 0.0);
       ${pbr ? `iblIrradiance += eIrr * PI; { vec3 rd = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); float ro = material.roughness, hq = 1.0 - clamp(rd.y, 0.0, 1.0), se = mix(90.0, 3.0, sqrt(ro)); vec3 sk = mix(uHor * .5, mix(uTop, uHor, hq * hq * hq), smoothstep(-.12 - ro * .3, .04 + ro * .3, rd.y)); radiance += mix(sk, eIrr, ro * ro) + uSunC * (se + 1.0) * pow(max(dot(rd, uSunD), 0.0), se); }` : 'irradiance += eIrr * PI;'}`);
     f = f.replace('#include <fog_fragment>', `
+      ${o.last || ''}
       ${o.cut ? 'if (vCut < 50.0)' : 'if (false)'} gl_FragColor.rgb += vec3(1.0, .62, .2) * ${o.cut ? 'smoothstep(vCut - .05, vCut, vW.y)' : '0.0'} * .5;
       ${o.noFow ? '' : `float fw = texture2D(uFow, muv).r; vec2 od = max(-muv, muv - 1.0) * uMap.xy; float away = max(max(od.x, od.y), 0.0); fw = max(fw, 0.0);
       float lum = dot(gl_FragColor.rgb, vec3(.3, .55, .15)); vec3 dim = mix(vec3(lum), gl_FragColor.rgb, .45) * .34 + uShroud * (.32 + nz.r * .2);
@@ -96,7 +110,7 @@ export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away
       ${o.fog || ''}`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => JSON.stringify([o.cut, o.lid, o.m, o.skin, o.flat, o.noFow, o.noSnow, o.vert, o.color, o.normal, o.rough, o.emis, o.fog]); return m;
+  m.customProgramCacheKey = () => JSON.stringify([lampsOn, o.last, o.cut, o.lid, o.m, o.skin, o.flat, o.noFow, o.noSnow, o.vert, o.color, o.normal, o.rough, o.emis, o.fog]); return m;
 }
 const MAT = {};
 export function mats() {

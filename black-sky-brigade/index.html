@@ -20,7 +20,7 @@
 // Ask the server (never the cache) which version is live, then load every file stamped with it, so old and new never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'data', 'maps', 'tactics', 'campaign', 'fx', 'models', 'gannet', 'world', 'effects', 'post', 'audio', 'input', 'pads', 'battle', 'island', 'screens'];
+  var files = ['version', 'main', 'data', 'maps', 'tactics', 'campaign', 'fx', 'models', 'gannet', 'world', 'max', 'effects', 'post', 'audio', 'input', 'pads', 'battle', 'island', 'screens'];
   function boot(v) { var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } }; files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; }); var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im); var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v; s.onerror = function () { document.getElementById('loadt').textContent = 'Could not load. Tap to try again.'; document.getElementById('load').onclick = function () { location.reload(); }; }; document.body.appendChild(s); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
   fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
