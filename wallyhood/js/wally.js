@@ -58,7 +58,7 @@ export function wallyMaterials(q) {
 
 export class Wally {
   constructor(q = 2, look = null) {
-    const M = this.mats = wallyMaterials(q); this.look = look; M.pants = M.suit;
+    const M = this.mats = wallyMaterials(q); this.look = look; this.eyes = []; M.pants = M.suit;
     if (look) {
       const c = (m, v) => { const n = m.clone(); n.color.set(v); if (n.sheenColor) n.sheenColor.set(v).lerp(new THREE.Color(0xffffff), 0.35); return n; };
       M.pants = c(M.suit, look.pants); M.suit = c(M.suit, look.top); for (const m of [M.pants, M.suit]) { m.roughness = 0.88; m.sheen = 0.45; m.normalScale.set(0.7, 0.7); } M.skin = c(M.skin, look.skin); M.red = look.bare ? M.skin : M.suit; M.hair = c(M.hair, look.hair); M.stubble = M.stubble.clone(); M.stubble.color.set(look.hair); M.boot = c(M.boot, look.shoes || 0x1c1a1a); M.lips = c(M.lips, look.lips || 0xa8584e); M.belt = c(M.belt, 0x1a1512);
@@ -116,7 +116,7 @@ export class Wally {
     if (look) this.face(head, look, M);
     for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(0.028, 10, 8), M.skin); ear.scale.set(0.45, 1, 0.8); ear.position.set(s * 0.112, 0.05, 0.0); head.add(ear); }
     const nose = mesh(new THREE.SphereGeometry(0.022, 10, 8), M.skin); nose.scale.set(0.9, 1, 1.2); nose.position.set(0, 0.04, 0.122); head.add(nose);
-    const mouth = mesh(new THREE.SphereGeometry(0.022, 10, 6), M.lips, false); mouth.scale.set(1.5, 0.42, 0.5); mouth.position.set(0, -0.005, 0.11); head.add(mouth);
+    const mouth = mesh(new THREE.SphereGeometry(0.022, 10, 6), M.lips, false); mouth.scale.set(1.5, 0.42, 0.5); mouth.position.set(0, -0.012, 0.115); head.add(mouth); this.mouth = mouth; const maw = this.maw = mesh(new THREE.SphereGeometry(0.02, 12, 8), standard({ color: 0x2a0508, roughness: 0.5 }), false); maw.position.set(0, -0.013, 0.1185); maw.scale.set(1.1, 0.01, 0.45); head.add(maw); this.blink = 1 + Math.random() * 3; this.mouthOpen = 0; this.open = 0;
     // the blue mask band tied round the eyes, with its tails at the back
     // the blue mask: a thick band of cloth tied round the eyes. It stands clear of the hair all the way
     // round (wider at the back, where it rides up over the hair) so the back never sinks into his head.
@@ -187,10 +187,10 @@ export class Wally {
     this.groundAt = null; // (x, z) => height, so his feet find the slope
     root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     // ~105 pieces become ~30 draw calls (the waving cape stays as it is)
-    bake(root, new Set([co, ci]));
+    bake(root, new Set([co, ci, this.mouth, this.maw]));
   }
   prop(name) { for (const k in this.props) this.props[k].visible = k === name; }
-  eye(head, s, z, y, iris) { const e = new THREE.Group(); e.position.set(s * 0.042, y, z - 0.012); head.add(e); const w = mesh(new THREE.SphereGeometry(0.019, 14, 10), this.mats.eyeW || (this.mats.eyeW = physical({ color: 0xf6f3ee, roughness: 0.15, clearcoat: 1 })), false); w.scale.set(1.15, 0.8, 0.6); const i = mesh(new THREE.SphereGeometry(0.0095, 12, 8), standard({ color: iris, roughness: 0.2 }), false); i.position.z = 0.008; i.scale.z = 0.6; const p = mesh(new THREE.SphereGeometry(0.005, 8, 6), standard({ color: 0x050505, roughness: 0.1 }), false); p.position.z = 0.0125; p.scale.z = 0.5; e.add(w, i, p); }
+  eye(head, s, z, y, iris) { const e = new THREE.Group(); e.position.set(s * 0.042, y, z - 0.012); head.add(e); this.eyes.push(e); const w = mesh(new THREE.SphereGeometry(0.019, 14, 10), this.mats.eyeW || (this.mats.eyeW = physical({ color: 0xf6f3ee, roughness: 0.15, clearcoat: 1 })), false); w.scale.set(1.15, 0.8, 0.6); const i = mesh(new THREE.SphereGeometry(0.0095, 12, 8), standard({ color: iris, roughness: 0.2 }), false); i.position.z = 0.008; i.scale.z = 0.6; const p = mesh(new THREE.SphereGeometry(0.005, 8, 6), standard({ color: 0x050505, roughness: 0.1 }), false); p.position.z = 0.0125; p.scale.z = 0.5; e.add(w, i, p); }
   // hair, eyes and brows for the neighbours
   face(head, look, M) {
     for (const s of [-1, 1]) { this.eye(head, s, 0.122, 0.07, look.eyes || 0x5a3c22); const b = mesh(new THREE.CapsuleGeometry(0.0055, 0.03, 4, 8), M.hair, false); b.rotation.z = PI / 2 - s * 0.12; b.position.set(s * 0.043, 0.103, 0.122); head.add(b); }
@@ -325,6 +325,8 @@ export class Wally {
       S.rotation.set(a * 0.35 * (1 - f) + 0.05 * f, 0.15 * f, 0); hd.set(0.4 * a * (1 - f) - 0.2 * f, 0.5 * f, 0);
       for (let i = 0; i < 2; i++) { _e.set(-1.1 * a * (1 - f) - 0.35 * f, 0, (i ? -1 : 1) * (0.2 + 1.1 * f), 'XYZ'); A[i].sh.quaternion.slerp(_q.setFromEuler(_e), ease(10, dt)); A[i].el.rotation.x += (-0.5 - A[i].el.rotation.x) * ease(8, dt); }
     }
+    // ----- the face: words, blinks, and eyes shut in bed
+    this.open += (this.mouthOpen - this.open) * ease(28, dt); this.mouth.scale.set(1.5 - this.open * 0.3, 0.42 + this.open * 0.75, 0.5); this.maw.scale.y = 0.01 + this.open * 0.8; this.blink -= dt; if (this.blink < 0) this.blink = Math.random() < 0.15 ? 0.25 : 2 + Math.random() * 3.5; const lid = s.shut || this.blink < 0.11 ? 0.08 : 1; for (const e of this.eyes) e.scale.y += (lid - e.scale.y) * ease(45, dt);
     this.capeStep(dt, s);
     for (const l of this.tails) l.rotation.x = 0.4 + sp * 0.08 + Math.sin(t * 7 + l.position.x * 50) * 0.15;
   }
