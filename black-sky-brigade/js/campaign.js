@@ -1,5 +1,5 @@
 // The long game: days, money, soldiers, research, the workshop, the store and the radar. Plain data in, plain data out.
-import { WEAPONS, ITEMS, ARMOURS, CLASSES, PERKS, RESEARCH, BUILDS, FACILITIES, SECTORS, TOWNS, MISSIONS, BIOMES, SHIPS, FIRST, LAST, NICK, RANKS, XP_FOR, ALIENS } from './data.js';
+import { PLANES, ROVERS, ROVER_NAMES, WEAPONS, ITEMS, ARMOURS, CLASSES, PERKS, RESEARCH, BUILDS, FACILITIES, SECTORS, TOWNS, MISSIONS, BIOMES, SHIPS, FIRST, LAST, NICK, RANKS, XP_FOR, ALIENS } from './data.js';
 import { rng, makeMap } from './maps.js';
 import { newBattle } from './tactics.js';
 
@@ -20,18 +20,24 @@ export function say(C, text, k = '') { C.log.unshift({ day: C.day, text, k }); C
 export const done = (C, r) => C.research.done.includes(r);
 export const hasFac = (C, f) => C.built.includes(f);
 export const level = (C) => Math.min(7, 1 + Math.floor((C.day - 1) / 20));
-export const squadMax = (C) => (hasFac(C, 'drill') ? 6 : 5);
+export const plane = (C) => PLANES[C.plane || 1], squadMax = (C) => plane(C).seats + (hasFac(C, 'drill') ? 1 : 0), bays = (C) => plane(C).bays;
+export const rovers = (C) => (C.rovers = C.rovers || []), BUNKS = 20, SHED = 6;
+export function buyPlane(C, n) { const p = PLANES[n]; if (!p || n <= (C.plane || 1) || C.money < p.price) return false; C.money -= p.price; C.plane = +n; say(C, `The ${p.name} has landed on Skerry Light.`, 'good'); return true; }
+export function buyRover(C, k) { const d = ROVERS[k]; if ((d.need && !done(C, d.need)) || C.money < d.price || rovers(C).length >= SHED) return false; C.money -= d.price; const used = rovers(C).map((r) => r.name), name = pick(C, ROVER_NAMES.filter((n) => !used.includes(n))); C.rovers.push({ id: C.nextId++, k, name, wound: 0, kills: 0 }); say(C, `${name} the ${d.name} has rolled off the boat.`, 'good'); return true; }
+export const roverUp = (C) => (done(C, 'arc') ? 1 : 0) + (done(C, 'glim') ? 1 : 0); // better guns for every Trundler
+export function roverUnit(C, r) { const d = ROVERS[r.k]; return { rid: r.id, kind: 'rover', rk: r.k, name: r.name, hp: d.hp, aim: d.aim, stride: d.stride, nerve: 100, armour: d.armour, big: true, weapon: d.weapon, perks: ['shrug', ...(d.rockets ? ['rocket'] : [])], uses: d.rockets ? { rocket: d.rockets } : {}, dmgUp: roverUp(C) }; }
 export const power = (C) => { let have = 5, use = 0; for (const f of [...C.built, ...C.building.map((b) => b.f)]) { const p = FACILITIES[f].power; if (p < 0 && C.built.includes(f)) { /* counted below */ } else if (p > 0) use += p; } have += 5 * C.built.filter((f) => f === 'turbine').length; return { have, use }; };
 function refreshRecruits(C) { C.recruits = []; const cl = Object.keys(CLASSES).filter((c) => c !== 'wally'); for (let k = 0; k < 4; k++) { const s = newSoldier(C, pick(C, cl)); if (hasFac(C, 'drill')) { s.xp = XP_FOR[1]; s.rank = 1; s.pend = 1; s.aim += 3; } s.price = 25 + (hasFac(C, 'drill') ? 10 : 0) + Math.round((s.aim - 64) * 1.5); s.kit = [null, null]; C.recruits.push(s); } }
 export function mission(C, type, o) { const lv = o.level || level(C), m = { id: C.nextId++, type, seed: ri(C, 1, 1e9), level: lv, days: (hasFac(C, 'mast') ? 6 : 4), tod: pick(C, ['night', 'dusk', 'night', 'dawn', 'day']), weather: pick(C, ['clear', 'rain', 'haar', 'clear', 'snow']), biome: pick(C, MISSIONS[type].biome), reward: { money: 45 + lv * 9 }, ...o }; if (/^(town|harbour)$/.test(m.biome) || o.biome) return m; m.place += BIOMES[m.biome][1]; return m; }
 
 // ---------- a day goes by ----------
 export function nextDay(C) { // returns a list of things worth stopping for
-  const out = []; C.day++; const tell = (t, k, room) => { say(C, t, k); out.push({ t, k, room }); };
+  const out = []; C.day++; const tell = (t, k, room, item) => { say(C, t, k); out.push({ t, k, room, item }); };
   const r = C.research; if (r.now) { r.left -= (C.boffins / 5) * (hasFac(C, 'lab2') ? 1.3 : 1); if (r.left <= 0) { const d = RESEARCH[r.now]; r.done.push(r.now); tell(`Research finished: ${d.name}. ${d.done}`, 'good', 'lab'); if (r.now === 'spire') C.missions.push(mission(C, 'spire', { sector: 'east', place: 'The Drowned Spire', days: 999, tod: 'night', weather: 'rain', level: Math.min(5, Math.max(4, level(C))), reward: { money: 500 } })); r.now = null; } }
-  if (C.queue.length) { let w = (C.engineers / 5) * (hasFac(C, 'forge') ? 1.5 : 1); while (w > 0 && C.queue.length) { const q = C.queue[0], k = Math.min(w, q.left); q.left -= k; w -= k; if (q.left <= 1e-6) { C.queue.shift(); C.stock[q.k] = (C.stock[q.k] || 0) + 1; tell(`The workshop has finished: ${thing(q.k).name}.`, 'good', 'workshop'); } } }
+  if (C.queue.length) { let w = (C.engineers / 5) * (hasFac(C, 'forge') ? 1.5 : 1); while (w > 0 && C.queue.length) { const q = C.queue[0], k = Math.min(w, q.left); q.left -= k; w -= k; if (q.left <= 1e-6) { C.queue.shift(); C.stock[q.k] = (C.stock[q.k] || 0) + 1; tell(`The workshop has finished: ${thing(q.k).name}.`, 'good', 'workshop', q.k); } } }
   for (const b of C.building) b.left--; for (const b of C.building.filter((q) => q.left <= 0)) { C.built.push(b.f); tell(`${FACILITIES[b.f].name} is ready.`, 'good', 'island'); } C.building = C.building.filter((q) => q.left > 0);
   for (const s of C.soldiers) if (s.wound > 0) { s.wound -= hasFac(C, 'sick') ? 2 : 1; if (s.wound <= 0) { s.wound = 0; tell(`${nm(s)} is fit for duty again.`, 'good', 'barracks'); } }
+  for (const r of rovers(C)) if (r.wound > 0 && --r.wound <= 0) { r.wound = 0; tell(`${r.name} is mended and rolling again.`, 'good', 'hangar'); }
   if (C.kestrel.hp < 100) C.kestrel.hp = Math.min(100, C.kestrel.hp + 12); if (C.day % 7 === 0) refreshRecruits(C);
   for (const m of [...C.missions]) { if (m.days > 90) continue; m.days--; if (m.days <= 0) { C.missions.splice(C.missions.indexOf(m), 1); dread(C, m.sector, m.type === 'crash' ? 0 : 2); if (m.type !== 'crash') tell(`Nobody came to ${m.place}. Dread rises in ${secName(m.sector)}.`, 'bad', 'ops'); else tell('The wreck has sunk into the peat. Too late to salvage it.', 'bad', 'ops'); } }
   if (C.stats.missions > 0) {
@@ -65,7 +71,7 @@ export const SELL = { metal: 4, glim: 9, body: 8 };
 export function sell(C, k) { if (SELL[k]) { if (C[k] < 1) return false; C[k]--; C.money += SELL[k]; return true; } if (!(C.stock[k] > 0)) return false; C.stock[k]--; C.money += Math.floor((price(k) || 40) / 2); return true; }
 export const STAFF = 35;
 export function hire(C, k) { if (C.money < STAFF || C[k] >= 15) return false; C.money -= STAFF; C[k]++; return true; }
-export function recruit(C, id) { const s = C.recruits.find((q) => q.id === id); if (!s || C.money < s.price || C.soldiers.length >= 16) return false; C.money -= s.price; delete s.price; C.recruits.splice(C.recruits.indexOf(s), 1); C.soldiers.push(s); return true; }
+export function recruit(C, id) { const s = C.recruits.find((q) => q.id === id); if (!s || C.money < s.price || C.soldiers.length >= BUNKS) return false; C.money -= s.price; delete s.price; C.recruits.splice(C.recruits.indexOf(s), 1); C.soldiers.push(s); return true; }
 export function facility(C, f) { const d = FACILITIES[f], p = power(C); if (!canFacility(C, f)) return false; C.money -= d.cost; C.building.push({ f, left: d.days, all: d.days }); return true; }
 export function facilityWhy(C, f) { const d = FACILITIES[f], p = power(C), n = C.built.filter((q) => q === f).length + C.building.filter((q) => q.f === f).length; if (n >= (d.many || 1)) return n && C.building.some((q) => q.f === f) ? 'Under construction' : 'Built'; if (d.need && !done(C, d.need)) return `Needs research: ${RESEARCH[d.need].name}`; if (d.power > 0 && p.use + d.power > p.have) return 'Needs more power'; if (C.money < d.cost) return 'Not enough money'; return ''; }
 export const canFacility = (C, f) => !FACILITIES[f].base && !facilityWhy(C, f);
@@ -77,26 +83,31 @@ const put = (C, k) => { if (k && !FREE.has(k)) C.stock[k] = (C.stock[k] || 0) + 
 export function equip(C, s, slot, k) { // slot: gun, armour, side, 0, 1
   const cur = slot === 'gun' ? s.gun : slot === 'armour' ? s.armour : slot === 'side' ? s.side || 'pistol' : s.kit[slot]; if (cur === k || (k && !take(C, k))) return false; put(C, cur); if (slot === 'gun') s.gun = k; else if (slot === 'armour') s.armour = k; else if (slot === 'side') s.side = k; else s.kit[slot] = k; return true;
 }
-export function gunsFor(C, s) { const ok = CLASSES[s.cls].guns; return Object.keys(WEAPONS).filter((k) => WEAPONS[k].tier && ok.includes(WEAPONS[k].type) && (inStock(C, k) > 0 || s.gun === k)); }
+// anybody may carry anything, but a gun they never trained with costs them aim
+export const UNTRAINED = 10, trained = (s, k) => !WEAPONS[k] || WEAPONS[k].type === 'pistol' || CLASSES[s.cls].guns.includes(WEAPONS[k].type);
+export function gunsFor(C, s) { return Object.keys(WEAPONS).filter((k) => WEAPONS[k].tier && WEAPONS[k].type !== 'pistol' && (inStock(C, k) > 0 || s.gun === k)).sort((a, b) => trained(s, b) - trained(s, a) || WEAPONS[b].tier - WEAPONS[a].tier); }
+export function swapGuns(a, b) { const g = a.gun; a.gun = b.gun; b.gun = g; return true; }
+export function slotFor(s, k) { return WEAPONS[k] ? (WEAPONS[k].type === 'pistol' ? 'side' : 'gun') : ARMOURS[k] ? 'armour' : s.kit[0] ? (s.kit[1] ? 0 : 1) : 0; }
 export const sideFor = (C, s) => Object.keys(WEAPONS).filter((k) => WEAPONS[k].type === 'pistol' && (inStock(C, k) > 0 || s.side === k));
 export function choosePerk(s, p) { const row = CLASSES[s.cls].tree[s.rank - s.pend]; if (!s.pend || !row || !row.includes(p)) return false; s.perks.push(p); s.pend--; return true; }
 export const perkRow = (s) => (s.pend ? CLASSES[s.cls].tree[s.rank - s.pend] : null);
 export function rankUp(C, s) { let up = 0; while (s.rank < 5 && s.xp >= XP_FOR[s.rank + 1]) { s.rank++; s.pend++; s.aim += 3; s.hp += s.rank % 2; s.nerve = Math.min(100, s.nerve + 6); up++; if (s.rank === 2 && !s.nick && !s.hero) s.nick = pick(C, NICK); } return up; }
 export function toUnit(C, s) { // a soldier as the battle sees them
-  const a = ARMOURS[s.armour], P = (p) => s.perks.includes(p); let hp = s.hp + a.hp + (P('thick') ? 3 : 0), aim = s.aim, stride = s.stride + a.stride + (P('light') ? 1 : 0); const items = [];
+  const a = ARMOURS[s.armour], P = (p) => s.perks.includes(p); let hp = s.hp + a.hp + (P('thick') ? 3 : 0), aim = s.aim - (trained(s, s.gun) ? 0 : UNTRAINED), stride = s.stride + a.stride + (P('light') ? 1 : 0); const items = [];
   for (const k of s.kit) { if (!k) continue; const it = ITEMS[k]; if (it.passive) { hp += it.passive.hp || 0; aim += it.passive.aim || 0; stride += it.passive.stride || 0; continue; } const n = it.n * (P('bombs') && it.use === 'throw' ? 2 : 1), o = items.find((q) => q.k === k); if (o) o.n += n; else items.push({ k, n }); }
   if (P('fieldkit')) { const o = items.find((q) => q.k === 'medkit'); if (o) o.n++; else items.push({ k: 'medkit', n: 2 }); }
   const uses = {}; if (P('rocket') || P('rocket2')) uses.rocket = (P('rocket') ? 1 : 0) + (P('rocket2') ? 1 : 0); if (P('sentry')) uses.sentry = 1; if (P('flare')) uses.flare = 2;
   const perks = [...s.perks]; if (P('rocket2') && !P('rocket')) perks.push('rocket');
   return { sid: s.id, kind: s.hero ? 'wally' : 'soldier', name: nm(s), hero: !!s.hero, cls: s.cls, rank: s.rank, hp, aim, stride, nerve: s.nerve, armour: a.armour, suit: s.armour, weapon: s.gun, side2: s.side || 'pistol', perks, items, uses, look: s.look, gloves: a.tier > 1 ? a.tier * 2 - 2 : 0, sentryUp: done(C, 'arc') ? 2 : 0 };
 }
-export function startMission(C, m, ids) {
-  const squad = ids.map((id) => C.soldiers.find((s) => s.id === id)).filter((s) => s && !s.wound).slice(0, squadMax(C)); const map = makeMap(m.type, m.biome, m.seed, m.place, m.ship);
-  return newBattle({ map, squad: squad.map((s) => toUnit(C, s)), type: m.type, level: m.level, seed: m.seed, easy: C.easy, lore: done(C, 'murk'), first: m.first, met: [...C.met], tod: m.tod, weather: m.weather, mission: m.id });
+export function startMission(C, m, ids, rids = []) {
+  const squad = ids.map((id) => C.soldiers.find((s) => s.id === id)).filter((s) => s && !s.wound).slice(0, squadMax(C)); const map = makeMap(m.type, m.biome, m.seed, m.place, m.ship, C.plane || 1), robots = rovers(C).filter((r) => rids.includes(r.id) && !r.wound).slice(0, bays(C));
+  return newBattle({ map, squad: [...squad.map((s) => toUnit(C, s)), ...robots.map((r) => roverUnit(C, r))], type: m.type, level: m.level, seed: m.seed, easy: C.easy, lore: done(C, 'murk'), first: m.first, met: [...C.met], tod: m.tod, weather: m.weather, mission: m.id });
 }
 export function finishMission(C, B) { // what the battle meant for the campaign
-  const m = C.missions.find((q) => q.id === B.mission), won = B.over === 'won', rep = { won, over: B.over, why: B.why, soldiers: [], loot: {}, place: m.place, type: m.type, stats: B.stats, saved: B.saved, caught: B.caught };
+  const m = C.missions.find((q) => q.id === B.mission), won = B.over === 'won', rep = { won, over: B.over, why: B.why, soldiers: [], rovers: [], loot: {}, place: m.place, type: m.type, stats: B.stats, saved: B.saved, caught: B.caught };
   C.missions.splice(C.missions.indexOf(m), 1); C.met = [...new Set([...C.met, ...B.met])]; C.stats.missions++; C.stats.kills += B.stats.kills; C.stats.saved += B.saved;
+  for (const u of B.units) if (u.rid) { const r = rovers(C).find((q) => q.id === u.rid); if (!r) continue; r.kills += u.kills; const q = { name: r.name, kills: u.kills, state: 'ok' }; if (u.dead && !won) { C.rovers.splice(C.rovers.indexOf(r), 1); q.state = 'lost'; say(C, `${r.name} was lost at ${m.place}.`, 'bad'); } else { r.wound = u.dead ? 8 : Math.ceil(((u.maxhp - u.hp) / u.maxhp) * 4); q.state = u.dead ? 'wrecked' : r.wound ? 'hurt' : 'ok'; } q.days = r.wound; rep.rovers.push(q); }
   for (const u of B.units) {
     if (u.side !== 'p' || !u.sid) continue; const s = C.soldiers.find((q) => q.id === u.sid); if (!s) continue; const r = { id: s.id, name: nm(s), kills: u.kills, up: 0, state: 'ok' }; s.missions++; s.kills += u.kills; s.xp += u.xp + (won ? 14 : 4);
     for (const it of ['frag', 'smoke', 'medkit', 'midges', 'net', 'arcbomb', 'tonic', 'firebomb', 'coldflask']) { const left = u.items.find((q) => q.k === it); if (s.kit.includes(it) && it !== 'medkit' && ITEMS[it].use && (!left || left.n === 0)) s.kit[s.kit.indexOf(it)] = null; } // used kit is gone

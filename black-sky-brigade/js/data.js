@@ -42,6 +42,8 @@ export const WEAPONS = {
   barb: { name: 'Shell Cannon', dmg: [5, 7], crit: 8, aim: 2, clip: 99, ap: 2, range: 'mid', snd: 'thorn', fx: 'thorn', burst: 1, shred: 1 },
   chill: { name: 'Cold Hands', dmg: [4, 6], crit: 15, aim: 8, clip: 99, ap: 2, range: 'short', snd: 'cold', fx: 'cold', burst: 1 },
   toll: { name: 'Anchor Gun', dmg: [5, 7], crit: 12, aim: 6, clip: 99, ap: 2, range: 'mid', snd: 'thorn', fx: 'thorn', burst: 3 },
+  trundle: { name: 'Autocannon', dmg: [4, 6], crit: 8, aim: 0, clip: 99, ap: 2, range: 'mid', snd: 'lmg', fx: 'bullet', burst: 3 },
+  muckle: { name: 'Long Cannon', dmg: [7, 10], crit: 10, aim: 5, clip: 99, ap: 2, range: 'long', snd: 'shotgun', fx: 'bullet', burst: 1, shred: 1 },
   sentry: { name: 'Sentry Gun', dmg: [3, 5], crit: 5, aim: 0, clip: 99, ap: 2, range: 'mid', snd: 'rifle', fx: 'bullet', burst: 3 },
 };
 
@@ -168,9 +170,21 @@ export const BUILDS = {
   glimSniper: { kind: 'weapon', work: 6, need: 'glim2', cost: { money: 120, metal: 14, glim: 14 } }, glimHeavy: { kind: 'weapon', work: 6, need: 'glim2', cost: { money: 120, metal: 16, glim: 12 } },
 };
 // ---------- the island ----------
+// what carries the squad: seats for soldiers, bays for Trundlers, how big it is (hull cells to each side of the middle, and rows)
+export const PLANES = {
+  1: { name: 'Gannet', seats: 5, bays: 1, price: 0, size: 1, half: 1, rows: 6, desc: 'Old, loud and still flying.' },
+  2: { name: 'Albatross', seats: 7, bays: 2, price: 420, size: 1.2, half: 1, rows: 7, desc: 'Longer hold, six fans and proper seats.' },
+  3: { name: 'Sea Eagle', seats: 9, bays: 3, price: 950, size: 1.42, half: 2, rows: 9, desc: 'The biggest thing that will land on Skerry Light. Just.' },
+};
+// robot cannons on tracks, bought in the hangar
+export const ROVERS = {
+  trundler: { name: 'Trundler', price: 130, hp: 12, armour: 1, stride: 4, aim: 68, weapon: 'trundle', desc: 'A robot autocannon on tracks. Needs no cover, feels no fear, and soldiers can shelter behind it.' },
+  muckle: { name: 'Muckle Trundler', price: 320, need: 'plate', hp: 20, armour: 2, stride: 3, aim: 70, weapon: 'muckle', rockets: 2, desc: 'The big one: a long cannon that cracks armour, thick plate and two rockets for each mission.' },
+};
+export const ROVER_NAMES = ['Haggis', 'Tattie', 'Stovies', 'Bannock', 'Clootie', 'Skirlie', 'Crowdie', 'Bridie', 'Neep', 'Cullen'];
 export const FACILITIES = {
   light: { name: 'Lighthouse', room: 'ops', base: true, power: 0, desc: 'Operations: the radar, the calendar and every mission.' },
-  hangar: { name: 'Hangar', room: 'hangar', base: true, power: 0, desc: 'Home of the Gannet, which carries the squad, and the Kestrel, which shoots things down.' },
+  hangar: { name: 'Hangar', room: 'hangar', base: true, power: 0, desc: 'Home of the aircraft, the Kestrel and the Trundlers.' },
   bunks: { name: 'Bunkhouse', room: 'barracks', base: true, power: 0, desc: 'Recruit, train, dress and arm your soldiers.' },
   lab: { name: 'Laboratory', room: 'lab', base: true, power: 0, desc: 'Boffins turn dead aliens into good ideas.' },
   shop: { name: 'Workshop', room: 'workshop', base: true, power: 0, desc: 'Engineers turn good ideas into guns.' },
@@ -178,7 +192,7 @@ export const FACILITIES = {
   sick: { name: 'Sick Bay', cost: 90, days: 5, power: 2, desc: 'Wounds heal twice as fast.' },
   turbine: { name: 'Wind Turbine', cost: 60, days: 4, power: -5, many: 3, desc: '5 more power for the island.' },
   mast: { name: 'Listening Mast', cost: 110, days: 6, power: 2, desc: 'Earlier warning: missions wait 2 days longer, and dread rises more slowly.' },
-  drill: { name: 'Drill Hall', cost: 120, days: 6, power: 2, desc: 'A squad of six instead of five, and recruits arrive as Privates.' },
+  drill: { name: 'Drill Hall', cost: 120, days: 6, power: 2, desc: 'One more seat on every aircraft, and recruits arrive as Privates.' },
   tank: { name: 'Holding Tank', cost: 100, days: 5, power: 3, need: 'nets', desc: 'Somewhere to keep an alien that is still alive.' },
   lab2: { name: 'Cold Lab', cost: 130, days: 7, power: 3, desc: 'Research is 30% faster.' },
   forge: { name: 'Black Forge', cost: 130, days: 7, power: 3, need: 'salvage', desc: 'Everything takes a third less black metal and work.' },
@@ -189,7 +203,7 @@ export const SECTORS = [
 export const TOWNS = { north: ['Skarvoe', 'Hamnay', 'Stromkirk'], east: ['Kirkhaven', 'Portcullen', 'Inverbrack'], south: ['Langholmbrae', 'Mirkside', 'Tweedfoot'], west: ['Lochgarve', 'Port Selkie', 'Arnish'], glens: ['Kinlochbeg', 'Strathmirk', 'Glen Dreich'] };
 export const MISSIONS = {
   clear: { name: 'Murk Landing', brief: 'Pods are down in the streets. Clear every last one.', biome: ['town', 'harbour', 'castle', 'fair', 'station', 'rig'] },
-  rescue: { name: 'Neighbours in Danger', brief: 'People are trapped. Reach them and send them to the Gannet. Beware: one of them may not be a person.', biome: ['town', 'harbour', 'fair', 'station', 'castle'] },
+  rescue: { name: 'Neighbours in Danger', brief: 'People are trapped. Reach them and send them to the aircraft. Beware: one of them may not be a person.', biome: ['town', 'harbour', 'fair', 'station', 'castle'] },
   device: { name: 'Black Beacon', brief: 'The Murk have planted a beacon. Shut it down before the timer runs out, then clear the area.', biome: ['town', 'harbour', 'glen', 'castle', 'rig', 'station'] },
   crash: { name: 'Fallen Pod', brief: 'The Kestrel brought one down. Go in through the ramp, the torn hull or a hole of your own, and clear it room by room. Plenty of black metal and Glimmer inside.', biome: ['glen'] },
   core: { name: 'Sleeping Giant', brief: 'A Leviathan has come down in one piece and its core is waking. Get inside, shut the core down before the timer runs out, then clear the ship.', biome: ['glen'] },
