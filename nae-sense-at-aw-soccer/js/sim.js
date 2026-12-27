@@ -1159,7 +1159,7 @@ export class Match {
       b: { x: b.x, y: b.y, z: b.z, r: b.roll, big: b.big > 0 },
       ufo: this.ufo ? { x: this.ufo.x, y: this.ufo.y, z: this.ufo.z, beam: this.ufo.beam } : null,
       fight: this.fight ? this.fight.f.map(f => ({ id: f.p.id, act: f.act, at: f.at, hp: f.hp, hx: f.hx, hy: f.hy })) : null,
-      e: e ? { ...e, beasts: e.beasts && e.beasts.map(a => ({ ...a })) } : null, pies: this.pies.slice(), bananas: this.bananas.slice(), moles: this.moles.map(m => ({ ...m })), wind: this.wind,
+      e: e ? { ...e, beasts: e.beasts && e.beasts.map(a => ({ ...a })) } : null, pies: this.pies.slice(), bananas: this.bananas.slice(), moles: this.moles.map(m => ({ ...m })), wind: this.wind, sc: this.score.slice(), min: this.minute(),
     };
   }
 }

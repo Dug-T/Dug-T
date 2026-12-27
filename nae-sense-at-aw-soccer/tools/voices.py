@@ -17,7 +17,7 @@ def mp3(x):
     x = np.array(x[0], dtype=np.float32), x[1]
     loud = np.where(np.abs(x[0]) > .02)[0]; w = x[0][max(0, loud[0] - 400):loud[-1] + 1500]                                       # trim the silence
     w = np.clip(w * min(.13 / np.sqrt(np.mean(w ** 2)), 3 / np.abs(w).max()), -.95, .95)
-    return subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'f32le', '-ar', str(x[1]), '-ac', '1', '-i', '-', '-b:a', '40k', '-ar', '22050', '-write_xing', '0', '-id3v2_version', '0', '-f', 'mp3', '-'], input=w.astype('f4').tobytes(), capture_output=True, check=True).stdout, len(w) / x[1]
+    return subprocess.run(['ffmpeg', '-loglevel', 'error', '-f', 'f32le', '-ar', str(x[1]), '-ac', '1', '-i', '-', '-b:a', '32k', '-ar', '22050', '-write_xing', '0', '-id3v2_version', '0', '-f', 'mp3', '-'], input=w.astype('f4').tobytes(), capture_output=True, check=True).stdout, len(w) / x[1]
 seen, said = {}, []
 for text, how, row, second in lines:
     if text in seen: continue
