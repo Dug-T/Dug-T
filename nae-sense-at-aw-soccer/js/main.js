@@ -7,7 +7,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '2.2';
+const VERSION = '2.3';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -22,9 +22,10 @@ const store = {
 };
 const save = () => store.set('settings', S);
 const old = store.get('settings', { v: 5 }); if (!old.v) old.v = 1;
-const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, look: 1, v: 6, ...old };
+const S = { a: 0, b: 1, pitch: 0, len: 2, level: 1, daft: 2, fights: 1, form: 0, mute: false, voices: true, look: 1, v: 7, ...old };
 if (S.v < 5) S.daft = 2;       // full nonsense from 1.5 on, for old players too (once: it can still be turned down)
-if (S.v < 6) { S.v = 6; S.look = 1; }        // 3D to start with from 2.1 on, for old players too (once: Retro is remembered after that)
+if (S.v < 6) S.look = 1;        // 3D to start with from 2.1 on, for old players too (once: Retro is remembered after that)
+if (S.v < 7) { S.v = 7; S.mute = false; }      // sound back on once: before 2.3 the first tap on Sound could switch it off
 save();
 snd.setMuted(S.mute); setVoices(S.voices && !S.mute); loadVoices();
 
@@ -100,7 +101,7 @@ function drawToast(dt) {
   const w = textW(toast.text) + 14, y = vh - safe.b - (screen === game ? 74 : 30); panel((vw - w) / 2, y, w, 15, '#2a58b8'); text(g, toast.text, vw / 2, y + 4, INK, 1, .5);
 }
 function toggleMute() { S.mute = !S.mute; snd.setMuted(S.mute); setVoices(S.voices && !S.mute); save(); if (!S.mute) chirp = .35; }
-const soundRow = () => ({ label: 'SOUND', value: () => S.mute ? 'OFF' : snd.playing() ? 'ON' : TOUCH ? 'TAP SCREEN' : 'PRESS A KEY', turn: toggleMute });
+const soundRow = () => ({ label: 'SOUND', value: () => S.mute ? 'OFF' : snd.playing() ? 'ON' : TOUCH ? 'TAP SCREEN' : 'PRESS A KEY', turn: () => { if (S.mute || silent <= 0) toggleMute(); else chirp = .35; } });       // while it's waiting for a first tap, that tap starts the sound: it mustn't switch it off
 const voiceRow = () => ({ label: 'PLAYER VOICES', value: () => S.voices ? 'ON' : 'OFF', turn: () => { S.voices = !S.voices; setVoices(S.voices && !S.mute); save(); } });
 const TOUCH = navigator.maxTouchPoints > 0;
 let chirp = 0, silent = 0;
@@ -561,6 +562,7 @@ function frame(now) {
 }
 for (const t of ['pageshow', 'focus']) addEventListener(t, () => snd.wake());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) snd.wake(); if (document.hidden && screen === game && !G.paused && !M.finished) input.ui.press.add('pause'); });
+if (!TOUCH) { snd.unlock(false); snd.music(true); }       // starts by itself where the browser lets it
 goto(title); setLook();
 requestAnimationFrame(frame);
 
