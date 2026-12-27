@@ -39,7 +39,9 @@ export function normalFrom(src, k, w = src.width, h = src.height, wrap = true) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const l = H[y * w + ((x - 1 + w) % w)], r = H[y * w + ((x + 1) % w)], u = H[((y - 1 + h) % h) * w + x], b = H[((y + 1) % h) * w + x]; const nx = (l - r) * k, ny = (b - u) * k, q = 1 / Math.sqrt(nx * nx + ny * ny + 1), i = (y * w + x) * 4; d[i] = (nx * q * 0.5 + 0.5) * 255; d[i + 1] = (ny * q * 0.5 + 0.5) * 255; d[i + 2] = (q * 0.5 + 0.5) * 255; d[i + 3] = 255; }
   g.putImageData(im, 0, 0); return tex(c, wrap, false);
 }
-export function tex(c, wrap = true, srgb = true) { const t = new THREE.CanvasTexture(c); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; return t; }
+let aniso = 4; const made = []; // how crisp textures stay when seen at a slant
+export function sharpTex(n) { if (n === aniso) return; aniso = n; for (const w of made) { const t = w.deref(); if (t) { t.anisotropy = n; t.needsUpdate = true; } } }
+export function tex(c, wrap = true, srgb = true) { const t = new THREE.CanvasTexture(c); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; if (window.WeakRef) made.push(new WeakRef(t)); return t; }
 const T = {}; let N512;
 function speckle(g, field, n, k, tint = [1, 1, 1]) { const im = g.getImageData(0, 0, n, n), d = im.data; for (let i = 0; i < n * n; i++) { const v = (field[i] - 0.5) * k; d[i * 4] += v * tint[0]; d[i * 4 + 1] += v * tint[1]; d[i * 4 + 2] += v * tint[2]; } g.putImageData(im, 0, 0); }
 export function makeTextures() {
