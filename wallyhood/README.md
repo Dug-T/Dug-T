@@ -13,6 +13,8 @@ Open `wallyhood/index.html` from any web server (GitHub Pages works). Nothing to
 - **Hero shifts:** seven jobs from Lens Wiper to Caped Specsaver, First Class, with choices that depend on his skills.
 - **Go out:** The Blind Badger pub, the bookies, or a date.
 - **Six neighbours:** chat, gossip, tell jokes, slag them off, flirt, go steady, propose, get married, or feud with The Contact Lens.
+- **See who likes you:** a live graph for each visitor, above the line for good and below for bad.
+- **Real speech:** every character speaks out loud. Which voices you hear depends on your device and browser; with none, the speech bubbles still show.
 - **Buy mode:** 25 kinds of furniture to buy, move, turn and sell.
 - **Consequences:** hangovers, bills, bailiffs, puddles and passing out on the floor.
 - Sixteen goals with cash rewards. Saves by itself.
@@ -32,4 +34,5 @@ Graphics settings: low (phones), high, ultra and max.
 
 ## Version history
 
+- **1.1**: Everybody talks, in real English, using the voices built into your device. Each character has their own voice, takes turns, answers back and moves their mouth, and a narrator reads the cards (speech and narrator can be turned off in the menu). A graph for each visitor shows how much they like Wally, what changed it and whether they fancy him, with a verdict after every chat. Graphics: rain that wets the road, clouds, stars, reflections in the floors and road (ultra and max), a ceiling light that casts shadows, swaying grass and trees, blinking eyes, passing cars, fireflies, and dust in the sunlight.
 - **1.0**: First version.

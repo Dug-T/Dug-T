@@ -4,6 +4,10 @@
 - 18+ for language, drink, gambling and humour only. No nudity or sexual content: Wally is based on a photo of a real person. Every character is an adult, with an age in `FOLK`. Keep the age gate (`gate` in `js/main.js`) ahead of everything else, and never store the date of birth.
 - A new file in `js/` must be added to the list in `index.html`.
 - `js/sim.js` is the life (no drawing or page code; it talks through `U`), `js/data.js` the words and numbers, `js/items.js` the furniture and what it does, `js/house.js` the lot, light and path finding, `js/wally.js` the bodies (with a `look` for neighbours) and their `act` poses, `js/main.js` the page, camera and controls.
+- Speech is `js/voice.js` (the browser's own voices; one speaker at a time; never gibberish). Lines go through `agent.say(text, rank)`: 0 chatter, 1 conversation, 2 at once. Lines live in `js/data.js`. Real voices can't be heard in the test browser; `play.mjs talk` uses pretend ones.
+- The game's name may change: `NAME` in `js/version.js`, plus the places listed there. Keep the `wallyhood-` save keys whatever the name.
+- Friendship changes go through `sim.like(who, f, l, why)`, which feeds the graph (`rel[who].h`).
+- `js/weather.js` is sky, rain, wind and cars; `js/mirror.js` the floor reflections (ultra and max only).
 - Add furniture in `ITEMS`; acts are data. Anything new must work with mouse, touch and controller (the controller moves a pointer that clicks the page).
 - Walls that only cast shadows are in `scene.userData.shade`; `js/post.js` hides them from the ambient occlusion pass.
-- Tests: `node test/play.mjs acts`, `life`, `ui` and `love`. They can run at the same time. `window.WH` exposes the game.
+- Tests: `node test/play.mjs acts`, `life`, `ui`, `love` and `talk`. They can run at the same time. `window.WH` exposes the game.

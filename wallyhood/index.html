@@ -16,6 +16,7 @@
   <div id="topl"><div id="clockbox"><b id="clock"></b><span id="day"></span></div><div id="speed"><button aria-label="Pause">❚❚</button><button aria-label="Normal speed">▶</button><button aria-label="Fast">▶▶</button><button aria-label="Fastest">▶▶▶</button></div></div>
   <div id="topr"><button id="followb" title="Follow Wally">🎯</button><button id="wallsb" title="Walls up or down">🧱</button><button id="menub" title="Menu">⚙️</button></div>
   <div id="queue"></div>
+  <div id="likes"></div>
   <div id="bottom">
     <div id="who"><b id="cash"></b><span id="mood"></span></div>
     <div id="needs"></div>
@@ -26,7 +27,7 @@
 <div id="notices" aria-live="polite"></div>
 <div id="pie" class="hide scroll"></div>
 <div id="panel" class="hide"><header><h2 id="ptitle"></h2><button id="pclose" aria-label="Close">✕</button></header><div id="pbody" class="scroll"></div></div>
-<div id="title" class="hide"><div><h1>Wally<b>hood</b></h1><p>The messy life of the caped specsaver</p><button id="cont" class="hide">Carry on</button><button id="new">New life</button><div class="rate"><span class="eighteen">18</span> Strong language, alcohol, gambling and crude humour</div><small id="ver"></small></div></div>
+<div id="title" class="hide"><div><h1 id="logo"></h1><p>The messy life of the caped specsaver</p><button id="cont" class="hide">Carry on</button><button id="new">New life</button><div class="rate"><span class="eighteen">18</span> Strong language, alcohol, gambling and crude humour</div><small id="ver"></small></div></div>
 <div id="modal" class="hide"><div id="cardbox" class="paper scroll"></div></div>
 <div id="load"><p>Hoovering the house…</p></div>
 <div id="gate" class="hide"><div id="gatebox"><div class="eighteen">18</div><h2>This game is for adults only</h2><p>It has strong language, alcohol, gambling and crude humour. Enter your date of birth to carry on.</p>
@@ -36,7 +37,7 @@
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'data', 'house', 'items', 'sim', 'wally', 'motion', 'mats', 'textures', 'bake', 'audio', 'post', 'pads'];
+  var files = ['version', 'main', 'data', 'house', 'items', 'sim', 'wally', 'motion', 'mats', 'textures', 'bake', 'audio', 'voice', 'weather', 'mirror', 'post', 'pads'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

@@ -55,6 +55,26 @@ export const GOALS = [
   { id: 'wed', t: 'Get married', win: 500 }, { id: 'top', t: 'Become Caped Specsaver, First Class', win: 1000 },
 ];
 
+// what a neighbour says back halfway through, by subject; their own lines are mixed in with the first list
+export const REPLY = {
+  chat: ['Is that right? Go on.', 'You could write a book, so you could.', 'And here was me thinking I had problems.', 'My sister\'s the same. Different, but the same.'], joke: ['Wait, wait, I think I see where this is going.', 'You cannae say that!', 'If my mother heard that...'],
+  gossip: ['She never did!', 'And with HIS back?', 'I heard it was twins.', 'Tell me everything. Leave nothing out.'], moan: ['Don\'t get me started.', 'It\'s a disgrace, is what it is.', 'Somebody should write a letter.'], brag: ['In THAT outfit?', 'Did anybody actually see this happen?', 'You\'re a very brave man. Or a very daft one.'],
+  deep: ['I think about that in the bath.', 'Have you been at the drinks cabinet?', 'My horoscope said something similar.'], flirt: ['Is that your best line? Be honest.', 'I\'m listening.', 'Did you practise that in the mirror?'], hug: ['Oof! Mind my ribs!'], sorry: ['I\'m listening. Slowly.'], slag: ['Say that again. To my face.', 'Big words from a man in a cape!'],
+};
+export const OWN = {
+  senga: ['I\'m not one to gossip. Sit down, this will take an hour.', 'I saw that parcel arrive. I\'m saying nothing.', 'Your curtains were shut at two in the afternoon. I made a note.', 'I\'ve had three husbands and not one of them could work a hoover.'], tam: ['If you\'re sick on this carpet, you\'re barred. From your own house.', 'I once threw a man out so hard he landed in tomorrow.', 'I don\'t do cocktails. I do beer, and I do regret.', 'My wife says I never listen. Or something like that.'],
+  morag: ['Better with, or without? No, not the glasses. You.', 'I can see your retinas from here. They\'re worried.', 'Nobody has cleaned those lenses since decimalisation.', 'I spend all day staring into people\'s eyes. It\'s mostly crisps.'], dario: ['That\'s the spirit, champ! Feel the burn!', 'I did two hundred press-ups this morning. Nobody asked me to.', 'Carbs are just feelings you can chew, champ.', 'My smoothie has eleven seeds in it. I counted.'],
+  priya: ['I once tattooed a map of Fife on a man. He still got lost.', 'I\'m smiling. This is what it looks like.', 'People always regret the names. Never the dragons.', 'I would explain the joke, but I enjoy the silence.'], grimm: ['One day this street will be mine. Is that a digestive?', 'We are not so different, you and I. I have better trousers.', 'I shall destroy you. After the football.', 'Your lawnmower sends its regards.'],
+};
+// what Wally says when he starts something, by the act's id
+export const DOING = {
+  snack: ['Dinner of champions. Cold pizza and shame.', 'If it\'s green, it\'s a salad.'], beer: ['Just the one. That\'s what I said last time.', 'Hello, my wee friend.'], cook: ['Right. How hard can mince be?', 'Step one: apologise to the smoke alarm.'], curry: ['Tomorrow\'s Wally can deal with this.'], tea: ['Tea fixes everything. Except the telly.'], toast: ['Toast. The peak of my powers.'], dishes: ['That fork has been here longer than I have.'],
+  sit: ['Oof. That\'s the noise I make now.'], nap: ['Just resting my eyes. All of me, but mostly my eyes.'], phone: ['Forty minutes of strangers\' dogs. Magic.'], watch: ['There\'s four hundred channels and they\'re all antiques.', 'I\'ve seen this one. Everybody dies. It\'s a cookery show.'], horror: ['Don\'t go in the cellar, ya numpty!', 'I\'m not scared. My cape\'s just shaking.'], sleep: ['Good night, cape. Good night, specs. Good night, crippling debt.', 'If crime happens, it can happen quietly.'],
+  admire: ['Red one, red one, or... red one.'], pose: ['Never fear! Wally Man is... hold on, that\'s my hip.'], pee: ['A hero\'s work is never done. But this might take a minute.', 'Occupied!'], shower: ['Suit stays on. It counts as laundry.', 'Cold! Cold! Jesus, that\'s cold!'], wash: ['Pits and bits. Job\'s a good one.'], specs: ['With great lenses comes great responsibility.'], game: ['One more level. Then I\'ll be an adult.', 'That was lag! That was clearly lag!'], troll: ['Someone is wrong on the internet, and it isn\'t me.'], slots: ['I can feel it. This is the one.'],
+  cookbook: ['Chapter one. Buy a pan.'], diy: ['If in doubt, hit it. I like this book.'], romance: ['Oh, Fernando. Don\'t go back to her!'], dram: ['For medicinal purposes. I\'ve got a cold coming. In March.'], big: ['Go big or go to bed. Or both.'], dance: ['They\'re playing my song! They\'re playing A song!'], lift: ['One! ...That\'ll do.', 'My arms are screaming and so am I.'], grill: ['Pink in the middle is a personality, not a problem.'], soak: ['This is the life. My boots are full.'], water: ['Get that down you, Kevin.'], fix: ['Righty tighty. Lefty... oh no.'], douse: ['Stand back! I saw this on the telly!'],
+};
+export const RAIN = ['Pure dreich, so it is.', 'It\'s not raining. It\'s just enthusiastic mist.', 'Somebody get the washing in!'];
+
 export const SAY = {
   greet: ['Awright, ya old bugger?', 'Come in, wipe yer feet!', 'Here he is. Or here you are. Whoever.', 'State of you! Come in!'],
   chat: ['So I says to him, "that\'s no a hamster!"', 'Weather\'s been pish, eh?', 'Prices! Have you seen the PRICE of a pie?', 'My knee knows when it\'s gonnae rain.'],
@@ -70,8 +90,8 @@ export const SAY = {
   kiss: ['Hold on, oor specs are locked.', 'Mwah! Ya wee smasher.'],
   good: ['Ha! Brilliant!', 'Aye, too right!', 'You\'re a tonic, so ye are.', 'Oh, behave!', 'That\'s magic, that.'],
   bad: ['...Right.', 'Away ye go.', 'That\'s bang out of order.', 'Christ\'s sake, Wally.', 'I left the oven on. At my house. Bye.'],
-  hungry: ['I could eat a scabby horse!', 'Ma stomach thinks ma throat\'s been cut.'], tired: ['I\'m done in. Pure done in.', 'Bed. BED!'], burst: ['I\'m burstin! Move!', 'Bladder like a water balloon here!'],
-  minging: ['Whit\'s that smell? ...Oh, it\'s me.', 'Even ma cape\'s leaning away.'], bored: ['I\'m that bored I read the shampoo.', 'Somebody commit a crime, PLEASE.'], lonely: ['I talked to the kettle today.', 'Even the bailiffs don\'t visit.'],
+  hungry: ['I\'d eat a pie off the pavement right now.', 'I could eat a scabby horse!', 'Ma stomach thinks ma throat\'s been cut.'], tired: ['I\'ve got bags under my bags.', 'I\'m done in. Pure done in.', 'Bed. BED!'], burst: ['Think of deserts. Dry, dry deserts.', 'I\'m burstin! Move!', 'Bladder like a water balloon here!'],
+  minging: ['Whit\'s that smell? ...Oh, it\'s me.', 'Even ma cape\'s leaning away.'], bored: ['I\'ve named all the floorboards. That one\'s Gary.', 'I\'m that bored I read the shampoo.', 'Somebody commit a crime, PLEASE.'], lonely: ['Even my nemesis hasn\'t called.', 'I talked to the kettle today.', 'Even the bailiffs don\'t visit.'],
   drunk: ['I bloody LOVE this lamp.', 'You\'re ma best pal, wall.', 'Whooo\'s moved the floor?'], hungover: ['Never. Drinking. Again.', 'Who\'s blinking so loud?', 'Oh God. Did I text someone?'],
   fire: ['FIRE! BLOODY FIRE!', 'It\'s MEANT to be flambéed!'], broke: ['Och, for f— ...fiddlesticks.', 'It was like that when I got here!'],
 };
