@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="rating" content="mature">
+<title>Wallyhood (18+)</title>
+<meta name="description" content="An 18+ comedy life sim. Run the messy life of Wally Man, the caped specsaver.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="img/icon.png"><link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="over"></div>
+<div id="hud">
+  <div id="topl"><div id="clockbox"><b id="clock"></b><span id="day"></span></div><div id="speed"><button aria-label="Pause">❚❚</button><button aria-label="Normal speed">▶</button><button aria-label="Fast">▶▶</button><button aria-label="Fastest">▶▶▶</button></div></div>
+  <div id="topr"><button id="followb" title="Follow Wally">🎯</button><button id="wallsb" title="Walls up or down">🧱</button><button id="menub" title="Menu">⚙️</button></div>
+  <div id="queue"></div>
+  <div id="bottom">
+    <div id="who"><b id="cash"></b><span id="mood"></span></div>
+    <div id="needs"></div>
+    <div id="btns"><button id="outb">🚪<span>Go out</span></button><button id="phoneb">📱<span>Phone</span></button><button id="buyb">🛋️<span>Buy</span></button><button id="skillsb">📈<span>Job</span></button><button id="goalsb">🏆<span>Goals</span></button></div>
+  </div>
+  <div id="buybar"><div id="buytop"><div id="tabs"></div><span id="buywhy"></span><button id="rot">⟳ Turn</button><button id="sell">Sell</button><button id="buydone">Done</button></div><div id="shop" class="scroll"></div></div>
+</div>
+<div id="notices" aria-live="polite"></div>
+<div id="pie" class="hide scroll"></div>
+<div id="panel" class="hide"><header><h2 id="ptitle"></h2><button id="pclose" aria-label="Close">✕</button></header><div id="pbody" class="scroll"></div></div>
+<div id="title" class="hide"><div><h1>Wally<b>hood</b></h1><p>The messy life of the caped specsaver</p><button id="cont" class="hide">Carry on</button><button id="new">New life</button><div class="rate"><span class="eighteen">18</span> Strong language, alcohol, gambling and crude humour</div><small id="ver"></small></div></div>
+<div id="modal" class="hide"><div id="cardbox" class="paper scroll"></div></div>
+<div id="load"><p>Hoovering the house…</p></div>
+<div id="gate" class="hide"><div id="gatebox"><div class="eighteen">18</div><h2>This game is for adults only</h2><p>It has strong language, alcohol, gambling and crude humour. Enter your date of birth to carry on.</p>
+<form id="dob"><label>Day<input id="dd" inputmode="numeric" maxlength="2" required></label><label>Month<input id="dm" inputmode="numeric" maxlength="2" required></label><label>Year<input id="dy" inputmode="numeric" maxlength="4" required></label><button>Enter</button></form><p id="doberr" role="alert"></p><small>Only a yes or no is kept, on this device. Your date of birth is not saved or sent anywhere.</small></div></div>
+<div id="cursor" class="hide"></div>
+<script>
+// Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
+// A new file in js/ must be added to this list.
+(function () {
+  var files = ['version', 'main', 'data', 'house', 'items', 'sim', 'wally', 'motion', 'mats', 'textures', 'bake', 'audio', 'post', 'pads'];
+  function boot(v) {
+    var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
+    files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
+    s.onerror = function () { document.getElementById('load').innerHTML = '<p>Could not load. Tap to try again.</p>'; document.getElementById('load').onclick = function () { location.reload(); }; };
+    document.body.appendChild(s);
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
+})();
+</script>
+</body>
+</html>
