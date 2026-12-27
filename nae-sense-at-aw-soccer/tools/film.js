@@ -1,7 +1,7 @@
 // The trailer and share pictures, drawn with the real game engine. Runs in the page that tools/trailer.mjs opens.
 import { TEAMS, PITCHES } from '../js/data.js';
 import { Match, CX, H } from '../js/sim.js';
-import { Scene } from '../js/render.js';
+import { Scene, REFEREE, GAFFER } from '../js/render.js';
 import { kits, guy, props, ufo } from '../js/sprites.js';
 import { text, textW, setSmooth } from '../js/font.js';
 import { Scene3D, start as start3D, portrait } from '../js/render3d.js';
@@ -38,6 +38,8 @@ function set(o = {}) {
   M.events.length = 0; const cam = { x: M.ball.x, y: M.ball.y }; for (const q of [S, S3]) if (q) q.cam = { ...cam }; if (S3) S3.fixed = [VW * K, VH * K];
   return { M, S, S3, all: [S, S3].filter(Boolean), kit, bubbles: [], zoom: 1, quiet: false, look(x, y) { for (const q of this.all) q.cam = { x, y }; } };
 }
+// Puts the ref (or, for a manager, n = 3) on his mark, instead of following play.
+function stage(S, n, o) { const real = Scene.prototype.staff; S.staff = function (s, dt) { const M = real.call(this, s, dt); Object.assign(M[n], { mv: false, idle: false, card: false }, typeof o === 'function' ? o() : o); return M; }; }
 function advance(f, inp, steps = 2) {
   for (let i = 0; i < steps; i++) f.M.step(1 / 60, inp || [null, null]);
   for (const e of f.M.events.splice(0)) {
@@ -91,7 +93,16 @@ function bendTake(n) {
   return f;
 }
 const bend = bender();
-export const info = { bend };
+// A straight shot at the top goal that goes in: which one is found by trying a few too.
+function strike(n, only) {
+  const f = set({ seed: 91, warm: 5, hour: 2, only }), M = f.M, t = M.teams.findIndex(q => q.dir < 0), p = M.teams[t].list[9];
+  M.phase = 'play'; p.st = 'run'; p.x = 205; p.y = 125; p.fx = .2; p.fy = -1; M.ball.x = 206; M.ball.y = 118; M.take(p); p.think = 9; f.look(CX, 100);
+  for (const q of M.players) if (q !== p && !q.gk && q.y < 150 && Math.abs(q.x - CX) < 60) q.y += 90;
+  f.kick = () => { M.kick(p, Math.atan2(-M.ball.y, 4 + n % 12 * 5), 250 + (n / 12 | 0) * 25, 50, 'shot'); M.after = null; };
+  return f;
+}
+const net = (() => { for (let n = 7; n < 60; n++) { const f = strike(n, '2'); for (let i = 0; i < 70; i++) { if (i === 14) f.kick(); f.M.step(1 / 60); if (i < 14 || i > 33) f.M.step(1 / 60); if (f.M.phase === 'goal' && f.M.ball.y < H / 2) return n; } } return -1; })();
+export const info = { bend, net };
 
 
 const daft = (type, a, b, o = {}) => ({
@@ -116,13 +127,13 @@ const where = (i, name) => ({ len: 1.05, start() { this.f = set({ seed: 31 + i, 
   advance(this.f); shoot(this.f, this.t, null, { cut: .5 + Math.sin(this.t * 3 + i) * .06 }); setSmooth(true); tag(g, '3D', 46, 12, RED); setSmooth(false); tag(g, 'RETRO', VW - 50, 12, '#1a1622', GOLD); setSmooth(true); caption(g, 'FIVE DAFT PITCHES', name, 1, VW, 290);
 } });
 
-const hour = (h, name) => ({ len: 1.5, start() { const f = this.f = set({ seed: 52 + h, warm: 8, only: '3', hour: h, teams: [[0, 6], [5, 7], [4, 0]][h] }); f.quiet = true; if (h === 2) f.S3.joy = 9; }, step() {
+const hour = (h, name) => ({ len: 1.3, start() { const f = this.f = set({ seed: 52 + h, warm: 8, only: '3', hour: h, teams: [[0, 6], [5, 7], [4, 0]][h] }); f.quiet = true; if (h === 2) f.S3.joy = 9; }, step() {
   advance(this.f); shoot(this.f, this.t, { x: CX, y: 215 }, { view: { d: .8, p: .13, up: 74, yaw: (h - 1) * .1 - .1 + this.t * .08 } }); caption(g, name, 'SAME DAFT FOOTBALL', this.t + 1, VW, 290);
 } });
 
 const SHOTS = [
-  { len: 3, start() { this.f = set({ seed: 3, warm: 9, only: '2' }); }, step() {
-    advance(this.f); shoot(this.f, this.t); box(g, 0, 0, VW, VH, 'rgba(16,14,40,.3)'); logo(g, 92, 4, VW, this.t + 1);
+  { len: 3.4, start() { this.f = set({ seed: 3, warm: 9, only: '3' }); }, step() {       // over the roof and down onto the pitch
+    const k = ease(this.t / 3.2); advance(this.f); shoot(this.f, this.t, { x: CX, y: mix(250, 300, k) }, { view: { d: mix(1.35, .8, k), p: mix(.1, .5, k), up: mix(95, 10, k), yaw: mix(.6, .05, k) } }); box(g, 0, 0, VW, VH, 'rgba(16,14,40,.18)'); logo(g, 92, 4, VW, this.t + 1);
     if (this.t > .7) { box(g, 0, 186, VW, 26, RED); text(g, 'FOOTBALL, BUT DAFTER', VW / 2, 192, INK, 2, .5, '#7a1420'); }
     if (this.t > 1.4) text(g, 'FREE TO PLAY IN YOUR BROWSER', VW / 2, 222, GOLD, 1, .5);
   } },
@@ -132,12 +143,7 @@ const SHOTS = [
     if (M.phase === 'goal') { box(g, 0, 46, VW, 36, 'rgba(16,18,28,.8)'); text(g, 'GOAL!', VW / 2, 54, this.t * 8 % 2 < 1 ? GOLD : '#ff8a5c', 3, .5); }
     if (this.t < 1.5) caption(g, 'BEND IT IN', 'KEEP STEERING AFTER YOU KICK', this.t, VW, 290); else caption(g, 'NOW IN 3D', 'SAME DAFT MATCH, NEW LOOK', this.t - 1.5, VW, 290);
   } },
-  { len: 3.4, start() { const f = this.f = set({ seed: 71, warm: 8, only: '3', teams: [0, 6] }), M = f.M; f.quiet = true; f.look(M.ball.x, M.ball.y); f.S3.joy = 9; }, step() {
-    advance(this.f); shoot(this.f, this.t, null, { view: { d: .5, p: .26, up: 16, yaw: -.75 + this.t * .16 } }); const k = 1 + Math.max(0, .25 - this.t) * 5;
-    g.save(); g.translate(VW / 2, 60); g.scale(k, k); text(g, 'NOW IN 3D', 0, -14, this.t * 3 % 2 < 1 ? GOLD : '#ff8a5c', 4, .5, '#40102c'); g.restore();
-    if (this.t > .5) caption(g, 'RETRO OR 3D?', 'SWITCH ANY TIME YE LIKE', this.t - .5, VW, 290);
-  } },
-  hour(0, 'AFTERNOONS'), hour(1, 'BRAW SUNSETS'), hour(2, 'FLOODLIGHTS'),
+  hour(0, 'AFTERNOONS'), hour(1, 'BRAW SUNSETS'), hour(2, 'NORTHERN LIGHTS'),
   { len: 6.2, start() {
     const f = this.f = set({ seed: 8, warm: 6, only: '3', hour: 1 }), M = f.M, a = M.teams[1].list[7], b = M.teams[0].list[7];
     M.phase = 'play'; b.x = 215; b.y = 350; a.x = 245; a.y = 352; a.st = b.st = 'run'; M.ball.x = 212; M.ball.y = 345; M.take(b); f.look(230, 350); this.crowd = M.players.filter(p => p !== a && p !== b);
@@ -148,6 +154,24 @@ const SHOTS = [
     if (this.t > .3) { M.phase = 'dead'; M.deadT = 9; this.a.st = 'run'; this.a.x += (254 - this.a.x) * .1; this.a.y += (356 - this.a.y) * .1; this.b.x += (212 - this.b.x) * .1; this.b.y += (350 - this.b.y) * .1; this.b.st = this.t < .9 ? 'down' : 'run'; this.a.fx = -1; this.a.fy = 0; this.b.fx = 1; this.b.fy = 0; this.a.vx = this.a.vy = this.b.vx = this.b.vy = 0; }
     for (const p of this.crowd) if (Math.abs(p.x - 232) < 75 && p.y > 335) p.y = Math.max(p.y, 520);       // out of the camera's way
     shoot(this.f, this.t, { x: 232, y: 350 }, { view: { d: .36, p: .26, up: 23, yaw: .28 - this.t * .09 } }); caption(g, 'PLAYERS WHO ARGUE', 'IN SCOTS. OUT LOUD.', this.t, VW, 290);
+  } },
+  { len: 7, start() {       // a booking
+    const f = this.f = set({ seed: 33, warm: 6, only: '3' }), M = f.M, a = this.a = M.teams[0].list[7]; f.quiet = true; M.phase = 'dead'; M.deadT = 99; M.owner = null; stage(f.S3, 0, () => ({ x: 251, y: 353, fx: -.78, fy: .62, card: this.t > 3 && this.t < 6.3 ? 'yellow' : false }));
+    this.crowd = M.players.filter(p => p !== a); f.look(232, 350); sounds.push({ t: T + .1, type: 'whistle', e: { type: 'whistle' } });
+    say(f, REFEREE, 'NAME?', .5, 1.1); say(f, a.id, 'BATMAN.', 1.7, 1.3); say(f, REFEREE, "YE'RE IN THE BOOK!", 3.2, 1.6); say(f, a.id, 'IS IT A GOOD READ?', 5, 1.9);
+  }, step() {
+    const f = this.f, M = f.M, a = this.a; advance(f); Object.assign(M.ball, { x: 232, y: 362, z: 0, vx: 0, vy: 0, vz: 0 }); Object.assign(a, { x: 212, y: 352, vx: 0, vy: 0, fx: .8, fy: .6, st: 'run', off: false });
+    for (const p of this.crowd) if (Math.hypot(p.x - 232, p.y - 350) < 60 || Math.abs(p.x - 232) < 90 && p.y > 335) p.y = p.y < 345 ? 270 : 560;
+    shoot(f, this.t, { x: 232, y: 350 }, { view: { d: mix(.4, .33, ease(this.t / 3)), p: .22, up: 21, yaw: .22 - this.t * .06 } }); caption(g, 'A REF, AT LAST', 'NAEBODY LISTENS TAE HIM', this.t, VW, 290);
+  } },
+  { len: 4, start() {       // the manager and his man
+    const f = this.f = set({ seed: 36, warm: 6, only: '3', hour: 1 }), M = f.M, a = this.a = M.teams[0].list[8]; f.quiet = true; M.phase = 'dead'; M.deadT = 99; M.owner = null; stage(f.S3, 3, { x: -20, y: H / 2 - 34, fx: .7, fy: .7 }); f.look(8, H / 2 - 40);
+    say(f, GAFFER, 'CLOSE HIM DOON!', .3, 1.5); say(f, a.id, "HE'S NO A SHOP, GAFFER.", 1.9, 2);
+  }, step() {
+    const f = this.f, M = f.M, y = H / 2 - 34; advance(f); Object.assign(M.ball, { x: 60, y: y - 30, z: 0, vx: 0, vy: 0, vz: 0 }); Object.assign(this.a, { x: 18, y: y + 4, vx: 0, vy: 0, fx: -1, fy: .1, st: 'run', off: false });
+    for (const p of M.players) if (p !== this.a && p.x < 130 && Math.abs(p.y - y) < 130) p.x += 150;
+    const m = f.S3.men; if (m) m[1].y = 60;
+    shoot(f, this.t, { x: 0, y }, { view: { d: .36, p: .2, up: 21, yaw: .62 - this.t * .05 } }); caption(g, 'SHOUTY MANAGERS', 'A THOUSAND SPOKEN LINES', this.t, VW, 290);
   } },
   { len: 5.6, start() {
     const f = this.f = set({ seed: 14, humans: [true, false], warm: 6, only: '3', hour: 2 }), M = f.M; M.o.difficulty = 1; M.golden = false; M.fightT = 0; f.zoom = 2;
@@ -164,9 +188,24 @@ const SHOTS = [
   } },
   daft('sheep', 'UTTER NONSENSE', 'SHEEP ON THE PITCH', { line: 'WHIT EWE LOOKIN AT?' }), daft('coo', 'UTTER NONSENSE', 'A HIGHLAND COO', { wipe: 1, len: 2.8, seed: 23, line: 'WHO SIGNED THE COO?' }),
   daft('haggis', 'UTTER NONSENSE', 'A WILD HAGGIS', { seed: 24, teams: [5, 6] }), daft('piper', 'UTTER NONSENSE', 'A DANCE-ALONG PIPER', { seed: 25, teams: [7, 11], len: 2.4, hour: 1 }),
-  daft('heids', 'UTTER NONSENSE', 'BIG HEIDS', { wipe: 1, d: .66, p: .52, len: 2.6, seed: 26, line: 'MA HAT DISNAE FIT!' }), daft('gull', 'UTTER NONSENSE', 'A THIEVING SEAGULL', { seed: 27, teams: [4, 12] }),
-  { len: 5.2, start() { const f = this.f = set({ seed: 41, warm: 7, only: '3', hour: 2 }); f.M.score = [0, 1]; f.M.endHalf(); const u = f.M.ufo; u.t = 1; u.x = u.victim.x - 120; f.look(u.victim.x, u.victim.y - 20); f.M.events = [{ type: 'ufo' }]; },
+  daft('heids', 'UTTER NONSENSE', 'BIG HEIDS', { wipe: 1, d: .66, p: .52, len: 2.6, seed: 26, line: 'MA HAT DISNAE FIT!' }),
+  { len: 5, start() {       // a visitor
+    const f = this.f = set({ seed: 47, warm: 6, only: '3', teams: [2, 9] }), M = f.M; f.quiet = true; M.phase = 'dead'; M.deadT = 99; M.owner = null; [this.a, this.b] = [M.teams[0].list[7], M.teams[0].list[8]]; f.look(20, 300); stage(f.S3, 0, { x: 200, y: 200 });
+    say(f, this.a.id, 'IS THAT NESSIE?', 1.1, 1.5); say(f, this.b.id, "NAW, THAT'S MA AUNTIE JEAN.", 2.7, 2.2);
+  }, step() {
+    const f = this.f, M = f.M; advance(f); Object.assign(M.ball, { x: 44, y: 306, z: 0, vx: 0, vy: 0, vz: 0 }); [[this.a, 24, 302, -.9, -.45], [this.b, 58, 296, -.95, -.3]].forEach(([p, x, y, fx, fy]) => Object.assign(p, { x, y, fx, fy, vx: 0, vy: 0, st: 'run', off: false }));
+    for (const p of M.players) if (p !== this.a && p !== this.b && p.x < 150 && p.y > 170) p.x += 170;
+    if (!this.up && this.t > .1) { this.up = 1; f.S3.nessT = 0; } if (this.up === 1 && f.S3.nessAt) { this.up = 2; f.S3.nessAt[1] = 222; }
+    shoot(f, this.t, { x: 6, y: 262 }, { view: { d: .74, p: .15, up: 40, yaw: .52 - this.t * .03 } }); caption(g, 'UTTER NONSENSE', 'A MONSTER IN THE STAND', this.t, VW, 290);
+  } },
+  { len: 4.6, start() { const f = this.f = set({ seed: 41, warm: 7, only: '3', hour: 2 }); f.M.score = [0, 1]; f.M.endHalf(); const u = f.M.ufo; u.t = 1; u.x = u.victim.x - 120; f.look(u.victim.x, u.victim.y - 20); f.M.events = [{ type: 'ufo' }]; },
     step() { advance(this.f); const v = this.f.M.ufo.victim; shoot(this.f, this.t, { x: v.x, y: v.y }, { view: { d: .72, p: .2, up: 58, yaw: -.3 + this.t * .1 } }); caption(g, 'A UFO AT HALF TIME', 'IT GIVES HIM BACK. SORT OF.', this.t, VW, 290); } },
+  { len: 6, start() { this.f = strike(net, '3'); this.n = 0; }, step() {       // a goal under the lights, and up to the fireworks
+    if (this.n++ === 14) this.f.kick(); advance(this.f, null, this.n > 14 && this.n < 34 ? 1 : 2); const f = this.f, goal = f.M.phase === 'goal' || this.g != null; if (goal && this.g == null) this.g = this.t; if (goal && f.S3.flare) f.S3.flare.t = Math.max(f.S3.flare.t, .5);
+    const up = this.g == null ? 0 : ease((this.t - this.g - .25) / 1.1); shoot(f, this.t, { x: mix(f.M.ball.x, CX, .5 + up / 2), y: mix(Math.max(60, f.M.ball.y), 70, up) }, { view: { d: mix(.6, 1.15, up), p: mix(.24, .03, up), up: mix(14, 112, up), yaw: mix(-.12, 0, up) } });
+    if (goal && this.t - this.g < 1.2) { box(g, 0, 46, VW, 36, 'rgba(16,18,28,.8)'); text(g, 'GOAL!', VW / 2, 54, this.t * 8 % 2 < 1 ? GOLD : '#ff8a5c', 3, .5); }
+    if (goal) caption(g, 'FIREWORKS!', 'WI A HAGGIS-SHAPED AIRSHIP', this.t - this.g, VW, 290); else caption(g, 'STICK IT IN THE NET', 'AN SEE WHIT HAPPENS', this.t, VW, 290);
+  } },
   ...['PROPER GRASS', 'THE BOG', 'SNOW DAY', 'THE BEACH', 'CAR PARK'].map((n, i) => where(i, n)),
   { len: 4, start() { this.f = { bubbles: [] }; this.kits = TEAMS.map((q, i) => kits(q, TEAMS[(i + 5) % 16], '#3f9a4e')[0].out); }, step() {
     setSmooth(true); box(g, 0, 0, VW, VH, '#241a4a'); for (let y = 0; y < VH; y += 26) for (let x = (y / 26 & 1) * 26; x < VW; x += 52) box(g, x, y, 26, 26, '#2a2054');
@@ -199,7 +238,8 @@ function still(type, w, h, o = {}) {
   f.quiet = true; M.ball.x = CX; M.ball.y = 335; if (M.owner) { M.owner.x = CX; M.owner.y = 341; }
   let bubbles = [];
   if (o.at) at = o.at;
-  if (type === 'argue') { const a = M.teams[0].list[7], b = M.teams[1].list[7]; for (const p of M.players) if (p !== a && p !== b && Math.hypot(p.x - 230, p.y - 360) < 130) p.y += 270; Object.assign(a, { x: 200, y: 366, fx: 1, fy: 0, st: 'run', vx: 0, vy: 0 }); Object.assign(b, { x: 262, y: 382, fx: -1, fy: 0, st: 'run', vx: 0, vy: 0 }); M.owner = null; bubbles = [{ id: a.id, text: o.a }, { id: b.id, text: o.b }]; at = o.at || { x: 230, y: 342 }; }
+  if (type === 'argue') { const a = M.teams[0].list[7], b = M.teams[1].list[7]; for (const p of M.players) if (p !== a && p !== b && Math.hypot(p.x - 230, p.y - 360) < 130) p.y += 270; Object.assign(a, { x: 200, y: 366, fx: 1, fy: 0, st: 'run', vx: 0, vy: 0 }); Object.assign(b, { x: 262, y: 382, fx: -1, fy: 0, st: 'run', vx: 0, vy: 0 }); M.owner = null; stage(S, 0, { x: 60, y: 60 }); bubbles = [{ id: a.id, text: o.a }, { id: b.id, text: o.b }]; at = o.at || { x: 230, y: 342 }; }
+  else if (type === 'ref') { const a = M.teams[0].list[7]; for (const p of M.players) if (p !== a && Math.hypot(p.x - 232, p.y - 350) < 110) p.y = p.y < 345 ? 240 : 600; Object.assign(a, { x: 217, y: 352, fx: 1, fy: .5, st: 'run', vx: 0, vy: 0 }); M.owner = null; Object.assign(M.ball, { x: 230, y: 362, vx: 0, vy: 0 }); stage(S, 0, { x: 243, y: 352, fx: -.7, fy: .7, card: 'red' }); at = { x: 230, y: 350 }; }
   else if (type === 'fight') { const a = M.teams[0].list[6], b = M.teams[1].list[6]; a.x = 220; b.x = 240; a.y = b.y = 340; M.golden = false; M.fightT = 0; M.startFight(a, b); for (let k = 0; k < 260; k++) { M.fight.t = Math.min(M.fight.t, 1); for (const q of M.fight.f) { q.hp = 70; q.act = null; } M.step(1 / 60); } M.fight.f[0].act = 'hay'; M.fight.f[0].at = .5; M.fight.f[1].act = 'hit'; if (!three) S.burst(M.fight.x, M.fight.y - 6, 'SKELP!', '#ff8a5c'); else for (const p of M.players) if (p !== a && p !== b && p.y > M.fight.y + 14) p.y += 200; at = { x: M.fight.x, y: M.fight.y - 4 }; }
   else if (type === 'ufo') { M.score = [0, 1]; M.endHalf(); while (M.ufo.t < 4.1) M.step(1 / 60); at = { x: M.ufo.victim.x, y: M.ufo.victim.y - (three ? 0 : 44) }; }
   else {
@@ -230,7 +270,7 @@ export function poster() {
   split(g, still('argue', w, h, { ...say, b: '', at: { x: 250, y: 342 }, view: { d: .32, p: .3, up: 17 } }), still('argue', 152, h, { ...say, a: '', at: { x: 254, y: 366 } }), 6, 82, w, h, .47, 152);
   setSmooth(true); tag(g, '3D', 24, 146, RED); setSmooth(false); tag(g, 'RETRO', 228, 146, '#1a1622', GOLD);
   box(g, 4, 170, 262, 13, RED); text(g, 'PLAYERS WHO ARGUE, IN RETRO OR 3D', VW / 2, 173, INK, 1, .5, '#7a1420');
-  [['fight', 'THE MALKY', { seed: 14, view: { d: .3, p: .36, up: 14, yaw: -.2 } }], ['ufo', 'HALF-TIME UFO', { seed: 41, hour: 2, view: { d: .62, p: .2, up: 56 } }], ['coo', 'HIGHLAND COOS', { seed: 23, teams: [5, 6], hour: 1, view: { d: .25, p: .24, up: 12, yaw: .95 } }]].forEach(([t, l, o], k) => {
+  [['fight', 'THE MALKY', { seed: 14, view: { d: .3, p: .36, up: 14, yaw: -.2 } }], ['ufo', 'HALF-TIME UFO', { seed: 41, hour: 2, view: { d: .62, p: .2, up: 56 } }], ['ref', 'A DAFT REF', { seed: 33, hour: 1, view: { d: .25, p: .2, up: 17 } }]].forEach(([t, l, o], k) => {
     const x = 6 + k * 88; big(g, still(t, 82, 91, o), x, 189, 82, 91); setSmooth(false); box(g, x - 2, 280, 86, 13, RED); text(g, l, x + 41, 283, INK, 1, .5, '#7a1420');
   });
   box(g, 0, 298, VW, 40, GOLD); text(g, 'PLAY FREE: NO DOWNLOAD', VW / 2, 303, '#40102c', 2, .5, null);
