@@ -1,5 +1,6 @@
 import { TEAMS, PITCHES, FORMATIONS } from './data.js';
 import { Match, CX, H, MAX_CHARGE } from './sim.js';
+import { offer, padWorks } from './inapp.js';
 import { Scene, REFEREE, GAFFER } from './render.js';
 import { kits, guy, props } from './sprites.js';
 import { text, textW, setSmooth } from './font.js';
@@ -7,7 +8,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '2.3';
+const VERSION = '2.4';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -91,7 +92,9 @@ function fullScreen() {
 }
 let toast = null;
 function padNews() {
+  offer(screen === title);
   for (const n of input.padNews.splice(0)) {
+    if (n.on) padWorks();
     toast = { text: (n.kind === 'ps' ? 'PLAYSTATION' : 'XBOX') + ' CONTROLLER ' + (n.on ? 'CONNECTED' : 'LOST'), t: 3 };
     if (!n.on && screen === game && !G.paused && !M.finished) input.ui.press.add('pause');
   }

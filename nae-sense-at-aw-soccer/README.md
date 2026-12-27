@@ -50,6 +50,8 @@ The voices were made with [Piper](https://github.com/OHF-Voice/piper1-gpl) and a
 
 Xbox and PlayStation controllers work over USB or Bluetooth on a computer, phone or tablet: connect one and press a button. The game shows the right button names, rumbles where the browser allows it, and pauses if a controller drops out. For two players, use two controllers, or one controller against the keyboard: whoever starts the match is player 1. Menu/Options pauses.
 
+Links tapped in Facebook and similar apps open in the app's own browser, where controllers often don't work on an iPhone ([WebKit bug 269292](https://bugs.webkit.org/show_bug.cgi?id=269292)). `js/inapp.js` spots this and offers Safari instead.
+
 On an iPhone or iPad, tap the screen once for sound: Safari doesn't count controller buttons as permission to play it. The game says so until you do.
 
 On an **Xbox Series X|S**, open the game's page in Microsoft Edge. If the controller moves a pointer instead of the players, hold the Menu button to swap Edge over to game controls. A **PlayStation 5** has no proper web browser, so playing on the console itself isn't supported; its controllers are. Neither has been tested on a real console.
@@ -70,6 +72,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **2.4:** opened inside Facebook, Instagram, Messenger, TikTok or Snapchat, the title screen offers a button to the proper browser, as iPhones often don't pass controllers on to pages inside other apps.
 - **2.3:** sound is on from the first tap, wherever that tap lands, and back on for anyone who had it off (it can still be turned off).
 - **2.2:** a thousand spoken lines, with the linesmen joining in and the managers crowing over goals. In 3D: northern lights and light beams at night, a rainbow over the bog, Nessie looking over the stand, shots that go on fire, a flag that unrolls over the crowd for a goal, bigger fireworks, subs on the benches, gulls, daft things beside each pitch, and a card you can see.
 - **2.1:** starts in 3D (Retro is still there under Version); a ref who follows play and shows cards, linesmen with flags, and two managers on the touchline, all with things to say; nearly 700 lines of arguing. In 3D: patterned strips, players who watch the ball, footprints and slide marks that stay on the pitch, reflecting puddles with rain on them, drifting cloud shadows, dugouts, photographers, a scoreboard, goal messages on the boards, fireworks, an airship, and new cameras for kick-off and goals.
