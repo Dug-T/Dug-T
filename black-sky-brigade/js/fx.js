@@ -80,7 +80,7 @@ export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away
       vec3 lamp = texture2D(uLamp, muv + wn.xz * .012).rgb; lamp *= lamp * 3.2;
       ${o.m ? 'totalEmissiveRadiance += diffuseColor.rgb * vM.z;' : ''}
       if (uWhite > 0.0) { float up = clamp(wn.y * 1.6 - .5, 0.0, 1.0) * uWhite * smoothstep(.25, .6, nz.r + .2) * ${o.skin || o.noSnow ? '0.0' : '1.0'}; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .55, .63), up); }
-      totalEmissiveRadiance += diffuseColor.rgb * lamp * uLampK * (.55 + .45 * clamp(wn.y * .5 + .6, 0.0, 1.0)) * (1.0 - smoothstep(1.8, 5.5, vW.y));
+      totalEmissiveRadiance += diffuseColor.rgb * lamp * uLampK * (.55 + .45 * clamp(wn.y * .5 + .6, 0.0, 1.0)) * (1.0 - smoothstep(${o.lid ? '1.9, 2.25' : '1.8, 5.5'}, vW.y));
       ${o.emis || ''}`);
     f = f.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       vec3 eIrr = max(uE[0] + uE[1] * wn.x + uE[2] * wn.y + uE[3] * wn.z, 0.0);
@@ -94,13 +94,13 @@ export function fx(m, o = {}) { // cut: the roof can open. It throws pixels away
       ${o.fog || ''}`);
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => JSON.stringify([o.cut, o.m, o.skin, o.flat, o.noFow, o.noSnow, o.vert, o.color, o.normal, o.rough, o.emis, o.fog]); return m;
+  m.customProgramCacheKey = () => JSON.stringify([o.cut, o.lid, o.m, o.skin, o.flat, o.noFow, o.noSnow, o.vert, o.color, o.normal, o.rough, o.emis, o.fog]); return m;
 }
 const MAT = {};
 export function mats() {
   if (MAT.plain) return MAT; const S = (p) => new THREE.MeshStandardMaterial(p), M = (p) => new THREE.MeshLambertMaterial(p);
   for (const c of [0, 1]) MAT['plain' + (c ? 'Cut' : '')] = fx(S({ vertexColors: true }), { m: 1, cut: c }); MAT.free = fx(S({ vertexColors: true }), { m: 1, skin: 1, noSnow: 1 }); MAT.unit = fx(S({ vertexColors: true }), { m: 1, skin: 1 }); MAT.show = fx(S({ vertexColors: true }), { m: 1, skin: 1, noFow: 1 });
-  for (const k of ['stone', 'brick', 'harl', 'slate', 'tin', 'hull']) for (const c of [0, 1]) { const p = { vertexColors: true, map: T[k].map, normalMap: T[k].normalMap }; MAT[k + (c ? 'Cut' : '')] = fx(/stone|brick|harl/.test(k) ? M(p) : S({ ...p, roughness: k === 'hull' ? 0.42 : k === 'slate' ? 0.6 : 0.88, metalness: k === 'hull' ? 0.35 : k === 'tin' ? 0.3 : 0 }), { cut: c }); }
+  for (const k of ['stone', 'brick', 'harl', 'slate', 'tin', 'hull']) for (const c of [0, 1]) { const p = { vertexColors: true, map: T[k].map, normalMap: T[k].normalMap }; MAT[k + (c ? 'Cut' : '')] = fx(/stone|brick|harl/.test(k) ? M(p) : S({ ...p, roughness: k === 'hull' ? 0.42 : k === 'slate' ? 0.6 : 0.88, metalness: k === 'hull' ? 0.35 : k === 'tin' ? 0.3 : 0 }), { cut: c, lid: k === 'hull' }); }
   const sway = 'float ws = sin(uTime * 1.4 + position.x * .8 + position.z * 1.1) * .035 * max(position.y - .8, 0.0); transformed.x += ws; transformed.z += ws * .6;';
   for (const k of ['leaf', 'needle']) MAT[k] = fx(M({ vertexColors: true, map: T[k].map, alphaTest: 0.45, side: THREE.DoubleSide }), { vert: sway, normal: 'normal = normalize(vNormal);' });
   return MAT;

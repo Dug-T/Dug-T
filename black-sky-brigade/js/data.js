@@ -10,18 +10,25 @@ export const WEAPONS = {
   longrifle: { name: 'Heron Long Rifle', type: 'sniper', tier: 1, dmg: [5, 7], crit: 25, aim: 5, clip: 3, ap: 2, range: 'long', snd: 'sniper', fx: 'bullet', burst: 1, price: 60, desc: 'No drop in accuracy however far away the target is, but clumsy close up.' },
   lmg: { name: 'Bittern Machine Gun', type: 'heavy', tier: 1, dmg: [4, 6], crit: 5, aim: -6, clip: 4, ap: 2, range: 'mid', snd: 'lmg', fx: 'bullet', burst: 6, price: 65, desc: 'Heavy and loud. Chews through cover.' , shred: 1 },
   pistol: { name: 'Wren Pistol', type: 'pistol', tier: 1, dmg: [2, 3], crit: 5, aim: 5, clip: 99, ap: 1, range: 'short2', snd: 'pistol', fx: 'bullet', burst: 1, price: 0, desc: 'One action point a shot and never runs dry.' },
+  smg: { name: 'Kittiwake', type: 'smg', tier: 1, dmg: [2, 4], crit: 8, aim: -2, clip: 3, ap: 1, range: 'short2', snd: 'smg', fx: 'bullet', burst: 5, price: 45, desc: 'Light and quick: one action a burst, so it can fire three times a turn. Best close up.' },
+  harpoon: { name: 'Fulmar Harpoon', type: 'special', tier: 1, dmg: [6, 9], crit: 15, aim: 4, clip: 1, ap: 2, range: 'mid', snd: 'harpoon', fx: 'harpoon', burst: 1, pins: true, price: 70, desc: 'One big shot, then reload. Whatever it hits is stuck fast and cannot move next turn.' },
+  flamer: { name: 'Beltane Burner', type: 'flame', tier: 2, dmg: [5, 7], crit: 0, aim: 25, clip: 4, ap: 2, range: 'flat', max: 6, nocover: true, fire: true, snd: 'flame', fx: 'flame', burst: 8, desc: 'Reaches six tiles, goes round cover and sets the ground alight.' },
+  coldGun: { name: 'Cold Snap', type: 'special', tier: 2, dmg: [4, 6], crit: 8, aim: 6, clip: 3, ap: 2, range: 'mid', freeze: true, snd: 'cold', fx: 'cold', burst: 1, desc: 'Bottled sea fog. A frozen creature loses two actions next turn.' },
+  rail: { name: 'The Long Goodbye', type: 'special', tier: 3, dmg: [10, 14], crit: 25, aim: 8, clip: 2, ap: 3, range: 'long', pierce: true, snd: 'rail', fx: 'rail', burst: 1, desc: 'Built round a piece of a ship\'s core. Ignores armour, and cover only half helps.' },
   // tier 2: arc guns, built from salvage
   arcRifle: { name: 'Stormlight Rifle', type: 'rifle', tier: 2, dmg: [5, 7], crit: 12, aim: 3, clip: 4, ap: 2, range: 'mid', snd: 'arc', fx: 'arc', burst: 2, desc: 'Throws a bolt of tame lightning.' },
   arcShotgun: { name: 'Thunderclap', type: 'shotgun', tier: 2, dmg: [7, 11], crit: 25, aim: 5, clip: 3, ap: 2, range: 'short', snd: 'arcbig', fx: 'arc', burst: 1, desc: 'A close-range wall of electricity.' },
   arcSniper: { name: 'Skewer', type: 'sniper', tier: 2, dmg: [7, 10], crit: 30, aim: 8, clip: 3, ap: 2, range: 'long', snd: 'arcbig', fx: 'arc', burst: 1, desc: 'One long, thin, very final bolt.' },
   arcHeavy: { name: 'Dynamo', type: 'heavy', tier: 2, dmg: [6, 8], crit: 8, aim: -3, clip: 4, ap: 2, range: 'mid', snd: 'arc', fx: 'arc', burst: 5, shred: 2, desc: 'Spins up like a power station.' },
   arcPistol: { name: 'Sparkler', type: 'pistol', tier: 2, dmg: [3, 5], crit: 8, aim: 8, clip: 99, ap: 1, range: 'short2', snd: 'arc', fx: 'arc', burst: 1, desc: 'Pocket-sized storm.' },
+  arcSmg: { name: 'Static', type: 'smg', tier: 2, dmg: [4, 5], crit: 10, aim: 2, clip: 3, ap: 1, range: 'short2', snd: 'arc', fx: 'arc', burst: 3, desc: 'A fistful of small lightning for one action.' },
   // tier 3: glimmer guns
   glimRifle: { name: 'Daybreak Rifle', type: 'rifle', tier: 3, dmg: [7, 10], crit: 15, aim: 6, clip: 5, ap: 2, range: 'mid', snd: 'glim', fx: 'glim', burst: 3, desc: 'Fires bottled sunrise. The Murk hate it.' },
   glimShotgun: { name: 'Solar Flare', type: 'shotgun', tier: 3, dmg: [10, 15], crit: 30, aim: 8, clip: 3, ap: 2, range: 'short', snd: 'glimbig', fx: 'glim', burst: 1, desc: 'Stand well back. Then step forward.' },
   glimSniper: { name: 'First Light', type: 'sniper', tier: 3, dmg: [10, 14], crit: 35, aim: 12, clip: 3, ap: 2, range: 'long', snd: 'glimbig', fx: 'glim', burst: 1, desc: 'The last thing a Stilter sees.' },
   glimHeavy: { name: 'High Noon', type: 'heavy', tier: 3, dmg: [9, 12], crit: 10, aim: 0, clip: 5, ap: 2, range: 'mid', snd: 'glim', fx: 'glim', burst: 6, shred: 3, desc: 'Eight barrels of daylight.' },
   glimPistol: { name: 'Matchstick', type: 'pistol', tier: 3, dmg: [5, 7], crit: 10, aim: 10, clip: 99, ap: 1, range: 'short2', snd: 'glim', fx: 'glim', burst: 1, desc: 'Small. Bright. Rude.' },
+  glimSmg: { name: 'Sunspot', type: 'smg', tier: 3, dmg: [5, 8], crit: 14, aim: 5, clip: 4, ap: 1, range: 'short2', snd: 'glim', fx: 'glim', burst: 4, desc: 'Sprays daylight, one action at a time.' },
   // the Murk's own
   thorn: { name: 'Thorn-caster', dmg: [2, 4], crit: 8, aim: 0, clip: 99, ap: 2, range: 'mid', snd: 'thorn', fx: 'thorn', burst: 2 },
   thorn2: { name: 'Barbed Caster', dmg: [4, 6], crit: 10, aim: 3, clip: 99, ap: 2, range: 'mid', snd: 'thorn', fx: 'thorn', burst: 3 },
@@ -31,6 +38,10 @@ export const WEAPONS = {
   lance: { name: 'Eye Lance', dmg: [5, 7], crit: 20, aim: 6, clip: 99, ap: 3, range: 'long', snd: 'lance', fx: 'lance', burst: 1 },
   spit: { name: 'Brine Spit', dmg: [4, 6], crit: 5, aim: 5, clip: 99, ap: 2, range: 'mid', snd: 'spit', fx: 'spit', burst: 1 },
   tide: { name: 'Riptide', dmg: [6, 8], crit: 12, aim: 8, clip: 99, ap: 1, range: 'mid', snd: 'lance', fx: 'lance', burst: 1 },
+  glare: { name: 'Glare', dmg: [1, 3], crit: 0, aim: 5, clip: 99, ap: 1, range: 'mid', snd: 'dazzle', fx: 'dazzle', burst: 1 },
+  barb: { name: 'Shell Cannon', dmg: [5, 7], crit: 8, aim: 2, clip: 99, ap: 2, range: 'mid', snd: 'thorn', fx: 'thorn', burst: 1, shred: 1 },
+  chill: { name: 'Cold Hands', dmg: [4, 6], crit: 15, aim: 8, clip: 99, ap: 2, range: 'short', snd: 'cold', fx: 'cold', burst: 1 },
+  toll: { name: 'Anchor Gun', dmg: [5, 7], crit: 12, aim: 6, clip: 99, ap: 2, range: 'mid', snd: 'thorn', fx: 'thorn', burst: 3 },
   sentry: { name: 'Sentry Gun', dmg: [3, 5], crit: 5, aim: 0, clip: 99, ap: 2, range: 'mid', snd: 'rifle', fx: 'bullet', burst: 3 },
 };
 
@@ -42,6 +53,8 @@ export const ITEMS = {
   midges: { name: 'Jar of Midges', use: 'throw', ap: 1, r: 2.4, dmg: [1, 1], range: 9, n: 1, icon: '⁂', desc: 'Highland midges, starved for a week. Aliens inside lose 30 aim and an action point.' },
   net: { name: 'Creel Net', use: 'enemy', ap: 2, range: 2.3, n: 2, icon: '⌗', desc: 'Catches a wounded alien alive (half health or less). The lab pays attention.' },
   arcbomb: { name: 'Arc Bomb', use: 'throw', ap: 2, r: 2.7, dmg: [5, 8], range: 9, n: 1, icon: '⚡', desc: 'A frag grenade with a thunderstorm inside.' },
+  firebomb: { name: 'Burning Bottle', use: 'throw', ap: 1, r: 1.9, dmg: [2, 3], range: 9, n: 1, icon: '♨', desc: 'Sets a patch of ground alight for two turns. Costs one action.' },
+  coldflask: { name: 'Haar Flask', use: 'throw', ap: 1, r: 2.4, dmg: [1, 2], range: 9, n: 1, icon: '❄', desc: 'Freezes everything inside, friend or foe: two fewer actions next turn.' },
   tonic: { name: 'Lighthouse Tonic', use: 'self', ap: 0, n: 1, icon: '♦', desc: 'Free to use: two more action points this turn. Tastes of engine oil and honey.' },
   scope: { name: 'Glass Scope', passive: { aim: 8 }, icon: '◎', price: 45, desc: '+8 aim, always.' },
   plates: { name: 'Shell Plates', passive: { hp: 2 }, icon: '▣', desc: '+2 health, always.' },
@@ -57,12 +70,12 @@ export const ARMOURS = {
 export const RANKS = ['Recruit', 'Private', 'Lance', 'Corporal', 'Sergeant', 'Captain'];
 export const XP_FOR = [0, 30, 90, 190, 330, 520];
 export const CLASSES = {
-  wally: { name: 'Hero', icon: 'W', guns: ['rifle', 'shotgun'], start: ['smash'], tree: [['rally', 'thick'], ['closeup', 'steady'], ['second', 'cape'], ['shrug', 'vulture'], ['mighty', 'quick']] },
-  breacher: { name: 'Breacher', icon: '⟁', guns: ['shotgun', 'rifle'], start: ['dash'], tree: [['closeup', 'thick'], ['light', 'lowdown'], ['second', 'shrug'], ['vulture', 'quick'], ['mighty', 'reflex']] },
-  marksman: { name: 'Marksman', icon: '⌖', guns: ['sniper'], start: ['deadeye'], tree: [['steady', 'light'], ['vulture', 'watchful'], ['lowdown', 'quick'], ['ghost', 'reflex'], ['chain', 'mighty']] },
-  gunner: { name: 'Gunner', icon: '≣', guns: ['heavy'], start: ['pin'], tree: [['rocket', 'thick'], ['steady', 'shrug'], ['second', 'watchful'], ['vulture', 'rocket2'], ['mighty', 'reflex']] },
-  sapper: { name: 'Sapper', icon: '⚙', guns: ['rifle', 'shotgun'], start: ['barricade'], tree: [['bombs', 'sentry'], ['light', 'thick'], ['lowdown', 'quick'], ['bigbang', 'watchful'], ['shrug', 'reflex']] },
-  medic: { name: 'Medic', icon: '✚', guns: ['rifle', 'shotgun'], start: ['fieldkit'], tree: [['surgeon', 'light'], ['flare', 'steady'], ['lowdown', 'thick'], ['rally', 'watchful'], ['shrug', 'quick']] },
+  wally: { name: 'Hero', icon: 'W', guns: ['rifle', 'shotgun', 'smg', 'special'], start: ['smash'], tree: [['rally', 'thick'], ['closeup', 'steady'], ['second', 'cape'], ['shrug', 'vulture'], ['mighty', 'quick']] },
+  breacher: { name: 'Breacher', icon: '⟁', guns: ['shotgun', 'rifle', 'smg', 'flame'], start: ['dash'], tree: [['closeup', 'thick'], ['light', 'lowdown'], ['second', 'shrug'], ['vulture', 'quick'], ['mighty', 'reflex']] },
+  marksman: { name: 'Marksman', icon: '⌖', guns: ['sniper', 'special'], start: ['deadeye'], tree: [['steady', 'light'], ['vulture', 'watchful'], ['lowdown', 'quick'], ['ghost', 'reflex'], ['chain', 'mighty']] },
+  gunner: { name: 'Gunner', icon: '≣', guns: ['heavy', 'flame'], start: ['pin'], tree: [['rocket', 'thick'], ['steady', 'shrug'], ['second', 'watchful'], ['vulture', 'rocket2'], ['mighty', 'reflex']] },
+  sapper: { name: 'Sapper', icon: '⚙', guns: ['rifle', 'shotgun', 'smg', 'special'], start: ['barricade'], tree: [['bombs', 'sentry'], ['light', 'thick'], ['lowdown', 'quick'], ['bigbang', 'watchful'], ['shrug', 'reflex']] },
+  medic: { name: 'Medic', icon: '✚', guns: ['rifle', 'shotgun', 'smg'], start: ['fieldkit'], tree: [['surgeon', 'light'], ['flare', 'steady'], ['lowdown', 'thick'], ['rally', 'watchful'], ['shrug', 'quick']] },
 };
 // abilities with `act` are buttons in battle; the others always work
 export const PERKS = {
@@ -108,6 +121,11 @@ export const ALIENS = {
   neebur: { name: 'Neebur', hp: 10, aim: 72, def: 5, stride: 6, armour: 0, weapon: 'maul', nerve: 90, xp: 18, desc: 'Looks just like the wee man from number 12. Is not the wee man from number 12.' },
   stilter: { name: 'Stilter', hp: 8, aim: 74, def: 5, stride: 4, armour: 0, weapon: 'lance', nerve: 80, xp: 20, desc: 'Three legs, one eye, and a beam that crosses a whole town.' },
   maw: { name: 'Maw', hp: 17, aim: 66, def: -5, stride: 4, armour: 2, weapon: 'spit', nerve: 100, xp: 30, desc: 'A walking harbour wall. Lobs brine that eats through cover, boots and optimism.' },
+  clype: { name: 'Clype', hp: 5, aim: 66, def: 20, stride: 6, armour: 0, weapon: 'glare', nerve: 60, fly: true, xp: 12, desc: 'A flying eye with wings. Tells tales: whoever it marks is easier for every other Murk to hit.' },
+  limpet: { name: 'Limpet', hp: 9, aim: 70, def: 0, stride: 2, armour: 2, weapon: 'barb', nerve: 100, xp: 20, desc: 'A slow, armoured shell with a cannon in the top. Clamps down after firing and gets harder still: bring explosives.' },
+  smirr: { name: 'Smirr', hp: 8, aim: 72, def: 18, stride: 5, armour: 0, weapon: 'chill', nerve: 90, fly: true, xp: 24, desc: 'Fine rain with hands in it. Vanishes, and comes back on the wrong side of your cover.' },
+  brooder: { name: 'Brooder', hp: 20, aim: 70, def: -5, stride: 3, armour: 1, weapon: 'maul', nerve: 100, big: true, xp: 34, desc: 'Mother of Skitters. Hatches more of them until somebody stops it.' },
+  bellman: { name: 'Bellman', hp: 14, aim: 76, def: 10, stride: 4, armour: 1, weapon: 'toll', nerve: 100, xp: 40, desc: 'Commands a Murk ship from inside a stolen diving bell. When it tolls, brave people shake and other Murk grow shields.' },
   undertow: { name: 'The Undertow', hp: 42, aim: 74, def: 5, stride: 4, armour: 2, weapon: 'tide', nerve: 100, xp: 100, big: true, desc: 'The voice behind the black sky.' },
 };
 
@@ -118,11 +136,14 @@ export const RESEARCH = {
   nets: { name: 'Creel Nets', days: 3, need: ['murk'], cost: { money: 40 }, icon: '⌗', desc: 'You learn more from one that is still cross.', done: 'The workshop can build Creel Nets to take wounded aliens alive.' },
   midges: { name: 'Biting Research', days: 3, need: ['murk'], cost: { money: 25 }, icon: '⁂', desc: 'Dr Orr noticed the Skitters avoid the loch in the evenings.', done: 'The workshop can bottle Highland midges.' },
   plate: { name: 'Barnacle Plate', days: 6, need: ['salvage'], cost: { metal: 15 }, icon: '▣', desc: 'Armour that grows back overnight.', done: 'The workshop can build Barnacle Plate.' },
-  arc: { name: 'Arc Weapons', days: 7, need: ['salvage'], cost: { metal: 12, glim: 4 }, icon: '⚡', desc: 'Their pods run on tame lightning. Point it the other way.', done: 'The workshop can build the Stormlight Rifle, Thunderclap and Sparkler.' },
+  arc: { name: 'Arc Weapons', days: 7, need: ['salvage'], cost: { metal: 12, glim: 4 }, icon: '⚡', desc: 'Their pods run on tame lightning. Point it the other way.', done: 'The workshop can build the Stormlight Rifle, Thunderclap, Static and Sparkler.' },
   arc2: { name: 'Heavy Arc Weapons', days: 6, need: ['arc'], cost: { metal: 18, glim: 6 }, icon: '⚡', desc: 'The same, but bigger.', done: 'The workshop can build the Skewer and the Dynamo.' },
+  fire: { name: 'Fire Festival', days: 4, need: ['murk'], cost: { money: 35, body: 1 }, icon: '♨', desc: 'The Murk come from the bottom of the sea. They have never met a bonfire.', done: 'The workshop can build the Beltane Burner and Burning Bottles.' },
+  cold: { name: 'Bottled Haar', days: 5, need: ['salvage', 'murk'], cost: { metal: 8, glim: 3 }, icon: '❄', desc: 'Their fog is far colder than ours. Dr Orr has some in a flask.', done: 'The workshop can build the Cold Snap and Haar Flasks.' },
+  ship: { name: 'Ship\'s Core', days: 8, need: ['arc'], wreck: true, cost: { metal: 20, glim: 12 }, icon: '☢', desc: 'Something in the wrecks still hums. Take it apart, slowly.', done: 'The workshop can build the Long Goodbye.' },
   tonic: { name: 'Lighthouse Tonic', days: 4, need: ['murk'], cost: { glim: 4 }, icon: '♦', desc: 'The night watch swear by it.', done: 'The workshop can brew Lighthouse Tonic.' },
   talk: { name: 'Question a Prisoner', days: 5, need: ['nets'], cost: { live: 1 }, icon: '☊', desc: 'Needs an alien caught alive and a Holding Tank.', facility: 'tank', done: 'It sang one note for nine hours. The note is a direction. We know the black sky has a centre.' },
-  glim: { name: 'Glimmer Weapons', days: 10, need: ['arc2', 'talk'], cost: { metal: 25, glim: 20 }, icon: '☀', desc: 'Their own light, focused.', done: 'The workshop can build the Daybreak Rifle, Solar Flare and Matchstick.' },
+  glim: { name: 'Glimmer Weapons', days: 10, need: ['arc2', 'talk'], cost: { metal: 25, glim: 20 }, icon: '☀', desc: 'Their own light, focused.', done: 'The workshop can build the Daybreak Rifle, Solar Flare, Sunspot and Matchstick.' },
   glim2: { name: 'Heavy Glimmer Weapons', days: 8, need: ['glim'], cost: { metal: 25, glim: 25 }, icon: '☀', desc: 'Stand back.', done: 'The workshop can build First Light and High Noon.' },
   weave: { name: 'Tidewoven Suits', days: 9, need: ['plate', 'talk'], cost: { metal: 20, glim: 15 }, icon: '≋', desc: 'Living cloth. Do not tumble dry.', done: 'The workshop can build Tidewoven Suits.' },
   kestrel: { name: 'Arc Cannon for the Kestrel', days: 6, need: ['arc'], cost: { metal: 15, glim: 5 }, icon: '✈', desc: 'Give our interceptor something better than harsh language.', done: 'The Kestrel does twice the damage in the air.' },
@@ -137,6 +158,8 @@ export const BUILDS = {
   plates: { kind: 'item', work: 2, need: 'salvage', cost: { money: 30, metal: 4 } },
   arcbomb: { kind: 'item', work: 2, need: 'salvage', cost: { money: 25, metal: 4, glim: 1 } },
   tonic: { kind: 'item', work: 1, need: 'tonic', cost: { money: 20, glim: 2 } },
+  firebomb: { kind: 'item', work: 1, need: 'fire', cost: { money: 15 } }, coldflask: { kind: 'item', work: 1, need: 'cold', cost: { money: 20, glim: 1 } },
+  smg: { kind: 'weapon', work: 1, cost: { money: 35 } }, harpoon: { kind: 'weapon', work: 1, cost: { money: 50 } }, flamer: { kind: 'weapon', work: 3, need: 'fire', cost: { money: 60, metal: 6 } }, coldGun: { kind: 'weapon', work: 3, need: 'cold', cost: { money: 65, metal: 8, glim: 3 } }, arcSmg: { kind: 'weapon', work: 3, need: 'arc', cost: { money: 55, metal: 7, glim: 2 } }, glimSmg: { kind: 'weapon', work: 5, need: 'glim', cost: { money: 95, metal: 11, glim: 9 } }, rail: { kind: 'weapon', work: 6, need: 'ship', cost: { money: 120, metal: 18, glim: 12 } },
   barnacle: { kind: 'armour', work: 3, need: 'plate', cost: { money: 50, metal: 8 } },
   tidewoven: { kind: 'armour', work: 4, need: 'weave', cost: { money: 90, metal: 10, glim: 8 } },
   arcRifle: { kind: 'weapon', work: 3, need: 'arc', cost: { money: 60, metal: 8, glim: 2 } }, arcShotgun: { kind: 'weapon', work: 3, need: 'arc', cost: { money: 60, metal: 8, glim: 2 } }, arcPistol: { kind: 'weapon', work: 2, need: 'arc', cost: { money: 30, metal: 4, glim: 1 } },
@@ -165,9 +188,14 @@ export const SECTORS = [
 ];
 export const TOWNS = { north: ['Skarvoe', 'Hamnay', 'Stromkirk'], east: ['Kirkhaven', 'Portcullen', 'Inverbrack'], south: ['Langholmbrae', 'Mirkside', 'Tweedfoot'], west: ['Lochgarve', 'Port Selkie', 'Arnish'], glens: ['Kinlochbeg', 'Strathmirk', 'Glen Dreich'] };
 export const MISSIONS = {
-  clear: { name: 'Murk Landing', brief: 'Pods are down in the streets. Clear every last one.', biome: ['town', 'harbour'] },
-  rescue: { name: 'Neighbours in Danger', brief: 'People are trapped. Reach them and send them to the Gannet. Beware: one of them may not be a person.', biome: ['town', 'harbour'] },
-  device: { name: 'Black Beacon', brief: 'The Murk have planted a beacon. Shut it down before the timer runs out, then clear the area.', biome: ['town', 'harbour', 'glen'] },
-  crash: { name: 'Fallen Pod', brief: 'The Kestrel brought one down. Secure the wreck: plenty of black metal and Glimmer inside.', biome: ['glen'] },
+  clear: { name: 'Murk Landing', brief: 'Pods are down in the streets. Clear every last one.', biome: ['town', 'harbour', 'castle', 'fair', 'station', 'rig'] },
+  rescue: { name: 'Neighbours in Danger', brief: 'People are trapped. Reach them and send them to the Gannet. Beware: one of them may not be a person.', biome: ['town', 'harbour', 'fair', 'station', 'castle'] },
+  device: { name: 'Black Beacon', brief: 'The Murk have planted a beacon. Shut it down before the timer runs out, then clear the area.', biome: ['town', 'harbour', 'glen', 'castle', 'rig', 'station'] },
+  crash: { name: 'Fallen Pod', brief: 'The Kestrel brought one down. Go in through the ramp, the torn hull or a hole of your own, and clear it room by room. Plenty of black metal and Glimmer inside.', biome: ['glen'] },
+  core: { name: 'Sleeping Giant', brief: 'A Leviathan has come down in one piece and its core is waking. Get inside, shut the core down before the timer runs out, then clear the ship.', biome: ['glen'] },
   spire: { name: 'The Drowned Spire', brief: 'The sea has drawn back. Go in, find the Undertow, and turn the sky back on.', biome: ['spire'] },
 };
+// what each kind of battlefield is called, and what it adds to a place name
+export const BIOMES = { town: ['Town streets', ''], harbour: ['Harbour', ' Harbour'], glen: ['Open glen', ''], spire: ['Sea bed', ''], castle: ['Ruined castle', ' Castle'], fair: ['Seafront funfair', ' Fair'], station: ['Railway station', ' Station'], rig: ['Sea platform', ' Platform'] };
+// Murk ships by size: name, hull half-length and half-width in cells, map width and height, how much there is to salvage
+export const SHIPS = { 1: { name: 'Dart', rx: 6.5, ry: 5, w: 34, h: 36, loot: 2 }, 2: { name: 'Trawler', rx: 9.5, ry: 7, w: 36, h: 40, loot: 2.6 }, 3: { name: 'Leviathan', rx: 13.5, ry: 8.5, w: 40, h: 44, loot: 3.4 } };
