@@ -11,6 +11,9 @@ It is an original game in the squad tactics genre: its own story, creatures, rul
 - **Missions:** the first is Kirkhaven, a hand-made town where the squad runs down the ramp of the landed Gannet. After that: Murk landings, neighbours to rescue, beacons to switch off, crashed ships to search, sleeping ships whose core must be shut down in time, and the Drowned Spire. Towns, harbours, glens, ruined castles, seafront funfairs, railway stations and sea platforms are laid out afresh each time, by day, dusk, dawn and night, in clear weather, rain, sea fog and snow.
 - **Fallen ships:** the Dart, the Trawler and the Leviathan. Walk in by the ramp, a side door or the torn hull, and clear them room by room. Bigger ships hold more loot.
 - **Fighting:** 3 actions a turn, spent in any order. Low and high cover, flanking, guard fire, bleeding out, fire and acid. Walls, cars and shops break.
+- **Kit:** you hand out every weapon, in the armoury or just before a mission, and can swap between soldiers. Anybody can carry any gun, but one they never trained with costs 10 aim.
+- **Aircraft:** the Gannet (5 soldiers, 1 Trundler), the Albatross (7 and 2) and the Sea Eagle (9 and 3), bought in the hangar.
+- **Trundlers:** robot cannons on tracks. They feel no fear, soldiers can shelter behind them, and sappers can mend them.
 - **Soldiers:** Wally Man and five kinds of soldier, with ranks, skills to choose between, wounds and a memorial wall.
 - **Weapons:** rifles, shotguns, long rifles, machine guns, quick guns, a harpoon that pins, a burner, a freezing gun and one very long goodbye, in ordinary, arc and Glimmer makes. Grenades, fire bombs, cold flasks and more in the pockets.
 - **The Murk:** Clype, Limpet, Smirr, Brooder, Bellman, Skitter, Husker, Lamper, Neebur, Stilter, Maw and the Undertow.
@@ -33,6 +36,7 @@ On iPhone, pair the controller in Settings, Bluetooth, then press any button in 
 
 ## Version history
 
+- **1.3**: Weapons are handed out by the player: an armoury in the Barracks, a Kit button beside each soldier before a mission, a question when something new is bought or built, and any gun for anybody. Two bigger aircraft to buy, the Albatross and the Sea Eagle, for squads of up to ten. Trundlers and Muckle Trundlers: robot cannons on tracks to buy and take along.
 - **1.2**: Three sizes of crashed ship to walk inside and a new mission, Sleeping Giant. Four new battlefields: ruined castle, seafront funfair, railway station and sea platform. Five new creatures: Clype, Limpet, Smirr, Brooder and Bellman. New guns (Kittiwake, harpoon, Beltane Burner, Cold Snap, The Long Goodbye, Static, Sunspot), fire bombs and cold flasks. Every base menu can be closed to see the whole island, which turns, zooms and can be tapped.
 - **1.1**: Runs far more smoothly on phones: the picture is drawn with much less work and the same look, only what is on the screen is drawn, and sharpness adjusts quickly to hold the frame rate.
 - **1.0**: First version.

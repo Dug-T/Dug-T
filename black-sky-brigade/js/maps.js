@@ -1,4 +1,4 @@
-import { SHIPS } from './data.js';
+import { PLANES, SHIPS } from './data.js';
 // The battlefields, as plain data: a grid of cells plus lists of props, buildings and lamps. world.js draws what this decides.
 // cov: 0 open, 1 low cover (blocks feet), 2 high cover (blocks feet and sight). hp: how much blasting a cell takes.
 export function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -66,9 +66,9 @@ class Map_ {
   scatter(k, n, ok, w = 1, h = 1) { let t = 0; while (n > 0 && t++ < 400) { const x = 1 + Math.floor(this.R() * (this.w - 2)), y = 1 + Math.floor(this.R() * (this.h - 2)); const kk = Array.isArray(k) ? k[Math.floor(this.R() * k.length)] : k; if (ok(this.floor[this.i(x, y)], x, y) && this.prop(kk, x, y, w, h, Math.floor(this.R() * 4))) n--; } }
   // the Gannet stands nose-up-map with its ramp towards the town; soldiers walk out of it
   land(cx, y0) {
-    this.pad = { x: cx - 2, y: y0, w: 5, h: 7 };
-    for (let b = y0; b < y0 + 7; b++) for (let a = cx - 2; a <= cx + 2; a++) if (this.in(a, b)) { const i = this.i(a, b); this.kind[i] = ''; this.cov[i] = 0; const hull = b >= y0 + 1 && Math.abs(a - cx) <= 1; this.keep[i] = 1; if (hull) { this.kind[i] = 'gannet'; this.cov[i] = 2; this.hp[i] = 999; } }
-    this.spawn = [[cx, y0 - 2], [cx - 1, y0 - 1], [cx + 1, y0 - 1], [cx - 2, y0 - 2], [cx + 2, y0 - 2], [cx, y0 - 3]];
+    const P = PLANES[PLANE], n = P.half; this.plane = PLANE; this.pad = { x: cx - n - 1, y: y0, w: n * 2 + 3, h: P.rows + 1 };
+    for (let b = y0; b < y0 + P.rows + 1; b++) for (let a = cx - n - 1; a <= cx + n + 1; a++) if (this.in(a, b)) { const i = this.i(a, b); this.kind[i] = ''; this.cov[i] = 0; const hull = b >= y0 + 1 && Math.abs(a - cx) <= n; this.keep[i] = 1; if (hull) { this.kind[i] = 'gannet'; this.cov[i] = 2; this.hp[i] = 999; } }
+    this.spawn = [[cx, y0 - 2], [cx - 1, y0 - 1], [cx + 1, y0 - 1], [cx - 2, y0 - 2], [cx + 2, y0 - 2], [cx, y0 - 3], [cx - 1, y0 - 3], [cx + 1, y0 - 3], [cx, y0 - 1], [cx - 2, y0 - 3], [cx + 2, y0 - 3], [cx - 1, y0 - 4], [cx + 1, y0 - 4]].slice(0, [0, 7, 10, 13][PLANE]);
     this.evac = []; for (let a = cx - 2; a <= cx + 2; a++) this.evac.push([a, y0 - 1], [a, y0]);
     for (const [a, b] of [...this.spawn, ...this.evac]) { const i = this.i(a, b); this.keep[i] = 1; if (this.kind[i]) { this.props = this.props.filter((p) => !(a >= p.x && a < p.x + p.w && b >= p.y && b < p.y + p.h)); } }
     this.ramp = [cx, y0];
@@ -199,7 +199,8 @@ function rig(R) {
   for (const [x, y] of [[22, 12], [25, 12], [22, 15], [25, 15]]) if (R() < 0.8) m.prop('silo', x, y, 2, 2); m.prop('crane', 19, 19, 2, 2); m.prop('valve', 11, 16); m.prop('valve', 18, 6); m.scatter('pipes', 6, (f, x, y) => f === 'l' && y < 24, 3, 1); m.scatter('pipes', 4, (f, x, y) => f === 'l' && y < 24, 1, 3); m.scatter('container', 4, (f, x, y) => f === 'l' && y < 25, 3, 1);
   const l = (f, x, y) => f === 'l'; m.scatter(['crate', 'crates', 'barrel', 'vent', 'vent', 'valve'], 18, l); for (const [x, y] of [[10, 10], [20, 10], [10, 24], [21, 24], [1, 11], [30, 11], [30, 21], [1, 25]]) m.street(x, y); m.lamp(15, 11.5, [0.3, 0.9, 1], 6, 1.2); if (R() < 0.7) m.scatter('podlet', 1, (f, x, y) => l(f) && y < 20); return m;
 }
-export function makeMap(type, biome, seed, name, ship) {
+let PLANE = 1; // which aircraft the map is being laid out for
+export function makeMap(type, biome, seed, name, ship, plane = 1) { PLANE = plane;
   if (name === 'Kirkhaven' && type === 'clear') return kirkhaven(rng(seed));
   for (let k = 0; k < 60; k++) {
     const R = rng(seed + k * 7919); const m = type === 'crash' || type === 'core' ? wreckage(R, ship || 2, type === 'core') : { castle, fair, station, rig }[biome] ? { castle, fair, station, rig }[biome](R) : biome === 'glen' ? glen(R) : biome === 'spire' ? spire(R) : town(R, biome === 'harbour');

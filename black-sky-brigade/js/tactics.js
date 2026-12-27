@@ -18,6 +18,7 @@ export const at = (B, x, y) => B.units.find((u) => alive(u) && u.x === x && u.y 
 export const open = (B, x, y) => inside(B, x, y) && !B.map.cov[idx(B, x, y)] && B.map.kind[idx(B, x, y)] !== 'water';
 // a Limpet that has clamped down is two points tougher
 export const armourOf = (t) => Math.max(0, (t.armour || 0) + (t.kind === 'limpet' && t.brace ? 2 : 0) - (t.shred || 0)), timed = (B) => B.type === 'device' || B.type === 'core';
+export const robot = (u) => u.kind === 'sentry' || u.kind === 'rover';
 const hostile = (a, b) => (a.side === 'a') !== (b.side === 'a');
 
 // ---------- sight ----------
@@ -67,9 +68,10 @@ function pay(u, ap, move) { if (move && u.dash) { const k = Math.min(u.dash, ap)
 // ---------- cover and hitting ----------
 export function coverAt(B, x, y, from) { // cover a cell gives against somebody standing at `from`
   const dx = from.x - x, dy = from.y - y, l = Math.hypot(dx, dy) || 1; let best = 0;
-  for (const [a, b] of D4) { if (!inside(B, x + a, y + b)) continue; const c = B.map.cov[idx(B, x + a, y + b)]; if (c > best && (a * dx + b * dy) / l > 0.42) best = c; } return best;
+  for (const [a, b] of D4) { if (!inside(B, x + a, y + b)) continue; const c = B.map.cov[idx(B, x + a, y + b)]; if (c > best && (a * dx + b * dy) / l > 0.42) best = c; if (!best && (a * dx + b * dy) / l > 0.42 && tracks(B, x + a, y + b, from)) best = 1; } return best;
 }
-export function anyCover(B, x, y) { return D4.map(([a, b]) => (inside(B, x + a, y + b) ? B.map.cov[idx(B, x + a, y + b)] : 0)); }
+const tracks = (B, x, y, not) => B.units.some((u) => u.kind === 'rover' && u.x === x && u.y === y && up(u) && !(not && not.x === x && not.y === y)); // soldiers can shelter behind a Trundler
+export function anyCover(B, x, y) { return D4.map(([a, b]) => (inside(B, x + a, y + b) ? B.map.cov[idx(B, x + a, y + b)] || (tracks(B, x + a, y + b) ? 1 : 0) : 0)); }
 export function rangeMod(kind, d) {
   if (kind === 'flat') return 0;
   if (kind === 'short') return d <= 4 ? 25 - Math.round(d * 3) : Math.max(-60, Math.round((5 - d) * 8)); if (kind === 'short2') return d <= 4 ? 10 : Math.max(-40, Math.round((5 - d) * 5));
@@ -99,17 +101,17 @@ function hurt(B, ev, t, dmg, by, o = {}) {
   if (t.shield > 0 && !o.burn) { const s = Math.min(t.shield, dmg); t.shield -= s; dmg -= s; ev.push({ e: 'shield', id: t.id, n: s, left: t.shield }); if (dmg <= 0) return; }
   t.hp = Math.max(0, t.hp - dmg); if (t.side === 'a') wake(B, ev, t, by); ev.push({ e: 'hurt', id: t.id, n: dmg, hp: t.hp, crit: !!o.crit });
   if (by && by.side === 'p') B.stats.dmg += dmg;
-  if (t.hp > 0) { if (t.side === 'p' && dmg >= 4 && !t.scared && t.kind !== 'sentry') nerveTest(B, ev, t, 10); return; }
-  if (t.side === 'p' && t.kind !== 'sentry' && !t.down) { // downed: Wally always gets another chance, others sometimes
+  if (t.hp > 0) { if (t.side === 'p' && dmg >= 4 && !t.scared && !robot(t)) nerveTest(B, ev, t, 10); return; }
+  if (t.side === 'p' && !robot(t) && !t.down) { // downed: Wally always gets another chance, others sometimes
     if (t.hero || rand(B) < 0.62) { t.down = t.hero ? 99 : BLEED; ev.push({ e: 'down', id: t.id }); shock(B, ev, t); return; }
   }
   t.dead = true; t.down = 0; ev.push({ e: 'die', id: t.id, by: by ? by.id : 0 });
-  if (t.side === 'p' && t.kind !== 'sentry') shock(B, ev, t);
+  if (t.side === 'p' && !robot(t)) shock(B, ev, t);
   if (t.side === 'a') { B.stats.kills++; if (by) { by.kills = (by.kills || 0) + 1; by.xp = (by.xp || 0) + ALIENS[t.kind].xp; if (has(by, 'chain') && !by.chained) { by.chained = 1; by.ap = Math.min(AP + 1, by.ap + 2); ev.push({ e: 'note', id: by.id, text: '+2 ACTIONS', c: 'good' }); } }
     if (t.kind === 'maw') blast(B, ev, t.x, t.y, 1.6, [2, 3], null, { acid: true }); }
 }
 function nerveTest(B, ev, u, bonus) { if (u.hero || u.nerve + bonus + 20 > roll(B, 1, 100)) return; u.scared = 2; ev.push({ e: 'note', id: u.id, text: 'SHAKEN', c: 'bad' }, { e: 'bark', id: u.id, k: 'scared' }); }
-function shock(B, ev, dead) { for (const u of team(B, 'p')) if (u !== dead && u.kind !== 'sentry' && dist(u, dead) < 12) nerveTest(B, ev, u, 0); }
+function shock(B, ev, dead) { for (const u of team(B, 'p')) if (u !== dead && !robot(u) && dist(u, dead) < 12) nerveTest(B, ev, u, 0); }
 function breakCell(B, ev, i, dmg, by) {
   const m = B.map; if (!m.cov[i] || m.hp[i] >= 90) return; m.hp[i] -= dmg; if (m.hp[i] > 0) return; const k = m.kind[i];
   if (k === 'water' || k === 'gannet') return; m.hp[i] = 0; m.cov[i] = 0; const cells = [i], x = i % m.w, y = (i / m.w) | 0;
@@ -203,8 +205,12 @@ export function doThrow(B, u, k, x, y) {
   });
 }
 export function doAlly(B, u, t, k = 'medkit') {
-  const s = u.items.find((i) => i.k === k && i.n > 0), d = ITEMS[k]; if (!s || u.ap < d.ap || dist(u, t) > (has(u, 'fieldkit') ? 2.9 : d.range)) return null; if (!t.down && t.hp >= t.maxhp) return null;
+  const s = u.items.find((i) => i.k === k && i.n > 0), d = ITEMS[k]; if (!s || robot(t) || u.ap < d.ap || dist(u, t) > (has(u, 'fieldkit') ? 2.9 : d.range)) return null; if (!t.down && t.hp >= t.maxhp) return null;
   return wrap(B, (ev) => { pay(u, d.ap); s.n--; const n = d.heal + (has(u, 'surgeon') ? 3 : 0); if (t.down) { t.down = 0; t.hp = Math.min(t.maxhp, Math.max(2, Math.round(n * 0.6))); t.ap = 0; ev.push({ e: 'revive', id: t.id, by: u.id }); } else { t.hp = Math.min(t.maxhp, t.hp + n); t.dazed = 0; } u.xp = (u.xp || 0) + 6; ev.push({ e: 'heal', id: t.id, by: u.id, hp: t.hp, n }); });
+}
+export const broken = (B, u) => B.units.filter((t) => t.kind === 'rover' && up(t) && t.hp < t.maxhp && dist(u, t) < 1.6).sort((a, b) => a.hp - b.hp)[0];
+export function doRepair(B, u) { // sappers mend Trundlers
+  const t = u.cls === 'sapper' && broken(B, u); if (!t || u.ap < 1 || u.cool.repair) return null; return wrap(B, (ev) => { pay(u, 1); u.cool.repair = 2; t.hp = Math.min(t.maxhp, t.hp + 5); t.shred = 0; u.xp = (u.xp || 0) + 4; ev.push({ e: 'heal', id: t.id, by: u.id, hp: t.hp, n: 5 }); });
 }
 export function doNet(B, u, t) {
   const s = u.items.find((i) => i.k === 'net' && i.n > 0); if (!s || u.ap < 2 || dist(u, t) > ITEMS.net.range || t.hp > t.maxhp / 2 || t.big) return null;
@@ -226,7 +232,7 @@ export function doTile(B, u, k, x, y) {
     if (k === 'barricade') { const i = idx(B, x, y); B.map.cov[i] = 2; B.map.hp[i] = 10; B.map.kind[i] = 'barricade'; B.map.props.push({ k: 'barricade', x, y, w: 1, h: 1, rot: Math.abs(x - u.x) > Math.abs(y - u.y) ? 1 : 0, id: B.map.props.length, v: 0, late: 1 }); ev.push({ e: 'build', x, y, k }); }
     else { const s = unit({ id: B.nextId++, side: 'p', kind: 'sentry', name: 'Sentry Gun', x, y, hp: 6, aim: 65, def: 0, stride: 0, weapon: 'sentry', nerve: 100, sight: 11 }); s.guard = 2; s.dmgUp = u.sentryUp || 0; B.units.push(s); ev.push({ e: 'spawn', id: s.id }); } });
 }
-export function doBeacon(B, u) { const b = B.map.beacon; if (!b || B.beaconOff || u.ap < 2 || Math.hypot(u.x - b[0], u.y - b[1]) > 1.6) return null; return wrap(B, (ev) => { pay(u, 2); B.beaconOff = true; B.timer = 0; u.xp = (u.xp || 0) + 25; ev.push({ e: 'beacon' }); }); }
+export function doBeacon(B, u) { const b = B.map.beacon; if (!b || B.beaconOff || robot(u) || u.ap < 2 || Math.hypot(u.x - b[0], u.y - b[1]) > 1.6) return null; return wrap(B, (ev) => { pay(u, 2); B.beaconOff = true; B.timer = 0; u.xp = (u.xp || 0) + 25; ev.push({ e: 'beacon' }); }); }
 export const canEvac = (B, u) => B.map.evac.some(([x, y]) => x === u.x && y === u.y);
 export function doEvac(B, u) { if (!canEvac(B, u) || u.ap < 1) return null; return wrap(B, (ev) => { for (const o of B.units) if (o.side === 'p' && o.down && alive(o) && dist(o, u) < 2.3) { o.gone = true; o.out = true; ev.push({ e: 'evac', id: o.id }); } u.gone = true; u.out = true; ev.push({ e: 'evac', id: u.id }); }); }
 
@@ -255,7 +261,7 @@ function drop(B, ev, kinds) { // reinforcements fall from the sky
 function near(B, x, y) { for (let r = 0; r < 6; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (Math.max(Math.abs(a), Math.abs(b)) === r && open(B, x + a, y + b) && !at(B, x + a, y + b)) return [x + a, y + b]; return null; }
 function civTurn(B, ev) { for (const c of B.units) if (c.side === 'c' && up(c) && !c.fake) { const a = B.units.find((q) => q.side === 'a' && up(q) && dist(q, c) < 4); if (a) { const r = reach(B, c, 5); let best = -1, bd = dist(a, c); for (let i = 0; i < r.d.length; i++) if (r.d[i] < 6) { const d = Math.hypot(i % B.map.w - a.x, ((i / B.map.w) | 0) - a.y); if (d > bd) { bd = d; best = i; } } if (best >= 0) { const p = pathTo(B, r, best % B.map.w, (best / B.map.w) | 0); if (p) walk(B, ev, c, p); } } } }
 export function check(B, ev) {
-  if (B.over) return; const foes = B.units.some((u) => u.side === 'a' && alive(u)), men = B.units.filter((u) => u.side === 'p' && u.kind !== 'sentry');
+  if (B.over) return; const foes = B.units.some((u) => u.side === 'a' && alive(u)), men = B.units.filter((u) => u.side === 'p' && !robot(u));
   if (!men.some(up)) { const out = men.some((u) => u.out); B.over = out && !foes ? 'won' : out ? 'left' : 'lost'; B.why = B.over === 'left' ? 'The squad got away.' : 'Nobody was left standing.'; ev.push({ e: 'over', r: B.over }); return; }
   const lostCiv = B.type === 'rescue' && B.saved + B.units.filter((u) => u.side === 'c' && up(u) && !u.fake).length < B.goal; if (lostCiv) { B.over = 'lost'; B.why = 'Too many neighbours were lost.'; ev.push({ e: 'over', r: 'lost' }); return; }
   if (B.type === 'spire') { if (!B.units.some((u) => u.kind === 'undertow' && alive(u))) { B.over = 'won'; ev.push({ e: 'over', r: 'won' }); } return; }
@@ -310,15 +316,15 @@ function value(B, u, x, y, foes, w) {
 export function unit(o) { const w = WEAPONS[o.weapon]; return { hp: o.hp, maxhp: o.hp, ap: AP, dash: 0, armour: 0, def: 0, nerve: 60, perks: [], items: [], uses: {}, cool: {}, clip: w.clip, ammo: w.clip, side2: 'pistol', kills: 0, xp: 0, shield: 0, guard: 0, down: 0, ...o }; }
 export function alienStats(k, level) { const a = ALIENS[k], up1 = Math.max(0, level - 1), hp = Math.round(a.hp * (1 + up1 * 0.09)); return { name: a.name, hp, maxhp: hp, aim: Math.min(95, a.aim + Math.round(up1 * 1.3)), def: a.def, stride: a.stride, armour: a.armour + (level >= 6 ? 1 : 0), weapon: k === 'husker' && level >= 4 ? 'thorn2' : a.weapon, nerve: a.nerve, fly: !!a.fly, big: !!a.big, dmgUp: Math.floor(up1 / 4), clip: 99, ammo: 99 }; }
 export function alien(B, k, x, y, pod) { const s = alienStats(k, B.level), u = unit({ id: B.nextId++, side: 'a', kind: k, x, y, pod, ...s }); u.awake = false; B.units.push(u); return u; }
-export function podList(level, type, R) { // which Murk turn up: level climbs with the calendar
+export function podList(level, type, R, extra = 0) { // which Murk turn up: level climbs with the calendar
   if (type === 'first') return [['skitter', 'skitter'], ['husker'], ['husker', 'skitter'], ['husker', 'skitter']];
-  if (type === 'spire') return [['husker', 'skitter'], ['lamper', 'husker'], ['stilter'], ['neebur']]; const n = Math.min(6, 3 + Math.floor((level + 1) / 3)) + (type === 'core' ? 1 : 0), out = [], pool = [['husker', 'skitter'], ['skitter', 'skitter', 'skitter'], ['husker', 'husker']]; if (level >= 2) pool.push(['lamper', 'husker'], ['clype', 'skitter'], ['lamper', 'skitter', 'skitter']); if (level >= 3) pool.push(['limpet', 'skitter'], ['stilter'], ['neebur', 'skitter']); if (level >= 4) pool.push(['clype', 'husker'], ['smirr'], ['maw'], ['stilter', 'lamper']); if (level >= 5) pool.push(['brooder'], ['limpet', 'lamper'], ['maw', 'husker'], ['neebur', 'neebur'], ['stilter', 'husker', 'lamper']); if (level >= 6) pool.push(['brooder', 'skitter'], ['bellman'], ['maw', 'lamper'], ['stilter', 'stilter']);
+  if (type === 'spire') return [['husker', 'skitter'], ['lamper', 'husker'], ['stilter'], ['neebur'], ...[['stilter', 'husker'], ['bellman', 'lamper'], ['maw']].slice(0, extra)]; const n = Math.min(6, 3 + Math.floor((level + 1) / 3)) + (type === 'core' ? 1 : 0) + extra, out = [], pool = [['husker', 'skitter'], ['skitter', 'skitter', 'skitter'], ['husker', 'husker']]; if (level >= 2) pool.push(['lamper', 'husker'], ['clype', 'skitter'], ['lamper', 'skitter', 'skitter']); if (level >= 3) pool.push(['limpet', 'skitter'], ['stilter'], ['neebur', 'skitter']); if (level >= 4) pool.push(['clype', 'husker'], ['smirr'], ['maw'], ['stilter', 'lamper']); if (level >= 5) pool.push(['brooder'], ['limpet', 'lamper'], ['maw', 'husker'], ['neebur', 'neebur'], ['stilter', 'husker', 'lamper']); if (level >= 6) pool.push(['brooder', 'skitter'], ['bellman'], ['maw', 'lamper'], ['stilter', 'stilter']);
   for (let k = 0; k < n; k++) out.push(pool[Math.floor(Math.pow(R(), 0.75) * pool.length)]); if ((type === 'crash' && level >= 4) || type === 'core') out[0] = level >= 5 ? ['bellman', 'husker'] : ['bellman']; return out;
 }
 export function newBattle(o) { // o: { map, squad: [units], type, level, seed, easy, lore, tod, weather }
   const B = { map: JSON.parse(JSON.stringify(o.map)), type: o.type, level: o.level, rs: o.seed >>> 0 || 7, units: [], nextId: 1, turn: 1, side: 'p', smokes: [], fires: [], flares: [], broken: [], seen: [], met: o.met || [], waves: [], saved: 0, goal: 0, timer: 0, caught: [], stats: { kills: 0, shots: 0, hits: 0, dmg: 0 }, easy: !!o.easy, lore: !!o.lore, over: '', why: '', tod: o.tod || 'dusk', weather: o.weather || 'clear', mission: o.mission || 0 };
   const m = B.map, R = () => rand(B); o.squad.forEach((s, k) => { const [x, y] = m.spawn[k]; B.units.push(unit({ ...s, id: B.nextId++, side: 'p', x, y })); });
-  const pods = o.pods || podList(o.level, o.first ? 'first' : o.type, R); let k = 0; if (o.type === 'spire') { const p = near(B, m.boss[0], m.boss[1]); alien(B, 'undertow', p[0], p[1], 0); }
+  const pods = o.pods || podList(o.level, o.first ? 'first' : o.type, R, Math.min(3, Math.floor(Math.max(0, o.squad.length - 5) / 2))); let k = 0; if (o.type === 'spire') { const p = near(B, m.boss[0], m.boss[1]); alien(B, 'undertow', p[0], p[1], 0); }
   for (const kinds of pods) { const [x, y] = m.pods[k++ % m.pods.length]; for (const kind of kinds) { const p = near(B, x, y); if (p) alien(B, kind, p[0], p[1], k); } }
   if (o.type === 'rescue' || o.first) { const n = o.first ? 2 : 5; for (const [x, y] of m.civs.slice(0, n)) { const p = near(B, x, y); if (p) B.units.push(unit({ id: B.nextId++, side: 'c', kind: 'civ', name: 'Neighbour', x: p[0], y: p[1], hp: 3, aim: 0, stride: 4, weapon: 'pistol', look: roll(B, 1, 9999) })); } if (o.type === 'rescue') { B.goal = 2; if (o.level >= 2) { const c = B.units.filter((u) => u.side === 'c'); c[roll(B, 0, c.length - 1)].fake = 1; } } }
   if (o.type === 'core') B.timer = 13; if (o.type === 'device') { B.timer = 10; B.waves = [{ turn: 5, kinds: o.level >= 4 ? ['husker', 'lamper'] : ['skitter', 'skitter'] }]; } if (o.level >= 3 && o.type === 'clear' && !o.first) B.waves = [{ turn: 4 + roll(B, 0, 2), kinds: ['husker', 'skitter'] }];
