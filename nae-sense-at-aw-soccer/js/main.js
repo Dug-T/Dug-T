@@ -1,6 +1,6 @@
 import { TEAMS, PITCHES, FORMATIONS } from './data.js';
 import { Match, CX, H, MAX_CHARGE } from './sim.js';
-import { offer, padWorks } from './inapp.js';
+import { offer, padWorks, leaving } from './inapp.js';
 import { Scene, REFEREE, GAFFER } from './render.js';
 import { kits, guy, props } from './sprites.js';
 import { text, textW, setSmooth } from './font.js';
@@ -8,7 +8,7 @@ import * as snd from './audio.js';
 import * as input from './input.js';
 import { Banter, load as loadVoices, setVoices, hush } from './banter.js';
 
-const VERSION = '2.4';
+const VERSION = '2.5';
 const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const STEP = 1 / 60, FORMS = Object.keys(FORMATIONS);
 const LENGTHS = [45, 60, 90, 120, 180], LEVELS = ['EASY', 'NORMAL', 'HARD'], DAFT = ['OFF', 'A BIT DAFT', 'UTTER NONSENSE'], FIGHTS = ['OFF', 'SOMETIMES', 'CONSTANT'];
@@ -548,8 +548,10 @@ function drawFull() {
 }
 
 // ------------------------------------------------------------- loop
-let lastT = 0;
+let lastT = 0, stopped = false;
+leaving(() => { stopped = true; snd.music(false); snd.rest(true); }, () => { stopped = false; snd.rest(false); snd.unlock(true); if (screen !== game) snd.music(true); requestAnimationFrame(frame); });
 function frame(now) {
+  if (stopped) return;
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now; clock += dt;
   input.pollPads(clock); padNews(); snd.watch();

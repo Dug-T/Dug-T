@@ -19,8 +19,12 @@ function build() {
   ac.onstatechange = () => { if (ac === mine && ac.state !== 'running') setTimeout(wake, 300); };
 }
 // Ask a paused sound system to carry on. Browsers may refuse until there's a real press.
+let resting = false;
+export function rest(on) {              // everything off, and it stays off until told otherwise
+  resting = on; if (on && ac) try { const q = ac.suspend(); if (q && q.catch) q.catch(() => {}); } catch { /* already stopped */ }
+}
 export function wake() {
-  if (!ac || ac.state === 'running' || ac.state === 'closed') return;
+  if (resting || !ac || ac.state === 'running' || ac.state === 'closed') return;
   try { const q = ac.resume(); if (q && q.catch) q.catch(() => {}); } catch { /* try again next press */ }
 }
 // Call on every press. real: a finger lifting, a click or a key. Safari on iPhone only lets sound start from
@@ -28,6 +32,7 @@ export function wake() {
 // So the sound is only ever made, or made again from scratch, on a real press.
 const TOUCH = navigator.maxTouchPoints > 0;
 export function unlock(real) {
+  if (resting) return;
   if (!real) { if (!ac && !TOUCH) { build(); byHand = false; } wake(); return; }
   if (ac && (stuck || renew || ac.state === 'closed' || (ac.state !== 'running' && !byHand))) {
     const old = ac; ac = null; old.onstatechange = null;

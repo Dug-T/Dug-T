@@ -72,6 +72,7 @@ A UFO turns up and takes a player from whichever side is losing (or either, if i
 
 ## Version history
 
+- **2.5:** choosing Safari from inside Facebook stops the game that's left behind, sound and all.
 - **2.4:** opened inside Facebook, Instagram, Messenger, TikTok or Snapchat, the title screen offers a button to the proper browser, as iPhones often don't pass controllers on to pages inside other apps.
 - **2.3:** sound is on from the first tap, wherever that tap lands, and back on for anyone who had it off (it can still be turned off).
 - **2.2:** a thousand spoken lines, with the linesmen joining in and the managers crowing over goals. In 3D: northern lights and light beams at night, a rainbow over the bog, Nessie looking over the stand, shots that go on fire, a flag that unrolls over the crowd for a goal, bigger fireworks, subs on the benches, gulls, daft things beside each pitch, and a card you can see.
