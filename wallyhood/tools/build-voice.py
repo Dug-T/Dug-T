@@ -1,11 +1,12 @@
 """Turns a file saved from record.html (tam-voice.json, say) into the clips the game ships with.
    python3 -I tools/build-voice.py tam-voice.json     (needs ffmpeg; the file says who it is)
-Each line is cut to where the talking is, cleaned of rumble, brought to one loudness and written to voice/<who>/<key>.mp3."""
+Each line is cut to where the talking is, cleaned of rumble, brought to one loudness and written to voice/raw/<who>/<key>.mp3. Then clear-voice.py makes the
+clear copies the game plays."""
 import array, base64, json, math, pathlib, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 src = sys.argv[1]; saved = json.load(open(src)); who = (sys.argv[2:] or [saved.get('who', 'wally')])[0]
 assert re.fullmatch('[a-z]+', who)
-root = pathlib.Path(__file__).resolve().parent.parent / 'voice'; out = root / who; out.mkdir(parents=True, exist_ok=True)
+root = pathlib.Path(__file__).resolve().parent.parent / 'voice'; out = root / 'raw' / who; out.mkdir(parents=True, exist_ok=True)
 AIM = -17  # LUFS
 
 def ff(args, data): return subprocess.run(['ffmpeg', '-hide_banner', '-nostdin' if data is None else '-y', '-i', 'pipe:0', *args], input=data, capture_output=True)
@@ -38,3 +39,4 @@ with ThreadPoolExecutor(4) as ex:
         done.append(key)
         if n < 0.6 or lufs < -45: print(f'check: {n:.2f}s {lufs} LUFS  {key}  {text}')
 f = root / 'lines.json'; j = json.loads(f.read_text()) if f.exists() else {}; j[who] = sorted(set(j.get(who, [])) | set(done)); f.write_text(json.dumps(j, indent=0) + '\n'); print(len(done), 'clips for', who)
+subprocess.run([sys.executable, '-I', str(pathlib.Path(__file__).with_name('clear-voice.py')), who], check=True)

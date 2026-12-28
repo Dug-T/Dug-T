@@ -10,4 +10,4 @@
 - Numbers worth knowing when making levels: a fall of more than 84 kills, and falling down a dug hole counts from the top; he steps up 7; a Brickie goes 70 across and 28 up; a Pickaxe goes 2 across for 1 down; the shop is 50 high.
 - It must stay playable with mouse and keys, touch, and controller. Anyone can play it, so keep the language clean.
 - No game names, art, music or level layouts from other people's games.
-- Voice clips are made by `tools/clear-voice.py` from the author's recordings in `wallyhood/voice/wally/` (never treat a clip in `voice/` twice). A new line needs a recording from the author: tell them the exact words.
+- Voice clips are made by `tools/clear-voice.py` from the author's recordings in `wallyhood/voice/raw/wally/` (never treat a clip in `voice/` twice). A new line needs a recording from the author: tell them the exact words.

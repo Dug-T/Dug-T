@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **2.4**: Everybody is much easier to make out. Wally's 125 lines are less muffled and louder, the neighbours who borrow them are evened out to suit their pitch, and lines you record yourself get the same treatment. The tune, the rain and the noises drop back while somebody talks.
 - **2.3**: "All the neighbours" on the recording page: the lines they have in common that were still silent, said once and used by all six at their own pitch.
 - **2.2**: The neighbours speak with Wally's recordings, each at a pitch of their own, instead of the device's robotic voices. Lines nobody has recorded are swapped for one that fits, or shown without sound. ⚙️ turns this off.
 - **2.1**: The six neighbours can be recorded too: pick who on the recording page (⚙️ menu). Each has only the lines they really say, most heard first, and a file of their own.

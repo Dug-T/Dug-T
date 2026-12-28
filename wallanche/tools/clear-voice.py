@@ -1,11 +1,11 @@
-"""Makes voice/ from the author's recordings in ../wallyhood/voice/wally, treated so the words carry over the music:
+"""Makes voice/ from the author's recordings in ../wallyhood/voice/raw/wally, treated so the words carry over the music:
 less boom and hiss, more of the range that consonants live in, evened out, and one loudness.
    python3 -I tools/clear-voice.py     (needs ffmpeg). To add a line, add it to LINES here, VOICE in js/audio.js and the list in sw.js."""
 import pathlib, re, subprocess
 from concurrent.futures import ThreadPoolExecutor
 LINES = dict(start='nv9d3b', fearnot='jrnxtf', cellar='8m6bpa', dreich='1q4scez', lenses='12v9rkw', floor='e3y1x6', wall='4bnzj1', hitit='1thb2wu', burstin='1e2tbm0', standback='1w93n8u', cape='dugr04', tunnel='f8e38l', bile='yk6od', wasnt='bxl6on', twenty='rd7nnl', sorted='i590', naebody='yjaf5r', fiddle='159nr57', blurry='1sl2lgm', door='1pyjme5', limited='wn2mb2', noise='1tuizk0')
 AIM, CRISP = -14, -5  # loudness (LUFS); consonants (1.5 to 5 kHz) against body (200 to 500 Hz), in dB
-here = pathlib.Path(__file__).resolve().parent.parent; src = here.parent / 'wallyhood/voice/wally'
+here = pathlib.Path(__file__).resolve().parent.parent; src = here.parent / 'wallyhood/voice/raw/wally'
 def run(f, af, *out): return subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-y', '-i', str(f), '-af', af, *(out or ('-f', 'null', '-'))], capture_output=True, text=True, check=True).stderr
 def level(f, af): return float(re.search(r'mean_volume: (-?[\d.]+)', run(f, af + ',volumedetect'))[1])
 def crisp(f, af='anull'): return level(f, af + ',highpass=f=1500,lowpass=f=5000') - level(f, af + ',highpass=f=200,lowpass=f=500')
