@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **1.7**: Wally opens the game himself, in his recorded voice, instead of the device's narrator reading the first cards. Three new lines to record: until they are, the start is silent.
 - **1.6**: Much faster. High takes less than half the time to draw, Ultra about half. Shadows were being drawn at far too high a detail; lights that are off or out of reach are skipped; reflections take turns instead of redrawing the scene twice a frame; furniture has fewer hidden polygons. There is a new Medium setting, and the game steps down a setting by itself if it stays slow.
 - **1.5**: More to life. Traits and a cape colour for a new Wally, moodlets, wishes that earn happy points and rewards to spend them on, thought bubbles, house parties, Bifocal the dog, a veg patch, burglars, and wallpaper and floors for every room. Graphics: leafy trees, sunbeams through the windows, cloud shadows. An FPS counter (⚙️ menu, or P). The recording page puts lines that still need recording first.
 - **1.4**: Wally has his own voice at last, a real Scottish one, recorded by the game's author: 110 lines, the same on every device. The recording page now trims off the click of the button.

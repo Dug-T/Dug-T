@@ -75,6 +75,9 @@ export const DOING = {
 };
 export const RAIN = ['Pure dreich, so it is.', 'It\'s not raining. It\'s just enthusiastic mist.', 'Somebody get the washing in!'];
 
+// Wally's own words as the game starts. Only ever heard in his recorded voice, never the device's. No game name in them: it may change.
+export const START_SAY = { traits: 'Right then. What kind of Wally are you?', welcome: 'Awright! I\'m Wally Man, the caped specsaver. One house, one cape, six hundred quid and nae plan. Keep me fed, keep me washed, and keep me roughly sober. Right, let\'s go!', back: 'Aw, you\'re back! I\'ve no moved an inch.' };
+
 export const SAY = {
   greet: ['Awright, ya old bugger?', 'Come in, wipe yer feet!', 'Here he is. Or here you are. Whoever.', 'State of you! Come in!'],
   chat: ['So I says to him, "that\'s no a hamster!"', 'Weather\'s been pish, eh?', 'Prices! Have you seen the PRICE of a pie?', 'My knee knows when it\'s gonnae rain.'],
