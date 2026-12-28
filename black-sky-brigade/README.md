@@ -36,6 +36,7 @@ On iPhone, pair the controller in Settings, Bluetooth, then press any button in 
 
 ## Version history
 
+- **1.6**: Five new Murk (Urchin, Haarling, Howker, Partan, Black Piper), seven new weapons (Claymore, Rivet Gun, Skua Launcher, Foghorn, Storm Claymore, Forked Lightning, Keeper's Lamp), Whelk Mines, Flash Powder and one more thing to research. Explosions throw debris and leave scorch marks; light hangs under the lamps; rain splashes and brings lightning (which can be turned off); fireflies on quiet nights; a beam over the Black Beacon. The aircraft are hollow, and the squad runs out of a real hold.
 - **1.5**: Max graphics only: rain leaves puddles and wet stone that reflect the street, with rings where drops land, and every lamp throws real shadows (`js/max.js`).
 - **1.4**: A Max graphics setting above Ultra, offered on computers only: the scene is drawn at up to twice the screen's width and height and shrunk, with bigger shadow maps, thicker grass, heavier rain, finer corner shading, crisper textures and more lights from shots and blasts.
 - **1.3**: Weapons are handed out by the player: an armoury in the Barracks, a Kit button beside each soldier before a mission, a question when something new is bought or built, and any gun for anybody. Two bigger aircraft to buy, the Albatross and the Sea Eagle, for squads of up to ten. Trundlers and Muckle Trundlers: robot cannons on tracks to buy and take along.

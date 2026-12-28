@@ -105,9 +105,10 @@ function hurt(B, ev, t, dmg, by, o = {}) {
   if (t.side === 'p' && !robot(t) && !t.down) { // downed: Wally always gets another chance, others sometimes
     if (t.hero || rand(B) < 0.62) { t.down = t.hero ? 99 : BLEED; ev.push({ e: 'down', id: t.id }); shock(B, ev, t); return; }
   }
-  t.dead = true; t.down = 0; ev.push({ e: 'die', id: t.id, by: by ? by.id : 0 });
+  t.dead = true; t.down = 0; ev.push({ e: 'die', id: t.id, by: by ? by.id : 0, burst: t.kind === 'urchin' });
   if (t.side === 'p' && !robot(t)) shock(B, ev, t);
   if (t.side === 'a') { B.stats.kills++; if (by) { by.kills = (by.kills || 0) + 1; by.xp = (by.xp || 0) + ALIENS[t.kind].xp; if (has(by, 'chain') && !by.chained) { by.chained = 1; by.ap = Math.min(AP + 1, by.ap + 2); ev.push({ e: 'note', id: by.id, text: '+2 ACTIONS', c: 'good' }); } }
+    if (t.kind === 'urchin') blast(B, ev, t.x, t.y, t.armed ? 1.9 : 1.6, t.armed ? [4, 6 + Math.floor(B.level / 3)] : [3, 4], by);
     if (t.kind === 'maw') blast(B, ev, t.x, t.y, 1.6, [2, 3], null, { acid: true }); }
 }
 function nerveTest(B, ev, u, bonus) { if (u.hero || u.nerve + bonus + 20 > roll(B, 1, 100)) return; u.scared = 2; ev.push({ e: 'note', id: u.id, text: 'SHAKEN', c: 'bad' }, { e: 'bark', id: u.id, k: 'scared' }); }
@@ -135,6 +136,20 @@ function look(B, ev, final = true) { // update what is in view; report anything 
 }
 
 // ---------- shooting ----------
+function shove(B, ev, t, from, n = 2) { // thrown back, as far as there is room
+  if (!up(t) || t.big || t.kind === 'sentry') return; const l = dist(t, from) || 1, dx = (t.x - from.x) / l, dy = (t.y - from.y) / l; let x = t.x, y = t.y; for (let k = 1; k <= n; k++) { const a = Math.round(t.x + dx * k), b = Math.round(t.y + dy * k); if ((a === x && b === y) || !open(B, a, b) || at(B, a, b)) break; if (a !== x && b !== y && !open(B, a, y) && !open(B, x, b)) break; x = a; y = b; }
+  if (x === t.x && y === t.y) return; t.x = x; t.y = y; t.brace = false; ev.push({ e: 'shove', id: t.id, x, y }); mined(B, ev, t); if (up(t)) hazards(B, ev, t);
+}
+function extra(B, ev, a, t, w, hit) { // what the odder guns do besides hitting the target
+  const foes = () => B.units.filter((o) => o !== t && up(o) && o.side !== 'c' && hostile(a, o)), sore = (o, k) => hurt(B, ev, o, Math.max(1, Math.round((roll(B, w.dmg[0], w.dmg[1]) + (has(a, 'mighty') ? 2 : 0)) * k) - (w.pierce ? 0 : armourOf(o))), a);
+  if (w.blast) { let x = t.x, y = t.y; if (!hit) { x += roll(B, -1, 1); y += roll(B, -1, 1); if (!inside(B, x, y)) { x = t.x; y = t.y; } } blast(B, ev, x, y, w.blast, w.splash, a); }
+  if (w.cone) { const an = Math.atan2(t.y - a.y, t.x - a.x), all = foes().filter((o) => { const d = Math.atan2(o.y - a.y, o.x - a.x) - an; return dist(a, o) <= w.max && Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < w.cone && sees(B, a, o); }); for (const o of all) sore(o, 0.8); for (const o of hit ? [t, ...all] : all) if (up(o)) { o.dazed = 1; shove(B, ev, o, a); } }
+  if (w.chain && hit) { let from = t; const done = new Set([t]); for (let k = 0; k < w.chain; k++) { const o = foes().filter((q) => !done.has(q) && dist(q, from) <= 3.6 && clear(B, from.x, from.y, q.x, q.y)).sort((p, q) => dist(p, from) - dist(q, from))[0]; if (!o) break; done.add(o); ev.push({ e: 'fork', from: from.id, to: o.id }); sore(o, 0.5); from = o; } }
+  if (w.line) { const l = dist(a, t) || 1, dx = (t.x - a.x) / l, dy = (t.y - a.y) / l; for (const o of foes()) { const k = (o.x - a.x) * dx + (o.y - a.y) * dy; if (k > 0.5 && k < 20 && Math.abs((o.x - a.x) * dy - (o.y - a.y) * dx) < 0.75 && clear(B, a.x, a.y, o.x, o.y)) sore(o, 0.7); } }
+}
+function mined(B, ev, u) { // did it step beside a mine?
+  if (!B.mines || u.side !== 'a' || u.fly || !up(u)) return; const m = B.mines.find((q) => Math.hypot(q.x - u.x, q.y - u.y) < 1.5); if (!m) return; B.mines.splice(B.mines.indexOf(m), 1); ev.push({ e: 'mine', x: m.x, y: m.y, off: 1 }); blast(B, ev, m.x, m.y, ITEMS.mine.r, ITEMS.mine.dmg, byId(B, m.by), { fire: true });
+}
 function ignite(B, ev, x, y) { if (!open(B, x, y)) return; const i = idx(B, x, y); if (!B.fires.some((f) => f.i === i)) { B.fires.push({ i, t: 2, k: 'fire' }); ev.push({ e: 'ignite', i, k: 'fire' }); } }
 function freeze(B, ev, t) { if (t.kind === 'sentry') return; t.frozen = 1; ev.push({ e: 'note', id: t.id, text: 'FROZEN', c: t.side === 'a' ? 'good' : 'bad' }); }
 function shoot(B, ev, a, t, o = {}) {
@@ -145,13 +160,14 @@ function shoot(B, ev, a, t, o = {}) {
   if (hit) { if (w.shred) t.shred = (t.shred || 0) + w.shred; hurt(B, ev, t, dmg, a, { crit }); if (w === WEAPONS.dazzle && up(t) && !t.hero) { t.dazed = 2; ev.push({ e: 'note', id: t.id, text: 'DAZZLED', c: 'bad' }); } if (up(t) && w.pins) { t.pinned = 2; ev.push({ e: 'note', id: t.id, text: 'STUCK FAST', c: 'good' }); } if (up(t) && w.freeze) freeze(B, ev, t); if (w.fire) for (const [p, q] of [[0, 0], ...D4]) if ((!p && !q) || rand(B) < 0.35) ignite(B, ev, t.x + p, t.y + q); if (w === WEAPONS.spit) blast(B, ev, t.x, t.y, 1.5, [1, 1], null, { acid: true }); }
   else { // a miss chews up the cover it hit
     let best = -1, bc = 0; for (const [p, q] of D4) { const x = t.x + p, y = t.y + q; if (!inside(B, x, y)) continue; const c = B.map.cov[idx(B, x, y)]; const s = (p * (a.x - t.x) + q * (a.y - t.y)); if (c && s > bc) { bc = s; best = idx(B, x, y); } } if (best >= 0 && !w.melee) breakCell(B, ev, best, w.shred ? 5 : 2 + (w.tier || 1), a);
-    if (up(t) && has(t, 'reflex') && !t.reflexed && !o.guard && a.side === 'a' && up(a) && t.side === 'p' && t.ammo > 0 && sees(B, t, a, 24)) { t.reflexed = 1; t.ammo--; ev.push({ e: 'note', id: t.id, text: 'QUICK ON THE DRAW', c: 'good' }); shoot(B, ev, t, a, { guard: true }); }
+    if (up(t) && has(t, 'reflex') && !t.reflexed && !o.guard && a.side === 'a' && up(a) && t.side === 'p' && t.ammo > 0 && sees(B, t, a, 24) && (!weapon(t).melee || dist(t, a) < 1.6)) { t.reflexed = 1; t.ammo--; ev.push({ e: 'note', id: t.id, text: 'QUICK ON THE DRAW', c: 'good' }); shoot(B, ev, t, a, { guard: true }); }
   }
+  if (!w.melee && a.side === 'p' && (w.blast || w.cone || w.chain || w.line)) extra(B, ev, a, t, w, hit);
 }
 function guards(B, ev, mover) { // reaction fire from everybody on guard
   for (const g of B.units) {
     if (!up(mover)) return; if (!up(g) || !g.guard || !hostile(g, mover) || g === mover) continue; if (g.side === 'p' && !spotted(B, mover)) continue; const w = weapon(g);
-    if (w.melee || (g.ammo <= 0)) continue; if ((w.max && dist(g, mover) > w.max) || !sees(B, g, mover, 14)) continue; const od = odds(B, g, mover, { guard: true }); if (od.pct < 15) continue;
+    if ((w.melee && !(g.side === 'p' && dist(g, mover) < 1.6)) || g.ammo <= 0) continue; if (w.blast && B.units.some((o) => o.side !== 'a' && alive(o) && dist(o, mover) < 2.7)) continue; if ((w.max && dist(g, mover) > w.max) || !sees(B, g, mover, 14)) continue; const od = odds(B, g, mover, { guard: true }); if (od.pct < 15) continue;
     g.guard--; if (g.clip < 90) g.ammo--; shoot(B, ev, g, mover, { guard: true });
   }
 }
@@ -160,7 +176,7 @@ function walk(B, ev, u, path) { // step by step, so guards and discoveries can i
   let gone = 0, last = [u.x, u.y], stop = false; ev.push({ e: 'go', id: u.id }); if (u.brace) u.brace = false;
   for (const [x, y] of path) {
     gone += Math.hypot(x - last[0], y - last[1]) > 1.1 ? 1.42 : 1; last = [x, y]; u.x = x; u.y = y; u.moved = true; ev.push({ e: 'step', id: u.id, x, y }); const fresh = look(B, ev);
-    guards(B, ev, u); hazards(B, ev, u); if (!up(u)) break; if (u.side === 'p' && B.map.civCheck !== 0) meetCivs(B, ev, u);
+    guards(B, ev, u); mined(B, ev, u); hazards(B, ev, u); if (!up(u)) break; if (u.side === 'p' && B.map.civCheck !== 0) meetCivs(B, ev, u);
     if (u.side === 'p' && fresh.length) { stop = true; break; } if (u.side === 'a' && u.pinned && up(u)) { /* already shot at by the pinner */ }
   }
   ev.push({ e: 'halt', id: u.id }); return { gone, stop };
@@ -199,6 +215,8 @@ export function doThrow(B, u, k, x, y) {
     pay(u, d.ap); if (slot) slot.n--; else u.uses[k]--; ev.push({ e: 'throw', id: u.id, k, x, y });
     if (k === 'smoke') { B.smokes.push({ x, y, r: d.r, t: 2 }); ev.push({ e: 'smoke', x, y, r: d.r }); }
     else if (k === 'midges') { ev.push({ e: 'midges', x, y, r: d.r }); for (const t of B.units) if (up(t) && t.side === 'a' && Math.hypot(t.x - x, t.y - y) <= d.r) { t.bitten = 2; hurt(B, ev, t, 1, u); if (up(t)) ev.push({ e: 'note', id: t.id, text: 'BITTEN', c: 'good' }); } }
+    else if (k === 'mine') { (B.mines ||= []).push({ x, y, by: u.id }); ev.push({ e: 'mine', x, y }); }
+    else if (k === 'flash') { ev.push({ e: 'dazzleall', x, y, r: d.r }); for (const t of B.units) if (up(t) && t.side === 'a' && Math.hypot(t.x - x, t.y - y) <= d.r) { wake(B, ev, t, u); t.dazed = 1; if (t.shield > 0) { t.shield = 0; ev.push({ e: 'shield', id: t.id, n: 0, left: 0 }); } ev.push({ e: 'note', id: t.id, text: 'BLINDED', c: 'good' }); } }
     else if (k === 'flare') { B.flares.push({ x, y, r: d.r, t: 2 }); ev.push({ e: 'flare', x, y, r: d.r }); }
     else if (k === 'coldflask') { ev.push({ e: 'cold', x, y, r: d.r }); for (const t of B.units) if (up(t) && Math.hypot(t.x - x, t.y - y) <= d.r && t.side !== 'c') { hurt(B, ev, t, roll(B, 1, 2), u); if (up(t)) freeze(B, ev, t); } }
     else { blast(B, ev, x, y, d.r, d.dmg, u, { arc: k === 'arcbomb', fire: k === 'rocket' || k === 'firebomb' }); if (k === 'firebomb') for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (Math.hypot(a, b) <= d.r) ignite(B, ev, x + a, y + b); }
@@ -240,7 +258,7 @@ export function doEvac(B, u) { if (!canEvac(B, u) || u.ap < 1) return null; retu
 function startSide(B, ev, side) {
   for (const u of B.units) {
     if (u.side !== side || !alive(u)) continue; u.ap = u.side === 'a' && u.big ? 4 : AP; u.dash = 0; u.moved = false; u.guard = 0; u.brace = false; u.chained = 0; u.reflexed = 0; for (const k in u.cool) if (u.cool[k] > 0) u.cool[k]--;
-    if (u.bitten) u.ap--; if (u.scared) u.ap--; if (u.frozen) u.ap = Math.max(u.big ? 2 : 1, u.ap - 2); u.shieldT = 0;
+    if (u.haste) { u.ap++; u.haste = 0; } if (u.bitten) u.ap--; if (u.scared) u.ap--; if (u.frozen) u.ap = Math.max(u.big ? 2 : 1, u.ap - 2); u.shieldT = 0;
     if (u.down && !u.hero) { u.down--; if (u.down <= 0) { u.dead = true; ev.push({ e: 'die', id: u.id, by: 0, bled: true }); shock(B, ev, u); } else ev.push({ e: 'note', id: u.id, text: `BLEEDING ${u.down}`, c: 'bad' }); }
     if (up(u)) hazards(B, ev, u); if (u.kind === 'sentry' && up(u)) { u.ap = 0; u.guard = 2; }
   }
@@ -280,6 +298,11 @@ function act(B, ev, u) {
   while (up(u) && u.ap > 0 && !B.over && guardN++ < 6) {
     const can = foes.filter(up); if (!can.length) return;
     if (u.kind === 'lamper' && !u.cool.ward) { const pal = B.units.filter((o) => o.side === 'a' && up(o) && o !== u && !o.big && !(o.shield > 0) && dist(o, u) < 9).sort((a, b) => b.maxhp - a.maxhp)[0]; if (pal && u.ap >= 1) { pal.shield = 4 + Math.floor(B.level / 2); u.cool.ward = 2; u.ap--; ev.push({ e: 'ward', id: u.id, to: pal.id, n: pal.shield }); continue; } }
+    if (u.kind === 'urchin' && can.some((q) => q.side === 'p' && dist(q, u) < 1.6)) { u.armed = 1; u.shield = 0; ev.push({ e: 'arm', id: u.id }); hurt(B, ev, u, u.hp, null); return; }
+    if (u.kind === 'haarling' && !u.cool.haar && u.ap >= 1) { const thick = (q) => B.smokes.some((s) => Math.hypot(s.x - q.x, s.y - q.y) < s.r * 0.7), pal = B.units.filter((o) => o.side === 'a' && up(o) && o.awake && dist(o, u) < 11 && !weapon(o).melee && !thick(o)).sort((a, b) => b.maxhp - a.maxhp)[0]; if (pal) { u.cool.haar = 2; u.ap--; B.smokes.push({ x: pal.x, y: pal.y, r: 2.2, t: 2 }); ev.push({ e: 'breathe', id: u.id, x: pal.x, y: pal.y, r: 2.2 }); continue; } }
+    if (u.kind === 'howker' && !u.cool.dig && u.ap >= 2 && !u.pinned && !can.some((q) => dist(q, u) < 1.6)) { const s = digSpot(B, u, can); if (s) { u.cool.dig = 3; u.ap -= 2; u.x = s[0]; u.y = s[1]; u.moved = true; u.movedN = 1; ev.push({ e: 'dig', id: u.id, x: u.x, y: u.y }); look(B, ev); for (const q of can) if (up(q) && dist(q, u) < 1.6) { hurt(B, ev, q, Math.max(1, roll(B, 1, 3) - armourOf(q)), u); } mined(B, ev, u); continue; } }
+    if (u.kind === 'partan' && !u.cool.ram && u.ap >= 2 && !u.pinned) { if (ram(B, ev, u, can)) { if (!up(u)) return; continue; } }
+    if (u.kind === 'piper' && !u.cool.pipe && u.ap >= 1) { const pals = B.units.filter((o) => o.side === 'a' && up(o) && o !== u && o.awake && !o.haste && dist(o, u) < 10).sort((a, b) => b.maxhp - a.maxhp).slice(0, 2); if (pals.length) { u.cool.pipe = 2; u.ap--; ev.push({ e: 'pipe', id: u.id }); const me = B.units.indexOf(u); for (const o of pals) { if (B.units.indexOf(o) > me) o.ap++; else o.haste = 1; ev.push({ e: 'note', id: o.id, text: 'QUICKENED', c: 'bad' }); } continue; } }
     if (u.kind === 'clype' && !u.cool.mark && u.ap >= 1) { const t = can.filter((q) => q.side === 'p' && q.kind !== 'sentry' && !q.marked && sees(B, u, q, 14)).sort((a, b) => a.hp - b.hp)[0]; if (t) { t.marked = 2; u.cool.mark = 2; u.ap--; ev.push({ e: 'mark', id: u.id, to: t.id }); continue; } }
     if (u.kind === 'smirr' && !u.cool.blink && u.ap >= 3) { const s = blinkSpot(B, u, can); if (s) { u.cool.blink = 3; u.ap--; u.x = s[0]; u.y = s[1]; u.moved = true; u.movedN = 2; ev.push({ e: 'blink', id: u.id, x: u.x, y: u.y }); look(B, ev); continue; } }
     if (u.kind === 'brooder' && !u.cool.brood && (u.broods || 0) < 2 && u.ap >= 2) { u.broods = (u.broods || 0) + 1; u.cool.brood = 3; u.ap -= 2; ev.push({ e: 'brood', id: u.id }); for (let k = 0; k < (B.level >= 5 ? 2 : 1) + (B.easy ? 0 : 1); k++) { const p = near(B, u.x, u.y); if (!p) continue; const a = alien(B, 'skitter', p[0], p[1], u.pod); a.awake = true; ev.push({ e: 'spawn', id: a.id }); } look(B, ev); continue; }
@@ -303,6 +326,15 @@ function act(B, ev, u) {
 function blinkSpot(B, u, foes) { // somewhere open, close, and on the wrong side of somebody's cover
   let best = null, bs = 0; for (const t of foes) { if (t.side !== 'p' || dist(t, u) > 14) continue; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const x = t.x + a, y = t.y + b, d = Math.hypot(a, b); if (d < 1.6 || d > 4.3 || !open(B, x, y) || at(B, x, y) || !clear(B, x, y, t.x, t.y)) continue; const s = 10 - coverAt(B, t.x, t.y, { x, y }) * 4 - d * 0.5 + rand(B) * 2 - (t.hero ? 1 : 0); if (s > bs) { bs = s; best = [x, y]; } } } return best;
 }
+function digSpot(B, u, foes) { // up through the floor beside whoever is hiding best
+  let best = null, bs = -99; for (const t of foes) { if (t.side !== 'p' || robot(t) || dist(t, u) > 15) continue; for (const [a, b] of D8) { const x = t.x + a, y = t.y + b; if (!open(B, x, y) || at(B, x, y)) continue; const s = (anyCover(B, t.x, t.y).some(Boolean) ? 3 : 0) - dist(t, u) * 0.2 + rand(B) * 2 - (t.hero ? 1 : 0); if (s > bs) { bs = s; best = [x, y]; } } } return best;
+}
+function ram(B, ev, u, foes) { // head down, in a straight line, through walls
+  const t = foes.filter((q) => q.side === 'p' && dist(q, u) > 2.4 && dist(q, u) < 9.5 && spottedBy(B, q)).sort((a, b) => dist(a, u) - dist(b, u))[0]; if (!t) return false; const l = dist(u, t), cells = []; let px = u.x, py = u.y;
+  for (let k = 1; k <= Math.ceil(l * 1.5); k++) { const x = Math.round(u.x + ((t.x - u.x) * k) / (l * 1.5)), y = Math.round(u.y + ((t.y - u.y) * k) / (l * 1.5)); if (x === px && y === py) continue; const i = idx(B, x, y); if (!inside(B, x, y) || at(B, x, y) || B.map.kind[i] === 'water' || (B.map.cov[i] && B.map.hp[i] >= 90)) break; cells.push([x, y]); px = x; py = y; } if (cells.length < 2) return false;
+  u.cool.ram = 3; u.ap -= 2; u.movedN = 1; ev.push({ e: 'ram', id: u.id, x: px, y: py }); for (const [x, y] of cells) { const i = idx(B, x, y); if (B.map.cov[i]) breakCell(B, ev, i, 999, u); if (!up(u) || !open(B, x, y) || at(B, x, y)) break; walk(B, ev, u, [[x, y]]); if (!up(u) || B.over) return true; }
+  ev.push({ e: 'ramend', id: u.id }); if (up(t) && dist(u, t) < 1.7) { hurt(B, ev, t, Math.max(1, roll(B, 4, 7) - armourOf(t)), u); if (up(t)) shove(B, ev, t, u); } return true;
+}
 const spottedBy = (B, t) => B.units.some((a) => a.side === 'a' && up(a) && a.awake && sees(B, a, t, 16));
 const cluster = (B, t) => B.units.filter((o) => o.side === 'p' && up(o) && dist(o, t) <= 2.1).length;
 function best(B, u, list) { let b = null; for (const t of list) { const o = odds(B, u, t), s = o.pct + (o.hi >= t.hp ? 18 : 0) + (t.side === 'c' ? -40 : 0) + (o.flank ? 12 : 0) - (t.hero ? 4 : 0) + rand(B) * 10; if (!b || s > b.s) b = { s, t, pct: o.pct }; } return b; }
@@ -318,7 +350,7 @@ export function alienStats(k, level) { const a = ALIENS[k], up1 = Math.max(0, le
 export function alien(B, k, x, y, pod) { const s = alienStats(k, B.level), u = unit({ id: B.nextId++, side: 'a', kind: k, x, y, pod, ...s }); u.awake = false; B.units.push(u); return u; }
 export function podList(level, type, R, extra = 0) { // which Murk turn up: level climbs with the calendar
   if (type === 'first') return [['skitter', 'skitter'], ['husker'], ['husker', 'skitter'], ['husker', 'skitter']];
-  if (type === 'spire') return [['husker', 'skitter'], ['lamper', 'husker'], ['stilter'], ['neebur'], ...[['stilter', 'husker'], ['bellman', 'lamper'], ['maw']].slice(0, extra)]; const n = Math.min(6, 3 + Math.floor((level + 1) / 3)) + (type === 'core' ? 1 : 0) + extra, out = [], pool = [['husker', 'skitter'], ['skitter', 'skitter', 'skitter'], ['husker', 'husker']]; if (level >= 2) pool.push(['lamper', 'husker'], ['clype', 'skitter'], ['lamper', 'skitter', 'skitter']); if (level >= 3) pool.push(['limpet', 'skitter'], ['stilter'], ['neebur', 'skitter']); if (level >= 4) pool.push(['clype', 'husker'], ['smirr'], ['maw'], ['stilter', 'lamper']); if (level >= 5) pool.push(['brooder'], ['limpet', 'lamper'], ['maw', 'husker'], ['neebur', 'neebur'], ['stilter', 'husker', 'lamper']); if (level >= 6) pool.push(['brooder', 'skitter'], ['bellman'], ['maw', 'lamper'], ['stilter', 'stilter']);
+  if (type === 'spire') return [['husker', 'skitter'], ['lamper', 'husker'], ['stilter'], ['neebur'], ...[['stilter', 'husker'], ['bellman', 'lamper'], ['maw']].slice(0, extra)]; const n = Math.min(6, 3 + Math.floor((level + 1) / 3)) + (type === 'core' ? 1 : 0) + extra, out = [], pool = [['husker', 'skitter'], ['skitter', 'skitter', 'skitter'], ['husker', 'husker']]; if (level >= 2) pool.push(['lamper', 'husker'], ['clype', 'skitter'], ['lamper', 'skitter', 'skitter'], ['urchin', 'urchin'], ['urchin', 'husker']); if (level >= 3) pool.push(['limpet', 'skitter'], ['stilter'], ['neebur', 'skitter'], ['haarling', 'husker'], ['howker']); if (level >= 4) pool.push(['clype', 'husker'], ['smirr'], ['maw'], ['stilter', 'lamper'], ['haarling', 'urchin', 'husker'], ['howker', 'skitter']); if (level >= 5) pool.push(['brooder'], ['limpet', 'lamper'], ['maw', 'husker'], ['neebur', 'neebur'], ['stilter', 'husker', 'lamper'], ['partan'], ['howker', 'urchin']); if (level >= 6) pool.push(['brooder', 'skitter'], ['bellman'], ['maw', 'lamper'], ['stilter', 'stilter'], ['piper', 'husker'], ['partan', 'haarling'], ['piper', 'howker']);
   for (let k = 0; k < n; k++) out.push(pool[Math.floor(Math.pow(R(), 0.75) * pool.length)]); if ((type === 'crash' && level >= 4) || type === 'core') out[0] = level >= 5 ? ['bellman', 'husker'] : ['bellman']; return out;
 }
 export function newBattle(o) { // o: { map, squad: [units], type, level, seed, easy, lore, tod, weather }

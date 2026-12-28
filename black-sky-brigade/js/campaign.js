@@ -64,7 +64,7 @@ export function startResearch(C, k) { const r = RESEARCH[k]; if (C.research.now 
 export const canBuild = (C, k) => !BUILDS[k].need || done(C, BUILDS[k].need);
 export function startBuild(C, k) { const c = buildCost(C, k); if (!canBuild(C, k) || !canPay(C, c) || C.queue.length >= 8) return false; pay(C, c); C.queue.push({ k, left: BUILDS[k].work, all: BUILDS[k].work, cost: c }); return true; }
 export function cancelBuild(C, i) { const q = C.queue[i]; if (!q) return; for (const k in q.cost) C[k] += q.cost[k]; C.queue.splice(i, 1); }
-export const SHOP = ['carbine', 'shotgun', 'longrifle', 'lmg', 'smg', 'harpoon', 'frag', 'smoke', 'medkit', 'scope', 'boots'];
+export const SHOP = ['carbine', 'shotgun', 'longrifle', 'lmg', 'smg', 'harpoon', 'claymore', 'rivet', 'skua', 'frag', 'smoke', 'medkit', 'flash', 'mine', 'scope', 'boots'];
 export const price = (k) => (WEAPONS[k] || ITEMS[k]).price;
 export function buy(C, k) { const p = price(k); if (C.money < p) return false; C.money -= p; C.stock[k] = (C.stock[k] || 0) + 1; return true; }
 export const SELL = { metal: 4, glim: 9, body: 8 };
@@ -110,7 +110,7 @@ export function finishMission(C, B) { // what the battle meant for the campaign
   for (const u of B.units) if (u.rid) { const r = rovers(C).find((q) => q.id === u.rid); if (!r) continue; r.kills += u.kills; const q = { name: r.name, kills: u.kills, state: 'ok' }; if (u.dead && !won) { C.rovers.splice(C.rovers.indexOf(r), 1); q.state = 'lost'; say(C, `${r.name} was lost at ${m.place}.`, 'bad'); } else { r.wound = u.dead ? 8 : Math.ceil(((u.maxhp - u.hp) / u.maxhp) * 4); q.state = u.dead ? 'wrecked' : r.wound ? 'hurt' : 'ok'; } q.days = r.wound; rep.rovers.push(q); }
   for (const u of B.units) {
     if (u.side !== 'p' || !u.sid) continue; const s = C.soldiers.find((q) => q.id === u.sid); if (!s) continue; const r = { id: s.id, name: nm(s), kills: u.kills, up: 0, state: 'ok' }; s.missions++; s.kills += u.kills; s.xp += u.xp + (won ? 14 : 4);
-    for (const it of ['frag', 'smoke', 'medkit', 'midges', 'net', 'arcbomb', 'tonic', 'firebomb', 'coldflask']) { const left = u.items.find((q) => q.k === it); if (s.kit.includes(it) && it !== 'medkit' && ITEMS[it].use && (!left || left.n === 0)) s.kit[s.kit.indexOf(it)] = null; } // used kit is gone
+    for (const it of ['frag', 'smoke', 'medkit', 'midges', 'net', 'arcbomb', 'tonic', 'firebomb', 'coldflask', 'mine', 'flash']) { const left = u.items.find((q) => q.k === it); if (s.kit.includes(it) && it !== 'medkit' && ITEMS[it].use && (!left || left.n === 0)) s.kit[s.kit.indexOf(it)] = null; } // used kit is gone
     const lost = u.dead || (u.down && !u.out && !won && !u.hero) || (!won && !u.out && !u.hero && !u.dead && B.over === 'left');
     if (lost && !u.hero) { r.state = 'dead'; C.dead.push({ name: nm(s), cls: s.cls, rank: s.rank, kills: s.kills, day: C.day, place: m.place, look: s.look }); C.soldiers.splice(C.soldiers.indexOf(s), 1); if (won || B.over === 'left') { put(C, s.gun); put(C, s.armour); put(C, s.side); for (const k of s.kit) put(C, k); } say(C, `${nm(s)} fell at ${m.place}.`, 'bad'); }
     else { r.up = rankUp(C, s); const miss = u.maxhp - u.hp; if (u.down) { s.wound = 10; r.state = 'grave'; } else if (miss > 0) { s.wound = Math.max(1, Math.round((miss / u.maxhp) * 7)); r.state = 'hurt'; } r.days = s.wound; if (u.hero && !won && u.down) say(C, 'Wally Man was dragged out by his cape. He will be back.', 'bad'); }
