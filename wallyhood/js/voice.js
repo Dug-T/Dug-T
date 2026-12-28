@@ -18,6 +18,13 @@ export const spoken = (t) => SAY_AS.reduce((s, [a, b]) => s.replace(a, b), Strin
 export const takeId = (who, key) => (who === 'wally' ? key : who + '.' + key);
 export const keyOf = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 
+// Keeps speech clear. The shipped clips are already treated (tools/clear-voice.py); a player's own takes are not, so they get the same
+// here: less boom, more bite. A borrowed clip played slower also gets duller, and played faster gets sharper: that is evened out
+function tone(c, from, own, rate) {
+  const list = [], add = (type, f, gain, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; if (gain != null) b.gain.value = gain; if (q) b.Q.value = q; list.push(b); };
+  if (own) { add('highpass', 100); add('peaking', 300, -4, 0.8); add('peaking', 3000, 5, 0.7); } if (rate !== 1) add('highshelf', 2200, Math.max(-3, Math.min(5, (1 - rate) * 24)));
+  return list.reduce((a, b) => { a.connect(b); return b; }, from);
+}
 export class Voice {
   // is there a recording of this person saying this?
   has(who, text) { const k = keyOf(text); return this.own.has(takeId(who, k)) || !!this.clips[who]?.includes(k); }
@@ -42,7 +49,7 @@ export class Voice {
     this.device(j, words, C, begin, end);
   }
   async clip(j, key, begin, end) {
-    const c = this.audio.ctx, from = j.as || j.who, id = takeId(from, key), own = this.own.has(id), u = own ? 'own/' + id : `voice/${from}/${key}.mp3`; try { if (c.state !== 'running') { await Promise.race([c.resume(), new Promise((f) => setTimeout(f, 900))]); if (c.state !== 'running') throw 0; } if (this.now !== j) return; let b = this.bufs.get(u); if (!b) { let a, cut = null; if (own) { cut = await takes.get(id); a = cut.data.slice(0); } else { const r = await fetch(u); if (!r.ok) throw 0; a = await r.arrayBuffer(); } b = { buf: await new Promise((f, g) => { const p = c.decodeAudioData(a, f, g); if (p && p.catch) p.catch(g); }), cut }; if (cut) { b.cut = trim(b.buf); if (!b.cut) { this.own.delete(id); throw 0; } } this.bufs.set(u, b); } if (this.now !== j) return; const s = j.src = c.createBufferSource(), g = c.createGain(); s.buffer = b.buf; g.gain.value = 1.7 * (b.cut ? b.cut.gain : 1); const begins = b.cut ? b.cut.start : 0, len = (b.cut ? b.cut.end : b.buf.duration) - begins, rate = (j.as ? PITCH[j.who] : 1) * (j.drunk ? 0.88 : 1); s.playbackRate.value = rate; j.ear = c.createAnalyser(); j.ear.fftSize = 512; j.wave = new Uint8Array(512); s.connect(g); g.connect(j.ear); g.connect(this.audio.out); s.onended = end; begin(); s.start(0, begins, len); j.t = setTimeout(end, len / rate * 1200 + 900); } catch { if (this.now === j && j.only) end(); else if (this.now === j) this.device(j, j.text.split(/\s+/).length, CAST[j.who], begin, end); }
+    const c = this.audio.ctx, from = j.as || j.who, id = takeId(from, key), own = this.own.has(id), u = own ? 'own/' + id : `voice/${from}/${key}.mp3`; try { if (c.state !== 'running') { await Promise.race([c.resume(), new Promise((f) => setTimeout(f, 900))]); if (c.state !== 'running') throw 0; } if (this.now !== j) return; let b = this.bufs.get(u); if (!b) { let a, cut = null; if (own) { cut = await takes.get(id); a = cut.data.slice(0); } else { const r = await fetch(u); if (!r.ok) throw 0; a = await r.arrayBuffer(); } b = { buf: await new Promise((f, g) => { const p = c.decodeAudioData(a, f, g); if (p && p.catch) p.catch(g); }), cut }; if (cut) { b.cut = trim(b.buf); if (!b.cut) { this.own.delete(id); throw 0; } } this.bufs.set(u, b); } if (this.now !== j) return; const s = j.src = c.createBufferSource(), g = c.createGain(); s.buffer = b.buf; g.gain.value = b.cut ? 2.1 * b.cut.gain : 1; const begins = b.cut ? b.cut.start : 0, len = (b.cut ? b.cut.end : b.buf.duration) - begins, rate = (j.as ? PITCH[j.who] : 1) * (j.drunk ? 0.88 : 1); s.playbackRate.value = rate; j.ear = c.createAnalyser(); j.ear.fftSize = 512; j.wave = new Uint8Array(512); tone(c, s, own, rate).connect(g); g.connect(j.ear); g.connect(this.audio.vox); s.onended = end; begin(); s.start(0, begins, len); j.t = setTimeout(end, len / rate * 1200 + 900); } catch { if (this.now === j && j.only) end(); else if (this.now === j) this.device(j, j.text.split(/\s+/).length, CAST[j.who], begin, end); }
   }
   device(j, words, C, begin, end) {
     if (!this.ready || j.mute || j.as) { begin(); j.t = setTimeout(end, 700 + words * 270); return; } // no voice here: mouths still move for as long as it would take
