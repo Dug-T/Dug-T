@@ -15,6 +15,8 @@ export const ISLANDS = [
   { id: 'wee1', name: 'Biscuit Island', x: -330, z: -950, r: 60, h: 13 }, { id: 'wee2', name: 'Parrot Cay', x: 80, z: -60, r: 52, h: 11 }, { id: 'wee3', name: 'Nobody\'s Isle', x: 760, z: 10, r: 80, h: 22 },
   { id: 'wee4', name: 'Kraken\'s Rest', x: -300, z: 850, r: 90, h: 26 }, { id: 'wee5', name: 'Cutlass Key', x: 420, z: 1040, r: 55, h: 12 }, { id: 'wee6', name: 'Soggy Bottom', x: -1150, z: -160, r: 60, h: 14 },
 ];
+// Devil's Crown has a volcano: where it is, how wide its cone, and how high the rim
+export const VOLCANO = { x: 880 + 38, z: 700 + 45, r: 92, top: 104, mouth: 14 };
 ISLANDS.forEach((s, i) => { s.seed = i * 31.7 + 5; if (s.castle) Object.assign(s.castle, { x: s.x + s.castle.dx, z: s.z + s.castle.dz, face: Math.atan2(s.castle.dx, s.castle.dz) }); });
 export const HOME = ISLANDS[0]; HOME.pier = { x: HOME.x + 128, z: HOME.z + 60, a: Math.atan2(128, 60) };
 function island(s, x, z) {
@@ -22,6 +24,7 @@ function island(s, x, z) {
   const wob = 0.72 + 0.56 * fbm(dx / (s.r * 0.55) + s.seed, dz / (s.r * 0.55) + s.seed * 2, 3); let d = far / (s.r * wob), q = 1 - d, y;
   if (q < 0) y = Math.max(-16, q * s.r * 0.2);
   else { const n = fbm(dx / 42 + s.seed, dz / 42 - s.seed, 4), ridge = 1 - Math.abs(2 * noise(dx / 60 - s.seed, dz / 60 + s.seed) - 1); y = Math.min(q * s.r * 0.2, 2.4) + s.h * sm(0.1, 0.75, q) * (0.35 + 0.5 * n + 0.45 * ridge * ridge); }
+  if (s.id === 'crown') { const V = VOLCANO, d = Math.hypot(x - V.x, z - V.z), rough = 1 + (noise(x / 9, z / 9) - 0.5) * 0.16; if (d < V.r * 1.2) { const k = Math.max(0, 1 - (d * rough) / V.r), cone = d < V.mouth ? V.top - 3 - (V.mouth - d) * 1.25 : V.top * Math.pow(k / (1 - V.mouth / V.r), 1.45); y = Math.max(y, cone, d < V.r * 0.9 ? 3 : -99); if (d < V.mouth) y = cone; } }
   const c = s.castle; if (c) { const k = Math.hypot(x - c.x, z - c.z), t = 1 - sm(c.size * 1.18, c.size * 1.75 + 6 * noise(x / 9, z / 9), k); y = lerp(y, c.y, t); }
   if (s.home) { const k = Math.hypot(x - s.x - 88, z - s.z - 41); y = lerp(y, 3.2, 1 - sm(34, 52, k)); }
   return y;

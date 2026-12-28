@@ -18,6 +18,10 @@ Five pirate lords hold five castles. Take them all, in any order, and Dread Capt
 - **Treasure maps** turn up on ships you storm. X is on your chart and on a beach: stop close by and send the boat.
 - **The Kraken** sleeps off Kraken's Rest, in the south. Shoot its arms, and hit one as it rears back to stop the blow. Beaten once, it stays beaten.
 - **The Weeping Nell** is a ghost ship that sails at night and fades at dawn.
+- **Paint your ship** from the title screen or the shop at Rum Cove: sails, hull, stripe and emblem, or your own photo, which never leaves your device.
+- **Devil's Crown** is a volcano. When it erupts, keep moving.
+- **The treasure fleet** sails by now and then: a galleon full of gold, with guards.
+- **Captain's Fury** builds up as you fight. When the bar is full, press R (RB, or Fury on a phone) to flatten everybody around you.
 - **Bounties** wait on the board at Rum Cove, one at a time.
 - **Photo mode** is on the pause menu.
 - **Rum Cove** (the pale dot on the chart) mends the ship and sells seven upgrades, three levels each.
@@ -51,6 +55,7 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **0.7**: Paint your ship (or put your own photo on the sails), a live volcano, the treasure fleet and Captain's Fury. Graphics: lava, ash and glow, coral reefs, fireworks and weathered hulls.
 - **0.6**: Storm castles on foot, with musketeers, powder kegs, reinforcements and the pirate lord at the keep door. Graphics: waterfalls and jungle, castle courtyards, better clouds, fire and explosions, and pirates with cloth, rim light and shadows.
 - **0.5**: Real weather. Fog, rain, storms and tempests with high, choppy seas, capsizing, giant waves, waterspouts, lightning strikes, crew washed overboard, and a lead keel to buy.
 - **0.4**: A new name (it was Strike Yer Colours). Consorts that sail and fight beside you, a ghost ship at night, bounties, fire shot and a photo mode. Graphics: glowing wakes and shooting stars at night, rainbows after storms, water on the lens, torches and campfires, and an Ultra setting.

@@ -11,5 +11,6 @@
 - Things on layer 1 (people, bushes, smoke, sea) are left out of the water's reflection to save time.
 - Lines: edit `tools/script.txt`, then run `tools/make-voices.py` with the events that changed. New lines go at the end of their event and speaker, because files are numbered by order. An event only plays if `js/main.js` asks for it.
 - After changing a rule run `node test/play.mjs` (bots). After changing the page, a model or a shader run `node test/page.mjs` (keys, touch and controller; a shader mistake only shows as a page error), and look at `node test/shots.mjs <folder>`. Drawing is done in software there, so it is very slow; that says nothing about real speed.
+- The player's colours: `repaint()` in `js/kit.js` changes `CREWS.you`, then `view.repaint()` rebuilds the ship. Colours come from the fixed lists in `INKS`; the player's photo stays in their browser's storage and must never be sent anywhere.
 - `img/wallyman.png` is a cut-out of a photo the owner supplied, with a drawn hat, printed on the sails and flags of the `wally` crew. Keep the rest of the photo out of the repository.
 - It must stay playable with keys, controllers and touch. Keep the language clean and the fights bloodless. Names, places and people are made up.

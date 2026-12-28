@@ -225,3 +225,13 @@ clord|lord|You dare to walk mud into my castle?
 clord|lord|I'll have you stuffed and hung over the fireplace!
 castlewon|cap|The castle is ours! Haul down that ugly flag!
 castlewon|cap|Lock up their lord, and find me the wine cellar!
+fury|cap|Now ye've made me angry!
+fury|cap|Out of my way! All of ye!
+fleet|lookout|Captain! Gold sails! It's the treasure fleet!
+fleet|mate|The Golden Gannet! She's so full of gold she can hardly float! After her!
+fleetwon|parrot|Rich! Rich! We're filthy rich!
+erupt|lookout|The mountain's exploding! The mountain's exploding!
+erupt|bosun|Lava! Mind the sails! Mind everything!
+volcano|mate|That's the Devil's Crown, Captain. If it starts to rumble, so should we.
+paint|bosun|Ooh, that's a lovely colour on her!
+paint|gunner|She's never looked better! Let's go and shoot something!
