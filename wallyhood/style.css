@@ -50,3 +50,5 @@ button:disabled { opacity: .45; cursor: default; background: rgba(255, 255, 255,
 @media (max-height: 520px) { #likes.many .like:nth-child(n+4) { display: none; } }
 #paused { position: absolute; left: 50%; transform: translateX(-50%); top: 74px; background: var(--gold); color: var(--ink); font-weight: 700; padding: 9px 18px; border-radius: 22px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); white-space: nowrap; } #paused:disabled { background: var(--glass); color: #fff; opacity: 1; font-weight: 400; pointer-events: none; }
 @media (max-width: 900px) { #paused { top: 96px; font-size: 14px; padding: 7px 14px; } } @media (max-width: 640px) { #paused { top: 128px; } }
+#title h1 b { display: block; } #title h1 { font-size: clamp(50px, 10vw, 116px); }
+@media (max-height: 460px) { #title h1 { font-size: 50px; } }

@@ -1,4 +1,4 @@
-# Wallyhood (18+)
+# Wally: Nae Plan (18+)
 
 A 3D life sim for the browser, for adults, starring **Wally Man**, the caped specsaver. One house, one cape, £600 and no plan.
 
@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **2.0**: New name: Wally: Nae Plan (it was Wallyhood). Saved games, recordings and the web address are unchanged.
 - **1.9**: No more freezing. The clock moves every minute, opening the shop is instant, neighbours are built ahead of time, and the game says when it is paused and why. Slow devices keep proper time, nights pass much faster, and one mistake in the code can no longer leave time stopped.
 - **1.8**: All 125 of Wally's lines are now in his recorded voice, start of the game included, with fresh takes of the old ones.
 - **1.7**: Wally opens the game himself, in his recorded voice, instead of the device's narrator reading the first cards. Three new lines to record: until they are, the start is silent.

@@ -1,4 +1,4 @@
-// Offline support for Wallyhood, so it can be installed as an app and played with no signal.
+// Offline support for Wally: Nae Plan, so it can be installed as an app and played with no signal.
 // Network first: when online the game updates as normal (the version-stamped loader decides which
 // files load). Every file that comes back is kept in the cache, and used when the network is gone.
 const CACHE = 'wallyhood-offline';

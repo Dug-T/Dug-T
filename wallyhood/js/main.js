@@ -32,7 +32,7 @@ function boot() {
   const canvas = $('#view'); let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { $('#load').innerHTML = '<p>This browser cannot draw 3D (WebGL is off).</p>'; return; }
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.5, 220), audio = new Audio(); audio.on = S.sound; audio.musicOn = S.music; const voice = new Voice(); voice.audio = audio; voice.on = S.speech; voice.story = S.story; voice.sound = S.sound; for (const ev of ['pointerup', 'keydown', 'click']) addEventListener(ev, () => voice.wake(), true);
-  document.title = NAME.join('') + ' (18+)'; $('#logo').innerHTML = `${NAME[0]}<b>${NAME[1]}</b>`;
+  document.title = NAME.join('') + ' (18+)'; $('#logo').innerHTML = `${NAME[0].replace(/:\s*$/, '')}<b>${NAME[1]}</b>`; $('#logo').setAttribute('aria-label', NAME.join(''));
   const post = new Post(renderer, S.quality); post.auto = S.quality !== 'max';
   const house = new House(scene); house.quality(post.q); house.environment(renderer); const weather = new Weather(scene), mirror = new Mirror(renderer), glass = new Glass(renderer); weather.boom = () => setTimeout(() => audio.thunder(), 700);
   let playing = false, modal = null, cards = [], buy = null, menuAt = null;
