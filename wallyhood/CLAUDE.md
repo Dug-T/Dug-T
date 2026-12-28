@@ -10,4 +10,5 @@
 - `js/weather.js` is sky, rain, wind and cars; `js/mirror.js` the floor reflections (ultra and max only).
 - Add furniture in `ITEMS`; acts are data. Anything new must work with mouse, touch and controller (the controller moves a pointer that clicks the page).
 - Walls that only cast shadows are in `scene.userData.shade`; `js/post.js` hides them from the ambient occlusion pass.
+- See-through things need `depthWrite: false`: `lib/postprocessing/GTAOPass.js` is changed to skip those (and sprites), or they turn into black blocks on ultra and max.
 - Tests: `node test/play.mjs acts`, `life`, `ui`, `love` and `talk`. They can run at the same time. `window.WH` exposes the game.

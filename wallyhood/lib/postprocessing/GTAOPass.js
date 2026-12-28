@@ -504,7 +504,8 @@ class GTAOPass extends Pass {
 
 			cache.set( object, object.visible );
 
-			if ( object.isPoints || object.isLine ) object.visible = false;
+			// Wallyhood: see-through things (smoke, steam, flames, glass, sky) are not solid, so they must not cast this shading
+			if ( object.isPoints || object.isLine || object.isSprite || ( object.material && object.material.depthWrite === false ) ) object.visible = false;
 
 		} );
 
