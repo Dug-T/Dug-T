@@ -32,10 +32,11 @@ Open `wallyhood/index.html` from any web server (GitHub Pages works). Nothing to
 | Speed | Space, 1, 2, 3 | Buttons | Bumpers |
 | Buy mode, turn furniture | B, R | Buttons | Y, X |
 
-Graphics settings: low (phones), high, ultra and max.
+Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **1.6**: Much faster. High takes less than half the time to draw, Ultra about half. Shadows were being drawn at far too high a detail; lights that are off or out of reach are skipped; reflections take turns instead of redrawing the scene twice a frame; furniture has fewer hidden polygons. There is a new Medium setting, and the game steps down a setting by itself if it stays slow.
 - **1.5**: More to life. Traits and a cape colour for a new Wally, moodlets, wishes that earn happy points and rewards to spend them on, thought bubbles, house parties, Bifocal the dog, a veg patch, burglars, and wallpaper and floors for every room. Graphics: leafy trees, sunbeams through the windows, cloud shadows. An FPS counter (⚙️ menu, or P). The recording page puts lines that still need recording first.
 - **1.4**: Wally has his own voice at last, a real Scottish one, recorded by the game's author: 110 lines, the same on every device. The recording page now trims off the click of the button.
 - **1.3**: Record Wally's lines in your own voice (⚙️ menu, or `record.html`): they are used in your game straight away and can be saved to a file. Wally announces himself on the toilet. Graphics: rippling bath and hot tub water, a shower that runs, telly light flickering round the room, a standard lamp that lights up, lightning, rain splashes, chimney smoke, butterflies, a green pong, and a mirror that works (ultra and max).

@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import { setAniso } from './textures.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-export const QUALITY = { low: { level: 0, out: 1.5, dpr: 1.1, shadow: 1024, every: 3, grass: 4, bloom: false, msaa: 0 }, high: { level: 1, out: 2, dpr: 1.6, shadow: 2048, every: 2, grass: 14, bloom: true, msaa: 4 }, ultra: { level: 2, out: 3, dpr: 2.5, shadow: 4096, every: 1, grass: 26, bloom: true, msaa: 4, ao: true },
-  max: { level: 3, out: 3, dpr: 3, over: 2, shadow: 8192, every: 1, grass: 60, bloom: true, msaa: 4, ao: true, aoSamples: 16, aniso: 16, lights: 5, lamps: true, mirror: true } }; // for strong graphics cards: the scene is drawn bigger than the screen and shrunk
+// shadow: size of the sun's shadow map. every: it is redrawn once in this many frames. grass: share of the blades. mirror: reflections
+export const QUALITY = { low: { level: 0, out: 1.5, dpr: 1, shadow: 1024, every: 4, grass: 0, bloom: false, msaa: 0 }, medium: { level: 1, out: 1.5, dpr: 1.1, shadow: 1024, every: 4, grass: 0.35, bloom: true, msaa: 0 }, high: { level: 1, out: 2, dpr: 1.4, shadow: 2048, every: 3, grass: 0.5, bloom: true, msaa: 2 }, ultra: { level: 2, out: 2, dpr: 1.75, shadow: 2048, every: 2, grass: 0.8, bloom: true, msaa: 4, ao: true },
+  max: { level: 3, out: 3, dpr: 3, over: 1.5, shadow: 4096, every: 1, grass: 1, bloom: true, msaa: 4, ao: true, aoSamples: 16, aniso: 16 } }; // max is for strong graphics cards: the scene is drawn bigger than the screen and shrunk
 export const strong = () => !matchMedia('(pointer: coarse)').matches; // phones and tablets don't have the memory for max
 const MOST = 5120 * 2880; // the most pixels max will draw
 const VS = 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', N = 5;
