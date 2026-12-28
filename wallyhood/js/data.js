@@ -50,7 +50,7 @@ export const GOALS = [
   { id: 'pub', t: 'Have a night at The Blind Badger', win: 50 }, { id: 'hangover', t: 'Survive a hangover', win: 60 },
   { id: 'pal', t: 'Get someone to be a Good Pal (friendship 50)', win: 100 }, { id: 'promo', t: 'Get promoted', win: 100 },
   { id: 'date', t: 'Go on a date', win: 120 }, { id: 'fix', t: 'Repair something you broke', win: 80 },
-  { id: 'feud', t: 'Win an argument with The Contact Lens', win: 120 }, { id: 'steady', t: 'Go steady with somebody', win: 200 },
+  { id: 'feud', t: 'Win an argument with The Contact Lens', win: 120 }, { id: 'stay', t: 'Be charming enough that somebody stays the night', win: 250 }, { id: 'steady', t: 'Go steady with somebody', win: 200 },
   { id: 'job5', t: 'Become a Certified Cape Wearer', win: 300 }, { id: 'rich', t: 'Have £3,000 in the bank', win: 300 },
   { id: 'wed', t: 'Get married', win: 500 }, { id: 'top', t: 'Become Caped Specsaver, First Class', win: 1000 },
 ];

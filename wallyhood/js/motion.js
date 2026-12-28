@@ -89,7 +89,7 @@ export class Cloth {
     for (let s = 1; s <= steps && dt > 0; s++) {
       this.t += h; const t = this.t, f = s / steps, keep = Math.pow(0.35, h), gx = wind.x - this.vel.x, gy = -this.vel.y * 0.5, gz = wind.z - this.vel.z, gust = Math.hypot(gx, gz);
       for (let k = cols; k < this.n; k++) {
-        const x = k * 3, y = x + 1, z = x + 2, vx = (p[x] - q[x]) * keep, vy = (p[y] - q[y]) * keep, vz = (p[z] - q[z]) * keep;
+        const x = k * 3, y = x + 1, z = x + 2; let vx = (p[x] - q[x]) * keep, vy = (p[y] - q[y]) * keep, vz = (p[z] - q[z]) * keep; const far = Math.hypot(vx, vy, vz); if (far > 0.16) { const c = 0.16 / far; vx *= c; vy *= c; vz *= c; } // about 10 m/s: any faster is the sums going wrong
         // air: only what hits the cloth square on pushes it, and it never blows quite evenly
         const n1 = Math.sin(t * 5.3 + p[y] * 6 + k * 0.05) * 0.3 + Math.sin(t * 8.7 + p[x] * 9 + p[y] * 3) * 0.2, rx = gx * (1 + n1) - vx / h, ry = gy - vy / h + gust * n1 * 0.25, rz = gz * (1 + n1) - vz / h;
         const d = (rx * nor[x] + ry * nor[y] + rz * nor[z]) * 2.3;
@@ -103,6 +103,8 @@ export class Cloth {
         const e = (d - L[2]) / d / (wi + wj) * L[3]; p[i] += dx * e * wi; p[i + 1] += dy * e * wi; p[i + 2] += dz * e * wi; p[j] -= dx * e * wj; p[j + 1] -= dy * e * wj; p[j + 2] -= dz * e * wj;
       }
       for (let k = cols; k < this.n; k++) { body(p, k * 3, inv, m); if (p[k * 3 + 1] < floor) { p[k * 3 + 1] = floor; q[k * 3] += (p[k * 3] - q[k * 3]) * 0.5; q[k * 3 + 2] += (p[k * 3 + 2] - q[k * 3 + 2]) * 0.5; } }
+      // no thread stretches for ever: nothing gets further from the shoulders than its own length and a bit
+      for (let k = cols; k < this.n; k++) { const x = k * 3, c = (k % cols) * 3, dx = p[x] - p[c], dy = p[x + 1] - p[c + 1], dz = p[x + 2] - p[c + 2], d = Math.hypot(dx, dy, dz), top = this.o.long * (Math.floor(k / cols) / (rows - 1)) * 1.3 + 0.1; if (!(d <= top)) { this.caught = (this.caught || 0) + 1; const e = d > 0 && d < 1e9 ? top / d : 0; p[x] = q[x] = p[c] + (e ? dx * e : 0); p[x + 1] = q[x + 1] = p[c + 1] + (e ? dy * e : -top * 0.7); p[x + 2] = q[x + 2] = p[c + 2] + (e ? dz * e : 0); } }
       this.normals();
     }
     pinWas.set(pin);
