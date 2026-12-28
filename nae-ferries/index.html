@@ -14,19 +14,20 @@
 <canvas id="view"></canvas>
 <div id="hud" class="hide">
   <div id="top"><span id="clock"></span><span id="fares"></span><div id="lean"><div id="dial"><i id="needle"></i></div><span id="leanword"></span></div></div>
-  <div id="gauges"><label>Fire<div id="fuel"><b></b></div></label><label>Water aboard<div id="water"><b></b></div></label><label>Speed<div id="throttle"><b></b></div></label></div>
+  <div id="gauges"><label>Fire<div id="fuel"><b></b></div></label><label>Water aboard<div id="water"><b></b></div></label><label><span id="gear">Speed</span><div id="throttle"><b></b></div></label></div>
   <canvas id="chart" width="180" height="330" aria-label="Chart"></canvas>
   <div id="say" role="status"></div>
 </div>
 <div id="tags"></div>
 <div id="stick"><div id="knob"><i></i></div></div><button id="act" aria-label="Do things">Do it</button>
+<div id="shouts"></div>
 <div id="sys"><button id="mute">Sound on</button><button id="pause">Pause</button></div>
 <div id="screen"></div>
 <script>
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'sim', 'view', 'audio', 'models', 'sea'];
+  var files = ['version', 'main', 'sim', 'view', 'audio', 'models', 'sea', 'net'];
   function boot(v) {
     var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

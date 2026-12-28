@@ -25,5 +25,9 @@ export const sfx = {
   beast() { tone('sawtooth', 70, 150, 1.3, 0.4, 0, 7); hiss(900, 1, 0.4); }, skelped() { tone('square', 200, 700, 0.12, 0.25); tone('sawtooth', 300, 60, 0.8, 0.25, 0.12, 11); }, eaten() { tone('sawtooth', 160, 50, 0.5, 0.4); hiss(600, 0.3, 0.5, 0.1); tone('sine', 90, 180, 0.5, 0.35, 0.7, 20); },
   cake() { tone('triangle', 500, 200, 0.5, 0.25); }, nofuel() { tone('sawtooth', 120, 30, 1.2, 0.3); }, hop() { tone('sine', 240, 480, 0.14, 0.15); },
   finish(e) { if (e.end === 'sank') { for (let i = 0; i < 8; i++) tone('sine', 200 + i * 30, 380 + i * 40, 0.12, 0.2, i * 0.13); tone('sawtooth', 220, 60, 1.6, 0.25, 0.8); } else { if (e.end !== 'docked') sfx.rock(); [392, 440, 494, 587, 494, 587, 784].forEach((f, i) => tone('sawtooth', f, f, 0.2, 0.12, 0.3 + i * 0.15)); for (const f of [98, 147]) tone('sawtooth', f, f, 1.6, 0.07, 0.3); } },
+  moo() { tone('sawtooth', 130, 105, 1.1, 0.16, 0, 5); }, fire() { hiss(900, 1.2, 0.45, 0, 'highpass', 2600); tone('square', 640, 640, 0.09, 0.1); tone('square', 640, 640, 0.09, 0.1, 0.2); }, doused() { hiss(3200, 0.9, 0.4, 0, 'highpass', 900); },
+  salvage() { [659, 880, 1175].forEach((f, i) => tone('triangle', f, f, 0.14, 0.2, i * 0.08)); }, scrape() { hiss(1100, 0.5, 0.35, 0, 'bandpass', 500); tone('sawtooth', 210, 150, 0.4, 0.1, 0, 23); }, crumble() { hiss(320, 1.1, 0.9); for (let i = 0; i < 5; i++) hiss(500, 0.12, 0.6, 0.15 + i * 0.13); },
+  jammed() { tone('square', 150, 90, 0.2, 0.15); }, buy() { [784, 1047].forEach((f, i) => tone('triangle', f, f, 0.16, 0.2, i * 0.1)); },
+  shout(e) { const f = [300, 380, 460, 240][e.k] || 300; tone('sawtooth', f, f * 1.25, 0.12, 0.16, 0, 9); tone('sawtooth', f * 1.2, f * 0.8, 0.22, 0.16, 0.13, 9); },
   thunder() { hiss(220, 2.4, 0.75, 0.25, 'lowpass', 60); }, tick() { tone('square', 800, 800, 0.05, 0.1); },
 };
