@@ -55,6 +55,8 @@ export const GOALS = [
   { id: 'wed', t: 'Get married', win: 500 }, { id: 'top', t: 'Become Caped Specsaver, First Class', win: 1000 },
 ];
 
+// said by the neighbours at one particular moment
+export const ONCE = { home: 'Right, that\'s me away hame.', sentoff: 'Aye, charming. I\'ll see masel oot.', hurt: 'That... that actually hurt.', duvet: 'Is that the best you\'ve got, ya four-eyed duvet?', yes: 'Aye, go on then, ya big romantic!', slow: 'Slow down, cape boy.', marry: 'YES! Obviously yes! Get up, yer knee\'s cracking!', dumped: 'Fine. I\'m keeping the good toaster.', jealous: 'I can SEE you, ya rat!', stink: 'Christ, Wally, when did you last WASH?', enough: 'I\'ve had enough of this!', crisps: 'So. We meet again. Got any crisps?', party: 'Cracking night, Wally!' };
 // what a neighbour says back halfway through, by subject; their own lines are mixed in with the first list
 export const REPLY = {
   chat: ['Is that right? Go on.', 'You could write a book, so you could.', 'And here was me thinking I had problems.', 'My sister\'s the same. Different, but the same.'], joke: ['Wait, wait, I think I see where this is going.', 'You cannae say that!', 'If my mother heard that...'],

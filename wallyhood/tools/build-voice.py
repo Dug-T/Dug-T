@@ -1,9 +1,9 @@
-"""Turns a wally-voice.json saved from record.html into the clips the game ships with.
-   python3 -I tools/build-voice.py wally-voice.json [who]     (needs ffmpeg)
+"""Turns a file saved from record.html (tam-voice.json, say) into the clips the game ships with.
+   python3 -I tools/build-voice.py tam-voice.json     (needs ffmpeg; the file says who it is)
 Each line is cut to where the talking is, cleaned of rumble, brought to one loudness and written to voice/<who>/<key>.mp3."""
 import array, base64, json, math, pathlib, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
-src, who = sys.argv[1], (sys.argv[2:] or ['wally'])[0]
+src = sys.argv[1]; saved = json.load(open(src)); who = (sys.argv[2:] or [saved.get('who', 'wally')])[0]
 assert re.fullmatch('[a-z]+', who)
 root = pathlib.Path(__file__).resolve().parent.parent / 'voice'; out = root / who; out.mkdir(parents=True, exist_ok=True)
 AIM = -17  # LUFS
@@ -31,10 +31,10 @@ def one(l):
     f = f'{cut},volume={gain:.2f}dB,alimiter=limit=0.89:level=false,afade=t=in:d=0.015,afade=t=out:st={max(0, n - 0.05):.3f}:d=0.05'
     r = ff(['-af', f, '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '64k', '-map_metadata', '-1', '-y', str(out / f'{key}.mp3')], data)
     return key, l['text'], n, lufs, r.returncode
-lines = json.load(open(src))['lines']; done = []
+lines = saved['lines']; done = []
 with ThreadPoolExecutor(4) as ex:
     for key, text, n, lufs, bad in ex.map(one, lines):
         if bad: print('LEFT OUT', text, '-', bad); continue
         done.append(key)
         if n < 0.6 or lufs < -45: print(f'check: {n:.2f}s {lufs} LUFS  {key}  {text}')
-f = root / 'lines.json'; j = json.loads(f.read_text()) if f.exists() else {}; j[who] = sorted(set(j.get(who, [])) | set(done)); f.write_text(json.dumps(j, indent=0) + '\n'); print(len(done), 'clips')
+f = root / 'lines.json'; j = json.loads(f.read_text()) if f.exists() else {}; j[who] = sorted(set(j.get(who, [])) | set(done)); f.write_text(json.dumps(j, indent=0) + '\n'); print(len(done), 'clips for', who)

@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **2.1**: The six neighbours can be recorded too: pick who on the recording page (⚙️ menu). Each has only the lines they really say, most heard first, and a file of their own.
 - **2.0**: New name: Wally: Nae Plan (it was Wallyhood). Saved games, recordings and the web address are unchanged.
 - **1.9**: No more freezing. The clock moves every minute, opening the shop is instant, neighbours are built ahead of time, and the game says when it is paused and why. Slow devices keep proper time, nights pass much faster, and one mistake in the code can no longer leave time stopped.
 - **1.8**: All 125 of Wally's lines are now in his recorded voice, start of the game included, with fresh takes of the old ones.
