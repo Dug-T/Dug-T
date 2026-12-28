@@ -189,7 +189,7 @@ function result() {
   const next = LEVELS[L.i + 1], line = o.won ? (o.stars === 3 ? 'Nobody could have done it better.' : o.stars === 2 ? 'Most of them made it. Save a few more for the third pair of specs.' : 'Enough of them made it. Just.') : !o.real ? (o.timeout ? 'Time ran out with Wally Man still wandering about.' : 'Wally Man never made it home, and he is the only one with a mortgage.') : `You needed ${L.need}. ${o.timeout ? 'The clock beat you.' : 'Have another go.'}`;
   c.append(el('p', 'sub', L.name), el('h2', '', o.won ? pickOne(['Specs-tacular!', 'Clear as day!', 'Vision accomplished!']) : pickOne(['Short-sighted!', 'Didnae see that coming', 'What a spectacle']))); if (o.won) c.append(el('div', 'specs', [1, 2, 3].map((n) => specs(o.stars >= n, o.stars >= n ? 'got' : '', `animation-delay:${n * 260}ms`)).join(''))); c.append(el('div', 'facts', `<div><b>${o.home}</b>got home</div><div><b>${L.need}</b>needed</div><div><b>${L.best}</b>for three pairs</div>`), el('p', '', o.won && !next ? 'That is the last one. The Wallanche is over, and the shop has sold out.' : line));
   c.append(o.won ? row(button('go', next ? 'Next level' : 'Levels', () => (next ? play(next) : levels())), button('alt', 'Play again', () => play(L)), ...(next ? [button('alt', 'Levels', levels)] : [])) : row(button('go', 'Try again', () => play(L)), button('alt', 'Levels', levels))); show(c, true, levels);
-  audio.play(o.won ? 'win' : 'lose'); if (o.won) for (let i = 1; i <= o.stars; i++) setTimeout(() => audio.play('star', { n: i }), 200 + i * 260); const mine = G; setTimeout(() => mine === G && talk(o.won ? pickOne(['twenty', 'sorted', 'lenses']) : pickOne(['naebody', 'fiddle', 'noise']), 1), 900);
+  audio.play(o.won ? 'win' : 'lose'); if (o.won) for (let i = 1; i <= o.stars; i++) setTimeout(() => audio.play('star', { n: i }), 200 + i * 260); const mine = G; setTimeout(() => mine === G && talk(o.won ? pickOne(['twenty', 'sorted', 'lenses']) : pickOne(['naebody', 'fiddle', 'noise']), 1), 1500);
 }
 
 // ---------- the clock ----------
@@ -204,4 +204,4 @@ function tick(dt, now) {
   draw(now, dt); if (!G.demo && (slow += dt) > 0.12) { slow = 0; hudNow(); minimap(); }
 }
 addEventListener('resize', resize); resize(); document.title = NAME; title(); requestAnimationFrame(frame);
-window.WL = { get G() { return G; }, cam, ptr, bits, play, start, title, levels, choose, order, shout, toWorld, LEVELS, save, tick, fit, events, sprites };
+window.WL = { get G() { return G; }, audio, cam, ptr, bits, play, start, title, levels, choose, order, shout, toWorld, LEVELS, save, tick, fit, events, sprites };
