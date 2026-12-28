@@ -1,5 +1,6 @@
 // Everything Wally and the neighbours say, gathered from the words of the game itself, so the recording page never falls out of date.
 import { SAY, DOING, RAIN, START_SAY, FOLK, OWN, REPLY, ONCE } from './data.js';
+import { covered } from './borrow.js';
 const WHEN = { chat: 'Chatting', joke: 'Telling a joke', gossip: 'Gossiping', moan: 'Having a moan', brag: 'Showing off', deep: 'Deep chat', flirt: 'Flirting', slag: 'Slagging somebody off', sorry: 'Saying sorry', hug: 'A hug', kiss: 'A kiss', hungry: 'Starving', tired: 'Knackered', burst: 'Needs the toilet', minging: 'Needs a wash', bored: 'Bored', lonely: 'Lonely', drunk: 'Drunk', hungover: 'Hungover', fire: 'The kitchen is on fire', broke: 'Something has broken' };
 const ACTS = { pee: 'Sitting on the toilet', cook: 'Cooking', watch: 'Watching telly', horror: 'Watching a horror film', sleep: 'Going to bed', shower: 'In the shower', game: 'Playing video games', dance: 'Dancing', beer: 'Opening a can', lift: 'Lifting weights', romance: 'Reading a romance', soak: 'In the hot tub', plant: 'Planting veg', pick: 'Picking veg', slots: 'Gambling online', douse: 'Putting the fire out', fix: 'Repairing something' };
 export async function wallyLines() {
@@ -18,4 +19,6 @@ export function folkLines(who) {
   if (F.love) { add(ONCE.yes, 'Saying yes to going steady'); add(ONCE.slow, 'Saying no to going steady'); add(ONCE.marry, 'Being proposed to'); add(ONCE.jealous, 'Catching Wally flirting with somebody else'); add(ONCE.dumped, 'Being dumped'); }
   for (const k of F.likes) all(SAY[k], 'Chatting about their favourite things'); return out;
 }
-export const linesFor = async (who) => (who === 'wally' ? wallyLines() : folkLines(who));
+// lines the neighbours have in common that none of Wally's can stand in for: said once, used by them all at their own pitch
+export async function sharedLines() { const his = new Set((await wallyLines()).map((l) => l.text)), out = new Map(); for (const who in FOLK) for (const l of folkLines(who)) if (!his.has(l.text) && !covered(l.text) && !out.has(l.text)) out.set(l.text, l); return [...out.values()]; }
+export const linesFor = async (who) => (who === 'wally' ? wallyLines() : who === 'shared' ? sharedLines() : folkLines(who));
