@@ -21,7 +21,7 @@ export const SOCIAL = [
 ];
 
 export class Agent {
-  constructor(sim, id, look, size = 1) { this.sim = sim; this.id = id; this.body = new Wally(2, look); this.root = this.body.root; this.root.rotation.order = 'YXZ'; this.root.scale.setScalar(size); this.x = 0; this.z = 0; this.yaw = 0; this.queue = []; this.cur = null; this.blend = 0; this.idle = 0; this.face = null; }
+  constructor(sim, id, look, size = 1) { this.sim = sim; this.id = id; const kept = sim.bodies && sim.bodies[id]; this.body = kept || new Wally(2, look); if (kept) { kept.prop(null); kept.mouthOpen = 0; } if (sim.bodies && look) sim.bodies[id] = this.body; this.root = this.body.root; this.root.rotation.order = 'YXZ'; this.root.scale.setScalar(size); this.x = 0; this.z = 0; this.yaw = 0; this.queue = []; this.cur = null; this.blend = 0; this.idle = 0; this.face = null; }
   get name() { return this.id === 'wally' ? 'Wally Man' : this.id === 'burglar' ? 'A burglar' : FOLK[this.id].name; }
   put(x, z, yaw = 0) { this.x = x; this.z = z; this.yaw = yaw; this.root.position.set(x, 0, z); this.root.rotation.set(0, yaw, 0); this.body.cloth.fresh = true; }
   add(a, first) { if (first) { this.queue.unshift(a); } else this.queue.push(a); return a; }
@@ -63,7 +63,7 @@ export class Agent {
 
 export class Sim {
   constructor(scene, house, U) {
-    this.scene = scene; this.house = house; this.U = U; this.real = 0; this.speed = 1; this.items = []; this.people = []; this.fires = []; this.puddles = []; this.fresh();
+    this.bodies = {}; /* neighbours are built once and kept for next time */ this.scene = scene; this.house = house; this.U = U; this.real = 0; this.speed = 1; this.items = []; this.people = []; this.fires = []; this.puddles = []; this.fresh();
     this.wally = new Agent(this, 'wally'); this.wally.body.wind.set(0.05, 0, 0.05); this.wally.put(-1.5, 2.6, 0.4); scene.add(this.wally.root);
   }
   fresh() { this.lifeFresh(); this.t = 8 * 60; this.money = 600; this.needs = { hunger: 62, energy: 88, bladder: 55, hygiene: 66, fun: 50, social: 42 }; this.skills = Object.fromEntries(Object.keys(SKILLS).map((k) => [k, 0])); this.rel = Object.fromEntries(Object.keys(FOLK).map((k) => [k, { f: k === 'grimm' ? -30 : 0, l: 0, s: null }])); this.job = 0; this.shifts = 0; this.worked = -1; this.goals = {}; this.drunk = 0; this.hung = 0; this.bill = 0; this.billDay = 0; this.free = true; this.starve = 0; this.visitAt = DAY * 1 + 15 * 60; }
@@ -84,7 +84,7 @@ export class Sim {
   like(w, f = 0, l = 0, why = '') { const r = this.rel[w], was = r.f, wl = r.l; if (!r.h) r.h = [[Math.round(was), 'To begin with']]; r.f = clamp(r.f + f, -100, 100); r.l = clamp(r.l + l, 0, 100); if (Math.round(r.f) !== Math.round(was)) { r.h.push([Math.round(r.f), why || this.why || 'Good company']); if (r.h.length > 24) r.h.shift(); } this.U.liked(w, Math.round(r.f - was), Math.round(r.l - wl)); if (r.f >= 50) this.goal('pal'); }
   // ---------- each frame ----------
   step(dt) {
-    this.real += dt; if (this.robAt && this.t > this.robAt) { if (this.asleep) this.robbed(); else this.robAt = 0; } const asleep = this.wally.cur && this.wally.cur.phase === 'do' && this.wally.cur.act && this.wally.cur.act.quiet, m = dt * this.speed * (asleep && this.speed ? 5 : 1); this.asleep = asleep; if (m) this.live(m); this.lifeStep(m, dt); this.wally.step(m, dt); for (const p of [...this.people]) { this.guest(p, m); p.step(m, dt); }
+    this.real += dt; if (this.robAt && this.t > this.robAt) { if (this.asleep) this.robbed(); else this.robAt = 0; } const asleep = this.wally.cur && this.wally.cur.phase === 'do' && this.wally.cur.act && this.wally.cur.act.quiet, m = dt * this.speed * (asleep && this.speed ? (this.thief ? 1 : this.speed > 3 ? 6 : 15) : 1); this.asleep = asleep; if (m) this.live(m); this.lifeStep(m, dt); this.wally.step(m, dt); for (const p of [...this.people]) { this.guest(p, m); p.step(m, dt); }
   }
   live(m) {
     const was = this.t, W = this.wally, N = this.needs; this.t += m;
@@ -158,7 +158,9 @@ export class Sim {
   here(id) { return this.people.find((p) => p.id === id); }
   invite(id, own, party) { if (this.here(id)) return; if (!own && this.rel[id].f < -45) { this.U.notice(`${FOLK[id].name} told you to away and boil your head.`, 'bad'); return; } if (this.people.length >= (this.party ? 6 : 3)) { this.U.notice('The house is full enough.', 'bad'); return; } if (!own) { this.goal('phone'); this.event('invite'); } const F = FOLK[id], p = new Agent(this, id, F.look, F.size); p.put(GATE.x + 7 * (Math.random() < 0.5 ? -1 : 1), 11.6, 0); p.stay = rnd(200, 300); p.own = own; this.people.push(p); this.scene.add(p.root); p.add({ go: [-1 + rnd(-0.8, 0.8), 3.2], done: () => { p.in = true; this.U.sound('door'); this.U.notice(own ? `${F.name} has turned up uninvited.` : `${F.name} is here.`, 'info'); p.say(own && id === 'grimm' ? 'So. We meet again. Got any crisps?' : pick(SAY.greet), 2); } }); return p; }
   leave(p, why) { if (p.leaving) return; p.leaving = true; p.clear(); if (why) p.say(why, 2); p.add({ go: [GATE.x + 6, 11.6], leave: true, done: () => this.gone(p), fail: () => this.gone(p) }); }
-  gone(p) { const i = this.people.indexOf(p); if (i >= 0) this.people.splice(i, 1); this.scene.remove(p.root); for (const it of this.items) if (it.user === p) it.user = null; this.wally.queue = this.wally.queue.filter((a) => a.other !== p); p.root.traverse((o) => o.geometry && o.geometry.dispose()); }
+  gone(p) { const i = this.people.indexOf(p); if (i >= 0) this.people.splice(i, 1); this.scene.remove(p.root); for (const it of this.items) if (it.user === p) it.user = null; this.wally.queue = this.wally.queue.filter((a) => a.other !== p); }
+  // builds one neighbour ahead of time; false when there are none left to build
+  ready() { const id = Object.keys(FOLK).find((k) => !this.bodies[k]); if (!id) return false; const b = this.bodies[id] = new Wally(2, FOLK[id].look); b.root.rotation.order = 'YXZ'; return true; }
   guest(p, m) {
     if (!m || p.leaving || !p.in) return; p.stay -= m; const h = this.hour(); if (this.asleep && p.stay > 5) { p.stay = 5; } if (p.stay < 0 || (h > 1.5 && h < 7)) return this.leave(p, 'Right, that\'s me away hame.'); if (p.cur || p.queue.length || p.held) return; p.roam = (p.roam || 3) - m; if (p.roam > 0) return; p.roam = rnd(6, 22);
     const q = Math.random(), W = this.wally; if (q < 0.35 && !W.hidden && !W.cur && !W.queue.length) p.add({ go: [W.x + rnd(-1, 1), W.z + 1], done: () => { p.face = W; if (!W.cur && Math.hypot(p.x - W.x, p.z - W.z) < 2.4) { W.want = Math.atan2(p.x - W.x, p.z - W.z); p.say(pick(Math.random() < 0.6 ? OWN[p.id] : SAY[pick(FOLK[p.id].likes)])); this.like(p.id, 1, 0, 'Good company'); this.need('social', 5); setTimeout(() => { p.face = null; }, 3000); } } });

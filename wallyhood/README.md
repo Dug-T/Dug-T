@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **1.9**: No more freezing. The clock moves every minute, opening the shop is instant, neighbours are built ahead of time, and the game says when it is paused and why. Slow devices keep proper time, nights pass much faster, and one mistake in the code can no longer leave time stopped.
 - **1.8**: All 125 of Wally's lines are now in his recorded voice, start of the game included, with fresh takes of the old ones.
 - **1.7**: Wally opens the game himself, in his recorded voice, instead of the device's narrator reading the first cards. Three new lines to record: until they are, the start is silent.
 - **1.6**: Much faster. High takes less than half the time to draw, Ultra about half. Shadows were being drawn at far too high a detail; lights that are off or out of reach are skipped; reflections take turns instead of redrawing the scene twice a frame; furniture has fewer hidden polygons. There is a new Medium setting, and the game steps down a setting by itself if it stays slow.
