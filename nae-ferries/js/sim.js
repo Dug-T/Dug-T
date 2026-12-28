@@ -111,7 +111,7 @@ export class Sim {
     }
     this.say('depart');
   }
-  letGo(p) { if (p.grab) { p.grab.c.held--; p.grab = null; } }
+  letGo(p) { p.jam = 0; if (p.grab) { p.grab.c.held--; p.grab = null; } }
 
   crew(p, dt) {
     const i = p.in, tap = i.act && !p.was; p.was = i.act;
@@ -149,6 +149,8 @@ export class Sim {
     // Someone boxed in by cars climbs over them.
     p.hop = Math.max(0, p.hop - dt);
     if (l > 0.5 && !p.grab && !p.busy && Math.hypot(p.x - (p.lx ?? p.x), p.z - (p.lz ?? p.z)) < 0.9 * dt) p.stuck += dt; else p.stuck = Math.max(0, p.stuck - dt * 3);
+    // Pulling at something wedged solid: give up on it rather than leave them rooted to the spot.
+    if (p.grab) { p.jam = l > 0.5 && Math.hypot(p.x - (p.lx ?? p.x), p.z - (p.lz ?? p.z)) < 0.35 * dt ? (p.jam || 0) + dt : Math.max(0, (p.jam || 0) - dt * 3); if (p.jam > 1.6) { this.letGo(p); this.say('jammed'); } }
     p.lx = p.x; p.lz = p.z;
     if (p.stuck > 0.6) { p.stuck = 0; p.hop = 1.1; this.say('hop'); }
   }
