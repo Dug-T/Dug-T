@@ -34,7 +34,7 @@ export function castleParts(c) {
   if (c.guns > 4) T.push({ kind: 'tower', x: -s * 1.02, z: 0, r: r * 0.85, h: tall * 0.85, hp: 75, gun: true }, { kind: 'tower', x: s * 1.02, z: 0, r: r * 0.85, h: tall * 0.85, hp: 75, gun: c.guns > 5 });
   T.push({ kind: 'keep', x: 0, z: -s * 0.22, r: s * 0.36, h: tall * 1.75, hp: 110 + c.guns * 18, gun: c.guns > 6 || c.guns < 4 });
   const W = (ax, az, bx, bz, gate) => T.push({ kind: 'wall', ax, az, bx, bz, x: (ax + bx) / 2, z: (az + bz) / 2, h: tall * 0.55, hp: 70, gate });
-  W(-s, s, 0, s); W(0, s, s, s, false); W(-s, -s, s, -s); W(-s, -s, -s, s); W(s, -s, s, s);
+  W(-s, s, 0, s, true); W(0, s, s, s, false); W(-s, -s, s, -s); W(-s, -s, -s, s); W(s, -s, s, s);
   T.forEach((p, i) => { p.max = p.hp; p.i = i; p.t = 3 + i; const cs = Math.cos(c.face), sn = Math.sin(c.face); p.wx = c.x + p.x * cs + p.z * sn; p.wz = c.z - p.x * sn + p.z * cs; p.y = c.y; });
   return T;
 }

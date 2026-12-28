@@ -1253,6 +1253,104 @@
 "id": "clearing-mate-0",
 "text": "It's blowing over, Captain. We're still floating. I checked."
 }
+],
+"open": [
+{
+"who": "mate",
+"id": "open-mate-0",
+"text": "The towers are down, Captain! Land the crew and we'll take the keep on foot!"
+},
+{
+"who": "gunner",
+"id": "open-gunner-0",
+"text": "That's their guns silenced! Who fancies a walk?"
+}
+],
+"row": [
+{
+"who": "cap",
+"id": "row-cap-0",
+"text": "Boats away! We'll take this castle by hand!"
+},
+{
+"who": "bosun",
+"id": "row-bosun-0",
+"text": "Row, lads! And try not to get yer boots wet!"
+}
+],
+"landed": [
+{
+"who": "cap",
+"id": "landed-cap-0",
+"text": "Through the breach! With me!"
+},
+{
+"who": "cap",
+"id": "landed-cap-1",
+"text": "Up and at them! The castle is ours!"
+}
+],
+"reinforce": [
+{
+"who": "foe1",
+"id": "reinforce-foe1-0",
+"text": "More of them! Sound the alarm! Everybody out!"
+},
+{
+"who": "foe3",
+"id": "reinforce-foe3-0",
+"text": "Defend the keep! Push them back to the sea!"
+}
+],
+"musket": [
+{
+"who": "mate",
+"id": "musket-mate-0",
+"text": "Musket men! Keep moving, Captain!"
+},
+{
+"who": "lookout",
+"id": "musket-lookout-0",
+"text": "They're aiming at ye! Jump!"
+}
+],
+"keg": [
+{
+"who": "gunner",
+"id": "keg-gunner-0",
+"text": "Mind the powder kegs! Or don't! Ha ha!"
+}
+],
+"heal": [
+{
+"who": "mate",
+"id": "heal-mate-0",
+"text": "Get that down ye, Captain. Good as new!"
+}
+],
+"clord": [
+{
+"who": "lord",
+"id": "clord-lord-0",
+"text": "You dare to walk mud into my castle?"
+},
+{
+"who": "lord",
+"id": "clord-lord-1",
+"text": "I'll have you stuffed and hung over the fireplace!"
+}
+],
+"castlewon": [
+{
+"who": "cap",
+"id": "castlewon-cap-0",
+"text": "The castle is ours! Haul down that ugly flag!"
+},
+{
+"who": "cap",
+"id": "castlewon-cap-1",
+"text": "Lock up their lord, and find me the wine cellar!"
+}
 ]
 }
 }

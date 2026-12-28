@@ -11,6 +11,8 @@ export class Fight {
     this.lord = this.add('lord', 0, (this.c.qH ? this.c.qt - 0.32 : -0.55) * hl, 0); this.lord.wait = true; if (boss) { this.lord.hp = this.lord.max = 520; this.lord.boss = true; this.lord.dmg = 24; }
   }
   add(kind, x, z, a, look = 0) { const k = KIND[kind], e = { kind, ours: kind === 'you' || kind === 'mate', x, z, a, vx: 0, vz: 0, hp: k.hp, max: k.hp, dmg: k.dmg * (kind === 'you' ? this.steel : kind === 'mate' ? this.steel : 1), speed: k.speed, st: 'idle', t: 0, cd: 0.6 + this.rnd() * 1.6, look, go: 0, y: 0, id: this.all.length, combo: 0, since: 9 }; this.fit(e); this.all.push(e); return e; }
+  way(e, t, dx, dz) { return [dx, dz]; } // js/siege.js goes round the keep
+  free() { return true; }
   edge(z) { return Math.max(0.6, halfBeam(this.c, (z / this.c.L) * 2) - (z > (this.c.qt * this.c.L) / 2 ? 1.75 : 0.7)); }
   say(t, d) { this.events.push({ t, ...d }); }
   fit(e) { // keep on the deck and out of the masts, guns and bulkheads
@@ -37,7 +39,7 @@ export class Fight {
   // Mates and foes: pick somebody, walk round the stairs if need be, and take turns to swing
   mind(e, dt) {
     e.cd -= dt; if (e.st !== 'idle') return; if (e.wait) { e.a = Math.sin(this.t * 0.5) * 0.4; return; } let t = null, s = 1e9; for (const f of this.alive(!e.ours)) { if (f.wait && this.alive(!e.ours).length > 1) continue; const d = Math.hypot(f.x - e.x, f.z - e.z) + (f.kind === 'you' ? (e.kind === 'lord' ? -6 : -0.5) : 0) + (Math.abs(f.y - e.y) > 1 ? 6 : 0) + ((f.id + e.id) % 3) * 0.8; if (d < s) { s = d; t = f; } } if (!t) { e.vx = e.vz = 0; return; }
-    let dx = t.x - e.x, dz = t.z - e.z; const d = Math.hypot(dx, dz), q = (this.c.qt * this.c.L) / 2; if (this.c.qH && (e.z < q) !== (t.z < q)) { const up = e.z >= q, sx = Math.sign(e.x || 1) * stairX(this.c), lined = Math.abs(e.x - sx) < 0.5; if (up) { dx = sx - e.x; dz = lined ? -5 : q + STAIR + 0.5 - e.z; } else { dx = sx - e.x; dz = lined ? 5 : q - 0.8 - e.z; } } else if (e.onStair) dx = Math.sign(e.x) * stairX(this.c) - e.x;
+    let dx = t.x - e.x, dz = t.z - e.z; const d = Math.hypot(dx, dz), q = (this.c.qt * this.c.L) / 2; if (this.c.qH && (e.z < q) !== (t.z < q)) { const up = e.z >= q, sx = Math.sign(e.x || 1) * stairX(this.c), lined = Math.abs(e.x - sx) < 0.5; if (up) { dx = sx - e.x; dz = lined ? -5 : q + STAIR + 0.5 - e.z; } else { dx = sx - e.x; dz = lined ? 5 : q - 0.8 - e.z; } } else if (e.onStair) dx = Math.sign(e.x) * stairX(this.c) - e.x; [dx, dz] = this.way(e, t, dx, dz);
     const a = Math.atan2(dx, dz), near = d < 1.75 && Math.abs(t.y - e.y) < 0.9, l = Math.hypot(dx, dz) || 1; e.a = wrap(e.a + wrap((near ? Math.atan2(t.x - e.x, t.z - e.z) : a) - e.a) * Math.min(1, dt * 8)); const onYou = this.all.filter((f) => f.st === 'swing' && !f.ours && f.foe === this.you).length;
     if (near) { e.vx *= 0.8; e.vz *= 0.8; if (e.cd < 0 && (t !== this.you || onYou < 2)) { e.st = 'swing'; e.t = 0; e.hitDone = false; e.foe = t; e.combo = Math.floor(this.rnd() * 3); e.cd = (e.ours ? 1.1 : e.kind === 'lord' ? 1 : 1.7) + this.rnd() * 1.1; if (e.kind === 'lord') this.say('swing', { e }); } } else { const v = e.speed; let sx = 0; for (const [mx, mz, r] of this.things) { const ox = mx - e.x, oz = mz - e.z, od = Math.hypot(ox, oz); if (od < r + 1.1 && ox * dx + oz * dz > 0) sx = Math.sign(e.x - mx || 1) * 1.2; } e.vx += ((dx / l) * v + sx * v * 0.7 - e.vx) * Math.min(1, dt * 7); e.vz += ((dz / l) * v - e.vz) * Math.min(1, dt * 7); }
   }

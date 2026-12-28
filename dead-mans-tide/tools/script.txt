@@ -209,3 +209,19 @@ struck|bosun|Lightning! It hit the mast!
 overboard|mate|Man overboard! Fish them out!
 saved|lookout|Got him! He's wet, but he's smiling!
 clearing|mate|It's blowing over, Captain. We're still floating. I checked.
+open|mate|The towers are down, Captain! Land the crew and we'll take the keep on foot!
+open|gunner|That's their guns silenced! Who fancies a walk?
+row|cap|Boats away! We'll take this castle by hand!
+row|bosun|Row, lads! And try not to get yer boots wet!
+landed|cap|Through the breach! With me!
+landed|cap|Up and at them! The castle is ours!
+reinforce|foe1|More of them! Sound the alarm! Everybody out!
+reinforce|foe3|Defend the keep! Push them back to the sea!
+musket|mate|Musket men! Keep moving, Captain!
+musket|lookout|They're aiming at ye! Jump!
+keg|gunner|Mind the powder kegs! Or don't! Ha ha!
+heal|mate|Get that down ye, Captain. Good as new!
+clord|lord|You dare to walk mud into my castle?
+clord|lord|I'll have you stuffed and hung over the fireplace!
+castlewon|cap|The castle is ours! Haul down that ugly flag!
+castlewon|cap|Lock up their lord, and find me the wine cellar!
