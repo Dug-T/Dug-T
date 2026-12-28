@@ -108,12 +108,13 @@ function plate() { const c = canvas(96, 96), g = c.getContext('2d'); g.scale(3, 
 function trace(g, o, z = 1) { g.beginPath(); if (o.c) g.arc(o.c[0] * z, o.c[1] * z, o.c[2] * z, 0, TAU); else { for (let i = 0; i < o.p.length; i += 2) g[i ? 'lineTo' : 'moveTo'](o.p[i] * z, o.p[i + 1] * z); g.closePath(); } }
 
 const tiles = {}; // each made once
+const isEarth = (m) => m === 'e' || m === 'l' || m === 'r';
 export class Ground {
   constructor(sim, theme, z = 3) {
     const T = THEME[theme], W = sim.W; this.T = T; this.z = z; const e = this.earth = canvas(W * z, H * z), s = this.steel = canvas(W * z, H * z), g = this.g = e.getContext('2d'), k = s.getContext('2d'); let anySteel = false;
-    for (const sh of sim.L.land) { const o = outline(sh); for (const [q, m] of [[g, 'e'], [k, 's']]) { q.globalCompositeOperation = o.m === m || (m === 'e' && o.m === 's') ? 'source-over' : 'destination-out'; /* earth goes on behind steel, so no grass grows under it */ q.fillStyle = '#000'; trace(q, o, z); q.fill(); } anySteel ||= o.m === 's'; }
+    for (const sh of sim.L.land) { const o = outline(sh); for (const [q, m] of [[g, 'e'], [k, 's']]) { q.globalCompositeOperation = o.m === m || (m === 'e' && (isEarth(o.m) || o.m === 's')) ? 'source-over' : 'destination-out'; /* earth goes on behind steel, so no grass grows under it */ q.fillStyle = '#000'; trace(q, o, z); q.fill(); } anySteel ||= o.m === 's'; }
     this.finish(g, e, g.createPattern(tiles[theme] ||= tile(theme), 'repeat'), z, T, true); if (anySteel) this.finish(k, s, k.createPattern(tiles.steel ||= plate(), 'repeat'), z, T, false); else this.steel = null;
-    this.trim(sim, theme); g.setTransform(1, 0, 0, 1, 0, 0);
+    this.arrows(sim.L.land.map(outline)); this.trim(sim, theme); g.setTransform(1, 0, 0, 1, 0, 0);
   }
   finish(g, c, pat, z, T, earth) {
     const inv = canvas(c.width, c.height), q = inv.getContext('2d'), tint = (col) => { q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, inv.width, inv.height); q.fillStyle = col; q.fillRect(0, 0, inv.width, inv.height); q.globalCompositeOperation = 'destination-out'; q.drawImage(this.hold, 0, 0); };
@@ -125,11 +126,17 @@ export class Ground {
     else { tint('#fff'); g.globalAlpha = 0.6; g.drawImage(inv, 0, 1.2 * z); tint('#1b2440'); g.globalAlpha = 0.6; g.drawImage(inv, 0, -1.4 * z); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; this.hold = null;
   }
+  // one-way walls: painted into the ground, so digging takes the paint away as well
+  arrows(list) {
+    const g = this.g; g.setTransform(this.z, 0, 0, this.z, 0, 0); g.lineCap = g.lineJoin = 'round';
+    for (const o of list) { if ((o.m !== 'l' && o.m !== 'r') || !o.p) continue; const xs = o.p.filter((_, i) => i % 2 === 0), ys = o.p.filter((_, i) => i % 2), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), d = o.m === 'r' ? 1 : -1; g.save(); trace(g, o); g.clip(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,201,60,.2)'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+      const n = Math.max(1, Math.floor((x1 - x0) / 17)), w = (x1 - x0) / n; for (let y = y0 + 13; y < y1 - 5; y += 16) for (let i = 0; i < n; i++) { const x = x0 + w * (i + 0.5); for (const [c, t] of [['#14182c', 5], ['#ffc93c', 2.6]]) line(g, c, t, x - d * 3.4, y - 5, x + d * 3.4, y, x - d * 3.4, y + 5); } g.restore(); }
+  }
   // grass, slates, moss and lights along the tops, and a few bits growing on them
   trim(sim, theme) {
-    const g = this.g, z = this.z, R = rng(sim.L.i * 31 + 5), T = this.T, E = sim.L.exit, S = sim.L.start; g.setTransform(z, 0, 0, z, 0, 0); g.lineCap = 'round';
+    const g = this.g, z = this.z, R = rng(sim.L.id * 31 + 5), T = this.T, E = sim.L.exit, S = sim.L.start; g.setTransform(z, 0, 0, z, 0, 0); g.lineCap = 'round';
     for (let x = 1; x < sim.W - 1; x++) for (let y = 3; y < H; y++) {
-      if (sim.mat(x, y) !== 1 || sim.map[(y - 1) * sim.W + x] || sim.map[(y - 2) * sim.W + x]) continue; const flat = sim.mat(x - 1, y + 3) && sim.mat(x + 1, y + 3) && !sim.mat(x - 1, y - 4) && !sim.mat(x + 1, y - 4), near = Math.abs(x - E[0]) < 34;
+      const mm = sim.mat(x, y); if ((mm !== 1 && mm !== 4 && mm !== 5) || sim.map[(y - 1) * sim.W + x] || sim.map[(y - 2) * sim.W + x]) continue; const flat = sim.mat(x - 1, y + 3) && sim.mat(x + 1, y + 3) && !sim.mat(x - 1, y - 4) && !sim.mat(x + 1, y - 4), near = Math.abs(x - E[0]) < 34 || mm > 1;
       if (theme === 'glen' || theme === 'cludgie') {
         const n = theme === 'glen' ? 2 : 1; for (let i = 0; i < n; i++) { const h = (theme === 'glen' ? 2 : 1) + R() * 3, l = (R() - 0.5) * 3; line(g, R() < 0.5 ? T.top : T.top2, 0.7, x + R(), y + 1.5, x + l, y - h); } if (R() < 0.5) line(g, T.top, 1.1, x, y + 4, x + (R() - 0.5) * 1.5, y + 5.5 + R() * 4);
         if (theme === 'glen' && flat && !near) { const v = R(); if (v < 0.035) { for (let i = 0; i < 7; i++) { const a = (R() - 0.5) * 9, h = 4 + R() * 8; line(g, '#4c7a2a', 0.7, x, y + 1, x + a, y - h); oval(g, R() < 0.5 ? '#c05adb' : '#e58bff', x + a, y - h, 1.1); } } else if (v < 0.043) { for (let i = 0; i < 3; i++) { const a = (i - 1) * 4 + R() * 2, h = 8 + R() * 6; line(g, '#3f7d25', 1, x, y + 1, x + a, y - h); oval(g, '#4f9a2e', x + a, y - h, 1.9, 2.3); for (let j = -2; j <= 2; j++) line(g, '#e071e8', 0.8, x + a, y - h - 1, x + a + j, y - h - 4); } } } // heather and thistles
@@ -195,4 +202,4 @@ export function laser(g, x, y, wait, t) {
   g.globalCompositeOperation = 'lighter'; if (hot) { line(g, 'rgba(255,60,110,.6)', 7, 0, 2, 0, 34); line(g, '#fff', 2.4, 0, 2, 0, 34); } else if (!wait) line(g, `rgba(255,40,90,${0.4 + 0.2 * Math.sin(t * 13)})`, 1, 0, 2, 0, 34); g.restore(); g.fillStyle = '#ffc93c'; g.fillRect(x - 8, y, 16, 2); g.fillStyle = C.ink; for (let i = 0; i < 4; i++) g.fillRect(x - 7 + i * 4, y, 2, 2);
 }
 // a wee picture of a level for the menu
-export function thumb(L, w, h) { const c = canvas(w, h), g = c.getContext('2d'), T = THEME[L.theme], k = g.createLinearGradient(0, 0, 0, h); T.sky.forEach((s, i) => k.addColorStop(i / 2, s)); g.fillStyle = k; g.fillRect(0, 0, w, h); const z = Math.min(w / L.w, h / H), q = canvas(w, h), e = q.getContext('2d'); e.setTransform(z, 0, 0, z, (w - L.w * z) / 2, h - H * z); for (const s of L.land) { const o = outline(s); e.globalCompositeOperation = o.m === '-' ? 'destination-out' : 'source-over'; e.fillStyle = o.m === 's' ? '#a5b0c6' : T.earth; trace(e, o); e.fill(); if (o.m === 'e') { e.save(); e.clip(); e.strokeStyle = T.top; e.lineWidth = 8; e.beginPath(); const p = s[0] === 'poly' ? [] : o.p || []; for (let i = 0; i + 3 < p.length; i += 2) if (p[i + 2] > p[i] + 0.1) { e.moveTo(p[i], p[i + 1]); e.lineTo(p[i + 2], p[i + 3]); } e.stroke(); e.restore(); } } if (L.water) { g.fillStyle = T.water[0]; g.fillRect(0, h - (H - L.water) * z - 1, w, h); } g.drawImage(q, 0, 0); return c; }
+export function thumb(L, w, h) { const c = canvas(w, h), g = c.getContext('2d'), T = THEME[L.theme], k = g.createLinearGradient(0, 0, 0, h); T.sky.forEach((s, i) => k.addColorStop(i / 2, s)); g.fillStyle = k; g.fillRect(0, 0, w, h); const z = Math.min(w / L.w, h / H), q = canvas(w, h), e = q.getContext('2d'); e.setTransform(z, 0, 0, z, (w - L.w * z) / 2, h - H * z); for (const s of L.land) { const o = outline(s); e.globalCompositeOperation = o.m === '-' ? 'destination-out' : 'source-over'; e.fillStyle = o.m === 's' ? '#a5b0c6' : o.m === 'l' || o.m === 'r' ? '#d9a23a' : T.earth; trace(e, o); e.fill(); if (isEarth(o.m)) { e.save(); e.clip(); e.strokeStyle = T.top; e.lineWidth = 8; e.beginPath(); const p = s[0] === 'poly' ? [] : o.p || []; for (let i = 0; i + 3 < p.length; i += 2) if (p[i + 2] > p[i] + 0.1) { e.moveTo(p[i], p[i + 1]); e.lineTo(p[i + 2], p[i + 3]); } e.stroke(); e.restore(); } } if (L.water) { g.fillStyle = T.water[0]; g.fillRect(0, h - (H - L.water) * z - 1, w, h); } g.drawImage(q, 0, 0); return c; }

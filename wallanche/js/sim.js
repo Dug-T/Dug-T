@@ -16,7 +16,7 @@ export const GONE = { dead: 1, home: 1 };
 
 // a hill line, smoothed: the points the picture and the rules both use
 export function hill(p) { const o = []; for (let i = 0; i + 3 < p.length; i += 2) { const [x0, y0, x1, y1] = p.slice(i, i + 4), n = Math.max(1, Math.round((x1 - x0) / 6)); for (let k = 0; k < n; k++) { const t = k / n; o.push(x0 + (x1 - x0) * t, y0 + (y1 - y0) * (1 - Math.cos(t * Math.PI)) / 2); } } o.push(p[p.length - 2], p[p.length - 1]); return o; }
-// every shape as a polygon or a circle: { m: material, p: [x, y, ...] } or { m, c: [x, y, r] }. Materials: e earth, s steel, - hole
+// every shape as a polygon or a circle: { m: material, p: [x, y, ...] } or { m, c: [x, y, r] }. Materials: e earth, s steel, l and r earth that can only be dug towards the left or the right, - hole
 export function outline(s) {
   const [k, m] = s; if (k === 'rect') { const [, , x, y, w, h] = s; return { m, p: [x, y, x + w, y, x + w, y + h, x, y + h] }; }
   if (k === 'circ') return { m, c: s.slice(2) }; if (k === 'poly') return { m, p: s[2] };
@@ -29,9 +29,9 @@ function fill(o, W, set) {
 
 export class Sim {
   constructor(L) {
-    this.L = L; this.W = L.w; this.map = new Uint8Array(L.w * H); // 0 air, 1 earth, 2 steel, 3 brick
-    for (const s of L.land) { const o = outline(s), v = { e: 1, s: 2, '-': 0 }[o.m]; fill(o, L.w, (i) => { this.map[i] = v; }); }
-    this.t = 0; this.all = []; this.out = 0; this.home = 0; this.lost = 0; this.ev = []; this.left = { ...L.skills }; this.shouts = L.shouts || 0; this.shoutT = 0; this.traps = (L.traps || []).map((t) => ({ ...t, wait: 0 })); this.over = null; this.realAt = L.real ?? 2; this.time = L.time * 30; this.nuked = false; this.end = 0;
+    this.L = L; this.W = L.w; this.map = new Uint8Array(L.w * H); // 0 air, 1 earth, 2 steel, 3 brick, 4 and 5 one way: left, right
+    for (const s of L.land) { const o = outline(s), v = { e: 1, s: 2, '-': 0, l: 4, r: 5 }[o.m]; fill(o, L.w, (i) => { this.map[i] = v; }); }
+    this.t = 0; this.all = []; this.out = 0; this.home = 0; this.lost = 0; this.ev = []; this.left = { ...L.skills }; this.shouts = L.shouts || 0; this.shoutT = 0; this.traps = (L.traps || []).map((t) => ({ ...t, wait: 0 })); this.over = null; this.realAt = L.real ?? 2; this.time = L.time * 30; this.nuked = false; this.end = 0; this.gap = L.gap; this.next = 45; this.doors = [L.start, ...(L.also || [])];
   }
   solid(x, y) { if (x < 0 || x >= this.W) return y >= 0; return y >= 0 && y < H && this.map[y * this.W + x] > 0; }
   mat(x, y) { return x < 0 || x >= this.W || y < 0 || y >= H ? 0 : this.map[y * this.W + x]; }
@@ -57,12 +57,16 @@ export class Sim {
   nuke() { if (this.nuked || this.over) return; this.nuked = true; let i = 0; for (const a of this.all) if (!GONE[a.s] && a.s !== 'exit' && !a.fuse) a.fuse = FUSE + i++ * 3; this.emit('nuke', { x: 0, y: 0 }); }
 
   // ---------- one tick ----------
+  // how fast they come out, 1 to 99. Never slower than the level starts with
+  get rate() { return Math.round(99 - (this.gap - 6) * 98 / 54); }
+  faster(d) { const g = Math.max(6, Math.min(this.L.gap, this.gap - d * 2)); if (g === this.gap) return false; this.gap = g; this.next = Math.min(this.next, this.t + g); return true; }
   // is there something to butt within n of his face?
   ahead(a, n) { for (let i = 1; i <= n; i++) if (this.solid(a.x + a.dir * i, a.y - 8) || this.solid(a.x + a.dir * i, a.y - 13)) return a.x + a.dir * i >= 0 && a.x + a.dir * i < this.W; return false; }
-  steel(a, n) { for (let i = 0; i <= n; i++) for (const h of [2, 7, 12, 17]) { const x = a.x + a.dir * i; if (x < 1 || x >= this.W - 1 || this.mat(x, a.y - h) === 2) return true; } return false; }
+  // steel, the edge of the world, or a one-way wall from the wrong side
+  steel(a, n) { const no = a.dir > 0 ? 4 : 5; for (let i = 0; i <= n; i++) for (const h of [2, 7, 12, 17]) { const x = a.x + a.dir * i; if (x < 1 || x >= this.W - 1 || this.mat(x, a.y - h) === 2 || this.mat(x, a.y - h) === no) return true; } return false; }
   step() {
     if (this.over) return; this.t++; this.time--; if (this.shoutT > 0) this.shoutT--; const L = this.L;
-    if (this.out < L.n && !this.nuked && this.t >= 45 && (this.t - 45) % L.gap === 0) { const a = { i: this.out, x: L.start[0], y: L.start[1], px: L.start[0], py: L.start[1], dir: L.start[2] || 1, s: 'fall', k: 0, n: 0, drop: 0, real: this.out === this.realAt, fuse: 0 }; this.all.push(a); this.out++; this.emit('out', a); }
+    if (this.out < L.n && !this.nuked && this.t >= this.next) { this.next = this.t + this.gap; const d = this.doors[this.out % this.doors.length], a = { i: this.out, x: d[0], y: d[1], px: d[0], py: d[1], dir: d[2] || 1, s: 'fall', k: 0, n: 0, drop: 0, real: this.out === this.realAt, fuse: 0 }; this.all.push(a); this.out++; this.emit('out', a); }
     for (const t of this.traps) if (t.wait > 0) t.wait--;
     const men = this.all.filter((a) => a.s === 'bouncer');
     for (const a of this.all) { if (GONE[a.s]) continue; a.px = a.x; a.py = a.y; a.k++; this.live(a, men); }
@@ -80,7 +84,7 @@ export class Sim {
     if (a.fuse && --a.fuse === 0) { this.cut({ c: [a.x + 0.5, a.y - 8, 24] }); this.emit('boom', a); this.gone(a); return; }
     if (this.L.water && a.y >= this.L.water) return this.die(a, 'drown'); if (a.y >= H + 10) { this.emit('fell', a); return this.gone(a); }
     this[s](a, men); if (GONE[a.s]) return;
-    for (const t of this.traps) if (!t.wait && Math.abs(a.x - t.x) <= 4 && a.y <= t.y + 2 && a.y > t.y - 24) { t.wait = 40; a.x = t.x; return this.die(a, 'zap'); }
+    for (const t of this.traps) if (!t.wait && Math.abs(a.x - t.x) <= 4 && a.y <= t.y + 2 && a.y > t.y - 20) { t.wait = 40; a.x = t.x; return this.die(a, 'zap'); }
     const e = this.L.exit; if (GROUND[a.s] && Math.abs(a.x - e[0]) <= 4 && Math.abs(a.y - e[1]) <= 10) { a.s = 'exit'; a.k = 0; a.x = e[0]; this.emit('exit', a); }
   }
   tofall(a) { a.s = 'fall'; a.soft = false; a.drop = 0; a.k = 0; }

@@ -1,49 +1,80 @@
 // The levels. land: shapes in order, later ones on top (see outline in sim.js): rect x y w h, circ x y r, hill [points] (bottom), poly [points];
 // materials e earth, s steel, - hole. start: x, y, direction. exit: x, y. gap: ticks between Wallys. need: how many must get home;
 // best: how many it takes for three pairs of specs. real: which one out of the copier is Wally Man (counted from 0).
+// id: what the level is saved under and what its answer in test/solve.mjs is numbered by, so never change one or use it twice.
+// also: more copiers, taking turns with start. ORDER says which levels are in which rank.
 // Every level must have a winning set of orders in test/solve.mjs.
-export const WORLDS = [
-  { name: 'The Glen', theme: 'glen', blurb: 'Hills, heather and a photocopier in the sky.' },
-  { name: 'The Close', theme: 'close', blurb: 'Tenements, drizzle and long drops.' },
-  { name: 'The Cludgie', theme: 'cludgie', blurb: 'Under the city. Do not touch the green stuff.' },
-  { name: 'The Lab', theme: 'lab', blurb: 'Where the lasers live.' },
+export const RANKS = [
+  { name: 'Nae Bother', blurb: 'Plenty of skills and room for mistakes.' },
+  { name: 'A Bit Fiddly', blurb: 'Think first, then click.' },
+  { name: 'Pure Sore', blurb: 'Some places you know, with a lot less to work with.' },
+  { name: 'Absolute Carnage', blurb: 'You were warned.' },
 ];
-export const LEVELS = [
-  // ---------- The Glen ----------
-  { name: 'Dig In', hint: 'The exit is underneath them. Pick the Spade, then pick a Wally.', w: 640, n: 10, need: 5, best: 10, gap: 34, time: 150, start: [150, 80], exit: [500, 240], skills: { spade: 5 },
+const ORDER = [[0, 1, 2, 16, 3, 17, 4, 7], [5, 18, 6, 8, 11, 19, 12, 23], [9, 10, 20, 14, 22, 24, 13, 21], [25, 26, 27, 28, 29, 30, 15, 31]];
+// maps used more than once
+const HILLS = [['hill', 'e', [0, 236, 330, 240, 560, 236]], ['rect', 'e', 540, 285, 140, 75], ['hill', 'e', [660, 232, 900, 240, 1200, 236]], ['rect', 'e', 0, 130, 14, 110], ['poly', 'e', [336, 250, 350, 170, 372, 146, 402, 152, 424, 176, 434, 250]], ['circ', 'e', 850, 214, 46], ['circ', 'e', 885, 226, 34]];
+const FLOORS = [['rect', 'e', 0, 270, 700, 90], ['rect', 'e', 0, 30, 34, 250], ['rect', 'e', 666, 30, 34, 250], ['rect', 'e', 30, 110, 640, 28], ['rect', 'e', 30, 190, 640, 28], ['rect', 's', 30, 190, 150, 28], ['rect', 's', 500, 110, 170, 28]];
+const MIDDLE = [['rect', 'e', 0, 250, 940, 110], ['rect', 'e', 0, 100, 24, 150], ['rect', 'e', 916, 100, 24, 150], ['rect', 'e', 330, 200, 40, 50], ['rect', 'e', 570, 200, 40, 50]];
+const POST = (x, y) => [['rect', 'e', x + 26, y - 58, 26, 62], ['rect', 's', x, y - 66, 56, 9]]; // a climber cannot get over it, so it turns him round
+const ALL = [
+  { id: 0, theme: 'glen', name: 'Dig In', hint: 'The exit is underneath them. Pick the Spade, then pick a Wally.', w: 640, n: 10, need: 5, best: 10, gap: 34, time: 150, start: [150, 80], exit: [500, 240], skills: { spade: 5 },
     land: [['hill', 'e', [0, 230, 120, 240, 640, 240]], ['hill', 'e', [70, 160, 200, 166, 330, 158, 470, 168, 570, 162], 188], ['rect', 'e', 50, 110, 26, 78], ['rect', 'e', 564, 110, 26, 78], ['rect', 'e', 0, 170, 14, 80], ['rect', 'e', 626, 170, 14, 80]] },
-  { name: 'Mind the Gap', hint: 'Pick the Brickie, then a Wally right at the edge. He builds the way he is facing.', w: 760, n: 10, need: 6, best: 10, gap: 60, time: 180, start: [90, 150], exit: [660, 210], water: 338, skills: { brick: 4, bouncer: 1 }, shouts: 1,
+  { id: 1, theme: 'glen', name: 'Mind the Gap', hint: 'Pick the Brickie, then a Wally right at the edge. He builds the way he is facing.', w: 760, n: 10, need: 6, best: 10, gap: 60, time: 180, start: [90, 150], exit: [660, 210], water: 338, skills: { brick: 4, bouncer: 1 }, shouts: 1,
     land: [['hill', 'e', [0, 210, 120, 218, 380, 214]], ['hill', 'e', [440, 206, 560, 214, 660, 210, 760, 204]], ['rect', 'e', 0, 120, 12, 100]] },
-  { name: 'Heid First', hint: 'Wait until he is right up against the wall, then give him the Heidbutt.', w: 800, n: 12, need: 8, best: 12, gap: 34, time: 150, start: [100, 150], exit: [710, 230], skills: { butt: 3 },
+  { id: 2, theme: 'glen', name: 'Heid First', hint: 'Wait until he is right up against the wall, then give him the Heidbutt.', w: 800, n: 12, need: 8, best: 12, gap: 34, time: 150, start: [100, 150], exit: [710, 230], skills: { butt: 3 },
     land: [['hill', 'e', [0, 226, 140, 234, 330, 230, 800, 230]], ['hill', 'e', [330, 150, 350, 120, 385, 128, 392, 150], 232], ['poly', 'e', [520, 232, 524, 140, 545, 110, 570, 120, 580, 232]], ['rect', 'e', 0, 120, 14, 110]] },
-  { name: 'Caped Crusaders', hint: 'It is a long way down. A cape each should do it.', w: 700, n: 10, need: 7, best: 10, gap: 60, time: 150, start: [90, 50], exit: [580, 300], skills: { cape: 10 },
+  { id: 3, theme: 'glen', name: 'Caped Crusaders', hint: 'It is a long way down. A cape each should do it.', w: 700, n: 10, need: 7, best: 10, gap: 60, time: 150, start: [90, 50], exit: [580, 300], skills: { cape: 10 },
     land: [['hill', 'e', [0, 300, 300, 306, 580, 300, 700, 296]], ['hill', 'e', [0, 118, 140, 122, 330, 126], 180], ['poly', 'e', [0, 170, 250, 178, 120, 230, 0, 260]], ['rect', 'e', 0, 60, 12, 70]] },
-  // ---------- The Close ----------
-  { name: 'About Turn', hint: 'No skills at all. Press the shout button, and every Wally near Wally Man turns round.', w: 720, n: 10, need: 8, best: 10, gap: 16, time: 90, real: 5, start: [330, 140], exit: [90, 220], water: 338, skills: {}, shouts: 1,
+  { id: 4, theme: 'close', name: 'About Turn', hint: 'No skills at all. Press the shout button, and every Wally near Wally Man turns round.', w: 720, n: 10, need: 8, best: 10, gap: 16, time: 90, real: 5, start: [330, 140], exit: [90, 220], water: 338, skills: {}, shouts: 1,
     land: [['rect', 'e', 0, 220, 600, 140], ['rect', 'e', 0, 110, 24, 110], ['rect', 'e', 680, 180, 40, 180]] },
-  { name: 'Names Not Down', hint: 'A Bouncer holds the crowd. When the bridge is up, Wally Man\'s shout sends him off shift.', w: 860, n: 14, need: 10, best: 14, gap: 30, time: 220, start: [110, 130], exit: [770, 170], water: 338, skills: { bouncer: 1, brick: 3 }, shouts: 1,
+  { id: 5, theme: 'close', name: 'Names Not Down', hint: 'A Bouncer holds the crowd. When the bridge is up, Wally Man\'s shout sends him off shift.', w: 860, n: 14, need: 10, best: 14, gap: 30, time: 220, start: [110, 130], exit: [770, 170], water: 338, skills: { bouncer: 1, brick: 3 }, shouts: 1,
     land: [['rect', 'e', 0, 210, 430, 150], ['rect', 'e', 0, 110, 24, 100], ['rect', 'e', 548, 170, 312, 190]] },
-  { name: 'Sticky Situation', hint: 'Wally Man can climb over on his own. Then he needs to shout himself round and heidbutt his way back.', w: 760, n: 12, need: 8, best: 12, gap: 34, time: 200, start: [150, 170], exit: [640, 250], real: 0, skills: { mitts: 1, butt: 2 }, shouts: 2,
+  { id: 6, theme: 'close', name: 'Sticky Situation', hint: 'Wally Man can climb over on his own. Then he needs to shout himself round and heidbutt his way back.', w: 760, n: 12, need: 8, best: 12, gap: 34, time: 200, start: [150, 170], exit: [640, 250], real: 0, skills: { mitts: 1, butt: 2 }, shouts: 2,
     land: [['rect', 'e', 0, 250, 760, 110], ['rect', 'e', 0, 0, 50, 250], ['rect', 'e', 400, 172, 54, 78], ['rect', 's', 400, 166, 54, 8], ['rect', 'e', 716, 120, 44, 130]] },
-  { name: 'Under the Pavement', hint: 'The Pickaxe goes down at a slant, in under the steel.', w: 760, n: 14, need: 10, best: 14, gap: 30, time: 160, start: [110, 60], exit: [660, 280], skills: { pick: 2 },
+  { id: 7, theme: 'close', name: 'Under the Pavement', hint: 'The Pickaxe goes down at a slant, in under the steel.', w: 760, n: 14, need: 10, best: 14, gap: 30, time: 160, start: [110, 60], exit: [660, 280], skills: { pick: 2 },
     land: [['rect', 'e', 0, 130, 760, 230], ['rect', '-', 400, 200, 330, 80], ['rect', 's', 384, 156, 346, 20], ['rect', 'e', 0, 50, 24, 80], ['rect', 's', 560, 60, 40, 70]] },
-  // ---------- The Cludgie ----------
-  { name: 'Ring of Fire', hint: 'Stand a Bouncer beside the plug, then feed him the Vindaloo. Somebody has to.', w: 720, n: 12, need: 8, best: 11, gap: 32, time: 160, start: [160, 170], exit: [600, 250], skills: { bouncer: 2, curry: 3 },
+  { id: 8, theme: 'cludgie', name: 'Ring of Fire', hint: 'Stand a Bouncer beside the plug, then feed him the Vindaloo. Somebody has to.', w: 720, n: 12, need: 8, best: 11, gap: 32, time: 160, start: [160, 170], exit: [600, 250], skills: { bouncer: 2, curry: 3 },
     land: [['rect', 'e', 0, 60, 720, 300], ['rect', '-', 60, 120, 340, 130], ['rect', '-', 407, 150, 259, 100], ['rect', 's', 60, 280, 600, 14], ['rect', '-', 130, 0, 60, 130]] },
-  { name: 'Inside Job', hint: 'Somebody has to climb up there, find a reason to come back, and dig his pals a way up.', w: 860, n: 14, need: 10, best: 14, gap: 30, time: 260, start: [130, 170], exit: [760, 130], skills: { mitts: 1, pick: 2, butt: 1 },
+  { id: 9, theme: 'cludgie', name: 'Inside Job', hint: 'Somebody has to climb up there, find a reason to come back, and dig his pals a way up.', w: 860, n: 14, need: 10, best: 14, gap: 30, time: 260, start: [130, 170], exit: [760, 130], skills: { mitts: 1, pick: 2, butt: 1 },
     land: [['rect', 'e', 0, 250, 860, 110], ['hill', 'e', [180, 250, 270, 238, 310, 238]], ['rect', 's', 40, 256, 520, 12], ['rect', 'e', 0, 0, 40, 250], ['rect', 'e', 300, 130, 560, 130], ['rect', 'e', 606, 72, 26, 60], ['rect', 's', 576, 64, 60, 9]] },
-  { name: 'Stairway to Specs', hint: 'Two flights of steps over the green stuff, then a door that is not a door.', w: 860, n: 16, need: 12, best: 16, gap: 28, time: 260, start: [110, 200], exit: [760, 228], water: 338, skills: { bouncer: 1, brick: 3, butt: 1 }, shouts: 1,
+  { id: 10, theme: 'cludgie', name: 'Stairway to Specs', hint: 'Two flights of steps over the green stuff, then a door that is not a door.', w: 860, n: 16, need: 12, best: 16, gap: 28, time: 260, start: [110, 200], exit: [760, 228], water: 338, skills: { bouncer: 1, brick: 3, butt: 1 }, shouts: 1,
     land: [['rect', 'e', 0, 284, 370, 76], ['rect', 'e', 0, 150, 26, 134], ['rect', 'e', 486, 228, 374, 132], ['rect', 'e', 600, 130, 40, 98], ['rect', 'e', 440, 0, 420, 60], ['rect', 'e', 600, 50, 40, 90]] },
-  { name: 'Steel Yourself', hint: 'You cannot dig through steel. Look for the soft bits.', w: 720, n: 16, need: 12, best: 16, gap: 24, time: 200, start: [120, 50], exit: [600, 286], skills: { spade: 2 },
+  { id: 11, theme: 'cludgie', name: 'Steel Yourself', hint: 'You cannot dig through steel. Look for the soft bits.', w: 720, n: 16, need: 12, best: 16, gap: 24, time: 200, start: [120, 50], exit: [600, 286], skills: { spade: 2 },
     land: [['rect', 'e', 0, 286, 720, 74], ['rect', 's', 40, 122, 640, 14], ['rect', 'e', 420, 122, 40, 14], ['rect', 's', 40, 204, 640, 14], ['rect', 'e', 190, 204, 40, 14], ['rect', 'e', 0, 40, 40, 250], ['rect', 'e', 680, 40, 40, 250]] },
-  // ---------- The Lab ----------
-  { name: 'Laser Eye Surgery', hint: 'The laser takes one Wally at a time. Go over the first, and under the second.', w: 960, n: 14, need: 10, best: 14, gap: 30, time: 240, start: [100, 120], exit: [860, 278], skills: { bouncer: 1, brick: 2, spade: 1 }, shouts: 1, traps: [{ x: 390, y: 200 }, { x: 720, y: 200 }],
+  { id: 12, theme: 'lab', name: 'Laser Eye Surgery', hint: 'The laser takes one Wally at a time. Go over the first, and under the second.', w: 960, n: 14, need: 10, best: 14, gap: 30, time: 240, start: [100, 120], exit: [860, 278], skills: { bouncer: 1, brick: 2, spade: 1 }, shouts: 1, traps: [{ x: 390, y: 200 }, { x: 720, y: 200 }],
     land: [['rect', 'e', 0, 200, 960, 160], ['rect', 'e', 0, 90, 24, 110], ['rect', 's', 930, 60, 30, 140], ['rect', '-', 520, 228, 400, 50], ['rect', 's', 680, 206, 240, 12]] },
-  { name: 'One Cape Between Us', hint: 'One floats down. The rest need something softer to land on.', w: 760, n: 14, need: 10, best: 14, gap: 30, time: 300, start: [90, 40], exit: [650, 262], skills: { cape: 1, bouncer: 1, brick: 4, butt: 1 }, shouts: 1,
+  { id: 13, theme: 'lab', name: 'One Cape Between Us', hint: 'One floats down. The rest need something softer to land on.', w: 760, n: 14, need: 10, best: 14, gap: 30, time: 300, start: [90, 40], exit: [650, 262], skills: { cape: 1, bouncer: 1, brick: 4, butt: 1 }, shouts: 1,
     land: [['rect', 'e', 0, 262, 760, 98], ['rect', 'e', 0, 104, 300, 170], ['rect', 's', 270, 104, 30, 158], ['rect', 'e', 0, 20, 20, 90], ['rect', 'e', 566, 200, 26, 66], ['rect', 's', 540, 192, 52, 9], ['rect', 's', 730, 100, 30, 162]] },
-  { name: 'Under the Counter', hint: 'That steel goes deep, but not all the way. Slant down, then heid straight along.', w: 840, n: 16, need: 12, best: 16, gap: 28, time: 220, start: [80, 80], exit: [740, 250], skills: { pick: 2, butt: 2 },
+  { id: 14, theme: 'lab', name: 'Under the Counter', hint: 'That steel goes deep, but not all the way. Slant down, then heid straight along.', w: 840, n: 16, need: 12, best: 16, gap: 28, time: 220, start: [80, 80], exit: [740, 250], skills: { pick: 2, butt: 2 },
     land: [['rect', 'e', 0, 160, 840, 200], ['rect', '-', 480, 60, 360, 190], ['rect', 's', 390, 40, 32, 190], ['rect', 'e', 0, 60, 20, 100], ['rect', 's', 810, 60, 30, 190]] },
-  { name: 'Wallanche', hint: 'Forty of them. All the skills. Good luck, pal.', w: 1440, n: 40, need: 30, best: 40, gap: 14, time: 360, start: [110, 120], exit: [1340, 320], water: 338, skills: { mitts: 2, cape: 2, curry: 2, bouncer: 2, brick: 4, butt: 3, pick: 2, spade: 1 }, shouts: 2, traps: [{ x: 860, y: 180 }],
+  { id: 15, theme: 'lab', name: 'Wallanche', hint: 'Forty of them. All the skills. Good luck, pal.', w: 1440, n: 40, need: 30, best: 40, gap: 14, time: 360, start: [110, 120], exit: [1340, 320], water: 338, skills: { mitts: 2, cape: 2, curry: 2, bouncer: 2, brick: 4, butt: 3, pick: 2, spade: 1 }, shouts: 2, traps: [{ x: 860, y: 180 }],
     land: [['rect', 'e', 0, 200, 350, 160], ['rect', 'e', 0, 90, 24, 110], ['rect', 'e', 452, 180, 988, 180], ['rect', 'e', 570, 90, 36, 92], ['rect', '-', 920, 236, 490, 84], ['rect', 's', 900, 196, 510, 14], ['rect', 'e', 1130, 230, 34, 90], ['rect', 's', 1000, 60, 60, 124]] },
+  { id: 16, theme: 'glen', name: 'Ten of Everything', hint: 'Fifty Wallys, a hill, a hole and another hill. Any way you like.', w: 1200, n: 50, need: 25, best: 50, gap: 26, time: 300, start: [110, 170], exit: [1110, 236], skills: { mitts: 10, cape: 10, curry: 10, bouncer: 10, brick: 10, butt: 10, pick: 10, spade: 10 }, shouts: 3, land: HILLS },
+  { id: 17, theme: 'cludgie', name: 'Doon the Stank', hint: 'Down two floors. The grey bits are steel, so dig somewhere else.', w: 700, n: 30, need: 15, best: 30, gap: 24, time: 210, start: [110, 50], exit: [120, 270], skills: { cape: 5, bouncer: 5, spade: 10, pick: 10 }, land: FLOORS },
+  { id: 18, theme: 'close', name: 'Double Sided', hint: 'Two copiers, two crowds, one shop in the middle.', w: 940, n: 30, need: 20, best: 30, gap: 24, time: 180, start: [110, 170], also: [[830, 170, -1]], exit: [470, 250], skills: { brick: 6, butt: 4 }, land: MIDDLE },
+  { id: 19, theme: 'close', name: 'One Way Street', hint: 'The arrows show the only way through that wall. So somebody has to get round the back.', w: 800, n: 30, need: 22, best: 30, gap: 24, time: 240, start: [140, 170], exit: [710, 250], skills: { mitts: 1, butt: 2 },
+    land: [['rect', 'e', 0, 250, 800, 110], ['rect', 'e', 0, 0, 40, 250], ['rect', 'l', 330, 172, 50, 78], ...POST(530, 250), ['rect', 'e', 780, 120, 20, 130]] },
+  { id: 20, theme: 'lab', name: 'Two of Not Much', hint: 'You know these hills. This time there is nothing to spare.', w: 1200, n: 50, need: 45, best: 50, gap: 26, time: 180, start: [110, 170], exit: [1110, 236], skills: { bouncer: 1, brick: 2, butt: 2 }, shouts: 1, land: HILLS },
+  { id: 21, theme: 'glen', name: 'Doon the Glen', hint: 'The same two floors, but one Spade and one Pickaxe.', w: 700, n: 40, need: 36, best: 40, gap: 18, time: 130, start: [110, 50], exit: [120, 270], skills: { spade: 1, pick: 1 }, land: FLOORS },
+  { id: 22, theme: 'cludgie', name: 'Uneven Sides', hint: 'One crowd can go through. The other will have to go over.', w: 940, n: 40, need: 34, best: 40, gap: 18, time: 160, start: [110, 170], also: [[830, 170, -1]], exit: [470, 250], skills: { brick: 2, butt: 1 }, land: MIDDLE },
+  { id: 23, theme: 'lab', name: 'Island Hopping', hint: 'Three gaps, a step up each time. Do not let the crowd catch the Brickie.', w: 1000, n: 40, need: 30, best: 40, gap: 26, time: 280, start: [70, 130], exit: [910, 140], water: 338, skills: { bouncer: 1, brick: 4 }, shouts: 1,
+    land: [['poly', 'e', [0, 200, 260, 200, 250, 236, 190, 262, 120, 300, 0, 320]], ['rect', 'e', 0, 90, 16, 120], ['poly', 'e', [314, 180, 480, 180, 466, 214, 410, 250, 350, 220]], ['poly', 'e', [533, 160, 700, 160, 688, 196, 640, 236, 560, 200]], ['poly', 'e', [752, 140, 1000, 140, 1000, 260, 900, 230, 780, 190]]] },
+  { id: 24, theme: 'close', name: 'Up the Lum', hint: 'Only way out is up. Brickies turn round when they reach a wall, and so can the stairs.', w: 560, n: 24, need: 16, best: 20, gap: 24, time: 260, start: [180, 220], exit: [420, 194], skills: { brick: 5 },
+    land: [['rect', 'e', 0, 300, 560, 60], ['rect', 'e', 0, 0, 108, 310], ['rect', 'e', 250, 194, 310, 116], ['rect', 'e', 530, 90, 30, 110]] },
+  { id: 25, theme: 'cludgie', name: 'Vindaloo Friday', hint: 'One Vindaloo makes a dent. Two in the same place makes a hole.', w: 700, n: 40, need: 34, best: 38, gap: 18, time: 170, start: [140, 70], exit: [580, 200], skills: { curry: 3, bouncer: 3 },
+    land: [['rect', 'e', 0, 0, 700, 360], ['rect', '-', 50, 0, 600, 130], ['rect', '-', 50, 157, 600, 43], ['rect', '-', 440, 140, 210, 60], ['rect', 's', 50, 130, 190, 27], ['rect', 's', 360, 130, 290, 14]] },
+  { id: 26, theme: 'lab', name: 'Mind the Arrows', hint: 'The first wall is pointing your way. The second is not, but it does not go down for ever.', w: 900, n: 50, need: 44, best: 50, gap: 16, time: 180, start: [60, 80], exit: [790, 250], skills: { butt: 2, pick: 1 },
+    land: [['rect', 'e', 0, 160, 900, 200], ['rect', '-', 560, 60, 340, 190], ['rect', 'e', 0, 60, 16, 100], ['rect', 'r', 160, 86, 36, 74], ['rect', 'l', 460, 50, 44, 180], ['rect', 'e', 880, 100, 20, 150]] },
+  { id: 27, theme: 'lab', name: 'Lasers at Dawn', hint: 'Too high to jump, and a laser on the lawn. Down through the middle, then over the top.', w: 1000, n: 40, need: 34, best: 40, gap: 20, time: 240, start: [60, 30], exit: [900, 250], skills: { bouncer: 1, brick: 2, pick: 1 }, shouts: 1, traps: [{ x: 640, y: 250 }],
+    land: [['rect', 'e', 0, 250, 1000, 110], ['rect', 'e', 0, 90, 400, 170], ['rect', 's', 0, 266, 500, 12], ['rect', 's', 370, 60, 30, 60], ['rect', 'e', 0, 0, 12, 100]] },
+  { id: 28, theme: 'close', name: 'Rush Hour', hint: 'A taller wall, the wrong arrows, and a wet way back. One man, two skills.', w: 860, n: 50, need: 44, best: 49, gap: 20, time: 260, start: [170, 170], exit: [770, 250], water: 338, skills: { mitts: 1, cape: 1, bouncer: 1, butt: 2 }, shouts: 1,
+    land: [['rect', 'e', 60, 250, 800, 110], ['rect', 'l', 370, 120, 50, 130], ...POST(590, 250), ['rect', 'e', 840, 120, 20, 130]] },
+  { id: 29, theme: 'glen', name: 'Stairway to Kevin', hint: 'It is a long way up. A fall from the top half will finish them, so keep them back.', w: 860, n: 40, need: 34, best: 40, gap: 22, time: 320, start: [60, 180], exit: [660, 120], skills: { bouncer: 1, brick: 5 }, shouts: 1,
+    land: [['hill', 'e', [0, 250, 860, 250]], ['rect', 'e', 0, 140, 14, 110], ['poly', 'e', [560, 120, 740, 120, 726, 170, 734, 260, 566, 260, 574, 170]]] },
+  { id: 30, theme: 'cludgie', name: 'Meet in the Middle', hint: 'Two crowds, two bridges, two Bouncers, and one man with the voice to set them both free.', w: 760, n: 50, need: 42, best: 50, gap: 16, time: 240, real: 4, start: [80, 150], also: [[690, 150, -1]], exit: [420, 194], water: 338, skills: { bouncer: 2, brick: 2 }, shouts: 2,
+    land: [['rect', 'e', 0, 220, 260, 140], ['rect', 'e', 0, 110, 20, 110], ['poly', 'e', [314, 194, 440, 194, 430, 250, 420, 360, 336, 360, 330, 250]], ['rect', 'e', 494, 220, 266, 140], ['rect', 'e', 740, 110, 20, 110]] },
+  { id: 31, theme: 'glen', name: 'Everybody Oot', hint: 'Eighty of them, and one of everything that is waiting for you. All the best.', w: 1400, n: 80, need: 70, best: 80, gap: 10, time: 330, start: [80, 130], exit: [1300, 272], water: 338, skills: { bouncer: 1, brick: 3, butt: 2, pick: 1 }, shouts: 1, traps: [{ x: 900, y: 272 }],
+    land: [['rect', 'e', 0, 200, 300, 160], ['rect', 'e', 0, 80, 16, 120], ['rect', 'e', 353, 190, 1047, 170], ['rect', 'l', 620, 104, 44, 150], ['rect', '-', 740, 208, 620, 64], ['circ', 'e', 1120, 240, 44], ['rect', '-', 740, 190, 160, 60]] },
 ];
-LEVELS.forEach((l, i) => { l.i = i; l.world = Math.floor(i / 4); l.theme = WORLDS[l.world].theme; });
+export const LEVELS = ORDER.flatMap((ids, rank) => ids.map((id) => Object.assign(ALL.find((l) => l.id === id), { rank })));
+LEVELS.forEach((l, i) => { l.i = i; });
