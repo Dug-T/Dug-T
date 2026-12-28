@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nae Ferries</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A daft co-op game for one to four about the worst car ferry in the Hebrides.">
+<meta name="theme-color" content="#123a5a">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="hide">
+  <div id="top"><span id="clock"></span><span id="fares"></span><div id="lean"><div id="dial"><i id="needle"></i></div><span id="leanword"></span></div></div>
+  <div id="gauges"><label>Fire<div id="fuel"><b></b></div></label><label>Water aboard<div id="water"><b></b></div></label><label>Speed<div id="throttle"><b></b></div></label></div>
+  <canvas id="chart" width="180" height="330" aria-label="Chart"></canvas>
+  <div id="say" role="status"></div>
+</div>
+<div id="tags"></div>
+<div id="stick"><div id="knob"><i></i></div></div><button id="act" aria-label="Do things">Do it</button>
+<div id="sys"><button id="mute">Sound on</button><button id="pause">Pause</button></div>
+<div id="screen"></div>
+<script>
+// Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
+// A new file in js/ must be added to this list.
+(function () {
+  var files = ['version', 'main', 'sim', 'view', 'audio'];
+  function boot(v) {
+    var map = { imports: {} };
+    files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
+    s.onerror = function () { document.getElementById('screen').innerHTML = '<div class="card thin"><p>Could not load. Tap to try again.</p></div>'; document.getElementById('screen').onclick = function () { location.reload(); }; };
+    document.body.appendChild(s);
+  }
+  fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
+})();
+</script>
+</body>
+</html>
