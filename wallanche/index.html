@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wallanche</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="One Wally Man, forty photocopies and not a pair of specs between them. Get them all to the shop in one piece.">
+<meta name="theme-color" content="#14203a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="hide">
+  <div id="top"><div id="count"><b id="home"></b><span id="need"></span><span id="out"></span></div><div id="clock"></div><canvas id="map" aria-label="Map"></canvas></div>
+  <div id="bar"><div id="skills"></div><div id="tools"></div></div>
+</div>
+<div id="tip" class="hide"></div>
+<div id="screen"></div>
+<div id="cursor" class="hide"></div>
+<script>
+// Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
+// A new file in js/ must be added to this list.
+(function () {
+  var files = ['version', 'main', 'sim', 'levels', 'art', 'audio', 'pads'];
+  function boot(v) {
+    var map = { imports: {} };
+    files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
+    s.onerror = function () { document.getElementById('screen').innerHTML = '<p class="fail">Could not load. Tap to try again.</p>'; document.getElementById('screen').onclick = function () { location.reload(); }; };
+    document.body.appendChild(s);
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
+})();
+</script>
+</body>
+</html>
