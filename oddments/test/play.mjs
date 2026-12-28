@@ -9,7 +9,8 @@ export class Bot {
   go(x, max) { const d = Math.sign(x - this.x); this.p.in.x = d; this.until(() => (x - this.x) * d <= 0, `go ${x}`, max); this.p.in.x = 0; }
   stop() { this.p.in.x = 0; this.wait(0.35); }
   hop(x) { // jump now, holding on towards x, until landed
-    const d = Math.sign(x - this.x); this.p.in.x = d; this.p.in.jump = this.p.in.hit = true; this.wait(0.12); this.until(() => { this.p.in.x = Math.abs(x - this.x) < 0.25 ? 0 : Math.sign(x - this.x); return this.p.ground; }, `hop ${x}`, 4); this.p.in.jump = false; this.p.in.x = 0; }
+    const d = Math.sign(x - this.x); this.p.in.x = d; this.p.in.jump = this.p.in.hit = true; this.wait(0.12); this.until(() => { this.p.in.x = Math.abs(x - this.x) < 0.25 ? 0 : Math.sign(x - this.x); return this.p.ground || this.p.hold; }, `hop ${x}`, 4); this.p.in.jump = false; this.p.in.x = 0; }
+  leap(x) { const d = Math.sign(x - this.x); this.p.in.x = d; this.p.in.jump = this.p.in.hit = true; this.until(() => (x - this.x) * d <= 0, `leap ${x}`, 4); this.p.in.jump = false; }
   lane(d) { this.p.in.lane = d; this.step(); this.wait(0.2); }
   swing(from, want) { // run, jump, catch the sponge, pump it, let fly at the right moment
     this.go(from); this.p.in.x = 1; this.p.in.grab = true; this.p.in.jump = this.p.in.hit = true; this.until(() => this.p.hold && !this.p.ground, `catch from ${from}`, 3); this.p.in.jump = false;
@@ -39,7 +40,29 @@ export const ROUTES = {
     b.lane(1); b.p.in.x = -1; const tin = thing(b, (i) => i.b === 'loose' && i.m === 'tin'); b.go(pos(tin).x + 1.6); b.stop(); b.lane(-1); b.p.in.x = -1; b.until(() => pos(tin).x < 84.6, 'tin to the switch'); b.stop(); assert(b.s.on[2], 'door opens'); b.go(102);
     b.p.in.x = 1; b.until(() => b.v.y > 20, 'big spring'); b.p.in.x = 0; b.until(() => b.y > 6.8, 'rise'); b.lane(-1); b.land(110); b.stop(); b.go(112.7); b.hop(116.5); b.go(123.9);
   },
+  bath(b) {
+    b.go(9.5); b.p.in.x = 1; b.until(() => b.x > 22.8, 'swim', 9); b.hop(25); b.go(31.5); b.p.in.x = 1; b.until(() => b.x > 33.1, 'in'); b.p.in.x = 0; b.wait(1.2); b.p.in.x = 1; b.until(() => { b.p.in.lane = 0; return pos(thing(b, (i) => i.b === 'loose')).x > 44; }, 'push the box over', 15); b.stop(); b.hop(43.8); b.wait(0.4); b.hop(47.6); b.go(55); b.until(() => { b.p.in.x = b.y > 8.9 ? 1 : Math.max(-1, Math.min(1, (55 - b.x) * 2)); return b.x > 61 && b.p.ground; }, 'dryer', 12);
+    b.go(66); b.p.in.x = 1; b.until(() => b.x > 70.8, 'push tin'); b.stop(); b.until(() => b.s.on[1], 'sunk', 5); b.hop(75.2); b.go(79.6); mouse(b); b.go(88.9);
+  },
+  washing(b) {
+    b.go(26.8); b.leap(30.2); b.until(() => { b.p.in.x = b.y > 3 ? 1 : Math.max(-1, Math.min(1, (31 - b.x) * 2)); return b.x > 34.5; }, 'fan 1', 8); b.until(() => { b.p.in.x = b.y > 3.2 || b.x > 38.4 ? 1 : Math.max(-1, Math.min(1, (36.5 - b.x) * 2)); return b.x > 41 && b.p.ground; }, 'fan 2', 8);
+    b.stop(); b.lane(1); b.go(48.4); b.stop(); b.lane(-1); b.p.in.x = -1; b.until(() => b.s.on[2] && b.x < 44.4, 'tin on switch'); b.stop(); b.go(49.4); b.p.in.x = 1; b.until(() => { b.p.in.x = b.y > 8.6 ? 1 : Math.max(-1, Math.min(1, (53 - b.x) * 2)); return b.x > 57 && b.p.ground; }, 'fan 3', 12);
+    b.go(70.4); mouse(b); b.go(89); b.go(92); b.land(105); b.go(110.8);
+  },
+  biscuits(b) {
+    b.go(7.4); for (const x of [10.4, 14.2, 18, 21.8, 26]) b.hop(x); b.stop(); const s = thing(b, (i) => i.b === 'slide'); b.go(28.9); b.stop(); b.until(() => pos(s).x < 33.7, 'slide'); b.hop(33.4); b.until(() => pos(s).x > 40.3, 'ride'); b.go(44); b.go(52.4);
+    b.stop(); for (const x of [54.5, 52, 54.5, 52.1]) b.hop(x); b.hop(55.1); b.go(57.6); b.stop(); mouse(b); b.go(63); b.p.in.x = 1; b.go(75.3); b.hop(81.4); b.go(84); b.hop(88); b.go(88.7); b.hop(93); b.go(102.4);
+  },
+  toys(b) {
+    const lift = (x, y, to) => { b.go(x - 0.9); b.stop(); b.p.in.grab = true; b.p.face = 1; for (let i = 0; i < 4 && !b.p.hold; i++) { b.hop(x + 0.1 - i * 0.3); b.wait(0.2); } b.until(() => b.p.hold, 'balloon', 3); b.until(() => { b.p.in.x = 0; return b.y > y; }, 'rise', 9); b.until(() => { b.p.in.x = 1; return b.x > to; }, 'drift', 12); b.p.in.grab = false; b.land(to + 1.2); };
+    lift(8, 9.6, 12.4); lift(20.4, 11.5, 38.6); b.go(43); b.hop(44.6); b.go(50); b.hop(52.4); b.hop(57); b.hop(61.6); b.stop(); mouse(b); b.go(68.8); b.stop(); b.lane(1); b.go(82); b.stop(); b.lane(-1); b.swing(85.2, 4); b.p.in.grab = true; b.until(() => b.p.hold && b.p.hold.body.getFixtureList().getUserData().th.balloon, 'balloon off the sponge', 3); b.p.in.jump = false; b.until(() => { b.p.in.x = 0; return b.y > 15.4; }, 'up', 9); b.p.in.x = 1; b.until(() => b.x > 100.6, 'over', 9); b.p.in.grab = false; b.land(102); b.go(108.8);
+  },
+  home(b) {
+    b.go(7.4); b.hop(10.4); b.hop(13); b.go(19.4); b.hop(22); b.hop(25); b.lane(0); b.go(30); b.hop(32); b.go(33.6); b.p.in.x = 1; b.until(() => { if (b.x > 38.4 && b.x < 39.6) b.p.in.jump = b.p.in.hit = true; return b.x > 46.8; }, 'swim', 14); b.p.in.jump = false; b.hop(49.5); b.stop(); b.go(51); b.p.in.x = 1; b.until(() => b.s.on[3] && b.x > 54.5, 'switch'); b.stop(); b.hop(b.x + 0.9); const s = thing(b, (i) => i.b === 'slide'); b.hop(60.4); b.until(() => pos(s).y > 8, 'lift', 6); b.hop(63.5);
+    b.stop(); mouse(b); b.go(71.4); b.hop(75.8); b.go(77); b.hop(83.2); b.go(84.8); b.hop(89.4); b.stop(); b.go(93.5); b.stop(); b.p.in.grab = true; b.hop(94.4); b.until(() => b.p.hold, 'balloon', 3); b.until(() => b.y > 13, 'rise', 8); b.p.in.x = 1; b.until(() => b.x > 106.2, 'drift', 12); b.p.in.grab = false; b.land(107); b.stop(); b.go(110.4); b.hop(114.8); b.swing(116.8, 4); b.land(126); b.go(135.4);
+  },
 };
+function mouse(b) { const all = b.s.things.filter((t) => t.mouse && !t.mouse.flat && t.it.x > b.x), m = all[0], x0 = m.it.x - m.it.r; b.until(() => { b.p.in.x = b.x < x0 - 1.8 ? 1 : 0; return pos(m).x - b.x < 3.1 && b.p.ground; }, 'mouse', 9); b.p.in.jump = b.p.in.hit = true; b.wait(0.1); b.until(() => { const d = pos(m).x + b.p.body.getLinearVelocity().x * -0.05 - b.x; b.p.in.x = Math.max(-1, Math.min(1, d * 3)); return m.mouse.flat; }, 'stamp', 3); b.p.in.jump = false; b.p.in.x = 0; b.until(() => b.p.ground, 'down', 3); }
 if (import.meta.url === `file://${process.argv[1]}`) {
   for (const L of LEVELS) { if (process.argv[2] && process.argv[2] !== L.id) continue; const b = new Bot(L); ROUTES[L.id](b); b.until(() => b.s.done, 'jar', 3); console.log(L.name, 'finished in', b.s.done.t.toFixed(1), 's,', b.s.got, 'of', b.s.done.of, 'marbles,', b.log.join(' ')); const n = b.s.got; b.wait(6); assert.equal(b.s.poured.length, Math.min(60, n)); assert(b.s.poured.every((q) => Math.abs(q.getPosition().x - b.s.jar.x) < 1.4), 'marbles in the jar'); }
 }

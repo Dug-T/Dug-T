@@ -12,7 +12,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="hud" hidden><div id="count"><i></i><span id="got">0</span></div></div>
+<div id="hud" hidden><div id="count"><i></i><span id="got">0</span></div><div id="lives"></div></div>
 <div id="touch" hidden><div id="stick"><div id="knob"><i></i></div></div><button id="b-grab">Grab</button><button id="b-jump">Jump</button></div>
 <div id="edit" hidden>
   <div id="ebar"><button id="e-exit">Leave</button><input id="lname" maxlength="40" aria-label="Name of the level"><button id="e-undo">Undo</button><button id="e-redo">Redo</button><button id="e-share">Share</button><button id="e-test" class="go">Try it</button></div>
@@ -26,7 +26,7 @@
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'sim', 'format', 'levels', 'view', 'models', 'audio', 'editor', 'store'];
+  var files = ['version', 'main', 'sim', 'format', 'levels', 'view', 'models', 'audio', 'editor', 'store', 'fx', 'rooms'];
   function boot(v) {
     var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });

@@ -10,7 +10,7 @@ export function mute(v) { muted = v; if (out) out.gain.setTargetAtTime(v ? 0 : 0
 export function tune(k) { theme = k; }
 function tone(type, f0, f1, len, vol, at = 0, to = out) { if (!ac) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g); g.connect(to); o.start(t); o.stop(t + len + 0.02); }
 function hiss(f, len, vol, at = 0, type = 'lowpass') { if (!ac) return; const t = ac.currentTime + at, s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; q.type = type; q.frequency.value = f; q.Q.value = 1.2; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(q); q.connect(g); g.connect(out); s.start(t, Math.random() * 0.4); s.stop(t + len); }
-const knock = { wood: [320, 0.09], card: [150, 0.08], sponge: [90, 0.05], tin: [880, 0.35], rubber: [120, 0.16], soap: [260, 0.07], glass: [2100, 0.12] };
+const knock = { wood: [320, 0.09], card: [150, 0.08], sponge: [90, 0.05], tin: [880, 0.35], rubber: [120, 0.16], soap: [260, 0.07], glass: [2100, 0.12], biscuit: [210, 0.06], china: [1250, 0.16] };
 export function play(e) {
   if (!ac) return; const T = (...a) => tone(...a);
   switch (e.type) {
@@ -22,11 +22,13 @@ export function play(e) {
     case 'lamp': hiss(1200, 0.35, 0.3); [523, 659, 784].forEach((f, i) => T('triangle', f, f, 0.4, 0.14, 0.1 + i * 0.09)); break;
     case 'boing': T('sawtooth', 130, 520, 0.28, 0.14); T('sine', 200, 900, 0.24, 0.2); break; case 'squash': T('square', 900, 180, 0.22, 0.12); hiss(3000, 0.15, 0.3); for (let i = 0; i < 4; i++) T('triangle', 1500 - i * 220, 900, 0.05, 0.1, 0.1 + i * 0.06); break;
     case 'die': T('triangle', 520, 110, 0.35, 0.28); hiss(900, 0.2, 0.4); for (let i = 0; i < 3; i++) T('triangle', 380 - i * 60, 260, 0.06, 0.16, 0.25 + i * 0.1); break; case 'spawn': T('sine', 260, 560, 0.18, 0.14); break;
+    case 'splash': hiss(700, 0.5, 0.45); hiss(2600, 0.3, 0.2, 0.05); T('sine', 300, 90, 0.2, 0.2); break; case 'pop': hiss(3500, 0.08, 0.6); T('square', 700, 120, 0.09, 0.2); break; case 'untie': T('sine', 420, 880, 0.2, 0.12); break;
+    case 'crack': for (let i = 0; i < 3; i++) hiss(2200, 0.03, 0.3, i * 0.12); break; case 'crumble': hiss(600, 0.35, 0.4); for (let i = 0; i < 4; i++) T('triangle', 240 - i * 30, 130, 0.05, 0.12, i * 0.05); break; case 'over': [392, 370, 349, 262].forEach((f, i) => T('triangle', f, f * 0.98, 0.5, 0.2, 0.3 + i * 0.28)); break;
     case 'switch': T('square', e.on ? 420 : 300, e.on ? 640 : 210, 0.08, 0.1); break; case 'done': [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => { T('triangle', f, f, 0.45, 0.2, i * 0.12); T('sine', f / 2, f / 2, 0.4, 0.14, i * 0.12); }); break; case 'ui': T('triangle', 620, 760, 0.05, 0.1); break;
   }
 }
 // A music box that never quite repeats itself: one chord a bar, plucked from a pentatonic scale
-const TUNES = { kitchen: { root: 262, bpm: 104, ch: [0, 5, 7, 0, -3, 5, 7, 7], sc: [0, 2, 4, 7, 9, 12, 14, 16] }, shed: { root: 220, bpm: 92, ch: [0, 0, 5, 3, 0, 7, 5, 0], sc: [0, 3, 5, 7, 10, 12, 15, 17] }, bed: { root: 247, bpm: 72, ch: [0, -4, 5, 0, -4, 3, 7, 0], sc: [0, 3, 7, 8, 12, 14, 15, 19] } };
+const TUNES = { kitchen: { root: 262, bpm: 104, ch: [0, 5, 7, 0, -3, 5, 7, 7], sc: [0, 2, 4, 7, 9, 12, 14, 16] }, shed: { root: 220, bpm: 92, ch: [0, 0, 5, 3, 0, 7, 5, 0], sc: [0, 3, 5, 7, 10, 12, 15, 17] }, bath: { root: 294, bpm: 98, ch: [0, 5, -3, 7, 0, 5, 2, 7], sc: [0, 2, 4, 7, 9, 12, 14, 16] }, garden: { root: 330, bpm: 116, ch: [0, 0, 5, 7, 0, -3, 5, 7], sc: [0, 2, 4, 7, 9, 12, 16, 19] }, bed: { root: 247, bpm: 72, ch: [0, -4, 5, 0, -4, 3, 7, 0], sc: [0, 3, 7, 8, 12, 14, 15, 19] } };
 let walk = 3;
 export function music_tick(on) {
   if (!ac || ac.state !== 'running') return; const M = TUNES[theme], len = 60 / M.bpm / 2; if (!on || next < ac.currentTime - 0.3) next = ac.currentTime + 0.1; if (!on) return;

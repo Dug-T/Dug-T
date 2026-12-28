@@ -4,12 +4,12 @@ export const LANES = [7, 1, 2, 4, 3, 6];
 export const MATERIALS = { // d: weight, f: friction, r: bounce
   wood: { name: 'Wood', d: 0.6, f: 0.6, r: 0.05 }, card: { name: 'Cardboard', d: 0.22, f: 0.6, r: 0.02 },
   sponge: { name: 'Sponge', d: 0.14, f: 0.9, r: 0.1, grab: true }, tin: { name: 'Tin', d: 1.8, f: 0.4, r: 0.05 },
-  rubber: { name: 'Rubber', d: 0.5, f: 0.9, r: 0.82 }, soap: { name: 'Soap', d: 0.6, f: 0.04, r: 0.02, slip: true },
+  rubber: { name: 'Rubber', d: 0.5, f: 0.9, r: 0.82 }, soap: { name: 'Soap', d: 0.6, f: 0.04, r: 0.02, slip: true }, biscuit: { name: 'Biscuit', d: 0.5, f: 0.7, r: 0.02 }, china: { name: 'China', d: 1.1, f: 0.45, r: 0.04 },
 };
-export const HOW = { fix: 'Glued', loose: 'Loose', slide: 'Slides', spin: 'Spins', saw: 'See-saw', string: 'On a string' };
-export const THEMES = { kitchen: 'Kitchen drawer', shed: 'The shed', bed: 'Under the bed' };
+export const HOW = { fix: 'Glued', loose: 'Loose', slide: 'Slides', spin: 'Spins', saw: 'See-saw', string: 'On a string', drop: 'Crumbles' };
+export const THEMES = { kitchen: 'Kitchen drawer', shed: 'The shed', bed: 'Under the bed', bath: 'The bathroom', garden: 'The garden' };
 export const SOLID = { box: 'Block', ball: 'Ball', ramp: 'Ramp' };
-export const GADGET = { marble: 'Marble', lamp: 'Night light', spring: 'Spring', pins: 'Drawing pins', switch: 'Switch', mouse: 'Clockwork mouse', cart: 'Roller skate', tag: 'Label', start: 'Start', jar: 'Jam jar' };
+export const GADGET = { marble: 'Marble', lamp: 'Night light', spring: 'Spring', pins: 'Drawing pins', switch: 'Switch', mouse: 'Clockwork mouse', cart: 'Roller skate', fan: 'Fan', balloon: 'Balloon', bridge: 'Rope bridge', water: 'Water', tag: 'Label', start: 'Start', jar: 'Jam jar' };
 export const MAX_ITEMS = 400;
 
 const num = (v, lo, hi, d) => { v = +v; return Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1000) / 1000 : d; };
@@ -26,13 +26,16 @@ export function cleanItem(q) {
     if (k === 'ramp' && q.f) o.f = 1;
     if (o.b === 'slide') { o.dx = num(q.dx, -60, 60, 0); o.dy = num(q.dy, -60, 60, 0); o.t = num(q.t, 0.5, 20, 3); }
     if (o.b === 'spin') o.r = num(q.r, -360, 360, 45);
-    if (o.b === 'string') o.s = num(q.s, 0.5, 20, 3);
+    if (o.b === 'string') { o.s = num(q.s, 0.5, 20, 3); if (q.e) o.e = 1; }
     if (o.b === 'slide' || o.b === 'spin') o.n = num(Math.round(q.n), 0, 4, 0);
   } else {
     if (k === 'pins') { o.w = num(q.w, 0.5, 40, 2); o.a = num(q.a, -360, 360, 0); }
     if (k === 'spring') o.p = num(q.p, 8, 34, 20);
     if (k === 'switch') o.n = num(Math.round(q.n), 1, 4, 1);
     if (k === 'mouse') o.r = num(q.r, 0.5, 20, 3);
+    if (k === 'fan') { o.a = num(q.a, -360, 360, 0); o.p = num(q.p, 6, 40, 16); o.s = num(q.s, 2, 25, 8); o.n = num(Math.round(q.n), 0, 4, 0); }
+    if (k === 'bridge') o.w = num(q.w, 2, 30, 8);
+    if (k === 'water') { o.w = num(q.w, 1, 80, 8); o.h = num(q.h, 0.5, 40, 4); }
     if (k === 'tag') o.t = text(q.t, 90, 'Hello');
   }
   return o;
