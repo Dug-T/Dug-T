@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Oddments</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A physics platformer about a clothes peg who has lost her marbles. Play it, then make your own levels and share them with a link.">
+<meta name="theme-color" content="#a96f42">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden><div id="count"><i></i><span id="got">0</span></div></div>
+<div id="touch" hidden><div id="stick"><div id="knob"><i></i></div></div><button id="b-grab">Grab</button><button id="b-jump">Jump</button></div>
+<div id="edit" hidden>
+  <div id="ebar"><button id="e-exit">Leave</button><input id="lname" maxlength="40" aria-label="Name of the level"><button id="e-undo">Undo</button><button id="e-redo">Redo</button><button id="e-share">Share</button><button id="e-test" class="go">Try it</button></div>
+  <div id="palette" aria-label="Things to add"></div><div id="panel"></div>
+  <div class="handle" id="h-size" hidden><b>⤡</b></div><div class="handle end" id="h-end" hidden><b>✥</b></div>
+</div>
+<div id="sys"><button id="mute">Sound on</button><button id="pause" hidden>Pause</button></div>
+<div id="screen" hidden></div>
+<div id="say" role="status"></div>
+<script>
+// Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
+// A new file in js/ must be added to this list.
+(function () {
+  var files = ['version', 'main', 'sim', 'format', 'levels', 'view', 'models', 'audio', 'editor', 'store'];
+  function boot(v) {
+    var map = { imports: { three: './lib/three.module.min.js' } };
+    files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
+    s.onerror = function () { var c = document.getElementById('screen'); c.hidden = false; c.innerHTML = '<div class="card thin"><p>Could not load. Tap to try again.</p></div>'; c.onclick = function () { location.reload(); }; };
+    document.body.appendChild(s);
+  }
+  fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
+})();
+</script>
+</body>
+</html>
