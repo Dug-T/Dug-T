@@ -1,10 +1,12 @@
 // The rules at sea. No drawing, sound or page code: 60 steps a second, and sim.events says what happened.
 import { ISLANDS, HOME, SIZE, ground, castleParts } from './world.js';
 import { CLASSES, gunSpots, halfBeam, railY } from './hull.js';
-import { waveY } from './waves.js';
+import { waveY, ROGUE, RUN } from './waves.js';
 export const G = 14, SHOT = 84, RANGE = 250, ARC = 0.62, STEP = 1 / 60;
 export const AMMO = { round: { name: 'Round shot', hull: 9, sail: 3, crew: 0.25, stone: 10, tip: 'holes hulls and castles' }, chain: { name: 'Chain shot', hull: 2, sail: 13, crew: 0.2, stone: 2, tip: 'cuts down masts and sails' }, hot: { name: 'Fire shot', hull: 4, sail: 3, crew: 0.2, stone: 4, tip: 'sets ships alight' }, grape: { name: 'Grape shot', hull: 1, sail: 1, crew: 1.6, stone: 1, tip: 'thins the crew before you board' } };
-export const UPGRADES = { hull: ['Oak planking', 'A tougher hull', 300], guns: ['Heavier cannon', 'Every shot hits harder', 350], powder: ['Dry powder', 'Reload faster', 300], sails: ['Silk sails', 'More speed', 250], steel: ['Fine steel', 'Hit harder when boarding', 250], crew: ['More hammocks', 'More mates in the boarding party', 280] };
+export const UPGRADES = { hull: ['Oak planking', 'A tougher hull', 300], guns: ['Heavier cannon', 'Every shot hits harder', 350], powder: ['Dry powder', 'Reload faster', 300], sails: ['Silk sails', 'More speed', 250], keel: ['Lead keel', 'Harder to capsize in a storm', 280], steel: ['Fine steel', 'Hit harder when boarding', 250], crew: ['More hammocks', 'More mates in the boarding party', 280] };
+// How rough, how wild and how foggy each kind of weather gets, and how long it lasts
+export const WEATHER = { clear: [0, 0, 0, 130], fog: [0, 0, 1, 60], rain: [0.45, 0, 0.12, 55], storm: [1, 0.35, 0.1, 65], tempest: [1, 1, 0.15, 85] };
 export const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 export const LAIR = { x: -300, z: 850 };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), NAMES = ['Rotten Kipper', 'Saucy Weevil', 'Black Haddock', 'Crooked Tooth', 'Widow Maker', 'Bloated Gull', 'Drowned Rat', 'Merry Leper', 'Rusty Hook', 'Sour Biscuit', 'Hangman\'s Joke', 'Salted Slug', 'Grim Pickle', 'Leaky Bucket', 'Mouldy Cheese', 'Spiteful Mary'], CAPS = ['Hamish the Horrible', 'Nora Nine-Knives', 'Stinky Sven', 'Bloody Bettina', 'Cross-Eyed Colin', 'Mad Mavis', 'Gummy Gus', 'Iron Ina', 'Bernard the Brutal', 'Septic Sue'];
@@ -12,8 +14,8 @@ let serial = 1; const ours = (s) => !!(s && (s.you || s.ally)); export const dar
 
 export class Sim {
   constructor(save = {}, rnd = Math.random) {
-    this.rnd = rnd; this.time = 0; this.day = save.day ?? 0.31; this.sea = 0.8; this.storm = 0; this.stormWant = 0; this.weatherT = 150; this.wind = { a: 0.9, s: 1 }; this.events = []; this.ships = []; this.balls = []; this.pending = []; this.loot = [];
-    this.gold = save.gold ?? 150; this.up = { hull: 0, guns: 0, powder: 0, sails: 0, steel: 0, crew: 0, ...save.up }; this.stats = { sunk: 0, taken: 0, ...save.stats }; this.won = !!save.won; this.bossDue = false; this.wally = save.wally ?? 0; /* 0 still to come, 1 been and gone, 2 he is the player */
+    this.rnd = rnd; this.time = 0; this.day = save.day ?? 0.31; this.sea = 0.8; this.storm = 0; this.stormWant = 0; this.gale = 0; this.fog = 0; this.weather = 'clear'; this.fronts = 0; this.rogue = null; this.rogueT = 12; this.spout = null; this.boltT = 25; this.weatherT = 120; this.wind = { a: 0.9, s: 1 }; this.events = []; this.ships = []; this.balls = []; this.pending = []; this.loot = [];
+    this.gold = save.gold ?? 150; this.up = { hull: 0, guns: 0, powder: 0, sails: 0, keel: 0, steel: 0, crew: 0, ...save.up }; this.stats = { sunk: 0, taken: 0, ...save.stats }; this.won = !!save.won; this.bossDue = false; this.wally = save.wally ?? 0; /* 0 still to come, 1 been and gone, 2 he is the player */
     this.castles = ISLANDS.filter((s) => s.castle).map((s) => { const c = s.castle, fallen = (save.fallen || []).includes(s.id), parts = castleParts(c); if (fallen) parts.forEach((p) => { if (p.kind !== 'wall') p.hp = 0; }); return { ...c, id: s.id, name: s.name, isle: s, parts, fallen, seen: false }; });
     this.player = this.addShip(save.cls && CLASSES[save.cls] ? save.cls : 'brig', HOME.pier.x + 95, HOME.pier.z + 60, 0.95, { you: true, name: save.name || 'Salty Meg' });
     this.mines = []; this.mineT = 0; this.kraken = null; this.slain = !!save.slain; this.treasure = save.treasure && Number.isFinite(save.treasure.x) ? save.treasure : null; this.dig = null; this.maps = save.maps ?? 0; this.docked = null; this.grapple = null; this.over = null; this.spawnT = 25;
@@ -34,15 +36,15 @@ export class Sim {
   }
   sailLeft(s) { let a = 0, b = 0; for (const m of s.masts) { a += Math.max(0, m.hp) * 0.75 + (m.hp > 0 ? m.max * 0.25 : 0); b += m.max; } return a / b; }
   windPush(h) { const d = Math.cos(wrap(h - this.wind.a)); return 0.72 + 0.28 * Math.min(1, d * 0.8 + 0.55); }
-  topSpeed(s) { return s.c.speed * (s.you ? 1 + this.up.sails * 0.09 : s.ally ? 1.12 : s.boss ? 1.12 : 0.86) * [0, 0.38, 0.72, 1][s.set] * this.sailLeft(s) * this.windPush(s.h) * (s.you && this.kraken && !this.kraken.dead ? 0.4 : 1); }
+  topSpeed(s) { return s.c.speed * (s.you ? 1 + this.up.sails * 0.09 : s.ally ? 1.12 : s.boss ? 1.12 : 0.86) * [0, 0.38, 0.72, 1][s.set] * this.sailLeft(s) * this.windPush(s.h) * (1 + this.gale * 0.12) * (s.you && this.kraken && !this.kraken.dead ? 0.4 : 1); }
   reloadTime(s) { return s.you ? 4.6 * (1 - this.up.powder * 0.13) * (1.35 - 0.35 * (s.crew / s.crewMax)) : (s.boss ? 5.2 : s.ally ? 5.4 : 7.2) * (s.disabled ? 2 : 1) * (1.6 - 0.6 * (s.crew / s.crewMax)); }
   toWorld(s, lx, lz) { const c = Math.cos(s.h), n = Math.sin(s.h); return [s.x + lx * c + lz * n, s.z - lx * n + lz * c]; }
   toLocal(s, x, z) { const c = Math.cos(s.h), n = Math.sin(s.h), dx = x - s.x, dz = z - s.z; return [dx * c - dz * n, dx * n + dz * c]; }
 
   step(input) {
     const dt = STEP; this.time += dt; this.day = (this.day + (dt / 900) * (this.day < 0.22 || this.day > 0.78 ? 2 : 1)) % 1;
-    if ((this.weatherT -= dt) < 0) { this.stormWant = this.stormWant ? 0 : this.rnd() < 0.4 ? 1 : 0; this.weatherT = this.stormWant ? 90 : 130 + this.rnd() * 120; if (this.stormWant) this.say('storm'); }
-    this.storm += (this.stormWant - this.storm) * dt * 0.07; this.sea = 0.8 + this.storm * 1.05; this.wind.a = 0.9 + Math.sin(this.time * 0.011) * 0.9 + Math.sin(this.time * 0.0037) * 1.2; this.wind.s = 1 + this.storm;
+    if ((this.weatherT -= dt) < 0) this.front();
+    { const W = WEATHER[this.weather]; this.storm += (W[0] - this.storm) * dt * 0.08; this.gale += (W[1] - this.gale) * dt * (W[1] > this.gale ? 0.06 : 0.1); this.fog += (W[2] - this.fog) * dt * 0.09; this.stormWant = W[0]; } this.sea = 0.8 + this.storm * 0.95 + this.gale * 2.2; this.heavyWeather(dt); this.wind.a = 0.9 + Math.sin(this.time * 0.011) * 0.9 + Math.sin(this.time * 0.0037) * 1.2; this.wind.s = 1 + this.storm * 0.6 + this.gale * 1.4;
     const p = this.player;
     if (this.grapple) this.hauling(dt);
     else if (!p.sunk) {
@@ -53,6 +55,26 @@ export class Sim {
     for (const s of this.ships) { if (!s.you && !s.sunk) { if (this.grapple) { s.v *= 0.98; s.steer = 0; } else this.think(s, dt); } this.sail(s, dt); }
     this.bump(); this.barrels(dt); this.beast(dt); this.digging(dt); this.castleGuns(dt); this.shots(dt); this.floaters(dt); this.traffic(dt); this.look();
     this.ships = this.ships.filter((s) => !(s.sunk > 14 && !s.you) && !s.gone);
+  }
+  front(kind) { // the next weather. The first change is a gentle one.
+    const was = this.weather, r = this.rnd(); if (!kind) { if (was === 'clear') kind = !this.fronts ? 'rain' : r < 0.17 ? 'fog' : r < 0.42 ? 'rain' : r < 0.7 ? 'storm' : 'tempest'; else if (was === 'rain') kind = r < 0.35 && this.fronts > 1 ? 'storm' : 'clear'; else if (was === 'storm') kind = r < 0.4 ? 'tempest' : 'clear'; else kind = 'clear'; } this.fronts++; this.weather = kind; this.weatherT = WEATHER[kind][3] * (0.8 + this.rnd() * 0.6); this.say('front', { kind, was });
+  }
+  // Giant waves, waterspouts and lightning, once it really blows
+  heavyWeather(dt) {
+    const p = this.player, R = this.rogue, busy = p.sunk || this.grapple || this.docked; if (R) { R.s += 17 * dt; const d = R.s - (p.x * ROGUE.x + p.z * ROGUE.z); if (!R.hit && d > 0) { R.hit = true; if (!busy) this.struckBy(p, R.a); for (const s of this.ships) if (!s.you && !s.sunk && Math.hypot(s.x - p.x, s.z - p.z) < 260) this.struckBy(s, R.a * 0.75); } R.t += dt; if (d > 260 || this.gale < 0.15) this.rogue = null; }
+    if (!R && !busy && this.gale > 0.62 && (this.rogueT -= dt) < 0) { this.rogueT = 13 + this.rnd() * 11; this.rogue = { s: p.x * ROGUE.x + p.z * ROGUE.z - 185, c: -p.x * ROGUE.z + p.z * ROGUE.x, a: 6 + this.rnd() * 2.5, t: 0 }; this.say('rogue', { from: RUN + Math.PI }); }
+    const Q = this.rogue; ROGUE.a = Q ? Q.a * Math.min(1, Q.t / 4) * Math.min(1, this.gale * 1.6) : 0; if (Q) { ROGUE.s = Q.s; ROGUE.c = Q.c; }
+    let T = this.spout; if (!T && this.weather === 'tempest' && this.gale > 0.5 && !busy && this.fronts > 2 && this.rnd() < dt * 0.02) { const a = this.rnd() * 6.28, x = p.x + Math.sin(a) * 230, z = p.z + Math.cos(a) * 230; if (ground(x, z) < -10) { T = this.spout = { x, z, t: 0, a: a + Math.PI }; this.say('spout'); } }
+    if (T) { T.t += dt; T.a += wrap(Math.atan2(p.x - T.x, p.z - T.z) - T.a) * dt * 0.35 + Math.sin(T.t * 0.6) * dt * 0.8; T.x += Math.sin(T.a) * 7.5 * dt; T.z += Math.cos(T.a) * 7.5 * dt; if (T.t > 45 || this.gale < 0.3 || ground(T.x, T.z) > -2) this.spout = null; else for (const s of this.ships) if (!s.sunk && !this.grapple) { const d = Math.hypot(s.x - T.x, s.z - T.z); if (d < 30) { const k = 1 - d / 34; s.heel = (s.heel || 0) + dt * 0.16 * k; s.side ||= 1; for (const m of s.masts) if (m.hp > 0) this.hurtMast(s, m, dt * 5 * k, null); this.hurtHull(s, dt * 6 * k, null); s.h = wrap(s.h + dt * 0.5 * k); } } }
+    if (!busy && this.gale > 0.5 && (this.boltT -= dt) < 0) { this.boltT = 32 + this.rnd() * 30; const up = p.masts.filter((m) => m.hp > m.max * 0.5); if (up.length && p.hull > p.hullMax * 0.35) { const m = up[Math.floor(this.rnd() * up.length)], [x, z] = this.toWorld(p, 0, m.z); this.say('struck', { x, y: p.y + p.c.deck + m.H, z }); this.hurtMast(p, m, m.max * 0.4, null); p.fire = Math.max(p.fire || 0, 2.5); } }
+  }
+  struckBy(s, a) { const beam = Math.abs(Math.sin(RUN - s.h)), sail = s.setNow / 3, mine = ours(s) && !s.you ? 0.25 : s.you ? 1 : 0.75, hit = ((beam * beam * 0.62 + beam * sail * 0.22) * mine * a) / 7.2 / this.keel(s); s.heel = (s.heel || 0) + hit; if (s.you) { this.say(beam > 0.5 ? 'swamped' : 'rode', { x: s.x, z: s.z, beam }); if (beam > 0.5) { this.hurtHull(s, 16 * beam, null); if (s.crew > 8) { s.crew -= 3; const [x, z] = this.toWorld(s, -Math.sign(Math.sin(s.h - RUN) || 1) * (s.c.W + 9), -s.c.L * 0.6); this.loot.push({ id: serial++, x, z, gold: 0, kind: 'sailor', t: 0, crew: 3 }); this.say('overboard'); } } } }
+  keel(s) { return s.you ? 1 + this.up.keel * 0.28 : 1; }
+  // Heeling over: too much sail, or the side of the ship shown to the waves. At 1 she goes over.
+  lean(s, dt) {
+    s.heel ||= 0; const beam = Math.abs(Math.sin(RUN - s.h)), sail = s.setNow / 3, lx = Math.sin(RUN - s.h), safe = this.docked || this.grapple || Math.hypot(s.x - HOME.pier.x, s.z - HOME.pier.z) < 150, press = safe ? -1 : this.gale * (beam * 0.55 + sail * 0.6 * (0.4 + 0.6 * beam) - 0.34) * (s.you ? 1 : s.ally ? 0 : 0.55); if (Math.abs(lx) > 0.15 && s.heel < 0.5) s.side = lx > 0 ? 1 : -1; s.side ||= 1;
+    if (press > 0) s.heel += (press * dt * 0.1) / this.keel(s); else s.heel -= dt * (0.09 + 0.06 * (1 - this.gale)); s.heel = Math.max(0, s.ally ? Math.min(0.8, s.heel) : s.heel); if (s.you && s.heel > 0.5 && !s.warned) { s.warned = true; this.say('broach'); } if (s.heel < 0.3) s.warned = false;
+    if (s.heel >= 1) { s.heel = 1; s.capsized = true; s.capR = Math.abs(s.roll); this.say('capsize', { ship: s }); this.sink(s, null); }
   }
   // One ship's sailing and how she sits on the waves
   sail(s, dt) {
@@ -73,9 +95,9 @@ export class Sim {
     const hl = c.L * 0.42; for (const k of [1, 0, -1]) { const x = s.x + Math.sin(s.h) * hl * k, z = s.z + Math.cos(s.h) * hl * k, need = -c.D * 0.75; if (ground(x, z) > need) { const e = 5, gx = ground(x + e, z) - ground(x - e, z), gz = ground(x, z + e) - ground(x, z - e), l = Math.hypot(gx, gz) || 1; s.x -= (gx / l) * 7 * dt; s.z -= (gz / l) * 7 * dt; if (s.v > 3 && !s.ram) { s.ram = 3; if (!s.sunk) { if (s.you) this.say('aground', { x, z }); this.hurtHull(s, s.v * (s.you ? 2 : 0.6), null); } } s.v *= 1 - dt * 2.4; } }
     // Ride the waves: sample the sea at bow, stern and either side
     const t = this.time, S = this.sea, hb = c.W * 0.5, cs = Math.cos(s.h), sn = Math.sin(s.h), at = (lx, lz) => waveY(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs, t, S), b = at(0, hl), a = at(0, -hl), l = at(hb, 0), r = at(-hb, 0);
-    const y = (a + b + l + r) / 4, pitch = -Math.atan2(b - a, hl * 2) * 0.8, roll = Math.atan2(l - r, hb * 2) * 0.55 + s.rudder * Math.min(1, s.v / 9) * 0.075 - (s.kick || 0); s.kick = (s.kick || 0) * (1 - dt * 3);
+    const y = (a + b + l + r) / 4, pitch = -Math.atan2(b - a, hl * 2) * 0.8, roll = Math.atan2(l - r, hb * 2) * 0.55 + s.rudder * Math.min(1, s.v / 9) * 0.075 - (s.kick || 0) - (s.side || 1) * Math.pow(s.heel || 0, 1.3) * 0.95; if (!s.sunk) this.lean(s, dt); s.kick = (s.kick || 0) * (1 - dt * 3);
     const k = Math.min(1, dt * 3.2); s.y += (y - s.y) * k; s.pitch += (pitch - s.pitch) * k; s.roll += (roll - s.roll) * k;
-    if (s.sunk) { const q = s.sunk; s.y -= dt * (0.4 + q * 0.32) * (c.F / 4); s.pitch += dt * 0.055 * (s.id % 2 ? 1 : -1) * (q > 1 ? 1 : 0); s.roll += dt * 0.05; }
+    if (s.sunk) { if (s.capsized) { s.capR = Math.min(2.9, s.capR + dt * (0.25 + s.capR * 0.75)); s.roll = -(s.side || 1) * s.capR; } const q = s.capsized ? Math.max(0, s.sunk - 4) : s.sunk; s.y -= dt * (0.4 + q * 0.32) * (c.F / 4); s.pitch += dt * 0.055 * (s.id % 2 ? 1 : -1) * (q > 1 ? 1 : 0); if (!s.capsized) s.roll += dt * 0.05; }
     s.list = clamp(1 - s.hull / s.hullMax, 0, 1);
     for (const side of [1, -1]) { const was = s.load[side]; s.load[side] = Math.min(1, was + dt / this.reloadTime(s)); if (s.you && was < 1 && s.load[side] === 1) this.say('ready', { side }); }
   }
@@ -116,7 +138,7 @@ export class Sim {
         if (this.kraken && b.from && b.from.you) for (const a of this.kraken.arms) if (a.hp > 0 && a.rise > 0.3 && b.y < 15 && Math.hypot(a.x - b.x, a.z - b.z) < 2.1) { this.armHurt(a, { round: 11, chain: 13, grape: 9, hot: 12 }[b.ammo] * (1 + this.up.guns * 0.22), b); return false; }
         const g = ground(b.x, b.z); if (g > 0 && b.y < g) { this.say('dirt', { x: b.x, y: g, z: b.z }); return false; }
       }
-      if (b.y < 1.5 + this.sea * 2 && b.y < waveY(b.x, b.z, this.time, this.sea)) { this.say('splash', { x: b.x, z: b.z, you: b.from && b.from.you }); return false; }
+      if (b.y < 1.5 + this.sea * 2.4 + ROGUE.a && b.y < waveY(b.x, b.z, this.time, this.sea)) { this.say('splash', { x: b.x, z: b.z, you: b.from && b.from.you }); return false; }
       return b.t < 9;
     });
   }
@@ -153,12 +175,13 @@ export class Sim {
     const p = this.player, A = s.ai, away = (q) => Math.hypot(q.x - s.x, q.z - s.z); A.mad = Math.max(0, A.mad - dt); let T = null, d = 1e9, want;
     if (!this.docked) for (const q of this.ships) { if (q.sunk || q === s || ours(q) === ours(s)) continue; const k = away(q); if (s.ally ? q.disabled || k > 420 || Math.hypot(q.x - p.x, q.z - p.z) > 460 : q.you && p.sunk) continue; if (k < d) { d = k; T = q; } }
     if (s.disabled) { s.steer = 0; if (T && d < 190) this.aiFire(s, T, d); return; }
-    const to = T ? Math.atan2(T.x - s.x, T.z - s.z) : 0, fight = T && (s.ally || ((d < 380 || A.mad > 0 || s.boss) && d < 900 && Math.hypot(T.x - HOME.pier.x, T.z - HOME.pier.z) > 170));
+    const to = T ? Math.atan2(T.x - s.x, T.z - s.z) : 0, fight = T && (s.ally || ((d < 380 - this.fog * 200 || A.mad > 0 || s.boss) && d < 900 && Math.hypot(T.x - HOME.pier.x, T.z - HOME.pier.z) > 170));
     if (fight) { const near = 60 + s.c.L * 0.9, side = wrap(to - s.h) < 0 ? 1 : -1; s.set = d > 200 ? 3 : 2; if (d > near * 2) want = to; else want = to + side * Math.PI / 2 * clamp(1.25 - ((d - near) / near) * 0.75, 0.6, 1.3); this.aiFire(s, T, d); if (!s.ally && d < 260 && !A.taunted) { A.taunted = true; this.say('taunt', { ship: s }); } }
     else if (s.ally) { const [x, z] = this.toWorld(p, -(p.c.W + s.c.W) / 2 - 26, -p.c.L * 0.7 - 12), k = Math.hypot(x - s.x, z - s.z); want = k > 18 ? Math.atan2(x - s.x, z - s.z) : p.h; s.set = k > 90 ? 3 : k > 34 ? Math.max(1, Math.min(3, p.set + 1)) : k > 14 ? p.set : Math.max(0, p.set - 1); if (Math.cos(want - s.h) < -0.2 && k < 60) s.set = Math.min(s.set, 1); }
     else { s.set = 2; if (!A.way || Math.hypot(A.way.x - s.x, A.way.z - s.z) < 60) { for (let i = 0; i < 20; i++) { const x = (this.rnd() - 0.5) * SIZE * 1.5, z = (this.rnd() - 0.5) * SIZE * 1.5; if (ground(x, z) < -10) { A.way = { x, z }; break; } } A.way ??= { x: 0, z: 0 }; } want = Math.atan2(A.way.x - s.x, A.way.z - s.z); }
     // Keep off the rocks: feel ahead and turn to whichever side is deeper
     const feel = (a, r) => Math.max(ground(s.x + Math.sin(a) * r, s.z + Math.cos(a) * r), ground(s.x + Math.sin(a) * r * 0.5, s.z + Math.cos(a) * r * 0.5)); if (feel(s.h, 95) > -9 || feel(want, 80) > -8) { let best = 1e9; for (let i = 0; i < 12; i++) { const a = s.h + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.45, q = Math.max(0, feel(a, 95) + 9) * 3 + Math.max(0, feel(a, 45) + 9) * 4 + Math.abs(wrap(a - want)) * 2 + Math.abs(wrap(a - s.h)); if (q < best) { best = q; A.safe = a; } } want = A.safe; }
+    if (this.gale > 0.5 && !s.ally) { s.set = Math.min(s.set, s.heel > 0.35 ? 1 : 2); if (s.heel > 0.4 || (this.rogue && !this.rogue.hit && this.rnd() < 0.985)) want = Math.cos(s.h - RUN) > 0 ? RUN : RUN + Math.PI; }
     s.steer = clamp(-wrap(want - s.h) * 1.8, -1, 1);
   }
   aiFire(s, T, d) { if (d > 225) return; const to = Math.atan2(T.x - s.x, T.z - s.z), k = this.sight(s, to); if (k.ready < 1 || !k.target || Math.abs(k.off) > 0.4) return; if ((s.ai.wait = (s.ai.wait ?? 0.8) - STEP) > 0) return; s.ai.wait = 0.4 + this.rnd() * 1.4; const r = this.rnd(); s.ammo = r < 0.25 ? 'chain' : r > 0.9 || (s.ghost && r > 0.6) ? 'hot' : 'round'; const k2 = this.sight(s, to); this.volley(s, k2.side, k2.target || k.target, null, (s.boss || s.ally ? 0.026 : 0.045) + d * 0.00012); }
@@ -166,7 +189,7 @@ export class Sim {
     const S = this.ships; for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) { const a = S[i], b = S[j]; if (a.sunk > 3 || b.sunk > 3 || this.grapple || Math.hypot(a.x - b.x, a.z - b.z) > (a.c.L + b.c.L) / 2) continue;
       for (const p of [-1, 0, 1]) for (const q of [-1, 0, 1]) { const A = this.toWorld(a, 0, p * a.c.L * 0.34), B = this.toWorld(b, 0, q * b.c.L * 0.34), dx = B[0] - A[0], dz = B[1] - A[1], d = Math.hypot(dx, dz) || 1, r = (a.c.W + b.c.W) / 2; if (d < r) { const m = b.c.L / (a.c.L + b.c.L), o = r - d, mates = ours(a) && ours(b); a.x -= (dx / d) * o * m; a.z -= (dz / d) * o * m; b.x += (dx / d) * o * (1 - m); b.z += (dz / d) * o * (1 - m); const v = Math.abs(a.v) + Math.abs(b.v); if (v > 5 && !a.ram && !b.ram && !mates) { a.ram = b.ram = 4; this.say('ram', { x: A[0] + dx / 2, z: A[1] + dz / 2, a, b }); this.hurtHull(a, v * 2, b); this.hurtHull(b, v * 2, a); } a.v *= 0.985; b.v *= 0.985; } } }
   }
-  floaters(dt) { const p = this.player; this.loot = this.loot.filter((l) => { l.t += dt; l.y = waveY(l.x, l.z, this.time, this.sea); if (!p.sunk && l.t > 1.5 && Math.hypot(l.x - p.x, l.z - p.z) < 9 + p.c.L * 0.45) { this.gold += l.gold; if (l.wood) p.hull = Math.min(p.hullMax, p.hull + l.wood); this.say('loot', l); return false; } return l.t < 180; }); }
+  floaters(dt) { const p = this.player; this.loot = this.loot.filter((l) => { l.t += dt; l.y = waveY(l.x, l.z, this.time, this.sea); if (!p.sunk && l.t > 1.5 && Math.hypot(l.x - p.x, l.z - p.z) < 9 + p.c.L * 0.45) { this.gold += l.gold; if (l.crew) p.crew = Math.min(p.crewMax, p.crew + l.crew); if (l.wood) p.hull = Math.min(p.hullMax, p.hull + l.wood); this.say('loot', l); return false; } return l.t < 180; }); }
   traffic(dt) {
     const p = this.player; for (const s of this.ships) if (!s.you && !s.ally && !s.boss && !s.sunk && !s.disabled && Math.hypot(s.x - p.x, s.z - p.z) > 1150) s.gone = true;
     if ((this.spawnT -= dt) > 0) return; this.spawnT = 22; const live = this.ships.filter((s) => !s.you && !s.ally && !s.sunk), n = this.fallenCount();
@@ -177,7 +200,7 @@ export class Sim {
     if (!this.wally && this.stats.sunk + this.stats.taken > 1) { const q = place(400, 520); if (q) { this.wally = 1; this.addShip(n > 1 ? 'frigate' : 'brig', ...q, { wally: true, name: 'Jolly Wally', cap: 'Wallyman' }); } return; }
     if (live.length < 4 + Math.min(2, n)) { const q = place(430, 800), r = this.rnd() + n * 0.11; if (q) this.addShip(r < 0.5 ? 'sloop' : r < 0.95 ? 'brig' : r < 1.3 ? 'frigate' : 'manowar', ...q); }
   }
-  look() { const p = this.player; if (!dark(this.day) && !this.grapple) for (const s of this.ships) if (s.ghost && !s.ally && !s.you && !s.sunk && !s.disabled) { s.gone = true; this.say('ghostgone', { ship: s }); } for (const s of this.ships) if (!s.you && !s.ally && !s.spot && !s.sunk && Math.hypot(s.x - p.x, s.z - p.z) < 430) { s.spot = true; this.say('spot', { ship: s, big: s.c.guns > 12 }); } }
+  look() { const p = this.player; if (!dark(this.day) && !this.grapple) for (const s of this.ships) if (s.ghost && !s.ally && !s.you && !s.sunk && !s.disabled) { s.gone = true; this.say('ghostgone', { ship: s }); } for (const s of this.ships) if (!s.you && !s.ally && !s.spot && !s.sunk && Math.hypot(s.x - p.x, s.z - p.z) < 430 - this.fog * 250) { s.spot = true; this.say('spot', { ship: s, big: s.c.guns > 12 }); } }
   // Powder barrels rolled off the stern: they go up when an enemy comes close
   drop(p) { if (this.mineT > 0 || p.sunk) return false; this.mineT = 9; const [x, z] = this.toWorld(p, 0, -p.c.L * 0.5 - 2.5); this.mines.push({ id: serial++, x, z, t: 0 }); this.say('mine', { x, z }); return true; }
   barrels(dt) {
@@ -220,5 +243,5 @@ export class Sim {
   price(k) { return Math.round(UPGRADES[k][2] * [1, 2.1, 3.8][this.up[k]]); }
   buy(k) { if (!UPGRADES[k] || this.up[k] >= 3 || this.gold < this.price(k)) return false; this.gold -= this.price(k); this.up[k]++; if (k === 'hull') { const p = this.player, m = p.c.hull * (1 + this.up.hull * 0.25); p.hull += m - p.hullMax; p.hullMax = m; } return true; }
   undock() { this.docked = null; this.player.set = 1; }
-  revive() { const lost = Math.round(this.gold * 0.25); this.gold -= lost; this.over = null; const old = this.player; this.ships = this.ships.filter((s) => s !== old && (s.boss || s.ally || Math.hypot(s.x - HOME.x, s.z - HOME.z) > 500)); this.player = this.addShip(old.kind, HOME.pier.x + 95, HOME.pier.z + 60, 0.95, { you: true, name: old.name }); this.balls = []; this.pending = []; this.mines = []; this.kraken = null; this.dig = null; if (this.ally) this.bring(this.ally); this.say('newship', { ship: this.player, old }); return lost; }
+  revive() { const lost = Math.round(this.gold * 0.25); this.gold -= lost; this.over = null; const old = this.player; this.ships = this.ships.filter((s) => s !== old && (s.boss || s.ally || Math.hypot(s.x - HOME.x, s.z - HOME.z) > 500)); this.player = this.addShip(old.kind, HOME.pier.x + 95, HOME.pier.z + 60, 0.95, { you: true, name: old.name }); this.balls = []; this.pending = []; this.mines = []; this.kraken = null; this.rogue = null; this.spout = null; this.front('clear'); this.gale *= 0.3; this.storm *= 0.4; this.dig = null; if (this.ally) this.bring(this.ally); this.say('newship', { ship: this.player, old }); return lost; }
 }

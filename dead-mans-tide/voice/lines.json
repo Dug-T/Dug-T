@@ -1149,6 +1149,110 @@
 "id": "rainbow-lookout-0",
 "text": "A rainbow, Captain! There'll be gold at the end of that!"
 }
+],
+"tempest": [
+{
+"who": "lookout",
+"id": "tempest-lookout-0",
+"text": "Captain! The sky's gone black! That's no storm, that's a tempest!"
+},
+{
+"who": "mate",
+"id": "tempest-mate-0",
+"text": "Tempest coming! Take in sail and keep her bow to the waves!"
+}
+],
+"fogin": [
+{
+"who": "lookout",
+"id": "fogin-lookout-0",
+"text": "Fog, Captain. I can't see my own feet up here."
+}
+],
+"rogue": [
+{
+"who": "lookout",
+"id": "rogue-lookout-0",
+"text": "Giant wave! Giant wave! Turn into it!"
+},
+{
+"who": "mate",
+"id": "rogue-mate-0",
+"text": "Monster wave coming! Bow on, Captain, bow on!"
+}
+],
+"broach": [
+{
+"who": "bosun",
+"id": "broach-bosun-0",
+"text": "She's going over! Turn into the waves!"
+},
+{
+"who": "mate",
+"id": "broach-mate-0",
+"text": "We're heeling! Take in sail, or we'll capsize!"
+}
+],
+"rode": [
+{
+"who": "gunner",
+"id": "rode-gunner-0",
+"text": "Woohoo! Again! Again!"
+},
+{
+"who": "mate",
+"id": "rode-mate-0",
+"text": "She rode it! What a ship!"
+}
+],
+"capsize": [
+{
+"who": "bosun",
+"id": "capsize-bosun-0",
+"text": "She's going over! Abandon ship!"
+}
+],
+"foecapsize": [
+{
+"who": "lookout",
+"id": "foecapsize-lookout-0",
+"text": "She's capsized! The sea did our job for us!"
+}
+],
+"spout": [
+{
+"who": "lookout",
+"id": "spout-lookout-0",
+"text": "Waterspout! It's a tornado made of sea!"
+}
+],
+"struck": [
+{
+"who": "bosun",
+"id": "struck-bosun-0",
+"text": "Lightning! It hit the mast!"
+}
+],
+"overboard": [
+{
+"who": "mate",
+"id": "overboard-mate-0",
+"text": "Man overboard! Fish them out!"
+}
+],
+"saved": [
+{
+"who": "lookout",
+"id": "saved-lookout-0",
+"text": "Got him! He's wet, but he's smiling!"
+}
+],
+"clearing": [
+{
+"who": "mate",
+"id": "clearing-mate-0",
+"text": "It's blowing over, Captain. We're still floating. I checked."
+}
 ]
 }
 }

@@ -20,9 +20,13 @@ Five pirate lords hold five castles. Take them all, in any order, and Dread Capt
 - **The Weeping Nell** is a ghost ship that sails at night and fades at dawn.
 - **Bounties** wait on the board at Rum Cove, one at a time.
 - **Photo mode** is on the pause menu.
-- **Rum Cove** (the pale dot on the chart) mends the ship and sells six upgrades, three levels each.
+- **Rum Cove** (the pale dot on the chart) mends the ship and sells seven upgrades, three levels each.
 
-Day turns to night, and storms blow in. The game saves itself on your own device.
+## Weather
+
+Fronts roll through: fair, fog, rain, storm and tempest. In a tempest the sea stands up. Show the waves the side of the ship, or carry too much sail, and she heels; if the bar fills she capsizes and is lost. Point the bow (or the stern) at the waves, take in sail, and run for Rum Cove, where the water is sheltered. White lines on the chart show the waves, and a thick one is a giant wave. Rivals can capsize too.
+
+Day turns to night. The game saves itself on your own device.
 
 ## Controls
 
@@ -47,6 +51,7 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **0.5**: Real weather. Fog, rain, storms and tempests with high, choppy seas, capsizing, giant waves, waterspouts, lightning strikes, crew washed overboard, and a lead keel to buy.
 - **0.4**: A new name (it was Strike Yer Colours). Consorts that sail and fight beside you, a ghost ship at night, bounties, fire shot and a photo mode. Graphics: glowing wakes and shooting stars at night, rainbows after storms, water on the lens, torches and campfires, and an Ultra setting.
 - **0.3**: The Kraken, treasure maps and buried gold, powder barrels, dolphins, a whale and gulls. Graphics: shot holes, cloud shadows, lantern light, lightning, lens flare, wet decks and beach flowers.
 - **0.2**: Wallyman the pirate. Play as him in the Jolly Wally, with his face on every sail, or meet him as a rival if you are somebody else.

@@ -193,3 +193,19 @@ consort|mate|Two ships! We're practically a navy, Captain!
 allylow|lookout|Captain! Our other ship's in trouble!
 job|mate|That's the bounty earned, Captain! Drinks are on you!
 rainbow|lookout|A rainbow, Captain! There'll be gold at the end of that!
+tempest|lookout|Captain! The sky's gone black! That's no storm, that's a tempest!
+tempest|mate|Tempest coming! Take in sail and keep her bow to the waves!
+fogin|lookout|Fog, Captain. I can't see my own feet up here.
+rogue|lookout|Giant wave! Giant wave! Turn into it!
+rogue|mate|Monster wave coming! Bow on, Captain, bow on!
+broach|bosun|She's going over! Turn into the waves!
+broach|mate|We're heeling! Take in sail, or we'll capsize!
+rode|gunner|Woohoo! Again! Again!
+rode|mate|She rode it! What a ship!
+capsize|bosun|She's going over! Abandon ship!
+foecapsize|lookout|She's capsized! The sea did our job for us!
+spout|lookout|Waterspout! It's a tornado made of sea!
+struck|bosun|Lightning! It hit the mast!
+overboard|mate|Man overboard! Fish them out!
+saved|lookout|Got him! He's wet, but he's smiling!
+clearing|mate|It's blowing over, Captain. We're still floating. I checked.
