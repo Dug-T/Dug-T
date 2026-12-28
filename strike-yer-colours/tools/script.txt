@@ -1,0 +1,149 @@
+# event | who | what they say. "cap" is recorded by both captains.
+start|mate|Welcome aboard, Captain! The Salty Meg is yours. Five pirate lords hold five castles in these waters. Let us take the lot!
+start|mate|Anchor's up, Captain! Where are we bound?
+start|parrot|Biscuit! Biscuit wants a castle!
+sailup|cap|More sail! Let her run!
+sailup|cap|Haul away, lads! Give me speed!
+sailup|bosun|Aye aye! Heave, ye lubbers, heave!
+saildown|cap|Take in sail! Steady now.
+saildown|bosun|Shortening sail, Captain!
+spot|lookout|Sail ho! Sail ho! Enemy ship on the horizon!
+spot|lookout|Ship ahoy, Captain! And she's no friend of ours!
+spot|lookout|Black flag ahead! Rival pirates!
+spotbig|lookout|Oh, mother. That is a very big ship, Captain.
+spotbig|lookout|Man of war! Man of war! She has guns to spare!
+castle|lookout|Castle on the cliffs, Captain! And they've seen us!
+castle|lookout|Land ho! There's a fortress up there, bristling with cannon!
+castle|mate|Stay out of their guns until ye're ready to knock them down.
+fire|cap|Fire!
+fire|cap|Fire the broadside!
+fire|cap|Give them everything!
+fire|cap|Let them have it!
+fire|gunner|Fire as she bears!
+fire|gunner|Fire in the hole!
+fire|gunner|Eat iron, ye barnacle lickers!
+reload|gunner|Guns ready, Captain!
+reload|gunner|Loaded and hungry!
+reload|gunner|Ready to fire!
+round|gunner|Round shot! We'll hole her hull.
+chain|gunner|Chain shot! Bring down those sails!
+grape|gunner|Grape shot! Sweep her decks!
+hit|gunner|Ha ha! Right in the biscuits!
+hit|gunner|What a shot! What a shot!
+hit|mate|That made a hole ye could sail through!
+hit|bosun|Splinters everywhere! Lovely!
+hit|parrot|Bang! Bang! Pretty bang!
+miss|mate|The fish are terrified, Captain. The enemy, not so much.
+miss|gunner|Short! Raise the guns!
+miss|parrot|You missed! You missed!
+hurt|bosun|We're hit! Get the pumps going!
+hurt|bosun|She's holed below the waterline!
+hurt|mate|Hold fast! She's a tough old girl!
+hurt|lookout|They nearly took my hat off!
+hurtbad|bosun|She's coming apart, Captain! We need a port, and quick!
+hurtbad|mate|One more like that and we swim home!
+mymast|bosun|Our mast is down! Clear that rigging!
+mymast|mate|We've lost a mast! Cut it loose!
+mast|lookout|Her mast is coming down!
+mast|gunner|Timber! Ha ha ha!
+mast|mate|There goes her mast! Keep at it!
+disabled|mate|She's dead in the water, Captain! Bring us alongside and we'll storm her!
+disabled|mate|Her sails are gone! She's ripe for boarding!
+disabled|lookout|She can't run now! Let's get aboard!
+sink|mate|Down she goes! Straight to Davy Jones!
+sink|gunner|Glug glug glug! Next!
+sink|bosun|She's sinking! Fish out the loot, lads!
+sink|parrot|Bye bye, boat!
+grapple|cap|Grapples away! Prepare to board!
+grapple|cap|Bring us alongside! Swords out, lads!
+grapple|mate|Boarding party, on me!
+board|cap|Board her! Take no nonsense!
+board|cap|Over the side! For gold and glory!
+board|gunner|Come here and say that to my cutlass!
+board|bosun|Yaaar! At them, lads!
+swing|cap|Have at ye!
+swing|cap|Take that!
+swing|cap|Ha ha! Got ye!
+swing|cap|Mind yer head!
+swing|cap|Off my deck!
+parry|cap|Is that all ye have?
+parry|cap|Far too slow!
+mefight|mate|Get stuck in, lads!
+mefight|bosun|I've a wooden leg and I'm still faster than you!
+mefight|gunner|Who is next? Get in line!
+mefight|lookout|I got one! Did ye see that? I got one!
+mefight|mate|Behind ye, Captain!
+foe|foe1|Repel boarders!
+foe|foe2|Get off our ship, ye bilge rats!
+foe|foe3|I'll feed ye to the sharks!
+foe|foe1|Protect the rum!
+foe|foe2|Come on then, ye scurvy dog!
+foe|foe3|Cut them down!
+foehurt|foe1|Aargh! My leg!
+foehurt|foe2|Oof! My good arm!
+foehurt|foe3|Ouch! That was my favourite ear!
+foehurt|foe1|Tell my parrot I loved him!
+foehurt|foe2|I'm too pretty to die!
+foehurt|foe3|I never even liked pirating!
+lord|lord|So, ye've come to die on my deck? How thoughtful.
+lord|lord|I'll have yer hat for a chamber pot!
+lord|lord|Captain to captain, then. Come and taste steel!
+lordlow|lord|Impossible! Nobody beats me!
+lordlow|lord|Wait, wait! Can we not talk about this?
+won|lord|Enough! Enough! I strike my colours!
+won|lord|I yield! The ship is yours, curse ye!
+won2|cap|She's ours, lads! Strip her to the planks!
+won2|cap|That is how it's done! Three cheers!
+cheer|mate|Hip hip! Hooray!
+cheer|gunner|Victory! Break out the rum!
+cheer|parrot|Pieces of eight! Pieces of eight!
+beaten|mate|Fall back! Get the captain out of there!
+beaten|cap|Back to the ship! We'll have them next time!
+low|mate|Ye're bleeding, Captain! Keep yer guard up!
+taken|cap|I think I'll keep this one.
+taken|mate|A fine new ship, Captain! She smells of cheese, mind.
+shell|bosun|The castle's firing on us! Keep moving!
+shell|lookout|Incoming! Get down!
+tower|gunner|Tower's down! That'll need more than mortar!
+tower|mate|Down it comes! Keep pounding them!
+tower|lookout|Look at it fall! Ha!
+fallen|mate|The castle is ours, Captain! Send the boats ashore for the treasure!
+fallen|cap|Run up our flag! This castle belongs to us now!
+allfive|mate|That's all five castles, Captain! But look there. It's the Widow's Grin. Mordecai Bile himself!
+boss|boss|I am Mordecai Bile! I have buried better captains than you before breakfast!
+boss|boss|Run out the guns! Leave nothing but splinters!
+bosslow|boss|No! Not my ship! Not my beautiful ship!
+victory|mate|Mordecai Bile is beaten! The whole sea is yours, Captain! What do we do now?
+victory|cap|Now? Now we drink!
+taunt|foe1|Ye sail like my granny!
+taunt|foe2|Is that a ship, or did somebody sneeze in the bath?
+taunt|foe3|Say hello to Davy Jones for me!
+taunt|foe1|Heave to, and hand over yer gold!
+taunt|foe2|That's our sea ye're floating in!
+taunt|foe3|I've seen better ships in bottles!
+aground|mate|Mind the rocks! We're aground!
+aground|bosun|That was my freshly painted hull!
+ram|mate|Brace! Brace! We're going to hit!
+loot|bosun|Loot aboard! Shiny, shiny loot!
+loot|lookout|Treasure in the water! Got it!
+loot|parrot|Shiny! Mine! Mine!
+dock|mate|Welcome back to Rum Cove. Mind the plank, it's mostly holes.
+dock|bosun|Tie her up! I'll see to those holes.
+buy|bosun|Aye, that'll make a difference!
+buy|bosun|Money well spent, Captain!
+poor|bosun|Ye cannot afford that, Captain. Go and rob somebody.
+leave|cap|Cast off! We've work to do.
+storm|lookout|Storm coming in! Hold on to yer hats!
+storm|bosun|Batten down the hatches! She's going to blow!
+night|mate|Lanterns lit, Captain. Keep a sharp eye out in the dark.
+sunk|mate|Abandon ship! Every man for himself! And save the rum!
+idle|mate|Grand day for a bit of piracy, Captain.
+idle|bosun|I lost my leg to a shark. He got the worst of it. Splinters.
+idle|gunner|I named every one of these cannons. That one's Doris.
+idle|lookout|I can see my house from up here! No, wait. That's a whale.
+idle|parrot|Who's a pretty pirate? Me! Me!
+idle|mate|The crew would like to know if weevils count as meat.
+idle|bosun|If we sink, Captain, dibs on yer hat.
+idle|gunner|I'm bored. Can I shoot something? Anything?
+idle|lookout|Captain? What does scurvy feel like? Asking for a friend.
+idle|parrot|Walk the plank! Walk the plank!

@@ -1,0 +1,864 @@
+{
+"cast": {
+"capm": "Captain Haggart",
+"capf": "Captain Blackwater",
+"mate": "Mr Gullet",
+"bosun": "Stumpy",
+"gunner": "Big Agnes",
+"lookout": "Wee Pip",
+"parrot": "Admiral Biscuit",
+"foe1": "Rival pirate",
+"foe2": "Rival pirate",
+"foe3": "Rival pirate",
+"lord": "Pirate lord",
+"boss": "Mordecai Bile"
+},
+"lines": {
+"start": [
+{
+"who": "mate",
+"id": "start-mate-0",
+"text": "Welcome aboard, Captain! The Salty Meg is yours. Five pirate lords hold five castles in these waters. Let us take the lot!"
+},
+{
+"who": "mate",
+"id": "start-mate-1",
+"text": "Anchor's up, Captain! Where are we bound?"
+},
+{
+"who": "parrot",
+"id": "start-parrot-0",
+"text": "Biscuit! Biscuit wants a castle!"
+}
+],
+"sailup": [
+{
+"who": "cap",
+"id": "sailup-cap-0",
+"text": "More sail! Let her run!"
+},
+{
+"who": "cap",
+"id": "sailup-cap-1",
+"text": "Haul away, lads! Give me speed!"
+},
+{
+"who": "bosun",
+"id": "sailup-bosun-0",
+"text": "Aye aye! Heave, ye lubbers, heave!"
+}
+],
+"saildown": [
+{
+"who": "cap",
+"id": "saildown-cap-0",
+"text": "Take in sail! Steady now."
+},
+{
+"who": "bosun",
+"id": "saildown-bosun-0",
+"text": "Shortening sail, Captain!"
+}
+],
+"spot": [
+{
+"who": "lookout",
+"id": "spot-lookout-0",
+"text": "Sail ho! Sail ho! Enemy ship on the horizon!"
+},
+{
+"who": "lookout",
+"id": "spot-lookout-1",
+"text": "Ship ahoy, Captain! And she's no friend of ours!"
+},
+{
+"who": "lookout",
+"id": "spot-lookout-2",
+"text": "Black flag ahead! Rival pirates!"
+}
+],
+"spotbig": [
+{
+"who": "lookout",
+"id": "spotbig-lookout-0",
+"text": "Oh, mother. That is a very big ship, Captain."
+},
+{
+"who": "lookout",
+"id": "spotbig-lookout-1",
+"text": "Man of war! Man of war! She has guns to spare!"
+}
+],
+"castle": [
+{
+"who": "lookout",
+"id": "castle-lookout-0",
+"text": "Castle on the cliffs, Captain! And they've seen us!"
+},
+{
+"who": "lookout",
+"id": "castle-lookout-1",
+"text": "Land ho! There's a fortress up there, bristling with cannon!"
+},
+{
+"who": "mate",
+"id": "castle-mate-0",
+"text": "Stay out of their guns until ye're ready to knock them down."
+}
+],
+"fire": [
+{
+"who": "cap",
+"id": "fire-cap-0",
+"text": "Fire!"
+},
+{
+"who": "cap",
+"id": "fire-cap-1",
+"text": "Fire the broadside!"
+},
+{
+"who": "cap",
+"id": "fire-cap-2",
+"text": "Give them everything!"
+},
+{
+"who": "cap",
+"id": "fire-cap-3",
+"text": "Let them have it!"
+},
+{
+"who": "gunner",
+"id": "fire-gunner-0",
+"text": "Fire as she bears!"
+},
+{
+"who": "gunner",
+"id": "fire-gunner-1",
+"text": "Fire in the hole!"
+},
+{
+"who": "gunner",
+"id": "fire-gunner-2",
+"text": "Eat iron, ye barnacle lickers!"
+}
+],
+"reload": [
+{
+"who": "gunner",
+"id": "reload-gunner-0",
+"text": "Guns ready, Captain!"
+},
+{
+"who": "gunner",
+"id": "reload-gunner-1",
+"text": "Loaded and hungry!"
+},
+{
+"who": "gunner",
+"id": "reload-gunner-2",
+"text": "Ready to fire!"
+}
+],
+"round": [
+{
+"who": "gunner",
+"id": "round-gunner-0",
+"text": "Round shot! We'll hole her hull."
+}
+],
+"chain": [
+{
+"who": "gunner",
+"id": "chain-gunner-0",
+"text": "Chain shot! Bring down those sails!"
+}
+],
+"grape": [
+{
+"who": "gunner",
+"id": "grape-gunner-0",
+"text": "Grape shot! Sweep her decks!"
+}
+],
+"hit": [
+{
+"who": "gunner",
+"id": "hit-gunner-0",
+"text": "Ha ha! Right in the biscuits!"
+},
+{
+"who": "gunner",
+"id": "hit-gunner-1",
+"text": "What a shot! What a shot!"
+},
+{
+"who": "mate",
+"id": "hit-mate-0",
+"text": "That made a hole ye could sail through!"
+},
+{
+"who": "bosun",
+"id": "hit-bosun-0",
+"text": "Splinters everywhere! Lovely!"
+},
+{
+"who": "parrot",
+"id": "hit-parrot-0",
+"text": "Bang! Bang! Pretty bang!"
+}
+],
+"miss": [
+{
+"who": "mate",
+"id": "miss-mate-0",
+"text": "The fish are terrified, Captain. The enemy, not so much."
+},
+{
+"who": "gunner",
+"id": "miss-gunner-0",
+"text": "Short! Raise the guns!"
+},
+{
+"who": "parrot",
+"id": "miss-parrot-0",
+"text": "You missed! You missed!"
+}
+],
+"hurt": [
+{
+"who": "bosun",
+"id": "hurt-bosun-0",
+"text": "We're hit! Get the pumps going!"
+},
+{
+"who": "bosun",
+"id": "hurt-bosun-1",
+"text": "She's holed below the waterline!"
+},
+{
+"who": "mate",
+"id": "hurt-mate-0",
+"text": "Hold fast! She's a tough old girl!"
+},
+{
+"who": "lookout",
+"id": "hurt-lookout-0",
+"text": "They nearly took my hat off!"
+}
+],
+"hurtbad": [
+{
+"who": "bosun",
+"id": "hurtbad-bosun-0",
+"text": "She's coming apart, Captain! We need a port, and quick!"
+},
+{
+"who": "mate",
+"id": "hurtbad-mate-0",
+"text": "One more like that and we swim home!"
+}
+],
+"mymast": [
+{
+"who": "bosun",
+"id": "mymast-bosun-0",
+"text": "Our mast is down! Clear that rigging!"
+},
+{
+"who": "mate",
+"id": "mymast-mate-0",
+"text": "We've lost a mast! Cut it loose!"
+}
+],
+"mast": [
+{
+"who": "lookout",
+"id": "mast-lookout-0",
+"text": "Her mast is coming down!"
+},
+{
+"who": "gunner",
+"id": "mast-gunner-0",
+"text": "Timber! Ha ha ha!"
+},
+{
+"who": "mate",
+"id": "mast-mate-0",
+"text": "There goes her mast! Keep at it!"
+}
+],
+"disabled": [
+{
+"who": "mate",
+"id": "disabled-mate-0",
+"text": "She's dead in the water, Captain! Bring us alongside and we'll storm her!"
+},
+{
+"who": "mate",
+"id": "disabled-mate-1",
+"text": "Her sails are gone! She's ripe for boarding!"
+},
+{
+"who": "lookout",
+"id": "disabled-lookout-0",
+"text": "She can't run now! Let's get aboard!"
+}
+],
+"sink": [
+{
+"who": "mate",
+"id": "sink-mate-0",
+"text": "Down she goes! Straight to Davy Jones!"
+},
+{
+"who": "gunner",
+"id": "sink-gunner-0",
+"text": "Glug glug glug! Next!"
+},
+{
+"who": "bosun",
+"id": "sink-bosun-0",
+"text": "She's sinking! Fish out the loot, lads!"
+},
+{
+"who": "parrot",
+"id": "sink-parrot-0",
+"text": "Bye bye, boat!"
+}
+],
+"grapple": [
+{
+"who": "cap",
+"id": "grapple-cap-0",
+"text": "Grapples away! Prepare to board!"
+},
+{
+"who": "cap",
+"id": "grapple-cap-1",
+"text": "Bring us alongside! Swords out, lads!"
+},
+{
+"who": "mate",
+"id": "grapple-mate-0",
+"text": "Boarding party, on me!"
+}
+],
+"board": [
+{
+"who": "cap",
+"id": "board-cap-0",
+"text": "Board her! Take no nonsense!"
+},
+{
+"who": "cap",
+"id": "board-cap-1",
+"text": "Over the side! For gold and glory!"
+},
+{
+"who": "gunner",
+"id": "board-gunner-0",
+"text": "Come here and say that to my cutlass!"
+},
+{
+"who": "bosun",
+"id": "board-bosun-0",
+"text": "Yaaar! At them, lads!"
+}
+],
+"swing": [
+{
+"who": "cap",
+"id": "swing-cap-0",
+"text": "Have at ye!"
+},
+{
+"who": "cap",
+"id": "swing-cap-1",
+"text": "Take that!"
+},
+{
+"who": "cap",
+"id": "swing-cap-2",
+"text": "Ha ha! Got ye!"
+},
+{
+"who": "cap",
+"id": "swing-cap-3",
+"text": "Mind yer head!"
+},
+{
+"who": "cap",
+"id": "swing-cap-4",
+"text": "Off my deck!"
+}
+],
+"parry": [
+{
+"who": "cap",
+"id": "parry-cap-0",
+"text": "Is that all ye have?"
+},
+{
+"who": "cap",
+"id": "parry-cap-1",
+"text": "Far too slow!"
+}
+],
+"mefight": [
+{
+"who": "mate",
+"id": "mefight-mate-0",
+"text": "Get stuck in, lads!"
+},
+{
+"who": "bosun",
+"id": "mefight-bosun-0",
+"text": "I've a wooden leg and I'm still faster than you!"
+},
+{
+"who": "gunner",
+"id": "mefight-gunner-0",
+"text": "Who is next? Get in line!"
+},
+{
+"who": "lookout",
+"id": "mefight-lookout-0",
+"text": "I got one! Did ye see that? I got one!"
+},
+{
+"who": "mate",
+"id": "mefight-mate-1",
+"text": "Behind ye, Captain!"
+}
+],
+"foe": [
+{
+"who": "foe1",
+"id": "foe-foe1-0",
+"text": "Repel boarders!"
+},
+{
+"who": "foe2",
+"id": "foe-foe2-0",
+"text": "Get off our ship, ye bilge rats!"
+},
+{
+"who": "foe3",
+"id": "foe-foe3-0",
+"text": "I'll feed ye to the sharks!"
+},
+{
+"who": "foe1",
+"id": "foe-foe1-1",
+"text": "Protect the rum!"
+},
+{
+"who": "foe2",
+"id": "foe-foe2-1",
+"text": "Come on then, ye scurvy dog!"
+},
+{
+"who": "foe3",
+"id": "foe-foe3-1",
+"text": "Cut them down!"
+}
+],
+"foehurt": [
+{
+"who": "foe1",
+"id": "foehurt-foe1-0",
+"text": "Aargh! My leg!"
+},
+{
+"who": "foe2",
+"id": "foehurt-foe2-0",
+"text": "Oof! My good arm!"
+},
+{
+"who": "foe3",
+"id": "foehurt-foe3-0",
+"text": "Ouch! That was my favourite ear!"
+},
+{
+"who": "foe1",
+"id": "foehurt-foe1-1",
+"text": "Tell my parrot I loved him!"
+},
+{
+"who": "foe2",
+"id": "foehurt-foe2-1",
+"text": "I'm too pretty to die!"
+},
+{
+"who": "foe3",
+"id": "foehurt-foe3-1",
+"text": "I never even liked pirating!"
+}
+],
+"lord": [
+{
+"who": "lord",
+"id": "lord-lord-0",
+"text": "So, ye've come to die on my deck? How thoughtful."
+},
+{
+"who": "lord",
+"id": "lord-lord-1",
+"text": "I'll have yer hat for a chamber pot!"
+},
+{
+"who": "lord",
+"id": "lord-lord-2",
+"text": "Captain to captain, then. Come and taste steel!"
+}
+],
+"lordlow": [
+{
+"who": "lord",
+"id": "lordlow-lord-0",
+"text": "Impossible! Nobody beats me!"
+},
+{
+"who": "lord",
+"id": "lordlow-lord-1",
+"text": "Wait, wait! Can we not talk about this?"
+}
+],
+"won": [
+{
+"who": "lord",
+"id": "won-lord-0",
+"text": "Enough! Enough! I strike my colours!"
+},
+{
+"who": "lord",
+"id": "won-lord-1",
+"text": "I yield! The ship is yours, curse ye!"
+}
+],
+"won2": [
+{
+"who": "cap",
+"id": "won2-cap-0",
+"text": "She's ours, lads! Strip her to the planks!"
+},
+{
+"who": "cap",
+"id": "won2-cap-1",
+"text": "That is how it's done! Three cheers!"
+}
+],
+"cheer": [
+{
+"who": "mate",
+"id": "cheer-mate-0",
+"text": "Hip hip! Hooray!"
+},
+{
+"who": "gunner",
+"id": "cheer-gunner-0",
+"text": "Victory! Break out the rum!"
+},
+{
+"who": "parrot",
+"id": "cheer-parrot-0",
+"text": "Pieces of eight! Pieces of eight!"
+}
+],
+"beaten": [
+{
+"who": "mate",
+"id": "beaten-mate-0",
+"text": "Fall back! Get the captain out of there!"
+},
+{
+"who": "cap",
+"id": "beaten-cap-0",
+"text": "Back to the ship! We'll have them next time!"
+}
+],
+"low": [
+{
+"who": "mate",
+"id": "low-mate-0",
+"text": "Ye're bleeding, Captain! Keep yer guard up!"
+}
+],
+"taken": [
+{
+"who": "cap",
+"id": "taken-cap-0",
+"text": "I think I'll keep this one."
+},
+{
+"who": "mate",
+"id": "taken-mate-0",
+"text": "A fine new ship, Captain! She smells of cheese, mind."
+}
+],
+"shell": [
+{
+"who": "bosun",
+"id": "shell-bosun-0",
+"text": "The castle's firing on us! Keep moving!"
+},
+{
+"who": "lookout",
+"id": "shell-lookout-0",
+"text": "Incoming! Get down!"
+}
+],
+"tower": [
+{
+"who": "gunner",
+"id": "tower-gunner-0",
+"text": "Tower's down! That'll need more than mortar!"
+},
+{
+"who": "mate",
+"id": "tower-mate-0",
+"text": "Down it comes! Keep pounding them!"
+},
+{
+"who": "lookout",
+"id": "tower-lookout-0",
+"text": "Look at it fall! Ha!"
+}
+],
+"fallen": [
+{
+"who": "mate",
+"id": "fallen-mate-0",
+"text": "The castle is ours, Captain! Send the boats ashore for the treasure!"
+},
+{
+"who": "cap",
+"id": "fallen-cap-0",
+"text": "Run up our flag! This castle belongs to us now!"
+}
+],
+"allfive": [
+{
+"who": "mate",
+"id": "allfive-mate-0",
+"text": "That's all five castles, Captain! But look there. It's the Widow's Grin. Mordecai Bile himself!"
+}
+],
+"boss": [
+{
+"who": "boss",
+"id": "boss-boss-0",
+"text": "I am Mordecai Bile! I have buried better captains than you before breakfast!"
+},
+{
+"who": "boss",
+"id": "boss-boss-1",
+"text": "Run out the guns! Leave nothing but splinters!"
+}
+],
+"bosslow": [
+{
+"who": "boss",
+"id": "bosslow-boss-0",
+"text": "No! Not my ship! Not my beautiful ship!"
+}
+],
+"victory": [
+{
+"who": "mate",
+"id": "victory-mate-0",
+"text": "Mordecai Bile is beaten! The whole sea is yours, Captain! What do we do now?"
+},
+{
+"who": "cap",
+"id": "victory-cap-0",
+"text": "Now? Now we drink!"
+}
+],
+"taunt": [
+{
+"who": "foe1",
+"id": "taunt-foe1-0",
+"text": "Ye sail like my granny!"
+},
+{
+"who": "foe2",
+"id": "taunt-foe2-0",
+"text": "Is that a ship, or did somebody sneeze in the bath?"
+},
+{
+"who": "foe3",
+"id": "taunt-foe3-0",
+"text": "Say hello to Davy Jones for me!"
+},
+{
+"who": "foe1",
+"id": "taunt-foe1-1",
+"text": "Heave to, and hand over yer gold!"
+},
+{
+"who": "foe2",
+"id": "taunt-foe2-1",
+"text": "That's our sea ye're floating in!"
+},
+{
+"who": "foe3",
+"id": "taunt-foe3-1",
+"text": "I've seen better ships in bottles!"
+}
+],
+"aground": [
+{
+"who": "mate",
+"id": "aground-mate-0",
+"text": "Mind the rocks! We're aground!"
+},
+{
+"who": "bosun",
+"id": "aground-bosun-0",
+"text": "That was my freshly painted hull!"
+}
+],
+"ram": [
+{
+"who": "mate",
+"id": "ram-mate-0",
+"text": "Brace! Brace! We're going to hit!"
+}
+],
+"loot": [
+{
+"who": "bosun",
+"id": "loot-bosun-0",
+"text": "Loot aboard! Shiny, shiny loot!"
+},
+{
+"who": "lookout",
+"id": "loot-lookout-0",
+"text": "Treasure in the water! Got it!"
+},
+{
+"who": "parrot",
+"id": "loot-parrot-0",
+"text": "Shiny! Mine! Mine!"
+}
+],
+"dock": [
+{
+"who": "mate",
+"id": "dock-mate-0",
+"text": "Welcome back to Rum Cove. Mind the plank, it's mostly holes."
+},
+{
+"who": "bosun",
+"id": "dock-bosun-0",
+"text": "Tie her up! I'll see to those holes."
+}
+],
+"buy": [
+{
+"who": "bosun",
+"id": "buy-bosun-0",
+"text": "Aye, that'll make a difference!"
+},
+{
+"who": "bosun",
+"id": "buy-bosun-1",
+"text": "Money well spent, Captain!"
+}
+],
+"poor": [
+{
+"who": "bosun",
+"id": "poor-bosun-0",
+"text": "Ye cannot afford that, Captain. Go and rob somebody."
+}
+],
+"leave": [
+{
+"who": "cap",
+"id": "leave-cap-0",
+"text": "Cast off! We've work to do."
+}
+],
+"storm": [
+{
+"who": "lookout",
+"id": "storm-lookout-0",
+"text": "Storm coming in! Hold on to yer hats!"
+},
+{
+"who": "bosun",
+"id": "storm-bosun-0",
+"text": "Batten down the hatches! She's going to blow!"
+}
+],
+"night": [
+{
+"who": "mate",
+"id": "night-mate-0",
+"text": "Lanterns lit, Captain. Keep a sharp eye out in the dark."
+}
+],
+"sunk": [
+{
+"who": "mate",
+"id": "sunk-mate-0",
+"text": "Abandon ship! Every man for himself! And save the rum!"
+}
+],
+"idle": [
+{
+"who": "mate",
+"id": "idle-mate-0",
+"text": "Grand day for a bit of piracy, Captain."
+},
+{
+"who": "bosun",
+"id": "idle-bosun-0",
+"text": "I lost my leg to a shark. He got the worst of it. Splinters."
+},
+{
+"who": "gunner",
+"id": "idle-gunner-0",
+"text": "I named every one of these cannons. That one's Doris."
+},
+{
+"who": "lookout",
+"id": "idle-lookout-0",
+"text": "I can see my house from up here! No, wait. That's a whale."
+},
+{
+"who": "parrot",
+"id": "idle-parrot-0",
+"text": "Who's a pretty pirate? Me! Me!"
+},
+{
+"who": "mate",
+"id": "idle-mate-1",
+"text": "The crew would like to know if weevils count as meat."
+},
+{
+"who": "bosun",
+"id": "idle-bosun-1",
+"text": "If we sink, Captain, dibs on yer hat."
+},
+{
+"who": "gunner",
+"id": "idle-gunner-1",
+"text": "I'm bored. Can I shoot something? Anything?"
+},
+{
+"who": "lookout",
+"id": "idle-lookout-1",
+"text": "Captain? What does scurvy feel like? Asking for a friend."
+},
+{
+"who": "parrot",
+"id": "idle-parrot-1",
+"text": "Walk the plank! Walk the plank!"
+}
+]
+}
+}
