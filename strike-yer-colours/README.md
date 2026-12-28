@@ -1,0 +1,42 @@
+# Strike Yer Colours
+
+*To strike your colours: to haul down your flag and give up the ship. Make them do it.*
+
+A 3D pirate ship game that runs in the browser. Trade broadsides with rival pirates, knock down their castles, bring down their masts, then storm their decks sword in hand. The crew are fully voiced and will not be quiet.
+
+Open `strike-yer-colours/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, every model, texture and noise is made in code, and the voices are in `voice/`.
+
+## The voyage
+
+Five pirate lords hold five castles. Take them all, in any order, and Dread Captain Mordecai Bile comes looking for you in the Widow's Grin. Beat him and the sea is yours.
+
+- **At sea.** Guns fire from the sides, so turn the ship to face the enemy with one. Round shot holes hulls and castles, chain shot cuts down masts and sails, grape shot thins the crew before you board. Aim near a target and the gunners find the range.
+- **Storming a ship.** When her sails are all down she cannot run. Come alongside, slow down and storm her. Fight across the deck with your mates and beat the captain. She strikes her colours, and you either take the gold and scuttle her, or keep her as your own ship. It pays far better than sinking her.
+- **Castles.** Knock down every tower and the keep. They shoot back. A fallen castle flies your flag and mends your ship.
+- **Rum Cove** (the pale dot on the chart) mends the ship and sells six upgrades, three levels each.
+
+Day turns to night, and storms blow in. The game saves itself on your own device.
+
+## Controls
+
+| | Keyboard and mouse | Controller | Touch |
+|---|---|---|---|
+| Sails | W / S | D-pad up / down | Sails + / − |
+| Steer | A / D | Left stick | Stick |
+| Look and aim | Mouse | Right stick | Drag |
+| Fire | Left click or Space | RT | Fire |
+| Spyglass | Right click | LT | Spyglass |
+| Change shot | Q, or 1 2 3 | Y | Shot |
+| Storm or dock | E | A | Button on screen |
+| Chart | M | View | Tap the chart |
+| On deck: slash, block, pistol, dodge | Left click, right click or Shift, F, Space | RT or X, LT, Y, B | Buttons |
+
+Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separate volumes for voices, effects and music, and three levels of graphics.
+
+## The voices
+
+`tools/script.txt` has every line. `tools/make-voices.py` records them and `tools/make-shanty.py` sings "Drunken Sailor" (traditional), both using [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), an open speech model (Apache 2.0). They are computer voices, not recordings of real people.
+
+## Version history
+
+- **0.1**: First version: sailing, three kinds of shot, four sizes of ship, five castles, boarding fights, a port, two captains, the voiced crew and Mordecai Bile.
