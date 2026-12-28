@@ -71,7 +71,7 @@ export const at = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => new TH
 export class Kit {
   constructor() { this.bins = {}; this.base = null; }
   put(mat, geo, color = '#fff', m) { const g = geo.index ? geo.toNonIndexed() : geo.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); if (m) g.applyMatrix4(m); if (this.base) g.applyMatrix4(this.base); if (!g.attributes.color) { col.set(color); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); } (this.bins[mat] ??= []).push(g); return this; }
-  box(mat, color, w, h, d, m) { return this.put(mat, boxy(w, h, d), color, m instanceof THREE.Matrix4 ? m : at(...(m || []))); }
+  box(mat, color, w, h, d, m) { return this.put(mat, boxy(w, h, d, mat === 'stone'), color, m instanceof THREE.Matrix4 ? m : at(...(m || []))); }
   // A round bar between two points
   bar(mat, color, a, b, r1, r2 = r1, seg = 8) { v1.set(...a); v2.set(...b); const l = v1.distanceTo(v2), g = new THREE.CylinderGeometry(r2, r1, l, seg, 1); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * l / 4, uv.getX(i) * r1 * 3); qt.setFromUnitVectors(UP, v2.clone().sub(v1).normalize()); mtx.compose(v1.clone().add(v2).multiplyScalar(0.5), qt, one); return this.put(mat, g, color, mtx.clone()); }
   lathe(mat, color, pts, seg, m) { return this.put(mat, new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), color, m); }
@@ -81,6 +81,6 @@ export class Kit {
   mesh(shadow = true) { const g = new THREE.Group(); for (const [k, l] of Object.entries(this.bins)) { const m = new THREE.Mesh(mergeGeometries(l), M[k]); m.castShadow = shadow; m.receiveShadow = true; m.name = k; g.add(m); } return g; }
   geo(mat) { return mergeGeometries(this.bins[mat]); }
 }
-export function boxy(w, h, d) { // a box whose planks (or blocks) are always the same size and run along its longest side
-  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let f = 0; f < 6; f++) { const [a, b] = dims[f], o = (w * 7 + h * 3 + d * 5 + f) % 1; for (let i = 0; i < 4; i++) { const j = f * 4 + i, x = uv.getX(j) * a, y = uv.getY(j) * b; if (a >= b) uv.setXY(j, x / 4 + o, y / 2 + o); else uv.setXY(j, y / 4 + o, x / 2 + o); } } return g;
+export function boxy(w, h, d, stone) { // a box whose planks (or blocks) are always the same size and run along its longest side
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let f = 0; f < 6; f++) { const [a, b] = dims[f], o = (w * 7 + h * 3 + d * 5 + f) % 1; for (let i = 0; i < 4; i++) { const j = f * 4 + i, x = uv.getX(j) * a, y = uv.getY(j) * b; if (stone) uv.setXY(j, x / 4 + o, y / 4 + o); else if (a >= b) uv.setXY(j, x / 4 + o, y / 2 + o); else uv.setXY(j, y / 4 + o, x / 2 + o); } } return g;
 }

@@ -1,0 +1,45 @@
+// Storming a castle on foot: the courtyard, who is in it, and the rules the deck fight does not have. In the castle's own frame, +z towards the sea.
+import { Fight } from './board.js';
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+export const FLOOR = 0.1;
+// Where everything is. js/island.js builds the same list, so what you see is what you bump into.
+export function yard(c) {
+  const s = c.size * 0.74, k = c.parts ? c.parts.find((p) => p.kind === 'keep') : null, kr = (k ? k.r : s * 0.36) * 0.92 + 0.45, kz = -s * 0.22, T = [['well', 0.5, 0.56, 1.5], ['stall', -0.78, 0.3, 1.7, 1.57], ['stall', 0.8, 0.12, 1.7, -1.57], ['cart', 0.24, 0.84, 1.6, 0.5], ['crates', -0.84, -0.32, 1.5], ['crates', 0.72, 0.84, 1.4], ['hay', 0.84, -0.42, 1.5], ['hay', -0.46, -0.84, 1.4], ['dummy', 0.66, 0.34, 0.5], ['dummy', 0.78, 0.44, 0.5], ['brazier', -0.42, 0.2, 0.55], ['brazier', 0.42, 0.2, 0.55], ['brazier', -0.86, 0.72, 0.55], ['brazier', 0.86, 0.66, 0.55]].map(([kind, x, z, r, a = 0]) => ({ kind, x: x * s, z: z * s, r, a }));
+  const kegs = [[-0.22, 0.5], [0.28, 0.42], [-0.62, 0.52], [0.6, -0.12], [-0.6, -0.1], [0.06, 0.72]].map(([x, z]) => ({ x: x * s, z: z * s })); return { s, kr, kz, things: T, kegs, breach: [-s + 2.6, -1.6], door: kz + kr };
+}
+export class Siege extends Fight {
+  constructor(castle, { mates = 5, steel = 0 } = {}, rnd = Math.random) {
+    super({ c: { L: 40, W: 40, qt: 0, qH: 0, ft: 2, fH: 0, deck: 0, foes: 1, masts: [[0, 1]], rows: [1] } }, { mates: 0, steel, weak: 0 }, rnd); this.siege = castle; const Y = (this.y = yard(castle)); this.all = []; this.items = []; this.kegs = Y.kegs.map((k, id) => ({ ...k, id, fuse: 0 })); this.shots = 0; this.second = false; this.things = [...Y.things.map((t) => [t.x, t.z, t.r, t.kind]), ...castle.parts.filter((p) => p.kind === 'tower').map((p) => [p.x, p.z, p.r * 1.15, 'rubble'])];
+    const mid = (Y.breach[0] + Y.breach[1]) / 2, g = castle.guns; this.you = this.add('you', mid, Y.s + 3.2, Math.PI); for (let i = 0; i < mates; i++) this.add('mate', mid + (i % 2 ? 1 : -1) * (1.2 + Math.floor(i / 2) * 1.1), Y.s + 4.4 + (i % 3), Math.PI, i);
+    const put = (kind, x, z, i, o) => Object.assign(this.add(kind, x * Y.s, z * Y.s, 0, i), o); const n = 4 + Math.round(g * 0.55); for (let i = 0; i < n; i++) put(i % 4 === 3 ? 'brute' : 'foe', this.rnd() * 1.4 - 0.7, 0.2 + this.rnd() * 0.5, i); for (let i = 0; i < 1 + Math.floor(g / 2); i++) put('foe', i % 2 ? 0.62 : -0.6, i > 1 ? 0.0 : 0.16, 20 + i, { gun: true, hp: 40, max: 40, cd: 2 + i * 1.4 });
+    this.lord = this.add('lord', 0, Y.door + 1.2, 0); this.lord.wait = true; this.lord.hp = this.lord.max = 260 + g * 22; this.lord.z = Y.door + 1.2; this.kills = 0;
+  }
+  edge() { return 999; }
+  hits(ax, az, bx, bz, pad = 0.5) { // does a straight line cross the keep?
+    const { kr, kz } = this.y, k = kr + pad; let lo = 0, hi = 1; for (const [a, b, c] of [[ax, bx, 0], [az, bz, kz]]) { const d = b - a; if (Math.abs(d) < 1e-6) { if (Math.abs(a - c) > k) return false; continue; } let p = (c - k - a) / d, q = (c + k - a) / d; if (p > q) [p, q] = [q, p]; lo = Math.max(lo, p); hi = Math.min(hi, q); } return lo < hi;
+  }
+  free(x, z) { const { s, kr, kz } = this.y; if (z > s + 1.3) return true; if (z > s - 1.2) return x > this.y.breach[0] && x < this.y.breach[1]; return Math.abs(x) < s - 1.1 && z > -s + 1.1 && !(Math.abs(x) < kr + 0.4 && Math.abs(z - kz) < kr + 0.4); }
+  fit(e) {
+    if (!this.y) { e.y = 0; return; } const { s, kr, kz, breach } = this.y, was = e.lz ?? e.z, m = 0.42; for (const [x, z, r] of [...this.things, ...this.kegs.filter((k) => !k.gone).map((k) => [k.x, k.z, 0.45])]) { const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz) || 0.01; if (d < r + m) { e.x = x + (dx / d) * (r + m); e.z = z + (dz / d) * (r + m); } }
+    const k = kr + m, kx = e.x, dz = e.z - kz; if (Math.abs(kx) < k && Math.abs(dz) < k) { if (Math.abs(kx) > Math.abs(dz)) e.x = Math.sign(kx) * k; else e.z = kz + Math.sign(dz || 1) * k; }
+    const line = s - 1.5, inGap = e.x > breach[0] && e.x < breach[1]; if (e.z > line && !inGap) { if (was <= line) e.z = line; else if (e.z < s + 1.6) { if (was >= s + 1.6) e.z = s + 1.6; else e.x = clamp(e.x, breach[0], breach[1]); } } e.z = clamp(e.z, -s + 1.5, s + 7.5); e.x = clamp(e.x, -s + 1.5, s - 1.5); e.lz = e.z; const h = Math.abs(e.z - s), y = FLOOR + (h < 3.4 ? 0.75 * (1 - (h / 3.4) ** 2) : 0); e.y += (y - e.y) * (e.y ? 0.3 : 1);
+  }
+  way(e, t, dx, dz) { const { s, kr, kz, breach } = this.y, out = s - 0.5; if (e.z > out !== t.z > out) { const x = clamp(e.x, breach[0] + 0.8, breach[1] - 0.8); return [x - e.x, Math.abs(x - e.x) > 1.2 ? 0 : e.z > out ? -4 : 4]; } if (!this.hits(e.x, e.z, t.x, t.z)) return [dx, dz]; const q = kr + 1.5; let best = null, bd = 1e9; for (const a of [1, -1]) for (const b of [1, -1]) { const x = a * q, z = kz + b * q; if (this.hits(e.x, e.z, x, z, 0.4)) continue; const d = Math.hypot(x - e.x, z - e.z) + Math.hypot(x - t.x, z - t.z); if (Math.hypot(x - e.x, z - e.z) > 0.7 && d < bd) { bd = d; best = [x - e.x, z - e.z]; } } return best || [dx, dz]; }
+  step(i, dt = 1 / 60) {
+    if (!this.result) {
+      const foes = this.alive(false); if (!this.second && foes.length <= 4) { this.second = true; const { door } = this.y, n = 2 + Math.round(this.siege.guns * 0.55); for (let k = 0; k < n; k++) { const e = this.add(k % 4 === 2 ? 'brute' : 'foe', (k % 2 ? 1 : -1) * (0.9 + (k >> 1) * 0.5), door + 1.6 + (k % 3) * 0.5, 0, 40 + k); e.z = door + 1.4 + (k % 3) * 0.6; if (k % 5 === 4) Object.assign(e, { gun: true, hp: 40, max: 40 }); } this.lord.z = door + 0.8; this.say('reinforce'); }
+      for (const k of this.kegs) if (!k.gone && k.fuse > 0 && (k.fuse -= dt) <= 0) this.blow(k); const y = this.you; this.items = this.items.filter((q) => { q.t += dt; if (y.hp < y.max - 4 && y.st !== 'dead' && Math.hypot(q.x - y.x, q.z - y.z) < 1.2) { y.hp = Math.min(y.max, y.hp + 38); y.warn = false; this.say('heal', { e: y }); return false; } return q.t < 40; });
+    } super.step(i, dt);
+  }
+  steerYou(e, i, dt) { // a pistol ball for a keg, when somebody is standing by it
+    if (i.shoot && this.pistol === 1 && (e.st === 'idle' || e.st === 'block')) { const face = i.face ?? e.a; let best = null, q = 0.32; for (const k of this.kegs) { if (k.gone) continue; const dx = k.x - e.x, dz = k.z - e.z, d = Math.hypot(dx, dz), a = Math.abs(wrap(Math.atan2(dx, dz) - face)); if (d > 4.5 && d < 22 && a < q && this.alive(false).some((f) => Math.hypot(f.x - k.x, f.z - k.z) < 4.2) && !this.hits(e.x, e.z, k.x, k.z, 0)) { q = a; best = k; } } if (best) { this.pistol = 0; e.st = 'shoot'; e.t = 0; e.a = Math.atan2(best.x - e.x, best.z - e.z); this.say('pistol', { e }); best.fuse = 0.05; return; } } super.steerYou(e, i, dt);
+  }
+  land(e) { super.land(e); if (e.kind === 'you') for (const k of this.kegs) if (!k.gone && !k.fuse) { const dx = k.x - e.x, dz = k.z - e.z; if (Math.hypot(dx, dz) < 2.2 && Math.abs(wrap(Math.atan2(dx, dz) - e.a)) < 1) { k.fuse = 1.3; this.say('fuse', { x: k.x, z: k.z }); } } }
+  blow(k) { k.gone = true; this.say('keg', { x: k.x, z: k.z }); for (const f of this.all) { if (['dead', 'over', 'yield'].includes(f.st)) continue; const d = Math.hypot(f.x - k.x, f.z - k.z); if (d < 5.2 && f.st !== 'dodge') this.hurt(f, (f.ours ? 24 : 95) * (1 - d / 8), { x: k.x, z: k.z, kind: 'keg' }, 9); } for (const q of this.kegs) if (!q.gone && Math.hypot(q.x - k.x, q.z - k.z) < 5) q.fuse = 0.22; }
+  hurt(f, d, by, push) { const was = f.st; super.hurt(f, d, by, push); if (f.st === 'dead' && was !== 'dead' && !f.ours && (f.kind === 'brute' || f.gun || this.kills++ % 4 === 3)) this.items.push({ id: this.t + f.id, x: f.x, z: f.z, t: 0 }); }
+  mind(e, dt) {
+    if (!e.gun) return super.mind(e, dt); const t = e.foe && e.st === 'aim' ? e.foe : this.alive(true).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - (a.kind === 'you' ? 5 : 0) - Math.hypot(b.x - e.x, b.z - e.z) + (b.kind === 'you' ? 5 : 0))[0]; if (!t) return; const dx = t.x - e.x, dz = t.z - e.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz);
+    if (e.st === 'aim') { e.vx = e.vz = 0; if (e.t < 1.0) e.a = wrap(e.a + wrap(to - e.a) * Math.min(1, dt * 9)); if (e.t > 1.3) { const off = Math.abs(wrap(to - e.a)) * d, front = t.st === 'block' && Math.abs(wrap(to + Math.PI - t.a)) < 1.1, hit = off < 0.75 && d < 28 && t.st !== 'dodge' && t.st !== 'dead' && !this.hits(e.x, e.z, t.x, t.z, 0); this.say('musket', { e, at: t, hit }); if (hit) { if (front) this.say('clang', { e: t, by: e }); else this.hurt(t, 12, e, 4); } e.st = 'idle'; e.t = 0; e.cd = 3.4 + this.rnd() * 2.6; } return; }
+    if (e.st !== 'idle') return; const clear = !this.hits(e.x, e.z, t.x, t.z, 0) && t.z < this.y.s + 2; if (d < 3.4 || !clear || d > 21) return super.mind(e, dt); e.cd -= dt; e.vx *= 0.8; e.vz *= 0.8; e.a = wrap(e.a + wrap(to - e.a) * Math.min(1, dt * 5)); if (e.cd < 0 && this.all.filter((q) => q.st === 'aim').length < 2) { e.st = 'aim'; e.t = 0; e.foe = t; this.say('aim', { e, at: t }); }
+  }
+}

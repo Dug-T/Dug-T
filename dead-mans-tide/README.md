@@ -12,7 +12,7 @@ Five pirate lords hold five castles. Take them all, in any order, and Dread Capt
 
 - **At sea.** Guns fire from the sides, so turn the ship to face the enemy with one. Round shot holes hulls and castles, chain shot cuts down masts and sails, fire shot sets her alight, grape shot thins the crew before you board. Aim near a target and the gunners find the range.
 - **Storming a ship.** When her sails are all down she cannot run. Come alongside, slow down and storm her. Fight across the deck with your mates and beat the captain. She strikes her colours, and you either take the gold and scuttle her, keep her as your own ship, or have her sail and fight beside you. It pays far better than sinking her.
-- **Castles.** Knock down every tower and the keep. They shoot back. A fallen castle flies your flag and mends your ship.
+- **Castles.** Knock down every tower and the guns fall silent. Then come in close and land your crew: fight through the breach and the courtyard, and beat the pirate lord, for double the gold and a keep left standing. Or stay aboard and shell the keep too. A fallen castle flies your flag and mends your ship.
 - **Wallyman** can be your captain, in his own blue ship with his portrait on the sails. Choose somebody else and he turns up as a rival: beat him on his own deck and the Jolly Wally is yours.
 - **Powder barrels** roll off the stern and go up when an enemy sails close.
 - **Treasure maps** turn up on ships you storm. X is on your chart and on a beach: stop close by and send the boat.
@@ -51,6 +51,7 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **0.6**: Storm castles on foot, with musketeers, powder kegs, reinforcements and the pirate lord at the keep door. Graphics: waterfalls and jungle, castle courtyards, better clouds, fire and explosions, and pirates with cloth, rim light and shadows.
 - **0.5**: Real weather. Fog, rain, storms and tempests with high, choppy seas, capsizing, giant waves, waterspouts, lightning strikes, crew washed overboard, and a lead keel to buy.
 - **0.4**: A new name (it was Strike Yer Colours). Consorts that sail and fight beside you, a ghost ship at night, bounties, fire shot and a photo mode. Graphics: glowing wakes and shooting stars at night, rainbows after storms, water on the lens, torches and campfires, and an Ultra setting.
 - **0.3**: The Kraken, treasure maps and buried gold, powder barrels, dolphins, a whale and gulls. Graphics: shot holes, cloud shadows, lantern light, lightning, lens flare, wet decks and beach flowers.
