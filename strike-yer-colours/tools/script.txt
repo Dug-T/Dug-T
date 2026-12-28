@@ -160,3 +160,20 @@ widle|wally|The mask isn't a blindfold. I can see fine. Mostly.
 widle|wally|Every pirate has a flag. I've got my own face. Beat that.
 widle|wally|Has anyone seen my other cape? The seagulls had it last.
 widle|wally|Wallyman never gets lost. The islands just move about.
+kraken|lookout|Captain! The sea's got arms! The sea's got arms!
+kraken|mate|Kraken! All hands to the guns! Shoot the tentacles!
+krakenhit|gunner|That's one less arm to hug us with!
+krakenhit|bosun|Ha! Calamari for supper!
+krakendead|mate|It's going down! We beat the kraken! Nobody will believe us!
+krakendead|parrot|Bye bye, squiddy!
+map|bosun|Captain! Look what was in her cabin. It's a treasure map!
+map|lookout|A treasure map! With a real X and everything!
+dig|cap|Lower the boat! Bring the shovels!
+dig|mate|X marks the spot! Row, lads, row!
+treasure|bosun|We're rich! Well, you're rich. We just dug.
+treasure|parrot|Gold! Gold! Biscuit wants gold!
+mine|gunner|Powder barrel away! Mind yer toes!
+mine|cap|Let them chew on that!
+blast|gunner|Boom! Oh, that never gets old!
+dolphins|lookout|Dolphins, Captain! They're racing us!
+whale|lookout|Whale! Off the side! It really is a whale this time!

@@ -27,13 +27,13 @@ export class Sea {
         vec2 a = texture2D(uRip, vW.xz * .093 + uT * vec2(.021, .012)).xy + texture2D(uRip, vW.xz * .031 - uT * vec2(.009, .013)).xy + texture2D(uRip, vW.zx * .27 + uT * vec2(-.035, .03)).xy * .7 - vec2(1.35), far = texture2D(uRip, vW.xz * .006 + uT * .002).xy - .5; float near = exp(-dist * .0035); vec2 sm2 = sl + a * (.2 + uStorm * .13) * (.25 + .75 * near) + far * .16;
         vec3 N = normalize(vec3(-sm2.x, 1., -sm2.y)); float nv = max(dot(N, V), 0.015), fr = .02 + .98 * pow(1. - nv, 5.) * (1. - .35 * (1. - near));
         vec3 R = reflect(-V, N); R.y = abs(R.y) + .015; vec3 sky = textureCube(uSky, R, 1. + (1. - near) * 2.).rgb; if (uMirOn > .5) { vec2 mu = vM.xy / vM.w + N.xz * vec2(.075, .05) * min(1., 40. / dist + .35); vec4 m = texture2D(uMir, clamp(mu, .002, .998)); sky = mix(sky, m.rgb / max(m.a, .001), clamp(m.a, 0., 1.)); }
-        float bed = texture2D(uBed, vW.xz / ${f(SPAN)} + .5).r, dep = max(vW.y - bed, 0.), open = smoothstep(9., 15.5, -bed); float ndl = max(dot(N, uSun), 0.); vec3 light = uAmb + uSunCol * (.25 + .75 * ndl) * .32;
+        float bed = texture2D(uBed, vW.xz / ${f(SPAN)} + .5).r, dep = max(vW.y - bed, 0.), open = smoothstep(9., 15.5, -bed); float ndl = max(dot(N, uSun), 0.); float shd = 1. - .5 * smoothstep(.46, .66, texture2D(uNoise, vW.xz * .00085 + uT * vec2(.0011, .0007)).r) * (1. - uStorm); vec3 light = uAmb + uSunCol * (.25 + .75 * ndl) * .32 * shd;
         vec4 n1 = texture2D(uNoise, vW.xz * .055 + uT * .006), n2 = texture2D(uNoise, vW.xz * .21 - uT * .011), n3 = texture2D(uNoise, vW.xz * .013);
         float path = dep / max(.35, nv); vec3 thru = exp(-path * vec3(.42, .115, .085)); float caus = pow(1. - abs(n1.g + n2.g - 1.), 6.) * exp(-dep * .22); vec3 sand = vec3(.82, .71, .48) * (.75 + n1.r * .4 + caus * 1.3); sand = mix(sand, vec3(.18, .26, .17), smoothstep(.5, .7, n3.r + n1.r * .2) * smoothstep(1.5, 5., dep) * .75);
         vec3 deep = uDeep * (.75 + n3.r * .5), col = mix(deep, vec3(.02, .36, .38), (1. - open) * exp(-max(0., dep - 2.) * .16)); col = mix(col, sand, thru * (1. - open)) * light;
-        float lift = clamp(vH / (uSea * 1.3) * .5 + .5, 0., 1.), back = pow(max(dot(V, -normalize(uSun + N * .45)), 0.), 3.); col += uSunCol * vec3(.02, .30, .26) * (back * 1.1 * lift * lift + .05 * lift * lift * ndl);
+        float lift = clamp(vH / (uSea * 1.3) * .5 + .5, 0., 1.), back = pow(max(dot(V, -normalize(uSun + N * .45)), 0.), 3.); col += shd * uSunCol * vec3(.02, .30, .26) * (back * 1.1 * lift * lift + .05 * lift * lift * ndl);
         vec3 c = mix(col, sky, fr);
-        vec3 H = normalize(V + uSun); float nh = max(dot(N, H), 0.); c += uSunCol * (pow(nh, 900.) * 9. + pow(nh, 130.) * .35) * (.25 + fr) * step(0., uSun.y + .05);
+        vec3 H = normalize(V + uSun); float nh = max(dot(N, H), 0.); c += shd * shd * uSunCol * (pow(nh, 900.) * 9. + pow(nh, 130.) * .35) * (.25 + fr) * step(0., uSun.y + .05);
         // Foam: on breaking crests, along the shore, and left behind by ships and shot
         float cr = pinch * 1.05 + (n1.r - .5) * .55 + (n2.r - .5) * .25; float foam = smoothstep(.52 - uStorm * .12, .95 - uStorm * .1, cr) * (.35 + .65 * uStorm + .2);
         float sh = sin(dep * 2.1 - uT * .9 + n1.r * 5.) * .5 + .5; foam += (1. - smoothstep(.15, 1. + n1.r, dep)) * .85 + (1. - smoothstep(.6, 4.2, dep)) * smoothstep(.72, .97, sh) * .7;

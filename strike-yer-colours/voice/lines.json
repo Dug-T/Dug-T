@@ -939,6 +939,111 @@
 "id": "widle-wally-3",
 "text": "Wallyman never gets lost. The islands just move about."
 }
+],
+"kraken": [
+{
+"who": "lookout",
+"id": "kraken-lookout-0",
+"text": "Captain! The sea's got arms! The sea's got arms!"
+},
+{
+"who": "mate",
+"id": "kraken-mate-0",
+"text": "Kraken! All hands to the guns! Shoot the tentacles!"
+}
+],
+"krakenhit": [
+{
+"who": "gunner",
+"id": "krakenhit-gunner-0",
+"text": "That's one less arm to hug us with!"
+},
+{
+"who": "bosun",
+"id": "krakenhit-bosun-0",
+"text": "Ha! Calamari for supper!"
+}
+],
+"krakendead": [
+{
+"who": "mate",
+"id": "krakendead-mate-0",
+"text": "It's going down! We beat the kraken! Nobody will believe us!"
+},
+{
+"who": "parrot",
+"id": "krakendead-parrot-0",
+"text": "Bye bye, squiddy!"
+}
+],
+"map": [
+{
+"who": "bosun",
+"id": "map-bosun-0",
+"text": "Captain! Look what was in her cabin. It's a treasure map!"
+},
+{
+"who": "lookout",
+"id": "map-lookout-0",
+"text": "A treasure map! With a real X and everything!"
+}
+],
+"dig": [
+{
+"who": "cap",
+"id": "dig-cap-0",
+"text": "Lower the boat! Bring the shovels!"
+},
+{
+"who": "mate",
+"id": "dig-mate-0",
+"text": "X marks the spot! Row, lads, row!"
+}
+],
+"treasure": [
+{
+"who": "bosun",
+"id": "treasure-bosun-0",
+"text": "We're rich! Well, you're rich. We just dug."
+},
+{
+"who": "parrot",
+"id": "treasure-parrot-0",
+"text": "Gold! Gold! Biscuit wants gold!"
+}
+],
+"mine": [
+{
+"who": "gunner",
+"id": "mine-gunner-0",
+"text": "Powder barrel away! Mind yer toes!"
+},
+{
+"who": "cap",
+"id": "mine-cap-0",
+"text": "Let them chew on that!"
+}
+],
+"blast": [
+{
+"who": "gunner",
+"id": "blast-gunner-0",
+"text": "Boom! Oh, that never gets old!"
+}
+],
+"dolphins": [
+{
+"who": "lookout",
+"id": "dolphins-lookout-0",
+"text": "Dolphins, Captain! They're racing us!"
+}
+],
+"whale": [
+{
+"who": "lookout",
+"id": "whale-lookout-0",
+"text": "Whale! Off the side! It really is a whale this time!"
+}
 ]
 }
 }
