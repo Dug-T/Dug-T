@@ -15,7 +15,7 @@ const soon = (pg, f) => pg.waitForFunction(f, null, { timeout: 8000 }).then(() =
 const ready = (pg) => pg.evaluate(() => { const s = naeFerries.sim, p = s.players[0], c = s.cargo[1]; p.x = c.x; p.z = c.z + 2.8; p.a = Math.PI; });
 await Promise.all([
   (async () => {
-    const pg = await open(); await pg.evaluate(() => { pads[0] = mkpad(0); pads[0].buttons[0].pressed = true; }); await soon(pg, () => naeFerries.mode === 'play');
+    const pg = await open(); await pg.evaluate(() => { pads[0] = mkpad(0); pads[0].buttons[0].pressed = true; }); await soon(pg, () => naeFerries.mode === 'port'); await pg.evaluate(() => { pads[0].buttons[0].pressed = false; }); await pg.waitForTimeout(200); await pg.evaluate(() => { pads[0].buttons[0].pressed = true; }); check('controller works the menus', await soon(pg, () => naeFerries.mode === 'play'));
     await pg.evaluate(() => { pads[0].buttons[0].pressed = false; }); await pg.waitForTimeout(300); await ready(pg); await pg.evaluate(() => { pads[0].buttons[0].pressed = true; pads[0].axes[1] = -1; });
     check('controller grabs', await soon(pg, () => naeFerries.sim.players[0].grab)); await pg.evaluate(() => { pads = []; });
     check('controller drops out: lets go', await soon(pg, () => !naeFerries.sim.players[0].grab));
@@ -23,13 +23,13 @@ await Promise.all([
     check('controller comes back under another number: same crew member', (await soon(pg, () => naeFerries.sim.players[0].vx > 1)) && (await pg.evaluate(() => naeFerries.sim.players.length)) === 1);
   })(),
   (async () => {
-    const pg = await open(); await pg.keyboard.press('Enter'); await soon(pg, () => naeFerries.mode === 'play'); await pg.waitForTimeout(200); await ready(pg); await pg.keyboard.down('Space'); 
+    const pg = await open(); await pg.keyboard.press('Enter'); await soon(pg, () => naeFerries.mode === 'port'); await pg.keyboard.press('Enter'); await soon(pg, () => naeFerries.mode === 'play'); await pg.waitForTimeout(200); await ready(pg); await pg.keyboard.down('Space'); 
     check('started with Enter: Space still works, nobody else joins', (await soon(pg, () => naeFerries.sim.players[0].grab)) && (await pg.evaluate(() => naeFerries.sim.players.length)) === 1);
     await pg.keyboard.up('Space'); check('Space up lets go', await soon(pg, () => !naeFerries.sim.players[0].grab)); await pg.keyboard.down('ArrowLeft'); check('arrows move', await soon(pg, () => naeFerries.sim.players[0].vx < -1)); await pg.keyboard.up('ArrowLeft'); await pg.keyboard.down('KeyD'); check('WASD moves', await soon(pg, () => naeFerries.sim.players[0].vx > 1)); await pg.keyboard.up('KeyD');
     await pg.keyboard.press('Digit2'); check('2 brings in a second player', await soon(pg, () => naeFerries.sim.players.length === 2)); await pg.keyboard.down('ArrowLeft'); check('who has the arrows', await soon(pg, () => naeFerries.sim.players[1]?.vx < -1 && Math.abs(naeFerries.sim.players[0].vx) < 0.5));
   })(),
   (async () => {
-    const { viewport, ...ph } = devices['iPhone 13 landscape'], pg = await open({ ...ph, viewport, deviceScaleFactor: 1 }); await pg.tap('#go'); await soon(pg, () => naeFerries.mode === 'play'); await pg.waitForTimeout(300); await ready(pg);
+    const { viewport, ...ph } = devices['iPhone 13 landscape'], pg = await open({ ...ph, viewport, deviceScaleFactor: 1 }); await pg.tap('#go'); await soon(pg, () => naeFerries.mode === 'port'); await pg.tap('#go'); await soon(pg, () => naeFerries.mode === 'play'); await pg.waitForTimeout(300); await ready(pg);
     await pg.evaluate(() => { const B = document.querySelector('#act'); B.setPointerCapture = () => {}; B.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, bubbles: true })); }); check('touch grabs', await soon(pg, () => naeFerries.sim.players[0].grab));
     await pg.evaluate(() => window.dispatchEvent(new TouchEvent('touchend', { touches: [] }))); check('touch: all fingers off lets go, even if the button never hears', await soon(pg, () => !naeFerries.sim.players[0].grab));
   })(),
