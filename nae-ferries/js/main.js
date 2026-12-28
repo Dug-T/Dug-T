@@ -7,7 +7,10 @@ const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[
 // mode: title, port (between crossings), online (hosting and joining menus), wait (a guest with nothing to do yet), play, pause, done
 let sim, view, mode = 'title', links = [], clock = 0, acc = 0, last = 0, doneAt = 0, sayT = 0, sayRank = 0, tip = 0, route = 0, device = null, menu = false;
 let host = null, guest = null, browser = null, me = 0, wire = [], sendT = 0, inT = 0, sentIn = '', names = [];
-const touchy = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touchy);
+// using: what was last touched, 'pad', 'touch' or 'keys'. The on-screen controls step aside while it is a controller.
+let touchy = matchMedia('(pointer: coarse)').matches, using = touchy ? 'touch' : 'keys';
+const use = (u) => { if (u === 'touch') touchy = true; using = u; document.body.classList.toggle('touch', touchy && u !== 'pad'); }; use(using);
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { device = 'touch'; const away = !document.body.classList.contains('touch'); use('touch'); if (away && !inMenu() && e.target === $('view') && e.clientX < innerWidth / 2) seize(e); } }, true); // the touch that brings the stick back also works it
 // ---- What is remembered on this device
 const save = { bank: 0, up: [], open: 0, best: {}, name: '', list: true };
 try { const s = JSON.parse(localStorage.getItem('nae-ferries-save') || '{}'), n = (v, m) => (Number.isFinite(v) ? Math.max(0, Math.min(m, Math.floor(v))) : 0); save.bank = n(s.bank, 1e6); save.open = n(s.open, ROUTES.length - 1); save.up = UPGRADES.map((u) => u.id).filter((u) => Array.isArray(s.up) && s.up.includes(u)); save.name = s.name ? cleanName(s.name, '') : ''; save.list = s.list !== false; for (const r of ROUTES) if (s.best && Number.isFinite(s.best[r.id])) save.best[r.id] = s.best[r.id]; const old = +localStorage.getItem('nae-ferries-best'); if (old > (save.best.inch || 0)) save.best.inch = old; } catch { /* private window */ }
@@ -26,32 +29,43 @@ function devices() {
   if (touchy) d.push({ id: 'touch', x: touch.x, z: touch.z, act: touch.act || fresh.has('touch'), shout: touch.shout ?? -1 }); touch.shout = undefined;
   for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.connected) {
     const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed), dz = (v) => (Math.abs(v) > 0.22 ? v : 0);
-    d.push({ id: 'pad' + p.index, x: dz(p.axes[0] || 0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), z: -dz(p.axes[1] || 0) + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), act: b(0) || b(2) || b(7), start: b(9), call: [4, 5, 1, 3].findIndex(b) });
+    d.push({ id: 'pad' + p.index, x: dz(p.axes[0] || 0) + (b(15) ? 1 : 0) - (b(14) ? 1 : 0), z: -dz(p.axes[1] || 0) + (b(12) ? 1 : 0) - (b(13) ? 1 : 0), ...(p.mapping === 'standard' ? { act: b(0) || b(2) || b(7), start: b(9) } : { act: b(0) || b(2), start: b(7) || b(9) }), call: [4, 5, 1, 3].findIndex(b) });
   }
   return d;
 }
+const padHere = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].some((p) => p && p.connected && p.mapping === 'standard');
 const actName = (id) => ({ kb0: 'Space', kb1: 'Enter', touch: 'the button' })[id] || 'A';
 const inMenu = () => mode !== 'play' || menu;
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey) return; A.wake(); const typing = e.target.tagName === 'INPUT' && e.target.type === 'text';
   if (e.code === 'Escape' || (e.code === 'KeyP' && !typing)) { if (!e.repeat) back(); return; } if (typing) return; if (e.code === 'KeyM' && !e.repeat) muted();
-  if (inMenu()) { device = 'kb0'; const m = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.code]; if (m) { e.preventDefault(); step(m); } return; } // menus use the browser's own keys
-  if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); fresh.add(e.code);
+  if (inMenu()) { device = 'kb0'; const m = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.code]; if (m) { e.preventDefault(); step(m); } else if (/^(Space|Enter)$/.test(e.code) && !e.repeat && !stops().includes(document.activeElement) && (mode !== 'done' || clock - doneAt > 1.2)) { e.preventDefault(); const f = $('go') || stops()[0]; if (f) f.click(); } return; } // menus use the browser's own keys
+  if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (e.repeat) return; if (using !== 'pad') use('keys'); keys.add(e.code); fresh.add(e.code);
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-const let_go = () => { keys.clear(); touch.act = false; touch.x = touch.z = 0; };
+const let_go = () => { keys.clear(); touch.act = false; unstick(); };
 addEventListener('blur', () => { let_go(); if (mode === 'play' && !online()) pause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { let_go(); if (mode === 'play' && !online()) pause(true); } });
 addEventListener('resize', () => view && view.resize());
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('pagehide', () => { if (host) host.stop(); if (guest) guest.leave(); });
-const stick = $('stick'), knob = $('knob'), btn = $('act');
-stick.addEventListener('pointerdown', (e) => { A.wake(); touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); const r = stick.getBoundingClientRect(); touch.cx = e.clientX - r.left; touch.cy = e.clientY - r.top; knob.style.cssText = `display:block;left:${touch.cx}px;top:${touch.cy}px`; });
-stick.addEventListener('pointermove', (e) => { if (e.pointerId !== touch.id) return; const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left - touch.cx) / 48, y = (e.clientY - r.top - touch.cy) / 48; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } touch.x = Math.abs(x) > 0.15 ? x : 0; touch.z = Math.abs(y) > 0.15 ? -y : 0; knob.firstElementChild.style.transform = `translate(${x * 40}px,${y * 40}px)`; });
+const stick = $('stick'), knob = $('knob'), btn = $('act'), REACH = 44, SLACK = 72, hold = (el, id) => { try { el.setPointerCapture(id); } catch { /* the finger has already gone */ } };
+// The stick stays with the finger that took it: a palm or second finger is ignored. The ring follows a thumb that wanders,
+// so turning round is always a short push away.
+const ring = () => { knob.style.left = touch.cx + 'px'; knob.style.top = touch.cy + 'px'; knob.classList.add('held'); };
+const unstick = () => { touch.id = null; touch.x = touch.z = 0; knob.classList.remove('held'); knob.style.left = knob.style.top = knob.firstElementChild.style.transform = ''; };
+const spotOn = (e) => { const r = stick.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const seize = (e) => { A.wake(); if (touch.id !== null) return; touch.id = e.pointerId; hold(stick, e.pointerId); [touch.cx, touch.cy] = spotOn(e); touch.x = touch.z = 0; ring(); }; stick.addEventListener('pointerdown', seize);
+stick.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== touch.id) return; const [px, py] = spotOn(e); let x = px - touch.cx, y = py - touch.cy; const l = Math.hypot(x, y); if (l > SLACK) { touch.cx += x * (1 - SLACK / l); touch.cy += y * (1 - SLACK / l); ring(); } if (l > REACH) { x *= REACH / l; y *= REACH / l; }
+  const n = Math.min(l, REACH) / REACH, k = n < 0.14 ? 0 : Math.min(1, (n - 0.14) / 0.6) / (n * REACH); touch.x = x * k; touch.z = -y * k; knob.firstElementChild.style.transform = `translate(${x}px,${y}px)`;
+});
+const lift = (e) => { if (e.pointerId === touch.id) unstick(); }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(n, lift);
 // If every finger is off the glass, nothing is held, whatever the buttons were told.
-for (const n of ['touchend', 'touchcancel']) addEventListener(n, (e) => { if (!e.touches.length) { touch.act = false; touch.x = touch.z = 0; touch.id = null; knob.style.display = 'none'; } }, { capture: true, passive: true });
-const lift = (e) => { if (e.pointerId === touch.id) { touch.id = null; touch.x = touch.z = 0; knob.style.display = 'none'; knob.firstElementChild.style.transform = ''; } }; stick.addEventListener('pointerup', lift); stick.addEventListener('pointercancel', lift);
-btn.addEventListener('pointerdown', (e) => { A.wake(); btn.setPointerCapture(e.pointerId); touch.act = true; fresh.add('touch'); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(n, () => (touch.act = false));
+for (const n of ['touchend', 'touchcancel']) addEventListener(n, (e) => { if (!e.touches.length) { touch.act = false; unstick(); } }, { capture: true, passive: true });
+// Phones like to zoom, select or scroll on a long or double press. Not on the controls.
+for (const el of [stick, btn, $('shouts')]) el.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+btn.addEventListener('pointerdown', (e) => { A.wake(); touch.actId = e.pointerId; hold(btn, e.pointerId); touch.act = true; fresh.add('touch'); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(n, (e) => { if (e.pointerId === touch.actId) touch.act = false; });
 $('shouts').innerHTML = SHOUTS.map((s, i) => `<button data-s="${i}">${s}</button>`).join(''); $('shouts').addEventListener('pointerdown', (e) => { const s = e.target.dataset.s; if (s) touch.shout = +s; });
 $('pause').onclick = () => { $('pause').blur(); pause(); }; $('mute').onclick = () => { $('mute').blur(); muted(); };
 function muted() { $('mute').textContent = A.mute() ? 'Sound off' : 'Sound on'; }
@@ -70,8 +84,8 @@ function title() {
   screen(`<div class="card"><h1>NAE FERRIES</h1><p class="sub">The boat's late. The boat's on fire. The boat's yours.</p>
   <p>Drag everything aboard, get it over the water, and try to arrive with some of it.</p>
   <button id="go">Set sail</button><button id="net" class="alt">Play online</button>
-  <table><tr><th></th><th>Move and steer</th><th>Do things</th></tr>${touchy ? '<tr><td>Touch</td><td>Drag on the left</td><td>Button on the right</td></tr>' : '<tr><td>Keyboard</td><td>W A S D or arrows</td><td>Space or Enter</td></tr><tr><td>Sharing it</td><td>Second player: arrows</td><td>Enter</td></tr>'}<tr><td>Controllers</td><td>Left stick</td><td>A</td></tr></table>
-  <p class="small">${touchy ? 'Friends can join with controllers.' : 'Friends beside you can join any time: press <b>2</b> to share the keyboard, or A on a controller. Shout with Z, X, C and V.'} Version ${VERSION}</p></div>`);
+  <table><tr><th></th><th>Move and steer</th><th>Do things</th></tr>${touchy ? '<tr><td>Touch</td><td>Drag on the left</td><td>Button on the right</td></tr>' : '<tr><td>Keyboard</td><td>W A S D or arrows</td><td>Space or Enter</td></tr><tr><td>Sharing it</td><td>Second player: arrows</td><td>Enter</td></tr>'}<tr><td>Controller</td><td>Left stick</td><td>A</td></tr></table>
+  <p class="small">${touchy ? 'Friends can join with controllers.' : 'Friends beside you can join any time: press <b>2</b> to share the keyboard, or A on a second controller. A controller takes over from the first player when it is used. Shout with Z, X, C and V.'} Version ${VERSION}</p></div>`);
   on('go', () => port()); on('net', lobby);
 }
 // Between crossings: pick a route and spend the takings
@@ -151,7 +165,7 @@ function launch(s) { sim = s; view.start(sim); for (const t of [...tags, ...call
 function begin() {
   const crew = links.filter((l) => !l.g).map((l) => l.id); if (!crew.length) crew.push(device || (touchy ? 'touch' : 'kb0')); links = []; launch(new Sim(1 + Math.floor(Math.random() * 1e9), route, save.up));
   mode = 'play'; for (const c of crew) join(c); if (host) { for (const g of host.guests) join(null, g); names = nameList(); wire = []; for (const g of host.guests) g.c.send(JSON.stringify(opening(g))); host.list(); }
-  say(`Right. Walk up to something, <b>hold ${actName(crew[0])}</b> and drag it onto the boat.`, 9, 1);
+  say(`Right. Walk up to something, <b>hold ${padHere() ? 'A' : actName(crew[0])}</b> and drag it onto the boat.`, 9, 1);
 }
 function join(id, g) { const p = sim.addPlayer(); if (!p) return; links.push({ id: g ? 'net' : id, g, p, x: 0, z: 0, act: false }); p.was = true; p.in.act = false; if (host && !g) { host.tell({ t: 'names', names: (names = nameList()) }); host.list(); } if (sim.here().length > 1) say(g ? `${esc(g.name)} has turned up.` : `Crew member ${p.i + 1} has turned up.`, 3, 1); }
 function pause(force) {
@@ -228,8 +242,19 @@ const pressed = new Map(); let slow = 0, tick = 99;
 function input(held) {
   const playing = mode === 'play' && !menu;
   if (guest) { const d = { x: 0, z: 0, act: false }; if (playing) for (const h of held) { d.x ||= h.x; d.z ||= h.z; d.act ||= !!h.act; } if (mode === 'play') { const p = links[0].p; p.in.x = d.x; p.in.z = d.z; const s = [Math.round(d.x * 100) / 100, Math.round(d.z * 100) / 100, d.act ? 1 : 0], k = s.join(); if (k !== sentIn && (inT > 0.04 || s[2] !== +sentIn.slice(-1)) || inT > 0.5) { guest.tell({ t: 'in', x: s[0], z: s[1], a: s[2] }); sentIn = k; inT = 0; } } }
+  // The first player uses whatever was picked up last: a controller takes over as soon as it is used, and touching the
+  // screen takes it back. If the controller goes, they carry on with the screen or keys.
+  const live = (d) => d.act || Math.abs(d.x) > 0.5 || Math.abs(d.z) > 0.5, one = !guest && links[0], taken = (id) => links.some((l) => l.id === id), take = (id) => { one.id = id; one.p.was = true; one.lost = false; };
+  if (one && !one.g) {
+    const pad = held.find((d) => d.id.startsWith('pad') && live(d) && !taken(d.id)), onPad = one.id.startsWith('pad');
+    if (onPad && !held.some((d) => d.id === one.id)) { const id = touchy && !taken('touch') ? 'touch' : taken('kb0') ? null : 'kb0'; if (id) { take(id); use(id === 'touch' ? 'touch' : 'keys'); say(`Controller gone. Carry on with the ${id === 'touch' ? 'screen' : 'keyboard'}, or press A on a controller.`, 5, 4); } }
+    else if (pad && !onPad && !links.some((l) => l.lost)) take(pad.id);
+    else if (one.id !== 'touch' && !taken('touch') && held.some((d) => d.id === 'touch' && live(d))) take('touch');
+    else if (one.id === 'touch' && !taken('kb0') && held.some((d) => d.id === 'kb0' && live(d))) take('kb0');
+  }
+  for (const d of held) if (d.id.startsWith('pad') && live(d) && using !== 'pad') { use('pad'); unstick(); touch.act = false; }
   // A controller that has gone to sleep lets go of everything, and its crew member waits for it.
-  else for (const l of links) { if (l.g) { if (mode === 'play') { Object.assign(l.p.in, { x: l.x, z: l.z, act: l.act || !!l.tap }); if (l.tap && l.p.was) l.p.was = false; l.tap = false; } continue; } l.lost = !held.some((d) => d.id === l.id); if (l.lost) { Object.assign(l.p.in, { x: 0, z: 0, act: false }); if (!l.told) { l.told = true; say(`Crew member ${l.p.i + 1} has lost their controller. Press A to take over.`, 5, 4); } } else l.told = false; }
+  if (!guest) for (const l of links) { if (l.g) { if (mode === 'play') { Object.assign(l.p.in, { x: l.x, z: l.z, act: l.act || !!l.tap }); if (l.tap && l.p.was) l.p.was = false; l.tap = false; } continue; } l.lost = !held.some((d) => d.id === l.id); if (l.lost) { Object.assign(l.p.in, { x: 0, z: 0, act: false }); if (!l.told) { l.told = true; say(`Crew member ${l.p.i + 1} has lost their controller. Press A to take over.`, 5, 4); } } else l.told = false; }
   for (const d of held) {
     const was = pressed.get(d.id) || {}, hit = d.act && !was.act, call = d.call !== undefined ? (d.call >= 0 && d.call !== was.call ? d.call : -1) : d.shout ?? -1, dir = Math.abs(d.z) > 0.5 ? -Math.sign(d.z) : Math.abs(d.x) > 0.5 ? Math.sign(d.x) : 0; pressed.set(d.id, { act: d.act, start: d.start, call: d.call, dir }); if (d.start && !was.start && (mode === 'play' || mode === 'pause')) { pause(); continue; }
     if (!playing) { if (d.id.startsWith('pad')) { if (dir && dir !== was.dir) step(dir); if (hit && (mode !== 'done' || clock - doneAt > 1.2)) { device = d.id; A.wake(); if (stops().includes(document.activeElement)) document.activeElement.click(); else step(1); } } const l = links.find((q) => q.id === d.id); if (l) Object.assign(l.p.in, { x: 0, z: 0, act: false }); continue; }

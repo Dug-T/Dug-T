@@ -23,7 +23,7 @@ With fewer crew, the fire burns slower and she leaks less.
 | Controllers | Left stick or d-pad | A, X or RT |
 | Touch (one player) | Drag on the left | Button on the right |
 
-To join at any time, press 2 to share the keyboard, or A on a controller. If a controller drops out, its crew member lets go and waits; press A on any controller to take over. At the wheel, up and down change speed. P or Esc pauses, M mutes.
+To join at any time, press 2 to share the keyboard, or A on a second controller. The first player can swap at any time: use a controller and it takes over, touch the screen and that does. If a controller drops out, the first player carries on with the screen or keys, and anyone else waits for a controller to press A. At the wheel, up and down change speed. P or Esc pauses, M mutes.
 
 Z, X, C and V (or a controller's bumpers, B and Y, or the small buttons on a phone) shout LEFT!, RIGHT!, HELP! and OCH! Rocks and harbour walls are solid: pull back at the wheel to reverse off them.
 
@@ -44,6 +44,7 @@ Voice chat.
 
 ## Version history
 
+- **0.4**: The on-screen stick is steadier: it works anywhere on the left half, a second finger or palm cannot steal it, turning round is quick wherever the thumb has wandered, and it is always on show. A controller takes over from the first player when it is used, and hands back if it goes.
 - **0.3**: Play online, with a list of hosted games, codes and invite links. Three routes, a boatyard, fires, salvage, reverse gear, shouts, a piano, a portaloo, hay and Big Senga the cow. Rocks and harbour walls are solid now, and messages no longer cover the boat. Graphics: fog and night, flames, lighthouse beams, wet decks, rock and hillside detail, richer colour.
 - **0.2**: Fixed being left holding a vehicle with dead controls (a controller dropping out, starting with Enter, or a missed finger lift). Jammed vehicles let go by themselves. New graphics: sea, sky, models, textures, reflections, wake, lamps and glow.
 - **0.1**: First prototype: one boat, one crossing.
