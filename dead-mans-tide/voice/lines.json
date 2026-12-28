@@ -1351,6 +1351,68 @@
 "id": "castlewon-cap-1",
 "text": "Lock up their lord, and find me the wine cellar!"
 }
+],
+"fury": [
+{
+"who": "cap",
+"id": "fury-cap-0",
+"text": "Now ye've made me angry!"
+},
+{
+"who": "cap",
+"id": "fury-cap-1",
+"text": "Out of my way! All of ye!"
+}
+],
+"fleet": [
+{
+"who": "lookout",
+"id": "fleet-lookout-0",
+"text": "Captain! Gold sails! It's the treasure fleet!"
+},
+{
+"who": "mate",
+"id": "fleet-mate-0",
+"text": "The Golden Gannet! She's so full of gold she can hardly float! After her!"
+}
+],
+"fleetwon": [
+{
+"who": "parrot",
+"id": "fleetwon-parrot-0",
+"text": "Rich! Rich! We're filthy rich!"
+}
+],
+"erupt": [
+{
+"who": "lookout",
+"id": "erupt-lookout-0",
+"text": "The mountain's exploding! The mountain's exploding!"
+},
+{
+"who": "bosun",
+"id": "erupt-bosun-0",
+"text": "Lava! Mind the sails! Mind everything!"
+}
+],
+"volcano": [
+{
+"who": "mate",
+"id": "volcano-mate-0",
+"text": "That's the Devil's Crown, Captain. If it starts to rumble, so should we."
+}
+],
+"paint": [
+{
+"who": "bosun",
+"id": "paint-bosun-0",
+"text": "Ooh, that's a lovely colour on her!"
+},
+{
+"who": "gunner",
+"id": "paint-gunner-0",
+"text": "She's never looked better! Let's go and shoot something!"
+}
 ]
 }
 }
