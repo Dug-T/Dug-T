@@ -15,6 +15,7 @@ GRIT = 'asoftclip=type=tanh:threshold=0.55,'
 CAST = {
   'capm':   ('Captain Haggart',   S(bm_george=.6, am_fenrir=.4), SC, 1.02, .92, GRIT),
   'capf':   ('Captain Blackwater', S(bf_emma=.6, af_kore=.4),     SC, 1.04, .97, ''),
+  'wally':  ('Wallyman',          S(bm_daniel=.55, am_puck=.45), SC, 1.06, 1.0, ''),
   'mate':   ('Mr Gullet',         S(am_santa=.65, bm_lewis=.35), SC, 1.05, .93, GRIT),
   'bosun':  ('Stumpy',            S(bm_lewis=.55, am_onyx=.45),  SC, 1.08, .88, GRIT),
   'gunner': ('Big Agnes',         S(af_nova=.5, bf_isabella=.5), SC, 1.08, .88, GRIT),
@@ -36,8 +37,8 @@ for row in (here / 'tools/script.txt').read_text().splitlines():
     ev, who, text = row.split('|')
     i = n[ev, who]; n[ev, who] += 1
     lines[ev].append({'who': who, 'id': f'{ev}-{who}-{i}', 'text': text})
-    if only and ev not in only: continue
-    for w in (['capm', 'capf'] if who == 'cap' else [who]):
+    if only and ev not in only and f'{ev}:{who}' not in only: continue
+    for w in (['capm', 'capf', 'wally'] if who == 'cap' else [who]):
         _, style, lang, speed, pitch, extra = CAST[w]
         a, rate = k.create(text, voice=style.astype(np.float32), speed=speed, lang=lang)
         save(a, rate, out / f'{ev}-{w}-{i}.mp3', pitch, extra); print(ev, w, i, flush=True)

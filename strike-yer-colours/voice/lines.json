@@ -2,6 +2,7 @@
 "cast": {
 "capm": "Captain Haggart",
 "capf": "Captain Blackwater",
+"wally": "Wallyman",
 "mate": "Mr Gullet",
 "bosun": "Stumpy",
 "gunner": "Big Agnes",
@@ -858,6 +859,85 @@
 "who": "parrot",
 "id": "idle-parrot-1",
 "text": "Walk the plank! Walk the plank!"
+}
+],
+"wstart": [
+{
+"who": "mate",
+"id": "wstart-mate-0",
+"text": "Welcome aboard, Captain Wallyman! The Jolly Wally is yours. And your face is on the sails. All of them."
+}
+],
+"wspot": [
+{
+"who": "lookout",
+"id": "wspot-lookout-0",
+"text": "Captain! There's a man in a mask on that ship! And the same man on its sails!"
+}
+],
+"wtaunt": [
+{
+"who": "wally",
+"id": "wtaunt-wally-0",
+"text": "I am Wallyman the pirate! Terror of the seven seas, and most of the ponds!"
+},
+{
+"who": "wally",
+"id": "wtaunt-wally-1",
+"text": "Look upon my sails and tremble! That's my good side!"
+},
+{
+"who": "wally",
+"id": "wtaunt-wally-2",
+"text": "Surrender now, and I'll sign your hat!"
+}
+],
+"wlord": [
+{
+"who": "wally",
+"id": "wlord-wally-0",
+"text": "Nobody boards the Jolly Wally without taking their shoes off!"
+},
+{
+"who": "wally",
+"id": "wlord-wally-1",
+"text": "You dare fight Wallyman? In my own boat? On a Tuesday?"
+}
+],
+"wlordlow": [
+{
+"who": "wally",
+"id": "wlordlow-wally-0",
+"text": "Mind the glasses! Mind the glasses!"
+}
+],
+"wwon": [
+{
+"who": "wally",
+"id": "wwon-wally-0",
+"text": "All right, all right, I give in! But I'm keeping the hat!"
+}
+],
+"widle": [
+{
+"who": "wally",
+"id": "widle-wally-0",
+"text": "The mask isn't a blindfold. I can see fine. Mostly."
+},
+{
+"who": "wally",
+"id": "widle-wally-1",
+"text": "Every pirate has a flag. I've got my own face. Beat that."
+},
+{
+"who": "wally",
+"id": "widle-wally-2",
+"text": "Has anyone seen my other cape? The seagulls had it last."
+},
+{
+"who": "wally",
+"id": "widle-wally-3",
+"text": "Wallyman never gets lost. The islands just move about."
 }
 ]
 }

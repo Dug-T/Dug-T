@@ -13,6 +13,7 @@ Five pirate lords hold five castles. Take them all, in any order, and Dread Capt
 - **At sea.** Guns fire from the sides, so turn the ship to face the enemy with one. Round shot holes hulls and castles, chain shot cuts down masts and sails, grape shot thins the crew before you board. Aim near a target and the gunners find the range.
 - **Storming a ship.** When her sails are all down she cannot run. Come alongside, slow down and storm her. Fight across the deck with your mates and beat the captain. She strikes her colours, and you either take the gold and scuttle her, or keep her as your own ship. It pays far better than sinking her.
 - **Castles.** Knock down every tower and the keep. They shoot back. A fallen castle flies your flag and mends your ship.
+- **Wallyman** can be your captain, in his own blue ship with his portrait on the sails. Choose somebody else and he turns up as a rival: beat him on his own deck and the Jolly Wally is yours.
 - **Rum Cove** (the pale dot on the chart) mends the ship and sells six upgrades, three levels each.
 
 Day turns to night, and storms blow in. The game saves itself on your own device.
@@ -39,4 +40,5 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **0.2**: Wallyman the pirate. Play as him in the Jolly Wally, with his face on every sail, or meet him as a rival if you are somebody else.
 - **0.1**: First version: sailing, three kinds of shot, four sizes of ship, five castles, boarding fights, a port, two captains, the voiced crew and Mordecai Bile.

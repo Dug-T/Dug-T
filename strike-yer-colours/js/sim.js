@@ -12,7 +12,7 @@ let serial = 1;
 export class Sim {
   constructor(save = {}, rnd = Math.random) {
     this.rnd = rnd; this.time = 0; this.day = save.day ?? 0.31; this.sea = 0.8; this.storm = 0; this.stormWant = 0; this.weatherT = 150; this.wind = { a: 0.9, s: 1 }; this.events = []; this.ships = []; this.balls = []; this.pending = []; this.loot = [];
-    this.gold = save.gold ?? 150; this.up = { hull: 0, guns: 0, powder: 0, sails: 0, steel: 0, crew: 0, ...save.up }; this.stats = { sunk: 0, taken: 0, ...save.stats }; this.won = !!save.won; this.bossDue = false;
+    this.gold = save.gold ?? 150; this.up = { hull: 0, guns: 0, powder: 0, sails: 0, steel: 0, crew: 0, ...save.up }; this.stats = { sunk: 0, taken: 0, ...save.stats }; this.won = !!save.won; this.bossDue = false; this.wally = save.wally ?? 0; /* 0 still to come, 1 been and gone, 2 he is the player */
     this.castles = ISLANDS.filter((s) => s.castle).map((s) => { const c = s.castle, fallen = (save.fallen || []).includes(s.id), parts = castleParts(c); if (fallen) parts.forEach((p) => { if (p.kind !== 'wall') p.hp = 0; }); return { ...c, id: s.id, name: s.name, isle: s, parts, fallen, seen: false }; });
     this.player = this.addShip(save.cls && CLASSES[save.cls] ? save.cls : 'brig', HOME.pier.x + 95, HOME.pier.z + 60, 0.95, { you: true, name: save.name || 'Salty Meg' });
     this.docked = null; this.grapple = null; this.over = null; this.spawnT = 25;
@@ -21,7 +21,7 @@ export class Sim {
   }
   say(t, d) { this.events.push({ t, ...d }); }
   fallenCount() { return this.castles.filter((c) => c.fallen).length; }
-  pack() { const p = this.player; return { gold: Math.round(this.gold), up: this.up, stats: this.stats, won: this.won, day: this.day, cls: p.kind, name: p.name, fallen: this.castles.filter((c) => c.fallen).map((c) => c.id) }; }
+  pack() { const p = this.player; return { gold: Math.round(this.gold), up: this.up, stats: this.stats, won: this.won, day: this.day, cls: p.kind, name: p.name, wally: this.wally, fallen: this.castles.filter((c) => c.fallen).map((c) => c.id) }; }
   addShip(kind, x, z, h, o = {}) {
     const c = CLASSES[kind], tough = o.you ? 1 + this.up.hull * 0.25 : o.boss ? 1.25 : 1, hull = c.hull * tough;
     const s = { id: serial++, kind, c, x, z, h, y: 0, pitch: 0, roll: 0, v: 0, rudder: 0, steer: 0, set: 0, setNow: 0, hull, hullMax: hull, crew: c.crew, crewMax: c.crew, masts: c.masts.map(([t, H]) => ({ z: (t * c.L) / 2, H, hp: c.sail / c.masts.length, max: c.sail / c.masts.length })), load: { 1: 1, '-1': 1 }, guns: gunSpots(c), ammo: 'round', sunk: 0, disabled: false, spot: false, hurtT: 99, ram: 0, ai: { think: 0, way: null, mad: 0 }, ...o };
@@ -158,6 +158,7 @@ export class Sim {
     if ((this.spawnT -= dt) > 0) return; this.spawnT = 22; const live = this.ships.filter((s) => !s.you && !s.sunk), n = this.fallenCount();
     const place = (lo, hi) => { for (let i = 0; i < 40; i++) { const a = this.rnd() * 6.28, r = lo + this.rnd() * (hi - lo), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (Math.hypot(x, z) < SIZE * 0.95 && ground(x, z) < -12 && Math.hypot(x - HOME.x, z - HOME.z) > 330) return [x, z, a + Math.PI]; } return null; };
     if (this.bossDue && !live.some((s) => s.boss)) { const q = place(420, 560); if (q) { const b = this.addShip('manowar', ...q, { boss: true, name: "Widow's Grin", cap: 'Mordecai Bile' }); b.spot = true; this.bossDue = false; this.say('boss', { ship: b }); } return; }
+    if (!this.wally && this.stats.sunk + this.stats.taken > 1) { const q = place(400, 520); if (q) { this.wally = 1; this.addShip(n > 1 ? 'frigate' : 'brig', ...q, { wally: true, name: 'Jolly Wally', cap: 'Wallyman' }); } return; }
     if (live.length < 4 + Math.min(2, n)) { const q = place(430, 800), r = this.rnd() + n * 0.11; if (q) this.addShip(r < 0.5 ? 'sloop' : r < 0.95 ? 'brig' : r < 1.3 ? 'frigate' : 'manowar', ...q); }
   }
   look() { const p = this.player; for (const s of this.ships) if (!s.you && !s.spot && !s.sunk && Math.hypot(s.x - p.x, s.z - p.z) < 430) { s.spot = true; this.say('spot', { ship: s, big: s.c.guns > 12 }); } }

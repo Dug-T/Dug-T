@@ -1,4 +1,4 @@
-# event | who | what they say. "cap" is recorded by both captains.
+# event | who | what they say. "cap" is recorded by every captain.
 start|mate|Welcome aboard, Captain! The Salty Meg is yours. Five pirate lords hold five castles in these waters. Let us take the lot!
 start|mate|Anchor's up, Captain! Where are we bound?
 start|parrot|Biscuit! Biscuit wants a castle!
@@ -147,3 +147,16 @@ idle|bosun|If we sink, Captain, dibs on yer hat.
 idle|gunner|I'm bored. Can I shoot something? Anything?
 idle|lookout|Captain? What does scurvy feel like? Asking for a friend.
 idle|parrot|Walk the plank! Walk the plank!
+wstart|mate|Welcome aboard, Captain Wallyman! The Jolly Wally is yours. And your face is on the sails. All of them.
+wspot|lookout|Captain! There's a man in a mask on that ship! And the same man on its sails!
+wtaunt|wally|I am Wallyman the pirate! Terror of the seven seas, and most of the ponds!
+wtaunt|wally|Look upon my sails and tremble! That's my good side!
+wtaunt|wally|Surrender now, and I'll sign your hat!
+wlord|wally|Nobody boards the Jolly Wally without taking their shoes off!
+wlord|wally|You dare fight Wallyman? In my own boat? On a Tuesday?
+wlordlow|wally|Mind the glasses! Mind the glasses!
+wwon|wally|All right, all right, I give in! But I'm keeping the hat!
+widle|wally|The mask isn't a blindfold. I can see fine. Mostly.
+widle|wally|Every pirate has a flag. I've got my own face. Beat that.
+widle|wally|Has anyone seen my other cape? The seagulls had it last.
+widle|wally|Wallyman never gets lost. The islands just move about.
