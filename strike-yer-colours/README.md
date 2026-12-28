@@ -14,6 +14,9 @@ Five pirate lords hold five castles. Take them all, in any order, and Dread Capt
 - **Storming a ship.** When her sails are all down she cannot run. Come alongside, slow down and storm her. Fight across the deck with your mates and beat the captain. She strikes her colours, and you either take the gold and scuttle her, or keep her as your own ship. It pays far better than sinking her.
 - **Castles.** Knock down every tower and the keep. They shoot back. A fallen castle flies your flag and mends your ship.
 - **Wallyman** can be your captain, in his own blue ship with his portrait on the sails. Choose somebody else and he turns up as a rival: beat him on his own deck and the Jolly Wally is yours.
+- **Powder barrels** roll off the stern and go up when an enemy sails close.
+- **Treasure maps** turn up on ships you storm. X is on your chart and on a beach: stop close by and send the boat.
+- **The Kraken** sleeps off Kraken's Rest, in the south. Shoot its arms, and hit one as it rears back to stop the blow. Beaten once, it stays beaten.
 - **Rum Cove** (the pale dot on the chart) mends the ship and sells six upgrades, three levels each.
 
 Day turns to night, and storms blow in. The game saves itself on your own device.
@@ -28,7 +31,8 @@ Day turns to night, and storms blow in. The game saves itself on your own device
 | Fire | Left click or Space | RT | Fire |
 | Spyglass | Right click | LT | Spyglass |
 | Change shot | Q, or 1 2 3 | Y | Shot |
-| Storm or dock | E | A | Button on screen |
+| Powder barrel | X | X | Barrel |
+| Storm, dig or dock | E | A | Button on screen |
 | Chart | M | View | Tap the chart |
 | On deck: slash, block, pistol, dodge | Left click, right click or Shift, F, Space | RT or X, LT, Y, B | Buttons |
 
@@ -40,5 +44,6 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **0.3**: The Kraken, treasure maps and buried gold, powder barrels, dolphins, a whale and gulls. Graphics: shot holes, cloud shadows, lantern light, lightning, lens flare, wet decks and beach flowers.
 - **0.2**: Wallyman the pirate. Play as him in the Jolly Wally, with his face on every sail, or meet him as a rival if you are somebody else.
 - **0.1**: First version: sailing, three kinds of shot, four sizes of ship, five castles, boarding fights, a port, two captains, the voiced crew and Mordecai Bile.
