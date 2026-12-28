@@ -1,7 +1,7 @@
 # Wally: Nae Plan (folder `wallyhood`, its old name)
 
 - Every update bumps `VERSION` in `js/version.js` by 0.1 and adds a line to "Version history" in `README.md`.
-- 18+ for language, drink, gambling and humour only. No nudity or sexual content: Wally is based on a photo of a real person. Every character is an adult, with an age in `FOLK`. Keep the age gate (`gate` in `js/main.js`) ahead of everything else, and never store the date of birth.
+- 18+ for language, drink, gambling and humour only. No nudity or sexual content: Wally is based on a photo of a real person. Staying the night is a closed door and a cut to breakfast, said yes to and never when drunk; do not write or show more than that. Every character is an adult, with an age in `FOLK`. Keep the age gate (`gate` in `js/main.js`) ahead of everything else, and never store the date of birth.
 - A new file in `js/` must be added to the list in `index.html`.
 - `js/sim.js` is the life (no drawing or page code; it talks through `U`), `js/data.js` the words and numbers, `js/items.js` the furniture and what it does, `js/house.js` the lot, light and path finding, `js/wally.js` the bodies (with a `look` for neighbours) and their `act` poses, `js/main.js` the page, camera and controls.
 - Speech is `js/voice.js` (the browser's own voices; one speaker at a time; never gibberish). Lines go through `agent.say(text, rank)`: 0 chatter, 1 conversation, 2 at once. Lines live in `js/data.js`. Real voices can't be heard in the test browser; `play.mjs talk` uses pretend ones.

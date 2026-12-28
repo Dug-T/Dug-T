@@ -4,7 +4,7 @@ A 3D life sim for the browser, for adults, starring **Wally Man**, the caped spe
 
 Open `wallyhood/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, and every model, texture and sound is made in code.
 
-**Rated for adults:** strong language, alcohol, gambling and crude humour. There is no nudity or sexual content, and every character is an adult. The game asks for a date of birth first and keeps only a yes or no on the device. That is a self-declared check; selling to adults only needs a shop that verifies age.
+**Rated for adults:** strong language, alcohol, gambling and crude humour. There is no nudity and nothing sexual is shown (romance stays behind a closed door), and every character is an adult. The game asks for a date of birth first and keeps only a yes or no on the device. That is a self-declared check; selling to adults only needs a shop that verifies age.
 
 ## What you can do
 
@@ -19,7 +19,7 @@ Open `wallyhood/index.html` from any web server (GitHub Pages works). Nothing to
 - **Traits, moods and wishes:** pick two traits, watch what is lifting or lowering his mood, and grant his wishes for points that buy permanent rewards.
 - **A dog, parties, a veg patch and burglars.**
 - **Consequences:** hangovers, bills, bailiffs, puddles and passing out on the floor.
-- Sixteen goals with cash rewards. Saves by itself.
+- Seventeen goals with cash rewards. Saves by itself.
 
 ## Controls
 
@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **2.5**: A bigger house: a den, a study and a spare room, nearly twice the floor. Saved games get the new rooms too; anything in the way of the new walls is moved, or paid back. A new goal: be charming enough that somebody stays the night (the door closes, and it cuts to the morning). Fixed a red streak that could shoot out of Wally's cape just after loading.
 - **2.4**: Everybody is much easier to make out. Wally's 125 lines are less muffled and louder, the neighbours who borrow them are evened out to suit their pitch, and lines you record yourself get the same treatment. The tune, the rain and the noises drop back while somebody talks.
 - **2.3**: "All the neighbours" on the recording page: the lines they have in common that were still silent, said once and used by all six at their own pitch.
 - **2.2**: The neighbours speak with Wally's recordings, each at a pitch of their own, instead of the device's robotic voices. Lines nobody has recorded are swapped for one that fits, or shown without sound. ⚙️ turns this off.
