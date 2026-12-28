@@ -2,52 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Strike Yer Colours</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="description" content="A 3D pirate ship game in your browser. Trade broadsides with rival pirates, flatten their castles, bring down their masts and storm their decks, with a fully voiced crew.">
-<meta name="theme-color" content="#0c2a38">
-<meta property="og:title" content="Strike Yer Colours: a pirate ship game in your browser">
-<meta property="og:description" content="Broadsides, castles and boarding parties, with a loud and daft crew. Free, nothing to install.">
-<meta property="og:image" content="https://dug-t.github.io/Dug-T/strike-yer-colours/img/share.jpg">
-<meta property="og:url" content="https://dug-t.github.io/Dug-T/strike-yer-colours/">
-<meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="img/icon.png">
-<link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="style.css">
+<title>Dead Man's Tide</title>
+<meta http-equiv="refresh" content="0; url=../dead-mans-tide/">
 </head>
-<body>
-<canvas id="view"></canvas>
-<div id="hud" class="hide">
-  <div id="me"><b id="shipname"></b><div class="bar hull"><i></i><span>Hull</span></div><div class="bar sail"><i></i><span>Sails</span></div><div class="bar crew"><i></i><span>Crew</span></div><div id="purse"></div></div>
-  <div id="goal"></div>
-  <canvas id="map" width="300" height="300" aria-label="Chart"></canvas>
-  <div id="tags"></div>
-  <div id="cross"><i></i></div>
-  <div id="gunbox"><div id="port"><i></i><span>Port guns</span></div><div id="ammo"></div><div id="star"><i></i><span>Starboard guns</span></div></div>
-  <div id="canvasset"></div>
-  <div id="fight" class="hide"><div id="lord"><span></span><div class="bar"><i></i></div></div><div id="you"><div class="bar"><i></i><span>You</span></div><div class="bar shot"><i></i><span>Pistol</span></div></div></div>
-  <button id="do" class="hide"></button>
-</div>
-<div id="note" role="status"></div>
-<div id="subs" aria-live="polite"></div>
-<div id="touch" class="hide"><div id="stick"><i></i></div><button data-k="fire" id="tfire">Fire</button><button data-k="aim">Spyglass</button><button data-k="ammo">Shot</button><button data-k="mine">Barrel</button><button data-k="up">Sails +</button><button data-k="down">Sails −</button><button data-k="hit" id="thit">Slash</button><button data-k="block">Block</button><button data-k="shoot">Pistol</button><button data-k="dodge">Dodge</button></div>
-<button id="menu" class="hide" aria-label="Pause">II</button>
-<div id="screen"><div class="card load"><h1>Strike Yer Colours</h1><p id="loading">Hoisting the anchor...</p></div></div>
-<script>
-// Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
-// A new file in js/ must be added to this list.
-(function () {
-  var files = ['version', 'main', 'sim', 'board', 'hull', 'world', 'waves', 'view', 'kit', 'ship', 'sea', 'island', 'people', 'fx', 'wild', 'audio'];
-  function boot(v) {
-    var map = { imports: { three: './lib/three.module.min.js' } };
-    files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
-    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
-    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
-    s.onerror = function () { document.getElementById('screen').innerHTML = '<div class="card"><p>Could not load. Tap to try again.</p></div>'; document.getElementById('screen').onclick = function () { location.reload(); }; };
-    document.body.appendChild(s);
-  }
-  fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
-})();
-</script>
+<body style="background:#0c2a38;color:#f3e7cd;font-family:Georgia,serif">
+<p>This game is now called Dead Man's Tide. <a href="../dead-mans-tide/" style="color:#f0bd57">Play it here</a></p>
 </body>
 </html>
