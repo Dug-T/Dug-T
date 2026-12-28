@@ -15,4 +15,5 @@
 - Walls that only cast shadows are in `scene.userData.shade`; `js/post.js` hides them from the ambient occlusion pass.
 - See-through things need `depthWrite: false`: `lib/postprocessing/GTAOPass.js` is changed to skip those (and sprites), or they turn into black blocks on ultra and max.
 - Speed: `node test/speed.mjs high 11` breaks a frame down; compare before and after any graphics work. What each setting costs is in `QUALITY` (`js/post.js`) and `quality()` in `js/house.js`. Make materials with `js/mats.js` (medium and high get cheaper ones) and rounded boxes with `rbox`. Things in the reflections are drawn again: add big scenery to `skip` in `js/main.js`.
+- Never do slow work in one go while playing: queue it (`want`, `sim.ready()` in the loop). `node test/hitch.mjs` shows what freezes the picture; `node test/soak.mjs` plays a busy life looking for errors and a clock that stops.
 - Tests: `node test/play.mjs acts`, `life`, `ui`, `love`, `talk` and `extras`. They can run at the same time. `window.WH` exposes the game.
