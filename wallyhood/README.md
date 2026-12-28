@@ -15,7 +15,9 @@ Open `wallyhood/index.html` from any web server (GitHub Pages works). Nothing to
 - **Six neighbours:** chat, gossip, tell jokes, slag them off, flirt, go steady, propose, get married, or feud with The Contact Lens.
 - **See who likes you:** a live graph for each visitor, above the line for good and below for bad.
 - **Real speech:** every character speaks out loud. Wally's voice is recorded; the neighbours use the voices built into your device, and with none the speech bubbles still show.
-- **Buy mode:** 25 kinds of furniture to buy, move, turn and sell.
+- **Buy mode:** 26 kinds of furniture to buy, move, turn and sell, plus paint, wallpaper and floors.
+- **Traits, moods and wishes:** pick two traits, watch what is lifting or lowering his mood, and grant his wishes for points that buy permanent rewards.
+- **A dog, parties, a veg patch and burglars.**
 - **Consequences:** hangovers, bills, bailiffs, puddles and passing out on the floor.
 - Sixteen goals with cash rewards. Saves by itself.
 
@@ -34,6 +36,7 @@ Graphics settings: low (phones), high, ultra and max.
 
 ## Version history
 
+- **1.5**: More to life. Traits and a cape colour for a new Wally, moodlets, wishes that earn happy points and rewards to spend them on, thought bubbles, house parties, Bifocal the dog, a veg patch, burglars, and wallpaper and floors for every room. Graphics: leafy trees, sunbeams through the windows, cloud shadows. An FPS counter (⚙️ menu, or P). The recording page puts lines that still need recording first.
 - **1.4**: Wally has his own voice at last, a real Scottish one, recorded by the game's author: 110 lines, the same on every device. The recording page now trims off the click of the button.
 - **1.3**: Record Wally's lines in your own voice (⚙️ menu, or `record.html`): they are used in your game straight away and can be saved to a file. Wally announces himself on the toilet. Graphics: rippling bath and hot tub water, a shower that runs, telly light flickering round the room, a standard lamp that lights up, lightning, rain splashes, chimney smoke, butterflies, a green pong, and a mirror that works (ultra and max).
 - **1.2**: Smoke, steam and flames are drawn properly. On ultra and max they came out as black blocks. Steam is now thick enough to see, and fires give off smoke.

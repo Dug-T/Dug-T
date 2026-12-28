@@ -17,7 +17,9 @@
   <div id="topr"><button id="followb" title="Follow Wally">🎯</button><button id="wallsb" title="Walls up or down">🧱</button><button id="menub" title="Menu">⚙️</button></div>
   <div id="queue"></div>
   <div id="likes"></div>
+  <div id="fps" class="hide"></div>
   <div id="bottom">
+    <div id="wishbar"><div id="whims"></div><div id="buffs"></div></div>
     <div id="who"><b id="cash"></b><span id="mood"></span></div>
     <div id="needs"></div>
     <div id="btns"><button id="outb">🚪<span>Go out</span></button><button id="phoneb">📱<span>Phone</span></button><button id="buyb">🛋️<span>Buy</span></button><button id="skillsb">📈<span>Job</span></button><button id="goalsb">🏆<span>Goals</span></button></div>
@@ -37,7 +39,7 @@
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'data', 'house', 'items', 'sim', 'wally', 'motion', 'mats', 'textures', 'bake', 'audio', 'voice', 'takes', 'weather', 'mirror', 'post', 'pads'];
+  var files = ['version', 'main', 'data', 'life', 'dog', 'house', 'items', 'sim', 'wally', 'motion', 'mats', 'textures', 'bake', 'audio', 'voice', 'takes', 'weather', 'mirror', 'post', 'pads'];
   function boot(v) {
     var map = { imports: { 'three': './lib/three.module.min.js', 'three/addons/': './lib/' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
