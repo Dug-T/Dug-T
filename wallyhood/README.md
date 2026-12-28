@@ -14,7 +14,7 @@ Open `wallyhood/index.html` from any web server (GitHub Pages works). Nothing to
 - **Go out:** The Blind Badger pub, the bookies, or a date.
 - **Six neighbours:** chat, gossip, tell jokes, slag them off, flirt, go steady, propose, get married, or feud with The Contact Lens.
 - **See who likes you:** a live graph for each visitor, above the line for good and below for bad.
-- **Real speech:** every character speaks out loud. Wally's voice is recorded; the neighbours use the voices built into your device, and with none the speech bubbles still show.
+- **Real speech:** every character speaks out loud. Wally's voice is recorded; the neighbours borrow his recordings at their own pitch until they are recorded themselves.
 - **Buy mode:** 26 kinds of furniture to buy, move, turn and sell, plus paint, wallpaper and floors.
 - **Traits, moods and wishes:** pick two traits, watch what is lifting or lowering his mood, and grant his wishes for points that buy permanent rewards.
 - **A dog, parties, a veg patch and burglars.**
@@ -36,6 +36,7 @@ Graphics settings: low (phones), medium, high, ultra and max.
 
 ## Version history
 
+- **2.2**: The neighbours speak with Wally's recordings, each at a pitch of their own, instead of the device's robotic voices. Lines nobody has recorded are swapped for one that fits, or shown without sound. ⚙️ turns this off.
 - **2.1**: The six neighbours can be recorded too: pick who on the recording page (⚙️ menu). Each has only the lines they really say, most heard first, and a file of their own.
 - **2.0**: New name: Wally: Nae Plan (it was Wallyhood). Saved games, recordings and the web address are unchanged.
 - **1.9**: No more freezing. The clock moves every minute, opening the shop is instant, neighbours are built ahead of time, and the game says when it is paused and why. Slow devices keep proper time, nights pass much faster, and one mistake in the code can no longer leave time stopped.
