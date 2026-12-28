@@ -1,4 +1,4 @@
-# Wallyhood
+# Wally: Nae Plan (folder `wallyhood`, its old name)
 
 - Every update bumps `VERSION` in `js/version.js` by 0.1 and adds a line to "Version history" in `README.md`.
 - 18+ for language, drink, gambling and humour only. No nudity or sexual content: Wally is based on a photo of a real person. Every character is an adult, with an age in `FOLK`. Keep the age gate (`gate` in `js/main.js`) ahead of everything else, and never store the date of birth.
