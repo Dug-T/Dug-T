@@ -34,5 +34,6 @@ Graphics settings: low (phones), high, ultra and max.
 
 ## Version history
 
+- **1.2**: Smoke, steam and flames are drawn properly. On ultra and max they came out as black blocks. Steam is now thick enough to see, and fires give off smoke.
 - **1.1**: Everybody talks, in real English, using the voices built into your device. Each character has their own voice, takes turns, answers back and moves their mouth, and a narrator reads the cards (speech and narrator can be turned off in the menu). A graph for each visitor shows how much they like Wally, what changed it and whether they fancy him, with a verdict after every chat. Graphics: rain that wets the road, clouds, stars, reflections in the floors and road (ultra and max), a ceiling light that casts shadows, swaying grass and trees, blinking eyes, passing cars, fireflies, and dust in the sunlight.
 - **1.0**: First version.
