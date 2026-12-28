@@ -14,7 +14,7 @@ if (kind === 'touch') {
   const z0 = await ev(() => naeFerries.sim.players[0].z); await T('touchStart', [S]); await T('touchMove', [{ ...S, y: S.y + 60 }]); await until((z) => naeFerries.sim.players[0].z < z - 1, z0);
   await ev(() => { const s = naeFerries.sim, p = s.players[0], c = s.cargo[1]; p.x = c.x; p.z = c.z + 2.8; }); await T('touchMove', [S]); await T('touchStart', [S, B]); await until(() => naeFerries.sim.players[0].grab); await shot('2-load'); await T('touchEnd', []); await until(() => !naeFerries.sim.players[0].grab);
 } else {
-  await pg.keyboard.press('Enter'); await until(() => naeFerries.sim.players.length === 2);
+  await pg.keyboard.press('Digit2'); await until(() => naeFerries.sim.players.length === 2);
   // Drag Morag's motor aboard with the real keys
   await ev(() => { const s = naeFerries.sim, p = s.players[0], c = s.cargo[1]; p.x = c.x; p.z = c.z + 2.8; p.a = Math.PI; }); await pg.waitForTimeout(150);
   await pg.keyboard.down('Space'); await until(() => naeFerries.sim.players[0].grab); await shot('2-load'); await pg.keyboard.down('KeyW'); await until(() => naeFerries.sim.cargo[1].z > -8); await pg.keyboard.up('KeyW'); await pg.keyboard.up('Space');

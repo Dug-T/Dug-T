@@ -26,9 +26,9 @@
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'sim', 'view', 'audio'];
+  var files = ['version', 'main', 'sim', 'view', 'audio', 'models', 'sea'];
   function boot(v) {
-    var map = { imports: {} };
+    var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
     var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
     var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;

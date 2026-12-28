@@ -13,9 +13,9 @@ const fresh = new Set(), keys = new Set(), touch = { x: 0, z: 0, act: false, id:
 const KB = [{ l: 'KeyA', r: 'KeyD', u: 'KeyW', d: 'KeyS', act: ['Space', 'KeyE'] }, { l: 'ArrowLeft', r: 'ArrowRight', u: 'ArrowUp', d: 'ArrowDown', act: ['Enter', 'ShiftRight', 'NumpadEnter'] }];
 const axis = (k) => ({ x: (keys.has(k.r) ? 1 : 0) - (keys.has(k.l) ? 1 : 0), z: (keys.has(k.u) ? 1 : 0) - (keys.has(k.d) ? 1 : 0) });
 function devices() {
-  const d = KB.map((k, i) => ({ id: 'kb' + i, ...axis(k), act: k.act.some((c) => keys.has(c) || fresh.has(c)) }));
-  // On your own, the arrows work as well as WASD.
-  if (!links.some((l) => l.id === 'kb1') && !d[0].x && !d[0].z) { d[0].x = d[1].x; d[0].z = d[1].z; } else if (links.some((l) => l.id === 'kb1') && !links.some((l) => l.id === 'kb0')) { const w = d[0]; if (!d[1].x && !d[1].z) { d[1].x = w.x; d[1].z = w.z; } }
+  // One person at the keyboard owns all of it. Only once a second has joined (the 2 key) is it split in two.
+  const k = KB.map((q) => ({ ...axis(q), act: q.act.some((c) => keys.has(c) || fresh.has(c)) })), two = links.some((l) => l.id === 'kb1');
+  const d = two ? [{ id: 'kb0', ...k[0] }, { id: 'kb1', ...k[1] }] : [{ id: 'kb0', x: k[0].x || k[1].x, z: k[0].z || k[1].z, act: k[0].act || k[1].act }, { id: 'kb1', x: 0, z: 0, act: fresh.has('Digit2') || fresh.has('Numpad2') }];
   if (touchy) d.push({ id: 'touch', x: touch.x, z: touch.z, act: touch.act || fresh.has('touch') });
   for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.connected) {
     const b = (i) => p.buttons[i] && p.buttons[i].pressed, dz = (v) => (Math.abs(v) > 0.22 ? v : 0);
@@ -26,15 +26,17 @@ function devices() {
 const ACT = { kb0: 'Space', kb1: 'Enter', touch: 'the button' }, actName = (id) => ACT[id] || 'A';
 addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey) return; A.wake(); if (/^(Arrow|Space|Enter)/.test(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code); fresh.add(e.code); if (e.code === 'KeyP' || e.code === 'Escape') pause(); if (e.code === 'KeyM') muted(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); touch.act = false; if (mode === 'play') pause(true); });
+addEventListener('blur', () => { keys.clear(); touch.act = false; touch.x = touch.z = 0; if (mode === 'play') pause(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') pause(true); });
 addEventListener('resize', () => view && view.resize());
 addEventListener('contextmenu', (e) => e.preventDefault());
 const stick = $('stick'), knob = $('knob'), btn = $('act');
 stick.addEventListener('pointerdown', (e) => { A.wake(); touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); const r = stick.getBoundingClientRect(); touch.cx = e.clientX - r.left; touch.cy = e.clientY - r.top; knob.style.cssText = `display:block;left:${touch.cx}px;top:${touch.cy}px`; });
 stick.addEventListener('pointermove', (e) => { if (e.pointerId !== touch.id) return; const r = stick.getBoundingClientRect(); let x = (e.clientX - r.left - touch.cx) / 48, y = (e.clientY - r.top - touch.cy) / 48; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } touch.x = Math.abs(x) > 0.15 ? x : 0; touch.z = Math.abs(y) > 0.15 ? -y : 0; knob.firstElementChild.style.transform = `translate(${x * 40}px,${y * 40}px)`; });
+// If every finger is off the glass, nothing is held, whatever the buttons were told.
+for (const n of ['touchend', 'touchcancel']) addEventListener(n, (e) => { if (!e.touches.length) { touch.act = false; touch.x = touch.z = 0; touch.id = null; knob.style.display = 'none'; } }, { capture: true, passive: true });
 const lift = (e) => { if (e.pointerId === touch.id) { touch.id = null; touch.x = touch.z = 0; knob.style.display = 'none'; knob.firstElementChild.style.transform = ''; } }; stick.addEventListener('pointerup', lift); stick.addEventListener('pointercancel', lift);
-btn.addEventListener('pointerdown', (e) => { A.wake(); btn.setPointerCapture(e.pointerId); touch.act = true; fresh.add('touch'); }); for (const n of ['pointerup', 'pointercancel']) btn.addEventListener(n, () => (touch.act = false));
+btn.addEventListener('pointerdown', (e) => { A.wake(); btn.setPointerCapture(e.pointerId); touch.act = true; fresh.add('touch'); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(n, () => (touch.act = false));
 $('pause').onclick = () => { $('pause').blur(); pause(); }; $('mute').onclick = () => { $('mute').blur(); muted(); };
 function muted() { $('mute').textContent = A.mute() ? 'Sound off' : 'Sound on'; }
 
@@ -44,8 +46,8 @@ function title() {
   mode = 'title'; links = []; sim = new Sim(1 + Math.floor(Math.random() * 1e9)); view.start(sim); $('hud').classList.add('hide'); document.body.classList.remove('playing'); $('tags').innerHTML = ''; tags = [];
   screen(`<div class="card"><h1>NAE FERRIES</h1><p class="sub">The boat's late. The boat's on fire. The boat's yours.</p>
   <p>Drag everything aboard, get it over the water, and try to arrive with some of it. <b>One to four crew</b>, all on this screen.</p>
-  <table><tr><th></th><th>Move and steer</th><th>Do things</th></tr>${touchy ? '<tr><td>Touch</td><td>Drag on the left</td><td>Button on the right</td></tr>' : '<tr><td>First on keys</td><td>W A S D</td><td>Space</td></tr><tr><td>Second on keys</td><td>Arrows</td><td>Enter</td></tr>'}<tr><td>Controllers</td><td>Left stick</td><td>A</td></tr></table>
-  <button id="go">Start loading</button><p class="small">Friends can join any time by pressing their own Do things button.${best !== null ? ` Best crossing: £${esc(best)}.` : ''} Prototype ${VERSION}</p></div>`);
+  <table><tr><th></th><th>Move and steer</th><th>Do things</th></tr>${touchy ? '<tr><td>Touch</td><td>Drag on the left</td><td>Button on the right</td></tr>' : '<tr><td>Keyboard</td><td>W A S D or arrows</td><td>Space or Enter</td></tr><tr><td>Sharing it</td><td>Second player: arrows</td><td>Enter</td></tr>'}<tr><td>Controllers</td><td>Left stick</td><td>A</td></tr></table>
+  <button id="go">Start loading</button><p class="small">${touchy ? 'Friends can join with controllers.' : 'Friends can join any time: press <b>2</b> to share the keyboard, or A on a controller.'}${best !== null ? ` Best crossing: £${esc(best)}.` : ''} Prototype ${VERSION}</p></div>`);
   $('go').onclick = () => { A.wake(); begin(touchy ? 'touch' : 'kb0'); }; if (!touchy) $('go').focus();
 }
 function begin(id) {
@@ -75,17 +77,16 @@ function finish() {
 function say(t, secs = 4, rank = 0) { if (sayT > 0.6 && rank < sayRank) return; $('say').innerHTML = t; $('say').classList.add('on'); sayT = secs; sayRank = rank; }
 const SAY = {
   depart: () => ['Cast off! Somebody <b>take the wheel</b> at the front.', 5, 3], wave: (e) => [`<b>BIG WAVE FROM THE ${e.side > 0 ? 'RIGHT' : 'LEFT'}!</b> Steer into it!`, 4.5, 4], crash: (e) => (e.into > 0.6 ? ['Straight through it. Beautiful.', 2.5, 2] : ['Everything has moved. Drag it back before she tips.', 4, 2]),
-  leak: () => ["We've sprung a <b>leak</b>. Stand on it and hold.", 4, 2], rock: () => ["That was a <b>rock</b>. We've two new holes.", 4, 3], beast: (e) => [`<b>Something big</b> on the ${e.side > 0 ? 'right' : 'left'}! Get over there and skelp it!`, 5, 4], skelped: () => ["That's it telt.", 2.5, 3], eaten: (e) => [`It's eaten <b>${esc(e.c.name.replace(/^(The|A) /, (m) => m.toLowerCase()))}</b>.`, 4, 4], over: (e) => [`Overboard: <b>${esc(e.c.name)}</b>.`, 3.5, 3], swim: () => ['Crew overboard! Back in a minute.', 3, 2], cake: () => ['The cake has seen better days.', 3, 1], nofuel: () => ["The fire's out. <b>Coal</b>, front left. <b>Furnace</b>, front right.", 5, 4],
+  leak: () => ["We've sprung a <b>leak</b>. Stand on it and hold.", 4, 2], rock: () => ["That was a <b>rock</b>. We've two new holes.", 4, 3], beast: (e) => [`<b>Something big</b> on the ${e.side > 0 ? 'right' : 'left'}! Get over there and skelp it!`, 5, 4], skelped: () => ["That's it telt.", 2.5, 3], eaten: (e) => [`It's eaten <b>${esc(e.c.name.replace(/^(The|A) /, (m) => m.toLowerCase()))}</b>.`, 4, 4], over: (e) => [`Overboard: <b>${esc(e.c.name)}</b>.`, 3.5, 3], jammed: () => ["It's jammed. Let go, and try from another side.", 4, 2], swim: () => ['Crew overboard! Back in a minute.', 3, 2], cake: () => ['The cake has seen better days.', 3, 1], nofuel: () => ["The fire's out. <b>Coal</b>, front left. <b>Furnace</b>, front right.", 5, 4],
 };
 function events() {
-  for (const e of sim.events) {
+  for (const e of sim.events.splice(0)) {
     if (A.sfx[e.type]) A.sfx[e.type](e); if (SAY[e.type]) say(...SAY[e.type](e));
     if (e.type === 'over') view.toss(e.c, e.c.side); if (e.type === 'swim') { sim.players[e.p].swim = e.side; view.splash(e.side * 8, -1, 0, 12); } if (e.type === 'crash') for (let i = 0; i < 5; i++) view.splash((Math.random() - 0.5) * 12, 1.5, i * 5 - 12, 12, '#e8f8fa', 8 - e.into * 4); if (e.type === 'rock') view.splash(0, 0, -11, 24); if (e.type === 'stoke') view.splash(4, 1, -9, 6, '#ff9a3c', 3, true);
     if (e.type === 'finish') { A.quiet(); finish(); }
   }
-  sim.events.length = 0;
 }
-const DO = { depart: () => 'Take the wheel and leave', wheel: () => 'Take the wheel', leave: () => null, drop: () => null, stoke: () => 'Shovel it in', 'coal-drop': () => 'To the furnace!', skelp: () => 'Hold: skelp it', fix: () => 'Hold: patch it', pump: () => (sim.water > 0.02 ? 'Hold: pump' : null), coal: () => 'Lift coal', grab: (p) => 'Hold: ' + esc(sim.reach(p).c.name) };
+const DO = { depart: () => 'Take the wheel and leave', wheel: () => 'Take the wheel', leave: () => null, drop: () => '<i>let go</i> to drop', stoke: () => 'Shovel it in', 'coal-drop': () => 'To the furnace!', skelp: () => 'Hold: skelp it', fix: () => 'Hold: patch it', pump: () => (sim.water > 0.02 ? 'Hold: pump' : null), coal: () => 'Lift coal', grab: (p) => 'Hold: ' + esc(sim.reach(p).c.name) };
 let tags = [];
 function hud(dt) {
   if ((sayT -= dt) <= 0) $('say').classList.remove('on');
@@ -118,15 +119,17 @@ const pressed = new Map(); let slow = 0, tick = 99;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; clock += dt;
   const held = devices(); fresh.clear();
+  // A controller that has gone to sleep lets go of everything, and its crew member waits for it.
+  for (const l of links) { l.lost = !held.some((d) => d.id === l.id); if (l.lost) { Object.assign(l.p.in, { x: 0, z: 0, act: false }); if (!l.told) { l.told = true; say(`Crew member ${l.p.i + 1} has lost their controller. Press A to take over.`, 5, 4); } } else l.told = false; }
   for (const d of held) {
     const was = pressed.get(d.id) || {}, hit = d.act && !was.act; pressed.set(d.id, { act: d.act, start: d.start }); if (d.start && !was.start) { if (mode === 'play' || mode === 'pause') pause(); }
     const l = links.find((q) => q.id === d.id); if (l && mode === 'play') Object.assign(l.p.in, { x: d.x, z: d.z, act: !!d.act });
     if (!hit) continue; A.wake(); const button = document.activeElement && document.activeElement.tagName === 'BUTTON';
-    if (mode === 'title') begin(d.id); else if (mode === 'done' && clock - doneAt > 1.5) begin(); else if (mode === 'pause' && !(button && document.activeElement.id === 'quit')) pause(); else if (mode === 'play' && !l) join(d.id);
+    if (mode === 'title') begin(d.id === 'kb1' ? 'kb0' : d.id); else if (mode === 'done' && clock - doneAt > 1.5) begin(); else if (mode === 'pause' && !(button && document.activeElement.id === 'quit')) pause(); else if (mode === 'play' && !l) { const gone = links.find((q) => q.lost); if (gone) { gone.id = d.id; gone.lost = false; gone.p.was = true; } else join(d.id); }
   }
   if (mode === 'play' || mode === 'done') { acc += dt; let n = 0; while (acc > 1 / 60 && n++ < 6) { sim.step(1 / 60); acc -= 1 / 60; if (mode === 'play') events(); } if (acc > 0.1) acc = 0; if (mode === 'play') { A.ambience(sim); if (sim.phase === 'load') { const s = Math.ceil(sim.loadLeft); if (s <= 10 && s < tick) A.sfx.tick(); tick = s; } } }
   if (mode !== 'pause') view.draw(sim, dt, clock); if (mode === 'play') hud(dt); else for (const t of tags) t.classList.remove('on');
   // Fewer pixels if the device is struggling
-  slow = dt > 0.03 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 3 && view.quality > 0.5) { view.quality -= 0.2; slow = 0; view.resize(); }
+  slow = dt > 0.03 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 2.5) { slow = 0; view.easier(); }
 }
-try { view = new View($('view')); view.onThunder = () => mode === 'play' && A.sfx.thunder(); title(); window.naeFerries = { get sim() { return sim; }, get view() { return view; }, get mode() { return mode; } }; requestAnimationFrame(frame); } catch (e) { console.error(e); screen('<div class="card thin"><h2>Nae graphics</h2><p>This game needs 3D graphics (WebGL), and this browser would not start them.</p></div>'); }
+try { view = new View($('view'), touchy); view.onThunder = () => mode === 'play' && A.sfx.thunder(); title(); window.naeFerries = { get sim() { return sim; }, get view() { return view; }, get mode() { return mode; } }; requestAnimationFrame(frame); } catch (e) { console.error(e); screen('<div class="card thin"><h2>Nae graphics</h2><p>This game needs 3D graphics (WebGL), and this browser would not start them.</p></div>'); }

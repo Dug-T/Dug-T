@@ -18,12 +18,12 @@ With fewer crew, the fire burns slower and she leaks less.
 
 | | Move and steer | Do things |
 |---|---|---|
-| First on keys | WASD (arrows too, if alone) | Space or E |
-| Second on keys | Arrows | Enter or right Shift |
+| Keyboard | WASD or arrows | Space, E or Enter |
+| Sharing the keyboard: second player | Arrows | Enter or right Shift |
 | Controllers | Left stick or d-pad | A, X or RT |
 | Touch (one player) | Drag on the left | Button on the right |
 
-Press your Do things button at any time to join. At the wheel, up and down change speed. P or Esc pauses, M mutes.
+To join at any time, press 2 to share the keyboard, or A on a controller. If a controller drops out, its crew member lets go and waits; press A on any controller to take over. At the wheel, up and down change speed. P or Esc pauses, M mutes.
 
 ## Not in it yet
 
@@ -31,4 +31,5 @@ Playing online, voice chat, more boats, islands and upgrades.
 
 ## Version history
 
+- **0.2**: Fixed being left holding a vehicle with dead controls (a controller dropping out, starting with Enter, or a missed finger lift). Jammed vehicles let go by themselves. New graphics: sea, sky, models, textures, reflections, wake, lamps and glow.
 - **0.1**: First prototype: one boat, one crossing.
