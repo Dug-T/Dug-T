@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Be the voice of Wally Man (18+)</title>
+<link rel="icon" href="img/icon.png">
+<style>
+* { box-sizing: border-box; } body { margin: 0; min-height: 100vh; background: #14203a; color: #fff; font: 17px/1.45 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; } main { max-width: 640px; margin: 0 auto; padding: 18px 16px 60px; } h1 { font-size: 25px; margin: 4px 0; } p { margin: 6px 0 14px; } .dim { opacity: .8; font-size: 14.5px; }
+button, .file { font: inherit; font-weight: 700; color: #fff; background: #2b4378; border: 0; border-radius: 13px; padding: 13px 17px; cursor: pointer; } button:hover, button:focus-visible, .file:hover { background: #ffc93c; color: #14203a; outline: none; } button:disabled { opacity: .4; pointer-events: none; }
+#card { background: #fffaf0; color: #14203a; border-radius: 20px; padding: 20px; margin: 12px 0; text-align: center; border-top: 8px solid #1c55c4; } #when { font-size: 14px; opacity: .75; } #line { font-size: 26px; font-weight: 700; line-height: 1.3; min-height: 102px; display: flex; align-items: center; justify-content: center; margin: 8px 0 12px; }
+#rec { width: 116px; height: 116px; border-radius: 50%; background: #d8371f; font-size: 17px; } #rec.on { background: #14203a; animation: b 1s infinite alternate; } @keyframes b { to { box-shadow: 0 0 0 14px rgba(216, 55, 31, .35); } } #level { height: 9px; background: #e3dccb; border-radius: 5px; margin: 14px auto 4px; max-width: 300px; overflow: hidden; } #level i { display: block; height: 100%; width: 0; background: #2f8f46; }
+.row { display: flex; gap: 9px; flex-wrap: wrap; } .row > * { flex: 1; text-align: center; } #msg { min-height: 26px; font-size: 15px; margin: 8px 0 0; } #bar { height: 11px; border-radius: 6px; background: #0c1428; overflow: hidden; } #bar i { display: block; height: 100%; background: #ffc93c; } #list { margin-top: 16px; } #list button { display: flex; gap: 10px; width: 100%; text-align: left; font-weight: 400; font-size: 15px; padding: 9px 12px; margin-bottom: 4px; background: #1c2c52; } #list button.at { outline: 2px solid #ffc93c; } #list button:hover { background: #ffc93c; } summary { cursor: pointer; margin-top: 18px; } input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; } a { color: #ffc93c; }
+</style>
+</head>
+<body><main>
+<h1>Be the voice of Wally Man</h1>
+<p>Tap the red button, say the line in your own voice, then tap it again. Say it however you like: it doesn't have to be word for word.</p>
+<div id="bar"><i></i></div><p class="dim" id="count"></p>
+<div id="card"><div id="when"></div><div id="line">Loading…</div><button id="rec" disabled>Record</button><div id="level"><i></i></div><p id="msg" role="status"></p>
+<div class="row"><button id="prev">◀ Back</button><button id="play" disabled>▶ Hear it</button><button id="next">Next ▶</button></div></div>
+<p class="dim">Lines you record are used in your game straight away, on this device and in this browser. Any you skip keep the old voice. Nothing is sent anywhere.</p>
+<div class="row"><button id="save">💾 Save my recordings to a file</button><label class="file">📂 Load a file<input type="file" id="load"></label></div>
+<p class="dim">To put your voice in the game for everybody, save the file and send it to Claude.</p>
+<p><a href="./">Back to the game</a></p>
+<details><summary>All the lines</summary><div id="list"></div></details>
+</main>
+<script type="module" src="js/record.js"></script>
+</body>
+</html>
