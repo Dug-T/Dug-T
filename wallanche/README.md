@@ -42,4 +42,5 @@ Open `wallanche/index.html` from any web server (GitHub Pages works). Nothing to
 
 ## Version history
 
+- **1.1**: Wally is much easier to make out. His lines are less muffled and louder, the music and noises drop back while he talks, and he always gets to finish a line.
 - **1.0**: First version.
