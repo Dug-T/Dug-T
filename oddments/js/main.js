@@ -5,16 +5,16 @@ import { THEMES, cleanLevel, pack, unpack } from './format.js'; import { SCARVES
 const $ = (s) => document.querySelector(s), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const touch = matchMedia('(pointer: coarse)').matches; let device = touch ? 'touch' : 'keys';
 const WORDS = { keys: { move: 'A and D', jump: 'Space', grab: 'E', lane: 'W and S' }, touch: { move: 'Left thumb', jump: 'the Jump button', grab: 'the Grab button', lane: 'flick up and down' }, pad: { move: 'Left stick', jump: 'A', grab: 'RT', lane: 'up and down' } };
-const words = (s) => { const t = s.replace(/\{(move|jump|grab|lane)\}/g, (_, k) => WORDS[device][k]); return t.charAt(0).toUpperCase() + t.slice(1); };
+const words = (s) => { const t = s.replace(/\{(move|jump|grab|lane)\}/g, (_, k) => WORDS[device][k]); return t.replace(/(^|[.!?] )([a-z])/g, (_, a, b) => a + b.toUpperCase()); };
 document.body.classList.toggle('touch', touch); sound.mute(save.mute);
-const view = new View($('#view')); view.words = words; view.looks(save); addEventListener('resize', () => view.size());
+const view = new View($('#view'), save.fancy !== false); view.words = words; view.looks(save); addEventListener('resize', () => view.size());
 let menuWas = {}, mode = 'title', sim = null, level = null, from = 'levels', shared = null, crew = 1, twoKeys = false;
 
 function say(t, ms = 3200) { const s = $('#say'); s.textContent = t; s.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => s.classList.remove('on'), ms); }
 function screen(html, cls = '') { for (const g of pads()) menuWas[g.index] = { a: true, b: true, s: true }; /* a button already held must be let go before it counts in a menu */ const s = $('#screen'); s.className = cls; s.innerHTML = html; s.hidden = !html; if (html && !touch) s.querySelector('.go, button')?.focus({ preventScroll: true }); }
 const click = (sel, f) => document.querySelectorAll('#screen ' + sel).forEach((b) => (b.onclick = (e) => { sound.wake(); sound.play({ type: 'ui' }); f(b, e); }));
 function hud() { const on = mode === 'play'; $('#hud').hidden = !on; $('#touch').hidden = !(on && touch); $('#sys').hidden = mode === 'edit'; $('#pause').hidden = !on; $('#mute').textContent = save.mute ? 'Sound off' : 'Sound on'; }
-function backdrop(l) { if (view.backLevel !== l || view.sim !== backdrop.sim) { view.build(l); view.backLevel = l; } sim = null; const s = (backdrop.sim = new Sim(l)); view.start(s); for (let i = 0; i < 40; i++) s.step(); s.events.length = 0; }
+function backdrop(l) { if (view.backLevel !== l || view.sim !== backdrop.sim) { view.build(l); view.backLevel = l; } sim = null; const s = (backdrop.sim = new Sim(l, 1, Infinity)); view.start(s); for (let i = 0; i < 40; i++) s.step(); s.events.length = 0; }
 
 // ---- screens ----
 const LOGO = 'Oddments'.split('').map((c, i) => `<i style="--n:${i}">${c}</i>`).join('');
@@ -52,14 +52,18 @@ $('#e-share').onclick = async () => {
 
 // ---- playing ----
 function play(l, back) {
-  if (back === 'edit') editor.close(); level = l; from = back; mode = 'play'; screen(''); view.backLevel = null; view.build(l); view.looks(save); sim = new Sim(l, crew); view.start(sim); sound.tune(l.theme); hud(); input.clear(); acc = 0; if (back !== 'edit') say(l.name, 2200);
+  if (back === 'edit') editor.close(); level = l; from = back; mode = 'play'; screen(''); view.backLevel = null; view.build(l); view.looks(save); sim = new Sim(l, crew, back === 'edit' ? Infinity : 3); shownLives = ''; view.start(sim); sound.tune(l.theme); hud(); input.clear(); acc = 0; if (back !== 'edit') say(l.name, 2200);
 }
 function leave() { sim = null; if (from === 'edit') edit(level, false); else { title(); if (from === 'levels') levels(); } }
 function pause() {
   if (mode !== 'play') return; mode = 'pause'; hud(); input.clear();
-  screen(`<div class="card thin"><h2>Paused</h2><button class="go" id="p-go">Carry on</button><button id="p-back">Put everything back</button><button id="p-again">Start again</button>${sim.players.length > 1 ? `<button id="p-less">Player ${sim.players.length} is away home</button>` : ''}<button id="p-out">${from === 'edit' ? 'Back to making' : 'Leave'}</button><p>${touch ? 'Left thumb moves. Flick up or down to change lane. Hold Grab to hang on.' : 'Move A D, jump Space, grab E, change lane W S. Press 2 for a friend on the arrow keys (Enter jumps, right Shift grabs). Controllers: A jumps, RT or X grabs; A on another one joins in.'}</p></div>`);
+  screen(`<div class="card thin pause"><h2>Paused</h2><button class="go" id="p-go">Carry on</button><button id="p-back">Put everything back</button><button id="p-again">Start again</button>${sim.players.length > 1 ? `<button id="p-less">Player ${sim.players.length} is away home</button>` : ''}<button id="p-out">${from === 'edit' ? 'Back to making' : 'Leave'}</button><button id="p-fx">Effects: ${view.lens ? 'full' : 'light'}</button><p>${touch ? 'Left thumb moves. Flick up or down to change lane. Hold Grab to hang on.' : 'Move A D, jump Space, grab E, change lane W S. Press 2 for a friend on the arrow keys (Enter jumps, right Shift grabs). Controllers: A jumps, RT or X grabs; A on another one joins in.'}</p></div>`);
   click('#p-go', () => { mode = 'play'; screen(''); hud(); }); click('#p-back', () => { sim.putBack(); mode = 'play'; screen(''); hud(); }); click('#p-again', () => play(level, from)); click('#p-out', leave);
+  click('#p-fx', () => { view.fancy(!view.lens); save.fancy = !!view.lens; keep(); mode = 'play'; pause(); });
   click('#p-less', () => { const i = sim.players.length - 1; sim.leave(); view.lose(i); crew = i; if (i === 1) twoKeys = false; input.owner.length = Math.min(input.owner.length, i); mode = 'play'; pause(); });
+}
+function over() {
+  mode = 'over'; hud(); screen(`<div class="card thin"><h2>Game over</h2><p class="big">All three lives gone.</p><p>${sim.got} of ${sim.marbles.length} marbles, and they have rolled off again.</p><div class="two"><button class="go" id="o-again">Try again</button><button id="o-out">Leave</button></div></div>`); click('#o-again', () => play(level, from)); click('#o-out', leave);
 }
 function finished() {
   mode = 'done'; hud(); const d = sim.done, i = LEVELS.indexOf(level), old = save.best[level.id], had = marbles(); if (i >= 0) { save.best[level.id] = { got: Math.max(d.got, old?.got || 0), t: old ? Math.min(d.t, old.t) : d.t }; keep(); } const now = marbles(), won = Object.values(HATS).filter(([, c]) => c > had && c <= now).map(([n]) => n), all = d.got === d.of, next = LEVELS[i + 1];
@@ -101,14 +105,16 @@ for (const k of ['jump', 'grab']) { const b = $('#b-' + k); b.addEventListener('
 function menuPads() { for (const g of pads()) { const B = (i) => !!g.buttons[i]?.pressed, w = (menuWas[g.index] ||= { a: true }), y = B(12) || B(14) || g.axes[1] < -0.6 ? -1 : B(13) || B(15) || g.axes[1] > 0.6 ? 1 : 0, q = input.was[g.index] ||= {}; if (y && y !== w.y) focus(y); if (B(0) && !w.a) { const b = document.activeElement; if (b?.closest('#screen')) b.click(); else focus(1); q.j = true; } if (B(1) && !w.b) ($('#screen #back') || $('#p-go'))?.click(); if (B(9) && !w.s && mode === 'pause') { $('#p-go').click(); q.s = true; } w.y = y; w.a = B(0); w.b = B(1); w.s = B(9); } }
 
 // ---- the handle ----
-let acc = 0, lastT = performance.now(), slow = 0, stepT = 0, shown = '';
+let shownLives = ''; let acc = 0, lastT = performance.now(), slow = 0, overT = 0, stepT = 0, shown = '';
 function loop(now) {
-  requestAnimationFrame(loop); const raw = (now - lastT) / 1000; lastT = now; const dt = Math.min(0.1, raw), run = (mode === 'play' || mode === 'done') && sim;
+  requestAnimationFrame(loop); const raw = (now - lastT) / 1000; lastT = now; const dt = Math.min(0.1, raw), run = (mode === 'play' || mode === 'done' || mode === 'over') && sim;
   if (mode !== 'edit' && mode !== 'play') menuPads();
   if (run) {
     if (mode === 'play') input.read(); acc = Math.min(acc + dt, 0.1); if (sim) { while (acc >= DT) { sim.step(); acc -= DT; } for (const e of sim.events) { view.event(e); sound.play(e); } sim.events.length = 0; }
     const p = sim?.players[0]; if (p?.ground && Math.abs(p.in.x) > 0.2 && Math.abs(p.body.getLinearVelocity().x) > 1.5) { stepT += dt; if (stepT > 0.17) { stepT = 0; sound.play({ type: 'step', m: p.ground.m }); } }
-    const t = `${sim.got} / ${sim.marbles.length}`; if (t !== shown) { shown = t; $('#got').textContent = t; $('#count').classList.remove('pop'); void $('#count').offsetWidth; $('#count').classList.add('pop'); } if (mode === 'play' && sim.done && sim.t - sim.done.at > Math.min(5, 1.6 + sim.done.got * 0.07)) finished();
+    const t = `${sim.got} / ${sim.marbles.length}`; if (t !== shown) { shown = t; $('#got').textContent = t; $('#count').classList.remove('pop'); void $('#count').offsetWidth; $('#count').classList.add('pop'); }
+    const lv = sim.players.map((p) => Math.min(p.lives, 9)).join(); if (lv !== shownLives) { shownLives = lv; $('#lives').innerHTML = from === 'edit' ? '' : sim.players.map((p, i) => `<span role="img" style="--c:${SCARVES[(save.scarf + i * 2 + (i ? 1 : 0)) % 8]}" aria-label="Player ${i + 1}: ${p.lives} lives">${[0, 1, 2].map((k) => `<b class="${k < p.lives ? '' : 'gone'}"></b>`).join('')}</span>`).join(''); }
+    overT = sim.over ? overT + dt : 0; if (mode === 'play' && overT > 1.6) over(); if (mode === 'play' && sim && sim.done && sim.t - sim.done.at > Math.min(5, 1.6 + sim.done.got * 0.07)) finished();
   }
   if (mode === 'edit') editor.frame(dt); sound.music_tick(mode === 'play' || mode === 'done'); view.frame(dt, !!run); if (mode === 'title' || mode === 'dress') pose(dt);
   if (raw > 0.026 && raw < 0.2 && !document.hidden) { if (++slow > 90) { slow = 0; view.easier(); } } else slow = Math.max(0, slow - 0.5);

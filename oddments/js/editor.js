@@ -32,7 +32,7 @@ export class Editor {
   }
   fresh(k) {
     const at = this.view.at, x = snap(at.x, 0.5), y = snap(at.y, 0.5), m = this.item?.m || 'wood', o = { k, x, y, l: 2 };
-    if (k === 'box') Object.assign(o, { m, w: 3, h: 1, l: 7 }); if (k === 'ball') Object.assign(o, { m: 'rubber', w: 1.5, b: 'loose' }); if (k === 'ramp') Object.assign(o, { m, w: 4, h: 2, l: 7 }); if (k === 'pins' || k === 'spring') o.l = 7; if (k === 'tag') o.t = 'Write something here';
+    if (k === 'box') Object.assign(o, { m, w: 3, h: 1, l: 7 }); if (k === 'ball') Object.assign(o, { m: 'rubber', w: 1.5, b: 'loose' }); if (k === 'ramp') Object.assign(o, { m, w: 4, h: 2, l: 7 }); if (['pins', 'spring', 'fan', 'bridge', 'water'].includes(k)) o.l = 7; if (k === 'bridge') o.w = 8; if (k === 'water') Object.assign(o, { w: 8, h: 4 }); if (k === 'fan') Object.assign(o, { p: 18, s: 10 }); if (k === 'tag') o.t = 'Write something here';
     this.add(o);
   }
   remove() { const it = this.item; if (!it) return; if (it.k === 'start' || it.k === 'jar') return this.on.say('Every level needs a start and a jam jar.'); this.mark(); this.level.items.splice(this.sel, 1); this.sel = -1; this.view.build(this.level); this.changed(); this.panel(); }
@@ -40,7 +40,7 @@ export class Editor {
 
   // ---- hands on ----
   plane(e, z) { const p = new T.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); this.ray.setFromCamera(p, this.view.cam); const o = this.ray.ray, t = (z - o.origin.z) / o.direction.z; return { x: o.origin.x + o.direction.x * t, y: o.origin.y + o.direction.y * t }; }
-  front(it) { return it.k === 'marble' || it.k === 'mouse' ? 0 : it.k in SOLID ? span(it.l)[1] : 0; }
+  front(it) { return it.k === 'water' ? LANE * 1.5 : it.k in SOLID ? span(it.l)[1] : 0; }
   hit(e) {
     this.plane(e, 0); const hits = this.ray.intersectObjects(this.view.world.children, true).filter((h) => h.object.userData.item !== undefined && h.object.type !== 'Sprite'); if (hits.length) return hits[0].object.userData.item;
     let best = -1, near = 0.7; this.level.items.forEach((it, i) => { if (it.k in SOLID) return; const p = this.plane(e, 0), d = Math.hypot(p.x - it.x, p.y - it.y - (it.k === 'marble' ? 0 : 0.3)); if (d < near) { near = d; best = i; } }); return best;
@@ -58,7 +58,7 @@ export class Editor {
     const it = this.item; if (!it) return;
     if (d.mode === 'move') { if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return; if (!d.moved) { this.mark(); d.moved = true; } const p = this.plane(e, d.z), w = (it.w || 0) / 2, h = (it.h || 0) / 2, sq = it.k in SOLID && !(it.a % 90) && it.k !== 'ball'; this.put({ x: sq ? snap(p.x + d.dx - w) + w : snap(p.x + d.dx), y: sq ? snap(p.y + d.dy - h) + h : snap(p.y + d.dy, it.k in SOLID ? 0.25 : 0.05 * 5) }, false); }
     if (d.mode === 'size') { // the opposite corner stays where it is
-      const o = d.it, a = ((o.a || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), p = this.plane(e, this.front(it)), hh = o.h || 0; if (o.k === 'pins') return this.put({ w: Math.max(0.5, snap(2 * ((p.x - o.x) * c + (p.y - o.y) * s), 0.5)) });
+      const o = d.it, a = ((o.a || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), p = this.plane(e, this.front(it)), hh = o.h || 0; if (o.k === 'pins' || o.k === 'bridge') return this.put({ w: Math.max(0.5, snap(2 * ((p.x - o.x) * c + (p.y - o.y) * s), 0.5)) });
       const bx = o.x + (-o.w / 2) * c + (hh / 2) * s, by = o.y + (-o.w / 2) * s - (hh / 2) * c, lx = (p.x - bx) * c + (p.y - by) * s, ly = -(p.x - bx) * s + (p.y - by) * c, w = Math.max(0.25, snap(o.k === 'ball' ? Math.max(lx, ly) : lx)), h = o.k === 'ball' ? w : Math.max(0.25, snap(ly)); if (w === it.w && h === it.h) return; this.put({ w, h, x: bx + (w / 2) * c - (h / 2) * s, y: by + (w / 2) * s + (h / 2) * c });
     }
     if (d.mode === 'end') { const p = this.plane(e, this.front(it)); if (it.b === 'string') this.put({ s: Math.max(0.5, snap(p.y - it.y - it.h / 2)) }); else this.put({ dx: snap(p.x - it.x), dy: snap(p.y - it.y) }, false); }
@@ -74,8 +74,8 @@ export class Editor {
 
   // ---- the bits of page ----
   palette() {
-    const icon = { box: '▬', ball: '●', ramp: '◢', marble: '◉', lamp: '🕯', spring: '⥾', pins: '⩓', switch: '⏺', mouse: '🐭', cart: '🛼', tag: '🏷' }, p = $('#palette');
-    for (const [k, n] of [...Object.entries(SOLID), ...Object.entries(GADGET)]) if (k !== 'start' && k !== 'jar') p.append(el('button', { className: 'chip', onclick: () => this.fresh(k) }, el('i', { textContent: icon[k], ariaHidden: 'true' }), n)); p.querySelectorAll('.chip').forEach((b, i) => (b.dataset.k = [...Object.keys(SOLID), ...Object.keys(GADGET)][i]));
+    const icon = { box: '▬', ball: '●', ramp: '◢', marble: '◉', lamp: '🕯', spring: '⥾', pins: '⩓', switch: '⏺', mouse: '🐭', cart: '🛼', fan: '✣', balloon: '🎈', bridge: '〰', water: '≈', tag: '🏷' }, p = $('#palette');
+    for (const [k, n] of [...Object.entries(SOLID), ...Object.entries(GADGET)]) if (k !== 'start' && k !== 'jar') { const b = el('button', { className: 'chip', title: n, onclick: () => this.fresh(k) }, el('i', { textContent: icon[k], ariaHidden: 'true' }), n); b.dataset.k = k; p.append(b); }
     $('#e-undo').onclick = () => this.back(this.undo, this.redo); $('#e-redo').onclick = () => this.back(this.redo, this.undo); $('#lname').onchange = (e) => { this.mark(); this.level.name = e.target.value.trim().slice(0, 40) || 'My level'; e.target.value = this.level.name; this.changed(); };
   }
   panel() {
@@ -89,16 +89,17 @@ export class Editor {
       if (it.b === 'slide') step('Seconds', 't', 0.5, 0.5, 20); if (it.b === 'spin') step('Speed', 'r', 15, -360, 360, '°'); if (it.b === 'string') step('String', 's', 0.5, 0.5, 20);
       if (it.b === 'slide' || it.b === 'spin') pickRow('Works when', Object.fromEntries(CHAN.map((c, i) => [i, i ? c + ' is pressed' : c])), it.n, (n) => this.set({ n: +n }));
     }
+    if (it.b === 'string') pickRow('Swinging', { ' 0': 'Settles', ' 1': 'Never stops' }, ' ' + (it.e || 0), (e) => this.set({ e: +e, ...(+e && Math.abs(it.a) < 20 ? { a: 50 } : {}) })); if (it.k === 'fan') { step('Puff', 'p', 2, 6, 40); step('Reach', 's', 1, 2, 25); pickRow('Works when', Object.fromEntries(CHAN.map((c, i) => [i, i ? c + ' is pressed' : c])), it.n, (n) => this.set({ n: +n })); }
     if (it.k === 'switch') pickRow('Colour', { 1: 'Red', 2: 'Blue', 3: 'Yellow', 4: 'Green' }, it.n, (n) => this.set({ n: +n })); if (it.k === 'spring') step('Bounce', 'p', 2, 8, 34); if (it.k === 'mouse') step('Wanders', 'r', 0.5, 0.5, 20);
     if (it.k === 'tag') { const a = el('textarea', { value: it.t, maxLength: 90, rows: 3, ariaLabel: 'What it says' }); a.onchange = () => this.set({ t: a.value }); p.append(a); }
-    if (it.k !== 'jar' && it.k !== 'lamp') pickRow('Lane', it.k in SOLID || ['pins', 'spring', 'switch', 'mouse', 'cart'].includes(it.k) ? Object.fromEntries(LANES.map((l) => [' ' + l, LANE_NAMES[l]])) : { ' 1': 'Back', ' 2': 'Middle', ' 4': 'Front' }, ' ' + it.l, (l) => this.set({ l: +l }));
+    if (!['jar', 'lamp', 'water'].includes(it.k)) pickRow('Lane', it.k in SOLID || ['pins', 'spring', 'switch', 'mouse', 'cart', 'fan', 'bridge', 'balloon'].includes(it.k) ? Object.fromEntries(LANES.map((l) => [' ' + l, LANE_NAMES[l]])) : { ' 1': 'Back', ' 2': 'Middle', ' 4': 'Front' }, ' ' + it.l, (l) => this.set({ l: +l }));
     if ('a' in it) { row('Turn', el('div', { className: 'step' }, el('button', { textContent: '↺', ariaLabel: 'Turn left', onclick: () => this.set({ a: (it.a + 15) % 360 }) }), el('b', { textContent: Math.round(it.a) + '°' }), el('button', { textContent: '↻', ariaLabel: 'Turn right', onclick: () => this.set({ a: (it.a - 15) % 360 }) }))); }
     if (it.k === 'ramp') p.append(el('button', { textContent: 'Flip it', onclick: () => this.set({ f: it.f ? 0 : 1 }) })); if (it.k !== 'start' && it.k !== 'jar') p.append(el('div', { className: 'two' }, el('button', { textContent: 'Copy', id: 'e-copy', onclick: () => this.copy() }), el('button', { textContent: 'Bin it', id: 'e-bin', className: 'bad', onclick: () => this.remove() })));
   }
   frame(dt) {
     const v = (a, b) => (this.keys.has(a) ? 1 : 0) - (this.keys.has(b) ? 1 : 0), k = this.view.dist * 0.7 * dt; if (this.keys.size) this.pan(v('KeyD', 'KeyA') * k, v('KeyW', 'KeyS') * k);
     const it = this.item, hs = $('#h-size'), he = $('#h-end'); this.box.visible = !!it; this.path.visible = false; hs.hidden = he.hidden = true; if (!it) return;
-    const solid = it.k in SOLID, z = solid || it.k === 'pins' ? span(it.l) : [-LANE / 2, LANE / 2], w = it.w || (it.k === 'jar' ? 3 : it.k === 'cart' ? 2.7 : it.k === 'tag' ? 3.6 : it.k === 'marble' ? 0.75 : 1.8), h = it.h || { jar: 3.5, tag: 4, marble: 0.75, pins: 0.8, lamp: 1.2, cart: 1.2 }[it.k] || 0.9, up = solid || it.k === 'marble' ? 0 : h / 2, a = ((it.a || 0) * Math.PI) / 180;
+    const solid = it.k in SOLID || it.k === 'water', z = solid || ['pins', 'fan', 'bridge'].includes(it.k) ? span(it.l) : [-LANE / 2, LANE / 2], w = it.w || (it.k === 'jar' ? 3 : it.k === 'cart' ? 2.7 : it.k === 'tag' ? 3.6 : { marble: 0.75, fan: 2.3, balloon: 1.5 }[it.k] || 1.8), h = it.h || { jar: 3.5, tag: 4, marble: 0.75, pins: 0.8, lamp: 1.2, cart: 1.2, bridge: 0.3, balloon: 1.7, fan: 0.4 }[it.k] || 0.9, up = solid || ['marble', 'balloon', 'bridge'].includes(it.k) ? 0 : h / 2, a = ((it.a || 0) * Math.PI) / 180;
     if (it.k === 'jar' || it.k === 'lamp') { z[0] = -LANE * 1.5; z[1] = -LANE * 0.5; } this.box.scale.set(w + 0.1, h + 0.1, z[1] - z[0]); this.box.position.set(it.x - Math.sin(a) * up, it.y + Math.cos(a) * up, (z[0] + z[1]) / 2); this.box.rotation.z = a;
     const at = (el, x, y, zz) => { const p = new T.Vector3(x, y, zz).project(this.view.cam); el.hidden = false; el.style.transform = `translate(${((p.x + 1) / 2) * innerWidth}px,${((1 - p.y) / 2) * innerHeight}px)`; }, f = this.front(it);
     if (it.w) { const lx = w / 2, ly = solid ? h / 2 : 0; at(hs, it.x + lx * Math.cos(a) - ly * Math.sin(a), it.y + lx * Math.sin(a) + ly * Math.cos(a), f); }
