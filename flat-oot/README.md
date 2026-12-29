@@ -85,7 +85,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
-- **1.0** A world board for the stage of the day. Boab's Chip Van and a tractor called Auld Fergus. Tilt your phone to steer, if you like. An upright trailer for phones.
+- **1.0** A world board for the stage of the day. Boab's Chip Van and a tractor called Auld Fergus. Tilt your phone to steer, if you like.
 - **0.9** Much calmer touch steering: wherever your thumb lands is straight ahead, small slides do little, and it is gentler at speed. Three feels in Options. Challenge a pal with your time. Save the trailer. Highland coos, castles, boats, fallen leaves, wipers that wipe, and a crew that leans into the corners.
 - **0.8** A trailer, with Dug-T's own voice, on the title screen.
 - **0.7** The picture keeps its size while you drive: a phone's address bar and a struggling device no longer change it. Full screen. Replays, a photo mode, medals, badges and miles per hour. Wet roads reflect, there is soft shade in corners and under things, a blurred background in the garage and photos, wind turbines on the hills, and the telly's helicopter overhead.
