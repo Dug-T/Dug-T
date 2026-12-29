@@ -69,6 +69,7 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **1.0**: A new cut of the trailer, led by Wallyman.
 - **0.9**: Friends can board ships and storm castles together. A trailer. Better smoke and fireworks.
 - **0.8**: Play online with up to eight: hunt together or battle, in public games from a list or private ones by link, with voice chat and shouting.
 - **0.7**: Paint your ship (or put your own photo on the sails), a live volcano, the treasure fleet and Captain's Fury. Graphics: lava, ash and glow, coral reefs, fireworks and weathered hulls.
