@@ -26,14 +26,14 @@
   <div id="prog"><div id="dots"></div><u></u><i></i></div>
   <div id="speed"><span id="gear">1</span><b id="kmh">0</b><small>km/h</small><div><i id="revs"></i></div></div>
   <div id="sys"><button id="b-snd" aria-label="Turn the sound on" hidden>🔇</button><button id="b-reset" aria-label="Back on the road">⟲</button><button id="b-cam" aria-label="Camera">◉</button><button id="b-pause" aria-label="Pause">❚❚</button></div>
-  <div id="touch"><div id="steer"><i></i></div><button id="hand">Hand&shy;brake</button><button id="jetb">Jet</button><button id="brake">Brake</button><button id="gas">Go</button></div>
+  <div id="touch"><div id="steer"><i></i></div><button id="hand">Hand&shy;brake</button><button id="jetb">Jet</button><button id="brake">Brake</button><button id="gas">Go<br>faster</button></div>
 </div>
 <div id="screen"><p class="wait">Warming the engine…</p></div>
 <script>
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'stages', 'sim', 'view', 'land', 'car', 'kit', 'audio', 'race', 'net', 'mqtt', 'myvoice'];
+  var files = ['version', 'main', 'stages', 'sim', 'view', 'land', 'car', 'kit', 'audio', 'race', 'net', 'mqtt', 'myvoice', 'life'];
   function boot(v) {
     var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
