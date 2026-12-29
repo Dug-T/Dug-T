@@ -1,0 +1,98 @@
+# event | who | what they say. "both" is recorded by both co-drivers. Events starting with _ are pace notes, strung together as you drive.
+_L1|both|Hairpin left!
+_L2|both|Left two.
+_L3|both|Left three.
+_L4|both|Left four.
+_L5|both|Left five.
+_L6|both|Left six.
+_R1|both|Hairpin right!
+_R2|both|Right two.
+_R3|both|Right three.
+_R4|both|Right four.
+_R5|both|Right five.
+_R6|both|Right six.
+_tight|both|Tightens!
+_opens|both|Opens.
+_long|both|Long.
+_cut|both|Don't cut!
+_into|both|Into...
+_jump|both|Big jump!
+_crest|both|Over crest.
+_ford|both|Water splash!
+_narrow|both|Narrows.
+_sheep|both|Caution! Sheep!
+_m30|both|Thirty.
+_m50|both|Fifty.
+_m80|both|Eighty.
+_m100|both|One hundred.
+_m150|both|One fifty.
+_m200|both|Two hundred.
+_finish|both|And finish!
+three|both|Three!
+two|both|Two!
+one|both|One!
+go|both|Go! Go! Go!
+start|morag|Right. Belt on, mouth shut, foot down.
+start|morag|I have read the notes twice. Try and listen to them once.
+start|morag|My sister married an accountant. I think about that a lot.
+start|wally|Wallyman is in the car! What could possibly go wrong?
+start|wally|I've got the notes, the map, and half a sausage roll. Let's go!
+start|wally|If in doubt, flat oot. If no' in doubt, also flat oot!
+bump|morag|Mind the paint!
+bump|morag|That was a perfectly good door.
+bump|morag|Och, for goodness' sake.
+bump|wally|Oof! That'll polish oot!
+bump|wally|Did we need that bit?
+bump|wally|It's only a wee dunt!
+smash|morag|That tree has been there for two hundred years. How did you miss it until now?
+smash|morag|I felt that in my fillings.
+smash|morag|The road, dear. The road is the flat bit.
+smash|wally|My sausage roll! It's all over the notes!
+smash|wally|I think I swallowed the pencil!
+smash|wally|Ha! We're still going! Are we still going?
+air|morag|Oh, I do not like this!
+air|morag|We are not a helicopter!
+air|wally|Wheeeee!
+air|wally|I can see my house from here!
+sheep|morag|You hit a sheep! He's fine. He's furious, but he's fine.
+sheep|morag|That was somebody's jumper!
+sheep|wally|Baa-d driving, that!
+sheep|wally|Sorry, pal! He's up! He's all right!
+off|morag|That is a field. We are in a field.
+off|morag|There's nothing in my notes about a hedge.
+off|wally|Scenic route! I like it!
+off|wally|Is this a short cut? This isnae a short cut.
+reset|morag|Five seconds, that cost us. I'm writing it down.
+reset|morag|Back on the road, and we'll say no more about it.
+reset|wally|Naebody saw that. Drive on!
+reset|wally|Thank you, big lads, for the push!
+wrong|morag|You are going the wrong way. The finish is behind you.
+wrong|wally|Other way! Other way!
+drift|morag|Oh, now that was rather good.
+drift|morag|Sideways. If you must.
+drift|wally|Look at that! Pure poetry!
+drift|wally|Sideways is the best ways!
+splash|morag|Lovely. My shoes are full.
+splash|wally|That's my bath done for the week!
+up|morag|We're ahead. Don't get clever.
+up|morag|Faster than the lot of them. Keep it tidy.
+up|wally|We're winning! Don't tell your foot!
+up|wally|We're up! Keep it lit!
+down|morag|We're behind. I've seen milk floats try harder.
+down|morag|We're losing time. That pedal on the right? More of that.
+down|wally|We're down a bit. Nae bother. Flat oot!
+down|wally|They're ahead of us! Come on, wee car!
+win|morag|Fastest of everybody. I'll allow myself one biscuit.
+win|morag|Well. I never doubted you. That is a lie, but well done.
+win|wally|We won! We actually won! I'm greetin'!
+win|wally|Fastest! Get that up ye!
+ok|morag|Respectable. Not a word I use often.
+ok|morag|We are alive, and we have most of a car. That will do.
+ok|wally|No' bad at all! Chips are on me!
+ok|wally|That was magic. My legs have stopped working.
+bad|morag|I could have posted the car here quicker.
+bad|morag|Shall we just tell people we stopped for a scone?
+bad|wally|Somebody has to come last, pal. We're providing a service.
+bad|wally|We'll get them next time. Probably. Maybe.
+wreck|morag|There's a noise. In fact it's mostly noise now.
+wreck|wally|I'm holding my own door on here!
