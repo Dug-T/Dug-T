@@ -3,8 +3,8 @@
 import { Stage, DS, rng, noise } from './stages.js';
 export const STEP = 1 / 120;
 const PULL = 1.8; // how much harder the tyres pull than they corner
-// How the cars behave on the throttle; see test/throttle.mjs
-export const TUNE = { help: 0.7, calm: 0.9, far: 0.6, squat: 3.5, share: 0.5, front: 1, back: 0.4, tame: 0.95 };
+// How the cars behave on the throttle and the brakes; see test/throttle.mjs and test/brakes.mjs
+export const TUNE = { help: 0.7, calm: 0.9, far: 0.6, squat: 3.5, share: 0.5, front: 1, back: 0.4, tame: 0.95, brake: 19, bias: 0.62, bite: 1.6, steerB: 0.6, tail: 0.92, dive: 6 };
 const G = 9.81, LF = 1.25, LR = 1.25, TRACK = 0.76, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), PI = Math.PI;
 export const wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 // drive: share of the power at the front wheels
@@ -63,13 +63,13 @@ export class Sim {
     const down = touching >= 2; let af = 0, al = 0, tq = 0;
     if (down) {
       // The engine, the brakes and the friction each axle can find
-      const pw = C.power * (1 - 0.18 * dead), push = this.shiftT > 0 ? 0 : (gas * pw) / Math.max(v, 15), dir = rev ? -1 : 1; let ff = push * C.drive * dir, fr = push * (1 - C.drive) * dir; const sg = Math.sign(vf) * Math.min(1, v / 0.6); const bk = brake * 11.5 * C.brake; ff -= bk * 0.6 * sg; fr -= bk * 0.4 * sg; if (hand) fr -= 5 * sg;
+      const pw = C.power * (1 - 0.18 * dead), push = this.shiftT > 0 ? 0 : (gas * pw) / Math.max(v, 15), dir = rev ? -1 : 1; let ff = push * C.drive * dir, fr = push * (1 - C.drive) * dir; const sg = Math.sign(vf) * Math.min(1, v / 0.6); const bk = brake * TUNE.brake * C.brake; ff -= bk * TUNE.bias * sg; fr -= bk * (1 - TUNE.bias) * sg; if (hand) fr -= 5 * sg;
       const e = 2.2, slF = Math.atan2(vl + this.w * LF, v + e) - del * (vf < -0.5 ? -1 : 1), slR = Math.atan2(vl - this.w * LR, v + e);
       // Under power the front wheels are asked for less the more they are steering, so that they can steer, and a tyre that is sliding sideways has no
       // extra pull left to give. The back lets go first: that is what lets the throttle hold a slide.
       const gF = Math.min(NF, 13) * mu[0] * C.grip, gR2 = Math.min(NR, 13) * mu[1] * C.grip * C.rear, sideR = smoothstep(0.1, 0.34, Math.abs(slR)), pullF = 1 + (PULL - 1) * (1 - smoothstep(0.08, 0.3, Math.abs(slF))), pullR = 1 + (PULL - 1) * (1 - sideR); if (ff > 0) { const less = ff * TUNE.share * Math.min(1, Math.abs(del) * 3) * (C.drive < 1 ? 1 : 0.6); ff -= less; if (C.drive < 1) fr += less; }
-      const over1 = Math.abs(ff) / (gF + 0.01), over2 = Math.abs(fr) / (gR2 + 0.01); ff = clamp(ff, -gF, gF * pullF); fr = clamp(fr, -gR2, gR2 * pullR); this.spinF = over1 / pullF; this.spinR = over2 / pullR;
-      const useF = ff / (gF * (ff > 0 ? pullF : 1.02) + 0.01), useR = fr / (gR2 * (fr > 0 ? pullR : 1.02) + 0.01), latF = Math.max(ff > 0 ? TUNE.front - (C.drive === 1 ? 0.15 : 0) : 0.42, Math.sqrt(Math.max(0, 1 - useF ** 2))), latR = hand && v > 3 ? 0.36 : Math.max(fr > 0 ? TUNE.tame + (TUNE.back - TUNE.tame) * hold : 0.5, Math.sqrt(Math.max(0, 1 - useR ** 2)));
+      const over1 = Math.abs(ff) / (gF + 0.01), over2 = Math.abs(fr) / (gR2 + 0.01); /* braking bites harder than cornering too, unless that end is sliding */ const biteF = 1 + (TUNE.bite - 1) * (1 - smoothstep(0.12, 0.4, Math.abs(slF))), biteR = 1 + (TUNE.bite - 1) * (1 - sideR); ff = clamp(ff, -gF * biteF, gF * pullF); fr = clamp(fr, -gR2 * biteR, gR2 * pullR); this.spinF = over1 / pullF; this.spinR = over2 / pullR;
+      const useF = ff / (gF * (ff > 0 ? pullF : biteF * 1.02) + 0.01), useR = fr / (gR2 * (fr > 0 ? pullR : biteR * 1.02) + 0.01), latF = Math.max(ff > 0 ? TUNE.front - (C.drive === 1 ? 0.15 : 0) : TUNE.steerB, Math.sqrt(Math.max(0, 1 - useF ** 2))), latR = hand && v > 3 ? 0.36 : Math.max(fr > 0 ? TUNE.tame + (TUNE.back - TUNE.tame) * hold : hand ? 0.5 : TUNE.tail, Math.sqrt(Math.max(0, 1 - useR ** 2)));
       const lF = -gF * curve(bb, slF) * latF, lR = -gR2 * curve(bb, slR) * latR; af = ff * Math.cos(del) - lF * Math.sin(del) + fr; al = lF * Math.cos(del) + ff * Math.sin(del) + lR; tq = (LF * (lF * Math.cos(del) + ff * Math.sin(del)) - LR * lR) / 1.75; this.wh[0].slip = this.wh[1].slip = Math.min(1, Math.abs(slF) * 1.5 * Math.min(1, spd / 6) + Math.max(0, this.spinF - 1) * 0.4); this.wh[2].slip = this.wh[3].slip = Math.min(1, Math.abs(slR) * 1.7 * Math.min(1, spd / 6) + Math.max(0, this.spinR - 1) * 0.4 + (hand && v > 3 ? 0.5 : 0));
       // Hills, the air and the surface
       af -= G * clamp((gFront - gRear) / (LF + LR), -0.6, 0.6) * (held ? 0 : 1); al -= G * clamp((gL - gR) / (2 * TRACK), -0.6, 0.6) * (held ? 0 : 0.8); af -= sg * Math.min(v, 1) * drag + vf * v * 0.0019 * (C.drag || 1);
@@ -81,7 +81,7 @@ export class Sim {
     if (held) { this.vx = this.vz = 0; this.w = 0; af = al = tq = 0; }
     this.af = af; this.al = al; this.vx += (sa * af + ca * al) * dt; this.vz += (ca * af - sa * al) * dt; this.w += tq * dt; this.a = wrap(this.a + this.w * dt);
     // Up, down, pitch and roll
-    this.vy += (N - G) * dt; mp += Math.min(af, TUNE.squat) * 0.42 * (down ? 1 : 0); mr += al * 0.4 * (down ? 1 : 0); this.pw += (mp / 1.5) * dt; this.rw += (mr / 0.62) * dt; this.pw *= 1 - (down ? 1.2 : 0.8) * dt; this.rw *= 1 - (down ? 1.5 : 0.8) * dt; if (!down) this.rw -= this.r * 2 * dt; this.p = clamp(this.p + this.pw * dt, -0.75, 0.75); this.r = clamp(this.r + this.rw * dt, -0.6, 0.6);
+    this.vy += (N - G) * dt; mp += Math.max(-TUNE.dive, Math.min(af, TUNE.squat)) * 0.42 * (down ? 1 : 0); mr += al * 0.4 * (down ? 1 : 0); this.pw += (mp / 1.5) * dt; this.rw += (mr / 0.62) * dt; this.pw *= 1 - (down ? 1.2 : 0.8) * dt; this.rw *= 1 - (down ? 1.5 : 0.8) * dt; if (!down) this.rw -= this.r * 2 * dt; this.p = clamp(this.p + this.pw * dt, -0.75, 0.75); this.r = clamp(this.r + this.rw * dt, -0.6, 0.6);
     const vy0 = this.vy; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; const floor = S.ground(this.x, this.z, this.i) + 0.12; if (this.y < floor) { this.y = floor; if (this.vy < 0) this.vy = 0; }
     if (touching === 0) { this.air += dt; this.airTotal += dt; if (this.air > 0.42 && this.air - dt <= 0.42) this.once('air', 6); } else { if (this.air > 0.18) { const hard = -vy0; this.emit('land', { hard, air: this.air }); if (hard > 7.5) this.hurt((hard - 7.5) * 1.6, 'land'); } this.air = 0; }
     this.vf = this.vx * sa + this.vz * ca; this.vl = this.vx * ca - this.vz * sa; this.speed = Math.hypot(this.vx, this.vz); this.top = Math.max(this.top, this.speed);
@@ -147,7 +147,7 @@ export class Robot {
   constructor(sim, nerve = 0.86, lane = 0) {
     this.sim = sim; this.lane = lane; const S = sim.stage, mu = SURFACES[S.T.surface].mu * (S.T.wet || 1) * sim.C.grip, n = S.n, V = (this.V = new Float64Array(n)); for (let i = 0; i < n; i++) { let k = 0; for (let j = -2; j <= 2; j++) k = Math.max(k, Math.abs(S.K[clamp(i + j, 0, n - 1)])); V[i] = Math.min(58, Math.sqrt((mu * G * nerve * nerve) / (k + 1e-5))); }
     for (const f of S.fords) for (let i = f.i - 6; i < f.i + 4; i++) V[i] = Math.min(V[i], 21); for (const j of S.jumps) for (let i = j - 6; i < j; i++) V[i] = Math.min(V[i], 31);
-    const br = mu * G * 0.62 * nerve; for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] ** 2 + 2 * br * DS));
+    const br = mu * G * 0.8 * nerve; for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] ** 2 + 2 * br * DS));
   }
   drive() {
     const s = this.sim, S = s.stage, v = s.speed || 0, I = s.input, look = Math.round((5 + v * 0.42) / DS), i = Math.min(S.n - 1, s.i + look), want = this.V[Math.min(S.n - 1, s.i + 1)]; let k = 0; for (let j = 0; j < 10; j++) k += S.K[Math.min(S.n - 1, i + j)] / 10; const [tx, tz] = S.at(i, clamp(clamp(k * 40, -1, 1) * (S.half - 1.9) + this.lane, 1.4 - S.half, S.half - 1.4)); const dir = Math.atan2(this.sim.vx, this.sim.vz), head = v > 4 ? s.a + clamp(wrap(dir - s.a), -0.5, 0.5) * 0.7 : s.a, e = wrap(Math.atan2(tx - s.x, tz - s.z) - head);
