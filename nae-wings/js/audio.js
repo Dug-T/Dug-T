@@ -1,4 +1,5 @@
 // All the noise: engines (js/engine-worklet.js), tyres, wind, gravel, bumps, gears, the crowd and the flag. Nothing is a recording.
+import { VERSION } from './version.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export class Sound {
   constructor() { this.vol = 0.8; this.muted = false; this.ready = false; this.slots = 7; this.who = []; }
@@ -9,7 +10,7 @@ export class Sound {
     // the squeal: a few reedy notes that wander
     this.sq = [0, 1, 2].map((i) => { const o = x.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 540 + i * 61; const f = x.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900 + i * 130; f.Q.value = 5; const g = x.createGain(); g.gain.value = 0; o.connect(f).connect(g).connect(this.out); o.start(); return { o, g, f }; });
     this.whine = x.createOscillator(); this.whine.type = 'triangle'; this.whineG = x.createGain(); this.whineG.gain.value = 0; this.whine.connect(this.whineG).connect(this.out); this.whine.start();
-    try { await x.audioWorklet.addModule(new URL('./engine-worklet.js', import.meta.url)); const w = this.node = new AudioWorkletNode(x, 'engines', { numberOfInputs: 0, numberOfOutputs: this.slots, outputChannelCount: Array(this.slots).fill(1) }); this.pan = []; for (let i = 0; i < this.slots; i++) { const p = x.createStereoPanner ? x.createStereoPanner() : null, f = x.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000; w.connect(f, i); if (p) f.connect(p).connect(this.out); else f.connect(this.out); this.pan.push({ p, f }); } this.ready = true; } catch (e) { this.ready = false; }
+    try { await x.audioWorklet.addModule(new URL('./engine-worklet.js?v=' + VERSION, import.meta.url)); const w = this.node = new AudioWorkletNode(x, 'engines', { numberOfInputs: 0, numberOfOutputs: this.slots, outputChannelCount: Array(this.slots).fill(1) }); this.pan = []; for (let i = 0; i < this.slots; i++) { const p = x.createStereoPanner ? x.createStereoPanner() : null, f = x.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 9000; w.connect(f, i); if (p) f.connect(p).connect(this.out); else f.connect(this.out); this.pan.push({ p, f }); } this.ready = true; } catch (e) { this.ready = false; }
   }
   volume(v) { this.vol = v; if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : v, this.ctx.currentTime, 0.05); }
   mute() { this.muted = !this.muted; this.volume(this.vol); return this.muted; }

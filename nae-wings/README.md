@@ -1,4 +1,4 @@
-# Nae Wings F Wan
+# Nae Wings GP
 
 *Grand Prix racing as it was in 1967.*
 
@@ -44,7 +44,6 @@ Lomond 67 (V8), Condor V12, Scarlatti 312, Wallaroo BT (V8), Albion H16, Kingswa
 | Steer | A D or arrows | Left stick | Left stick |
 | Go and brake | W S or arrows | RT and LT | R2 and L2 |
 | Gear up, down (if manual) | automatic | RB, LB | R1, L1 |
-| Clutch (if you work it) | automatic | A | ✕ |
 | Look about | Z X, B behind | Right stick | Right stick |
 | Camera | C | Y | △ |
 | Back on the road | R | D-pad down | D-pad down |
@@ -76,7 +75,7 @@ The pits are the concrete lay-by on the right, just before the line. Pull in and
 
 The four little tyres on screen show each one's warmth (blue is cold, green is right, red is too hot) and how much rubber is left. Worn or overheated tyres grip less. Beside them is the fuel, and how many laps it will last. *Tyre wear and fuel use* goes from none, through real, to twelve times real, so that short races can have stops as well.
 
-With *Crashes do damage* on, a hard knock against a barrier or another car may take a wheel off: the harder, the likelier. Limp to the pits, or go back on the road and wait ten seconds for the mechanics.
+With *Crashes do damage* on, a hard knock against a barrier or another car may take a wheel off: the harder, the likelier. With one gone you can limp to the pits. With both front wheels gone there is no steering at all, and the nose digs in. Or go back on the road and wait ten seconds for the mechanics.
 
 ## Racing online
 
@@ -84,8 +83,9 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **0.9** The clutch works itself at every level (a steering wheel with a clutch pedal can still take it over). Manual gears on a controller no longer need the clutch, quick taps always count, and *Options → Set the gear buttons* takes any two buttons. With both front wheels gone the steering is dead and the car grinds to a halt. A browser can no longer mix files from two versions. The game is now called Nae Wings GP, and search engines are asked to leave it alone. The starter waves a chequered flag at the finish.
 - **0.8** Practice and qualifying before every race: single races, the season and online. Your best lap in qualifying sets your place on the grid.
-- **0.7** The game is now called Nae Wings F Wan.
+- **0.7** The game was called Nae Wings F Wan.
 - **0.6** The game was called Nae Wings F1. Help with driving starts at 1967. Skies: misty mornings, golden evenings and overcast days as well as fair ones, picked to suit each circuit or chosen by you. Grass creeps over the road's edges, firs have real boughs, wheels blur at speed, leaves fall, birds wheel about, exhausts pop, and the windscreen has seen some flies.
 - **0.5** Manual gears for controllers, off until you choose it in Options: LB is down and RB is up (L1 and R1 on PlayStation). LT brakes, then reverses. Keys and touch are always automatic.
 - **0.4** Pit stops for fuel, tyres and repairs. Tyres heat up, wear out and show it. Hard knocks can take wheels off, for robots too. Cars, trees and grass keep their full detail much further away. Richer scenery and light: farms, parked cars, telegraph poles, sheep, flowers, deeper woods, marshals, an airship, worn roads, soft shade, cloud shadows and shafts of sun.
