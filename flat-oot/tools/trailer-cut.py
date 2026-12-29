@@ -40,9 +40,9 @@ for i, c in enumerate(CUT):
     for k, w in enumerate(c[2]):
         a, b = w[2], w[3]; inp += ['-loop', '1', '-framerate', '24', '-t', d, '-i', tit / f'{c[0]}-{k}.png']; kind = w[4] if len(w) > 4 else ''
         x = '0' if kind in ('logo', 'end') else f"'-70*pow(max(0,1-(t-{a})/.22),2)'"
-        f += f"[{k+1}:v]format=rgba,fade=in:st={a}:d=.14:alpha=1" + ('' if kind == 'end' else f",fade=out:st={b-.16:.2f}:d=.16:alpha=1") + f"[t{k}];[{last}][t{k}]overlay=x={x}:y=0:enable='between(t,{a},{b})'[v{k+1}];"; last = f'v{k+1}'
-    if i == 0: f += f'[{last}]fade=in:st=0:d=.35[v]'
-    elif i == len(CUT) - 1: f += f'[{last}]fade=out:st={d-.7}:d=.7[v]'
+        f += f"[{k+1}:v]format=rgba,fade=in:st={a}:d=0.14:alpha=1" + ('' if kind == 'end' else f",fade=out:st={b-.16:.2f}:d=0.16:alpha=1") + f"[t{k}];[{last}][t{k}]overlay=x={x}:y=0:enable='between(t,{a},{b})'[v{k+1}];"; last = f'v{k+1}'
+    if i == 0: f += f'[{last}]fade=in:st=0:d=0.35[v]'
+    elif i == len(CUT) - 1: f += f'[{last}]fade=out:st={d-.7}:d=0.7[v]'
     else: f += f'[{last}]null[v]'
     p = parts / f'{i:02d}.mp4'; run('ffmpeg', '-y', '-loglevel', 'error', *inp, '-filter_complex', f, '-map', '[v]', '-t', d, '-r', 24, '-c:v', 'libx264', '-crf', 15, '-preset', 'fast', '-pix_fmt', 'yuv420p', p); names.append(p)
 (parts / 'list.txt').write_text(''.join(f"file '{p.resolve()}'\n" for p in names))
@@ -112,5 +112,5 @@ for c, t0 in zip(CUT, T):
 lvl = lp(np.abs(vo).max(1), 9); lvl = np.clip(lvl / (np.percentile(lvl[lvl > .02], 60) + 1e-6), 0, 1) if (lvl > .02).any() else lvl; duck = (1 - .62 * lvl)[:, None]
 mix = music * .5 * duck + fx * .42 * (1 - .45 * lvl)[:, None] + vo * 1.15; mix = mix[:int(total * SR)]; k = int(.7 * SR); mix[-k:] *= np.linspace(1, 0, k)[:, None]; mix = np.tanh(mix)
 w = wave.open(str(src / 'mix.wav'), 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((mix * 32000).astype('<i2').tobytes()); w.close()
-run('ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', 0, '-i', parts / 'list.txt', '-i', src / 'mix.wav', '-af', 'loudnorm=I=-14:TP=-1.2:LRA=9', '-ar', 48000, '-c:v', 'libx264', '-crf', 21, '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', out)
+run('ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', 0, '-i', parts / 'list.txt', '-i', src / 'mix.wav', '-af', 'loudnorm=I=-14:TP=-1.2:LRA=9', '-ar', 48000, '-c:v', 'libx264', '-crf', 27, '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-shortest', out)
 print(f'{total:.1f} s', *(f'{c[0]}@{t:.1f}' for c, t in zip(CUT, T)))

@@ -6,6 +6,8 @@ A daft Scottish rally game that runs in the browser. Gravel, tarmac and snow, fo
 
 Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, every car, tree and noise is made in code, and the co-drivers are recordings in `voice/`.
 
+**Watch trailer** on the title screen shows most of it (`trailer.mp4`, filmed from the game by `tools/trailer.mjs` and cut by `tools/trailer-cut.py`).
+
 ## Ways to play
 
 - **Race online.** Up to eight on the road at once. See below.
@@ -73,6 +75,7 @@ Every stage has a gold, silver and bronze time, and there are sixteen badges to 
 
 ## Version history
 
+- **0.8** A trailer, with Dug-T's own voice, on the title screen.
 - **0.7** The picture keeps its size while you drive: a phone's address bar and a struggling device no longer change it. Full screen. Replays, a photo mode, medals, badges and miles per hour. Wet roads reflect, there is soft shade in corners and under things, a blurred background in the garage and photos, wind turbines on the hills, and the telly's helicopter overhead.
 - **0.6** Every visit starts with the view from behind the car, whichever camera was used last.
 - **0.5** Four new stages with rain and night: Dreich Moor, the Mirk Wood, Stormy Heid and the Merry Dancers. Two new rallies. Rain that leans as you speed up, wet roads with less grip, thunder and lightning, a moon and stars, northern lights, a lighthouse, bonfires, lit windows, reflectors along dark roads, sheets of water at the fords and snow blowing over the road.
