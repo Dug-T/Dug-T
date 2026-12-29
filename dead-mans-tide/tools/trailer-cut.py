@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Cuts the trailer: joins the scenes filmed by tools/trailer.mjs with short dissolves and mixes the narration, the crew, the
-noises and the music. Same needs as make-voices.py:  python3 tools/trailer-cut.py <film folder> <folder with the Kokoro models> <out.mp4>"""
+noises and the music. Same needs as make-voices.py:  python3 tools/trailer-cut.py <film folder> <folder with the Kokoro models> <out.mp4> [short]"""
 import sys, json, hashlib, subprocess, pathlib, importlib.util, re
 import numpy as np
-film, models, out = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]; here = pathlib.Path(__file__).resolve().parent.parent; SR = 44100; X = .35
-plan = json.loads(subprocess.run(['node', str(here / 'tools/trailer.mjs'), 'plan'], capture_output=True, text=True).stdout); order = [q['id'] for q in plan]; sc = [{**json.loads((film / f"{q['id']}.json").read_text()), **q} for q in plan]
+film, models, out = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]; here = pathlib.Path(__file__).resolve().parent.parent; SR = 44100; short = 'short' in sys.argv; X = .14 if short else .35
+plan = json.loads(subprocess.run(['node', str(here / 'tools/trailer.mjs'), 'plan', *(['short'] if short else [])], capture_output=True, text=True).stdout); order = [q['id'] for q in plan]; sc = [{**json.loads((film / f"{q['id']}.json").read_text()), **q} for q in plan]
 def load(p, raw=None):
     a = ['-f', 's16le', '-ar', '32000', '-ac', '1'] if raw else []; b = subprocess.run(['ffmpeg', '-loglevel', 'error', *a, '-i', str(p), '-f', 's16le', '-ar', str(SR), '-ac', '2', '-'], capture_output=True, check=True).stdout; return np.frombuffer(b, np.int16).reshape(-1, 2).astype(np.float32) / 32768
 t, at = 0., []
@@ -14,7 +14,7 @@ def put(bus, a, t, g=1., pan=0.):
     i = int(t * SR); a = a[max(0, -i):]; i = max(0, i); a = a[:max(0, N - i)]
     if len(a): bus[i:i + len(a)] += a * g * np.array([min(1, 1 - pan), min(1, 1 + pan)], np.float32)
 # Narration, recorded once in the same voices as the game
-src = (here / 'tools/make-voices.py').read_text().split("lines, n = ")[0]; sys.argv = ['x', models]; ns = {'__file__': str(here / 'tools/make-voices.py')}; exec(compile(src, 'voices', 'exec'), ns); busy = []
+src = (here / 'tools/make-voices.py').read_text().split("lines, n = ")[0]; args, sys.argv = sys.argv, ['x', models]; ns = {'__file__': str(here / 'tools/make-voices.py')}; exec(compile(src, 'voices', 'exec'), ns); busy = []
 for s, a0 in zip(sc, at):
     for j, (dt, who, text) in enumerate(s['say']):
         f = film / f"say-{hashlib.md5((who + text).encode()).hexdigest()[:10]}.mp3"
@@ -49,12 +49,15 @@ sh, dr = load(here / 'voice/shanty.mp3'), load(film / 'sfx-drums.raw', True); B 
 for s, a0 in zip(sc, at):
     i, e = int(a0 * SR), int((a0 + s['secs']) * SR); lv = dict(shanty=dict(shanty=.8), drums=dict(drums=.62), low=dict(drums=.3))[s['music']]
     for k in B: want[k][i:e] = lv.get(k, 0)
-want['shanty'][:int(3.6 * SR)] = .22; w = int(.7 * SR); ker = np.hanning(w); ker /= ker.sum(); from_fft = lambda a: np.convolve(a[::64], ker[::64] / ker[::64].sum(), 'same').repeat(64)[:N]
+want['shanty'][:int(3.6 * SR)] = .5 if short else .22
+if short:
+    for i in range(1, len(sc) - 1): want['shanty'][int(at[i] * SR):int((at[i] + sc[i]['secs']) * SR)] = 0; want['drums'][int(at[i] * SR):int((at[i] + sc[i]['secs']) * SR)] = .7
+w = int(.7 * SR); ker = np.hanning(w); ker /= ker.sum(); from_fft = lambda a: np.convolve(a[::64], ker[::64] / ker[::64].sum(), 'same').repeat(64)[:N]
 smooth = lambda a: np.pad(from_fft(a), (0, max(0, N - len(from_fft(a)))), 'edge')
 for k in B: music += B[k] * smooth(want[k])[:, None]
-mix = music * smooth(duck)[:, None] * .85 + sfx * (.55 + .45 * smooth(duck))[:, None] + voice * 1.15; mix = np.tanh(mix * 1.05); end = int(1.6 * SR); k = int(total * SR); mix = mix[:k]; mix[-end:] *= np.linspace(1, 0, end)[:, None]; (film / 'mix.raw').write_bytes((mix * 32000).astype(np.int16).tobytes())
+mix = music * smooth(duck)[:, None] * .85 + sfx * (.55 + .45 * smooth(duck))[:, None] + voice * 1.15; mix = np.tanh(mix * 1.05); end = int((.6 if short else 1.6) * SR); k = int(total * SR); mix = mix[:k]; mix[-end:] *= np.linspace(1, 0, end)[:, None]; (film / 'mix.raw').write_bytes((mix * 32000).astype(np.int16).tobytes())
 # Picture: a dissolve between scenes, a fade in and a fade out
 f, last = [], '0:v'
-for i in range(1, len(sc)): f.append(f'[{last}][{i}:v]xfade=transition={"fadeblack" if sc[i]["id"] in ("volcano", "tempest", "end") else "fade"}:duration={X}:offset={at[i]:.3f}[v{i}]'); last = f'v{i}'
-f.append(f'[{last}]fade=t=in:d=1.1,fade=t=out:st={total - 1.3:.2f}:d=1.3,hqdn3d=1.6:1.4:5:5,format=yuv420p[v]')
-subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *sum([['-i', str(film / f'{k}.mp4')] for k in order], []), '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', str(film / 'mix.raw'), '-filter_complex', ';'.join(f), '-map', '[v]', '-map', f'{len(sc)}:a', '-af', 'loudnorm=I=-15:TP=-1.5', '-c:v', 'libx264', '-preset', 'slow', '-crf', sys.argv[4] if len(sys.argv) > 4 else '28', '-maxrate', '1700k', '-bufsize', '3400k', '-profile:v', 'high', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', '-shortest', out], check=True); print('trailer', round(total, 1), 'seconds')
+for i in range(1, len(sc)): f.append(f'[{last}][{i}:v]xfade=transition={"fadeblack" if not short and sc[i]["id"] in ("volcano", "tempest", "end") else "fade"}:duration={X}:offset={at[i]:.3f}[v{i}]'); last = f'v{i}'
+f.append(f'[{last}]fade=t=in:d={.15 if short else 1.1},fade=t=out:st={total - (.5 if short else 1.3):.2f}:d={.5 if short else 1.3},hqdn3d=1.6:1.4:5:5,format=yuv420p[v]')
+subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *sum([['-i', str(film / f'{k}.mp4')] for k in order], []), '-f', 's16le', '-ar', str(SR), '-ac', '2', '-i', str(film / 'mix.raw'), '-filter_complex', ';'.join(f), '-map', '[v]', '-map', f'{len(sc)}:a', '-af', 'loudnorm=I=-15:TP=-1.5', '-c:v', 'libx264', '-preset', 'slow', '-crf', '21' if short else '28', '-maxrate', '6500k' if short else '1700k', '-bufsize', '13000k' if short else '3400k', '-profile:v', 'high', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', '-shortest', out], check=True); print('trailer', round(total, 1), 'seconds')
