@@ -26,6 +26,16 @@ Five pirate lords hold five castles. Take them all, in any order, and Dread Capt
 - **Photo mode** is on the pause menu.
 - **Rum Cove** (the pale dot on the chart) mends the ship and sells seven upgrades, three levels each.
 
+## Playing online
+
+Press **Play online** on the title screen. Public games are in a list: pick one and you are in, no codes. Or host your own:
+
+- **Hunt together:** rivals, castles and storms side by side. Everybody is paid for everything, and takes the gold, ship and upgrades home. Castles taken count towards the host's voyage.
+- **Battle:** everybody for themselves in equal ships, first to 3, 5 or 10 sinkings.
+- **Public** games show in the list. **Private** games never do: pause and press **Invite friends** to send a link. The link works for public games too.
+
+Up to eight can play. Pause for a microphone button, and press T (or Shout) to insult everybody. It works like Mean Life: there is no game server. Free public message services (HiveMQ's, or EMQX's or Mosquitto's) carry the list and introduce players, whose browsers then link directly, or keep going through the service if a network blocks that. The host's browser runs the sea, so the game ends when the host leaves, and the host should keep it on screen. Everyone needs the same version. Your photo is never sent: friends see a skull instead. The Kraken, consorts and photo mode stay in the single-player game.
+
 ## Weather
 
 Fronts roll through: fair, fog, rain, storm and tempest. In a tempest the sea stands up. Show the waves the side of the ship, or carry too much sail, and she heels; if the bar fills she capsizes and is lost. Point the bow (or the stern) at the waves, take in sail, and run for Rum Cove, where the water is sheltered. White lines on the chart show the waves, and a thick one is a giant wave. Rivals can capsize too.
@@ -55,6 +65,7 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
+- **0.8**: Play online with up to eight: hunt together or battle, in public games from a list or private ones by link, with voice chat and shouting.
 - **0.7**: Paint your ship (or put your own photo on the sails), a live volcano, the treasure fleet and Captain's Fury. Graphics: lava, ash and glow, coral reefs, fireworks and weathered hulls.
 - **0.6**: Storm castles on foot, with musketeers, powder kegs, reinforcements and the pirate lord at the keep door. Graphics: waterfalls and jungle, castle courtyards, better clouds, fire and explosions, and pirates with cloth, rim light and shadows.
 - **0.5**: Real weather. Fog, rain, storms and tempests with high, choppy seas, capsizing, giant waves, waterspouts, lightning strikes, crew washed overboard, and a lead keel to buy.
