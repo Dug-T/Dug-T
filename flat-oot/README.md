@@ -67,8 +67,13 @@ Press **Record your own** in the garage, or open `record.html`. Read out the lin
 
 To put a voice in the game for everybody: press **Export for the game's release**, then run `python3 tools/add-codriver.py flat-oot-co-driver.json`.
 
+## Medals, badges, replays and photos
+
+Every stage has a gold, silver and bronze time, and there are sixteen badges to find. After a stage, **Watch the replay** plays it back from the roadside, the helicopter or the car, in slow motion if you like. **Photo**, in a replay or from the pause menu, stops everything so that you can walk round the car and save a picture. **Options** has miles per hour, full screen, sound and graphics.
+
 ## Version history
 
+- **0.7** The picture keeps its size while you drive: a phone's address bar and a struggling device no longer change it. Full screen. Replays, a photo mode, medals, badges and miles per hour. Wet roads reflect, there is soft shade in corners and under things, a blurred background in the garage and photos, wind turbines on the hills, and the telly's helicopter overhead.
 - **0.6** Every visit starts with the view from behind the car, whichever camera was used last.
 - **0.5** Four new stages with rain and night: Dreich Moor, the Mirk Wood, Stormy Heid and the Merry Dancers. Two new rallies. Rain that leans as you speed up, wet roads with less grip, thunder and lightning, a moon and stars, northern lights, a lighthouse, bonfires, lit windows, reflectors along dark roads, sheets of water at the fords and snow blowing over the road.
 - **0.4** Fine graphics for everybody, phones too, and more to see: mist in the hollows, water and muck on the lens, sun flare, glowing brakes, headlamp shafts, sparks and broken glass, blowing leaves, birds, chimney smoke, camera flashes, streamers, bracken, timber stacks, and cars with doors, wipers and a sunstrip. Dug-T is everybody's co-driver to begin with, and the phone pedal says Go faster.
