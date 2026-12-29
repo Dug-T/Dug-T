@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Cuts the trailer: joins the scenes filmed by tools/trailer.mjs with short dissolves and mixes the narration, the crew, the
 noises and the music. Same needs as make-voices.py:  python3 tools/trailer-cut.py <film folder> <folder with the Kokoro models> <out.mp4>"""
-import sys, json, subprocess, pathlib, importlib.util, re
+import sys, json, hashlib, subprocess, pathlib, importlib.util, re
 import numpy as np
 film, models, out = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]; here = pathlib.Path(__file__).resolve().parent.parent; SR = 44100; X = .35
-order = subprocess.run(['node', str(here / 'tools/trailer.mjs'), 'list'], capture_output=True, text=True).stdout.split(); sc = [json.loads((film / f'{k}.json').read_text()) for k in order]
+plan = json.loads(subprocess.run(['node', str(here / 'tools/trailer.mjs'), 'plan'], capture_output=True, text=True).stdout); order = [q['id'] for q in plan]; sc = [{**json.loads((film / f"{q['id']}.json").read_text()), **q} for q in plan]
 def load(p, raw=None):
     a = ['-f', 's16le', '-ar', '32000', '-ac', '1'] if raw else []; b = subprocess.run(['ffmpeg', '-loglevel', 'error', *a, '-i', str(p), '-f', 's16le', '-ar', str(SR), '-ac', '2', '-'], capture_output=True, check=True).stdout; return np.frombuffer(b, np.int16).reshape(-1, 2).astype(np.float32) / 32768
 t, at = 0., []
@@ -17,7 +17,7 @@ def put(bus, a, t, g=1., pan=0.):
 src = (here / 'tools/make-voices.py').read_text().split("lines, n = ")[0]; sys.argv = ['x', models]; ns = {'__file__': str(here / 'tools/make-voices.py')}; exec(compile(src, 'voices', 'exec'), ns); busy = []
 for s, a0 in zip(sc, at):
     for j, (dt, who, text) in enumerate(s['say']):
-        f = film / f"say-{s['id']}-{j}.mp3"
+        f = film / f"say-{hashlib.md5((who + text).encode()).hexdigest()[:10]}.mp3"
         if not f.exists(): _, style, lang, speed, pitch, extra = ns['CAST'][who]; a, rate = ns['k'].create(text, voice=style.astype(np.float32), speed=speed, lang=lang); ns['save'](a, rate, f, pitch, extra)
         a = load(f); put(voice, a, a0 + dt, 1.12); busy.append((a0 + dt - .25, a0 + dt + len(a) / SR + .3)); i, e = int((a0 + dt - .15) * SR), int((a0 + dt) * SR) + len(a); duck[max(0, i):e] = .42
 cache = {}
