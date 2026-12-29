@@ -25,7 +25,12 @@ export class Far {
   step(dt) {
     if (!this.seen) return; this.fresh += dt; const V = this.v; if (this.fresh > 1.2) { V[0] *= 0.97; V[2] *= 0.97; this.w[1] *= 0.95; }
     const a = this.w[1] * dt, c = Math.cos(a), s = Math.sin(a), vx = V[0] * c + V[2] * s; V[2] = V[2] * c - V[0] * s; V[0] = vx; this._turn(a); const b = this.base; b[0] += V[0] * dt; b[1] += V[1] * dt * 0.6; b[2] += V[2] * dt; const k = Math.exp(-dt * 7); for (let i = 0; i < 3; i++) { this.err[i] *= k; this.p[i] = b[i] + this.err[i]; }
-    quatBasis(this.q, this.R); const R = this.R, o = this.track.ground(this.p[0], this.p[2], this.hint, this.o); this.hint = o.i; this.s = o.s; this.lat = o.lat; const low = o.y + this.spec.cg - 0.12; if (this.p[1] < low) { b[1] += low - this.p[1]; this.p[1] = low; }
+    this._settle(dt);
+  }
+  // exactly here, for replays, which know what comes next and need no guessing
+  exact(p, q, v, yaw, d, dt) { this.seen = true; this.fresh = 0; this.p = p; this.base = [...p]; this.err = [0, 0, 0]; this.q = q; this.v = v; this.w = [0, yaw, 0]; Object.assign(this, { steer: d.steer, rpm: d.rpm, load: d.load, gear: d.gear, brake: d.brake, throttle: d.load, pitting: d.pit }); if (d.blown && !this.blown && this.shown) this.events.push({ t: 'blow' }); this.heat = d.hot ? Math.min(0.95, Math.max(0.55, (this.heat || 0) + dt * 0.08)) : 0; this.blown = d.blown; this.wheels.forEach((w, i) => { w.broken = !!(d.broken >> i & 1); if (w.broken && !w.was && this.shown) this.events.push({ t: 'wheel', i }); w.was = w.broken; w.sk = d.slide * (w.r ? 1 : 0.6); w.slip = d.slide / 3; }); this.shown = true; this._settle(dt); }
+  _settle(dt) {
+    const V = this.v, b = this.base; quatBasis(this.q, this.R); const R = this.R, o = this.track.ground(this.p[0], this.p[2], this.hint, this.o); this.hint = o.i; this.s = o.s; this.lat = o.lat; const low = o.y + this.spec.cg - 0.12; if (this.p[1] < low) { b[1] += low - this.p[1]; this.p[1] = low; }
     this.speed = Math.hypot(V[0], V[1], V[2]); this.vz = V[0] * R[2] + V[1] * R[5] + V[2] * R[8]; this.vx = V[0] * R[0] + V[2] * R[6]; const S = this.spec;
     for (const w of this.wheels) { const x = w.side * (w.r ? S.tr : S.tf) / 2, z = w.r ? -S.front * S.wb : (1 - S.front) * S.wb; w.spin += this.vz / (w.r ? 0.335 : 0.305) * dt; w.hx = this.p[0] + R[0] * x + R[2] * z; w.hz = this.p[2] + R[6] * x + R[8] * z; w.surf = Math.abs(o.lat) > o.w ? (this.track.city ? 3 : 1) : 0; w.hy = o.y + 0.3; }
   }

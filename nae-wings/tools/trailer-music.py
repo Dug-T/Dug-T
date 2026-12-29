@@ -77,7 +77,9 @@ q = fin
 while q < line - .1: add(q, bass(42, B * .5), .6); add(q, twang(54 + int((q - fin) / B) % 6, B * .4), .3, -.2); q += B / 2
 # over the line: into the major
 def big(t, ns, d=1.5, g=1.): add(t, brass(ns, d), .42 * g); add(t, organ(ns, d), .25 * g, .3); add(t, CRASH, .55 * g); add(t, KICK, 1.1 * g); add(t, twang(ns[0], d, .3), .5 * g, -.3)
-big(line, [52, 59, 64, 68, 71], 1.4); big(line + B * 4, [57, 61, 64, 69, 73], .9); t = win; HOOK = [(0, 64), (1, 66), (2, 68), (3, 71), (4, 73), (5, 71), (6, 68), (7, 66)]; HOOK2 = [(0, 64), (2, 68), (3, 71), (4, 76), (6, 75), (7, 71)]
+big(line, [52, 59, 64, 68, 71], 1.4)
+if line + B * 4 < win - .3: big(line + B * 4, [57, 61, 64, 69, 73], .9)
+t = win; HOOK = [(0, 64), (1, 66), (2, 68), (3, 71), (4, 73), (5, 71), (6, 68), (7, 66)]; HOOK2 = [(0, 64), (2, 68), (3, 71), (4, 76), (6, 75), (7, 71)]
 for k in range(int((END - 2.0 - win) / (B * 4))):
     for i in range(8):
         q = t + i * B / 2; add(q, KICK, .8) if i in (0, 3, 4) else None; add(q, SNARE, .5) if i in (2, 6) else None; add(q, RIDE, .2, .3); add(q, bass((40, 45)[k % 2] + (12 if i % 4 == 3 else 7 if i % 4 == 2 else 0), B * .55), .5)
