@@ -3,6 +3,8 @@
 import { Stage, DS, rng, noise } from './stages.js';
 export const STEP = 1 / 120;
 const PULL = 1.8; // how much harder the tyres pull than they corner
+// How the cars behave on the throttle; see test/throttle.mjs
+export const TUNE = { help: 0.7, calm: 0.9, far: 0.6, squat: 3.5, share: 0.5, front: 1, back: 0.4, tame: 0.95 };
 const G = 9.81, LF = 1.25, LR = 1.25, TRACK = 0.76, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), PI = Math.PI;
 export const wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 // drive: share of the power at the front wheels
@@ -50,7 +52,7 @@ export class Sim {
     const sa = Math.sin(this.a), ca = Math.cos(this.a); let vf = this.vx * sa + this.vz * ca, vl = this.vx * ca - this.vz * sa; const spd = Math.hypot(vf, vl), v = Math.abs(vf); this.beta = spd > 2 ? Math.atan2(vl, v) : 0;
     let rev = false; if (brake > 0.1 && gas < 0.1 && vf < 1 && !held && !over) { rev = true; gas = vf > -7 ? brake * 0.6 : 0; brake = 0; } else if (gas > 0.1 && vf < -0.6) { brake = gas; gas = 0; }
     // Steering: less lock at speed, and the front wheels help catch a slide
-    const max = (0.62 / (1 + v * 0.05)) * C.turn + 0.03, help = vf > 5 ? clamp(this.beta, -0.6, 0.6) * 0.72 : 0; let del = -this.st * max + help; if (dead > 0.5) del += Math.sin(this.t * 0.7) * 0.025 * (dead - 0.4); del = clamp(del, -0.72, 0.72); this.del = del;
+    const max = (0.62 / (1 + v * 0.05)) * C.turn + 0.03, hold = clamp((this.st * Math.sign(this.beta) - 0.1) * 1.6, 0, 1) * clamp(I.gas * 1.5, 0, 1) * smoothstep(0.06, 0.2, Math.abs(this.beta)) * (1 - smoothstep(TUNE.far - 0.15, TUNE.far, Math.abs(this.beta))), help = vf > 5 ? clamp(this.beta, -0.6, 0.6) * (TUNE.calm - TUNE.help * hold) : 0; /* hold: they are steering into a slide with their foot in, so they mean it */ let del = -this.st * max + help; if (dead > 0.5) del += Math.sin(this.t * 0.7) * 0.025 * (dead - 0.4); del = clamp(del, -0.72, 0.72); this.del = del;
     // Each wheel: where the ground is, how hard it presses, what it is on
     let N = 0, mp = 0, mr = 0, touching = 0, gFront = 0, gRear = 0, gL = 0, gR = 0, NF = 0, NR = 0; const K = 90, D = 8.2, rest = 0.48; let mu = [0, 0], bb = 0, drag = 0;
     const wet = S.T.wet || 1, F = S.find(this.x, this.z, this.i); this.i = F.i; this.ft = F.t; this.l = F.l;
@@ -62,9 +64,13 @@ export class Sim {
     if (down) {
       // The engine, the brakes and the friction each axle can find
       const pw = C.power * (1 - 0.18 * dead), push = this.shiftT > 0 ? 0 : (gas * pw) / Math.max(v, 15), dir = rev ? -1 : 1; let ff = push * C.drive * dir, fr = push * (1 - C.drive) * dir; const sg = Math.sign(vf) * Math.min(1, v / 0.6); const bk = brake * 11.5 * C.brake; ff -= bk * 0.6 * sg; fr -= bk * 0.4 * sg; if (hand) fr -= 5 * sg;
-      const gF = Math.min(NF, 13) * mu[0] * C.grip, gR2 = Math.min(NR, 13) * mu[1] * C.grip * C.rear; const over1 = Math.abs(ff) / (gF + 0.01), over2 = Math.abs(fr) / (gR2 + 0.01); ff = clamp(ff, -gF, gF * PULL); fr = clamp(fr, -gR2, gR2 * PULL); this.spinF = over1 / PULL; this.spinR = over2 / PULL;
-      const e = 2.2, slF = Math.atan2(vl + this.w * LF, v + e) - del * (vf < -0.5 ? -1 : 1), slR = Math.atan2(vl - this.w * LR, v + e); const latF = Math.max(0.42, Math.sqrt(Math.max(0, 1 - (ff / (gF * (ff > 0 ? PULL : 1.02) + 0.01)) ** 2))), latR = hand && v > 3 ? 0.36 : Math.max(0.5, Math.sqrt(Math.max(0, 1 - (fr / (gR2 * (fr > 0 ? PULL : 1.02) + 0.01)) ** 2)));
-      const lF = -gF * curve(bb, slF) * latF, lR = -gR2 * curve(bb, slR) * latR; af = ff * Math.cos(del) - lF * Math.sin(del) + fr; al = lF * Math.cos(del) + ff * Math.sin(del) + lR; tq = (LF * (lF * Math.cos(del) + ff * Math.sin(del)) - LR * lR) / 1.75; this.wh[0].slip = this.wh[1].slip = Math.min(1, Math.abs(slF) * 1.5 * Math.min(1, spd / 6) + Math.max(0, over1 / PULL - 1) * 0.4); this.wh[2].slip = this.wh[3].slip = Math.min(1, Math.abs(slR) * 1.7 * Math.min(1, spd / 6) + Math.max(0, over2 / PULL - 1) * 0.4 + (hand && v > 3 ? 0.5 : 0));
+      const e = 2.2, slF = Math.atan2(vl + this.w * LF, v + e) - del * (vf < -0.5 ? -1 : 1), slR = Math.atan2(vl - this.w * LR, v + e);
+      // Under power the front wheels are asked for less the more they are steering, so that they can steer, and a tyre that is sliding sideways has no
+      // extra pull left to give. The back lets go first: that is what lets the throttle hold a slide.
+      const gF = Math.min(NF, 13) * mu[0] * C.grip, gR2 = Math.min(NR, 13) * mu[1] * C.grip * C.rear, sideR = smoothstep(0.1, 0.34, Math.abs(slR)), pullF = 1 + (PULL - 1) * (1 - smoothstep(0.08, 0.3, Math.abs(slF))), pullR = 1 + (PULL - 1) * (1 - sideR); if (ff > 0) { const less = ff * TUNE.share * Math.min(1, Math.abs(del) * 3) * (C.drive < 1 ? 1 : 0.6); ff -= less; if (C.drive < 1) fr += less; }
+      const over1 = Math.abs(ff) / (gF + 0.01), over2 = Math.abs(fr) / (gR2 + 0.01); ff = clamp(ff, -gF, gF * pullF); fr = clamp(fr, -gR2, gR2 * pullR); this.spinF = over1 / pullF; this.spinR = over2 / pullR;
+      const useF = ff / (gF * (ff > 0 ? pullF : 1.02) + 0.01), useR = fr / (gR2 * (fr > 0 ? pullR : 1.02) + 0.01), latF = Math.max(ff > 0 ? TUNE.front - (C.drive === 1 ? 0.15 : 0) : 0.42, Math.sqrt(Math.max(0, 1 - useF ** 2))), latR = hand && v > 3 ? 0.36 : Math.max(fr > 0 ? TUNE.tame + (TUNE.back - TUNE.tame) * hold : 0.5, Math.sqrt(Math.max(0, 1 - useR ** 2)));
+      const lF = -gF * curve(bb, slF) * latF, lR = -gR2 * curve(bb, slR) * latR; af = ff * Math.cos(del) - lF * Math.sin(del) + fr; al = lF * Math.cos(del) + ff * Math.sin(del) + lR; tq = (LF * (lF * Math.cos(del) + ff * Math.sin(del)) - LR * lR) / 1.75; this.wh[0].slip = this.wh[1].slip = Math.min(1, Math.abs(slF) * 1.5 * Math.min(1, spd / 6) + Math.max(0, this.spinF - 1) * 0.4); this.wh[2].slip = this.wh[3].slip = Math.min(1, Math.abs(slR) * 1.7 * Math.min(1, spd / 6) + Math.max(0, this.spinR - 1) * 0.4 + (hand && v > 3 ? 0.5 : 0));
       // Hills, the air and the surface
       af -= G * clamp((gFront - gRear) / (LF + LR), -0.6, 0.6) * (held ? 0 : 1); al -= G * clamp((gL - gR) / (2 * TRACK), -0.6, 0.6) * (held ? 0 : 0.8); af -= sg * Math.min(v, 1) * drag + vf * v * 0.0019 * (C.drag || 1);
       // A slide that has gone too far is slowed, so a mistake is a big moment and not always a spin
@@ -75,7 +81,7 @@ export class Sim {
     if (held) { this.vx = this.vz = 0; this.w = 0; af = al = tq = 0; }
     this.af = af; this.al = al; this.vx += (sa * af + ca * al) * dt; this.vz += (ca * af - sa * al) * dt; this.w += tq * dt; this.a = wrap(this.a + this.w * dt);
     // Up, down, pitch and roll
-    this.vy += (N - G) * dt; mp += af * 0.42 * (down ? 1 : 0); mr += al * 0.4 * (down ? 1 : 0); this.pw += (mp / 1.5) * dt; this.rw += (mr / 0.62) * dt; this.pw *= 1 - (down ? 1.2 : 0.8) * dt; this.rw *= 1 - (down ? 1.5 : 0.8) * dt; if (!down) this.rw -= this.r * 2 * dt; this.p = clamp(this.p + this.pw * dt, -0.75, 0.75); this.r = clamp(this.r + this.rw * dt, -0.6, 0.6);
+    this.vy += (N - G) * dt; mp += Math.min(af, TUNE.squat) * 0.42 * (down ? 1 : 0); mr += al * 0.4 * (down ? 1 : 0); this.pw += (mp / 1.5) * dt; this.rw += (mr / 0.62) * dt; this.pw *= 1 - (down ? 1.2 : 0.8) * dt; this.rw *= 1 - (down ? 1.5 : 0.8) * dt; if (!down) this.rw -= this.r * 2 * dt; this.p = clamp(this.p + this.pw * dt, -0.75, 0.75); this.r = clamp(this.r + this.rw * dt, -0.6, 0.6);
     const vy0 = this.vy; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; const floor = S.ground(this.x, this.z, this.i) + 0.12; if (this.y < floor) { this.y = floor; if (this.vy < 0) this.vy = 0; }
     if (touching === 0) { this.air += dt; this.airTotal += dt; if (this.air > 0.42 && this.air - dt <= 0.42) this.once('air', 6); } else { if (this.air > 0.18) { const hard = -vy0; this.emit('land', { hard, air: this.air }); if (hard > 7.5) this.hurt((hard - 7.5) * 1.6, 'land'); } this.air = 0; }
     this.vf = this.vx * sa + this.vz * ca; this.vl = this.vx * ca - this.vz * sa; this.speed = Math.hypot(this.vx, this.vz); this.top = Math.max(this.top, this.speed);
