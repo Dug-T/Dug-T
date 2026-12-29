@@ -1,0 +1,20 @@
+// The finishing touches that need to know how far away everything is: soft shade where things meet, haze that glows towards the sun, and shafts of light.
+import { THREE } from './kit.js'; import { ShaderPass } from '../lib/postprocessing/ShaderPass.js';
+const SH = (n, rays) => ({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uP: { value: new THREE.Matrix4() }, uI: { value: new THREE.Matrix4() }, uR: { value: new THREE.Vector2(1, 1) }, uSun: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uC: { value: new THREE.Color('#fff') }, uHaze: { value: 1 }, uAO: { value: 1 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `
+uniform sampler2D tDiffuse, tDepth; uniform mat4 uP, uI; uniform vec2 uR; uniform vec3 uSun, uS, uC; uniform float uHaze, uAO; varying vec2 v;
+vec3 pos(vec2 u){ vec4 p = uI * vec4(vec3(u, texture2D(tDepth, u).x) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main(){
+  vec3 c = max(texture2D(tDiffuse, v).rgb, 0.0); float d = texture2D(tDepth, v).x, r = ign(gl_FragCoord.xy); vec2 px = 1.0 / uR; vec3 dir = normalize((uI * vec4(v * 2.0 - 1.0, 1.0, 1.0)).xyz); float toSun = max(dot(dir, uSun), 0.0);
+  if (d < 0.999999) {
+    vec3 p = pos(v), a = pos(v + vec2(px.x, 0.0)) - p, b = p - pos(v - vec2(px.x, 0.0)), e = pos(v + vec2(0.0, px.y)) - p, f = p - pos(v - vec2(0.0, px.y)), cr = cross(abs(a.z) < abs(b.z) ? a : b, abs(e.z) < abs(f.z) ? e : f); float cl = length(cr), z = -p.z; vec3 n = cl > 1e-12 ? cr / cl : vec3(0.0, 0.0, 1.0);
+    if (z < 120.0) { float R = 0.22 + min(z, 40.0) * 0.022, s = R * uP[1][1] * 0.5 / z, o = 0.0; for (int i = 0; i < ${n}; i++) { float k = (float(i) + r) / ${n}.0, g = float(i) * 2.39996 + r * 6.2832; vec2 u = v + vec2(cos(g) * uR.y / uR.x, sin(g)) * min(s, 0.24) * sqrt(k); vec3 q = pos(u) - p; float l = length(q) + 1e-4; o += max(0.0, dot(n, q / l) - 0.12 - z * 0.0012) * smoothstep(R * 2.4, R * 0.5, l); } c *= 1.0 - min(0.66, o / ${n}.0 * 2.1) * uAO * smoothstep(120.0, 60.0, z) * smoothstep(0.8, 2.0, z); }
+    c += uC * uHaze * (1.0 - exp(-z * 0.00075)) * (0.05 + 0.5 * pow(toSun, 5.0));
+  }
+  ${rays ? `if (uS.z > 0.0) { vec2 st = (uS.xy - v) * (0.82 / ${rays}.0), u = v + st * r; float m = 0.0, w = 1.0; for (int i = 0; i < ${rays}; i++) { u += st; if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) m += step(0.999999, texture2D(tDepth, u).x) * w; w *= 0.96; } c += uC * uS.z * (m / ${rays}.0) * pow(toSun, 9.0) * 0.34 * uHaze; }` : ''}
+  gl_FragColor = vec4(c, 1.0);
+}` });
+export class FinishPass extends ShaderPass {
+  constructor(cam, q) { super(SH(q > 2 ? 14 : 8, q > 2 ? 26 : 14)); this.cam = cam; this.dir = new THREE.Vector3(0, 1, 0); }
+  render(r, write, read, dt, mask) { const u = this.uniforms, c = this.cam; u.tDepth.value = read.depthTexture; u.uP.value.copy(c.projectionMatrix); u.uI.value.copy(c.projectionMatrixInverse); u.uR.value.set(read.width, read.height); u.uSun.value.copy(this.dir).transformDirection(c.matrixWorldInverse); const s = u.uSun.value.clone().multiplyScalar(1000).applyMatrix4(c.projectionMatrix), front = Math.max(0, -u.uSun.value.z); u.uS.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5, front > 0.15 ? Math.min(1, (front - 0.15) * 2.4) : 0); super.render(r, write, read, dt, mask); }
+}

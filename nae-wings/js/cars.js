@@ -49,7 +49,7 @@ export const SETUP = [
   ['arbR', 'Rear anti-roll bar', 0, 200, 10, 100, '%', 'More makes it turn, and slide.'],
   ['bias', 'Brakes to the front', 48, 66, 1, 57, '%', 'Too far back and it spins under braking.'],
   ['diff', 'Differential lock', 10, 80, 5, 40, '%', 'More drives harder out of bends and turns in less.'],
-  ['fuel', 'Fuel', 10, 180, 5, 0, 'litres', 'Nought means just enough for the race. Fuel is heavy.'],
+  ['fuel', 'Fuel', 10, 180, 5, 0, 'litres', 'Nought works it out for you, with a stop if the race is long. Fuel is heavy.'],
 ];
 export const usual = () => Object.fromEntries(SETUP.map((s) => [s[0], s[5]]));
 export function cleanSetup(o) { const u = usual(); if (o && typeof o === 'object') for (const [k, , a, b] of SETUP) { const v = +o[k]; if (Number.isFinite(v)) u[k] = k === 'fuel' && v < a ? 0 : Math.max(a, Math.min(b, v)); } return u; }

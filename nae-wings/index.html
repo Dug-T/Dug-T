@@ -28,6 +28,8 @@
   <div id="times"><div><label>This lap</label><b id="h-now">0:00.0</b></div><div><label>Last</label><span id="h-last">–</span></div><div><label>Best</label><span id="h-best">–</span></div></div>
   <canvas id="map" width="220" height="220"></canvas>
   <div id="gauge"><b id="h-gear">N</b><div><span id="h-speed">0</span> <small id="h-unit">mph</small></div><u><i id="h-revs"></i></u></div>
+  <div id="car" aria-label="Tyres and fuel"><div><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b></div><p><span id="h-fuel"></span><small id="h-range"></small></p></div>
+  <div id="h-pit" hidden></div>
   <div id="board"><b></b><span></span><small></small></div>
   <div id="msg" role="status"></div>
   <div id="note"></div>
@@ -39,6 +41,6 @@
 <form id="talk" hidden><input id="talkbox" maxlength="90" autocomplete="off" aria-label="Say something" placeholder="Say something, then Enter"></form>
 <div id="turn">Turn your phone sideways</div>
 <noscript>Nae Wings needs JavaScript.</noscript>
-<script type="module" src="js/main.js?v=0.3"></script>
+<script type="module" src="js/main.js?v=0.4"></script>
 </body>
 </html>
