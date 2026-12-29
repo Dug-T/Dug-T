@@ -4,6 +4,8 @@
 
 A 3D pirate ship game that runs in the browser. Trade broadsides with rival pirates, knock down their castles, bring down their masts, then storm their decks sword in hand. The crew are fully voiced and will not be quiet.
 
+**Watch trailer** on the title screen shows most of it (`trailer.mp4`, filmed from the game by `tools/trailer.mjs` and cut by `tools/trailer-cut.py`).
+
 Open `dead-mans-tide/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, every model, texture and noise is made in code, and the voices are in `voice/`.
 
 ## The voyage
@@ -67,7 +69,7 @@ Block just as they swing to parry. P or Esc pauses, N mutes. Settings has separa
 
 ## Version history
 
-- **0.9**: Friends can board ships and storm castles together.
+- **0.9**: Friends can board ships and storm castles together. A trailer. Better smoke and fireworks.
 - **0.8**: Play online with up to eight: hunt together or battle, in public games from a list or private ones by link, with voice chat and shouting.
 - **0.7**: Paint your ship (or put your own photo on the sails), a live volcano, the treasure fleet and Captain's Fury. Graphics: lava, ash and glow, coral reefs, fireworks and weathered hulls.
 - **0.6**: Storm castles on foot, with musketeers, powder kegs, reinforcements and the pirate lord at the keep door. Graphics: waterfalls and jungle, castle courtyards, better clouds, fire and explosions, and pirates with cloth, rim light and shadows.
