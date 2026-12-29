@@ -24,16 +24,26 @@ export class Race {
 
   // ---- Being the host ----
   open({ name, secret }) {
-    this.host = true; this.net.stopWatching(); this.room = { name: clean(name, 'A race', 24), stage: STAGES[0].id, robots: true, bump: true, on: false, secret: !!secret, people: [{ id: this.id, ...this.mine(), pts: 0 }] };
+    this.host = true; this.net.stopWatching(); this.room = { name: clean(name, 'A race', 24), stage: STAGES[0].id, robots: true, bump: true, on: false, secret: !!secret, votes: [], people: [{ id: this.id, ...this.mine(), pts: 0 }] };
     if (secret) this.net.hosting = { secret: true }; else this.net.announce(this.card()); this.timer = setInterval(() => this.tick(), 66); this.on.room();
   }
   mine() { return { name: clean(this.me.name), car: carOk(this.me.car), paint: paintOk(this.me.paint) }; }
   card() { const r = this.room; return { name: r.name, host: r.people[0].name, players: r.people.length, max: MOST, st: r.stage, on: r.on, ver: VERSION }; }
   // The host changed something in the room
-  set(o) { if (!this.host || this.room.on) return; if (o.stage && !stageById(o.stage)) return; Object.assign(this.room, o); this.tell(); }
-  tell() { if (this.host) { const r = this.room; this.net.broadcast({ t: 'room', name: r.name, stage: r.stage, robots: r.robots, bump: r.bump, on: r.on, people: r.people }, true); this.net.updateListing(this.card()); } this.on.room(); }
+  set(o) { if (!this.host || this.room.on) return; if (o.stage && !stageById(o.stage)) return; if (o.stage && o.stage !== this.room.stage) this.room.votes = []; /* they voted for another road */ Object.assign(this.room, o); this.count(); this.tell(); }
+  tell() { if (this.host) { const r = this.room; this.net.broadcast({ t: 'room', name: r.name, stage: r.stage, robots: r.robots, bump: r.bump, on: r.on, people: r.people, votes: r.votes, soon: this.soonT ? Math.max(0, Math.round(this.soonT - performance.now())) : 0 }, true); this.net.updateListing(this.card()); } this.on.room(); }
+  // Voting to begin: with two or more in the room, more than half of them can start the race without waiting for the host.
+  // A few seconds pass first, so that anybody can change their mind.
+  get need() { return this.room ? Math.floor(this.room.people.length / 2) + 1 : 0; }
+  get voted() { return !!this.room && this.room.votes.includes(this.id); }
+  vote(on = !this.voted) { const r = this.room; if (!r || r.on || r.people.length < 2) return; if (this.host) this.ballot(this.id, on); else this.net.send(this.net.hostId, { t: 'vote', on }, true); }
+  ballot(id, on) { const r = this.room; if (r.on || r.votes.includes(id) === on) return; r.votes = on ? [...r.votes, id] : r.votes.filter((v) => v !== id); this.count(); this.tell(); }
+  // Host: enough votes starts the clock, and too few stops it. Votes of people who have left do not count.
+  count() { const r = this.room; r.votes = r.votes.filter((v) => r.people.some((p) => p.id === v)); const yes = !r.on && r.people.length > 1 && r.votes.length >= this.need; if (!yes) this.soonT = 0; else if (!this.soonT) this.soonT = performance.now() + 5000; }
+  // Whole seconds until a voted start, or nought
+  ticking() { const n = this.soonT && this.room && !this.room.on ? Math.max(1, Math.ceil((this.soonT - performance.now()) / 1000)) : 0; if (n !== this.saidN) { this.saidN = n; if (n && this.on.soon) this.on.soon(n); } }
   start() {
-    const r = this.room; if (!this.host || r.on) return; r.on = true; this.num++; const grid = [...r.people].sort((a, b) => a.pts - b.pts).map((p) => ({ id: p.id, name: p.name, car: p.car, paint: p.paint })); // whoever is behind on points starts at the front
+    const r = this.room; if (!this.host || r.on) return; r.on = true; r.votes = []; this.soonT = 0; this.num++; const grid = [...r.people].sort((a, b) => a.pts - b.pts).map((p) => ({ id: p.id, name: p.name, car: p.car, paint: p.paint })); // whoever is behind on points starts at the front
     if (r.robots) { const keys = Object.keys(CARS); RIVALS.slice(0, Math.max(0, Math.min(5, 6 - grid.length))).forEach(([name, , f], i) => grid.push({ id: 'robot' + i, name, car: keys[(i + this.num) % keys.length], paint: ((i * 3 + this.num) % 7) + 1, bot: true, f })); }
     this.stopT = 0; this.goT = performance.now(); const m = { t: 'go', num: this.num, stage: r.stage, bump: r.bump, grid: grid.map(({ f, ...g }) => g) }; this.net.broadcast(m, true); this.begin(m, grid); this.tell();
   }
@@ -52,7 +62,7 @@ export class Race {
   }
   finished(id, time) { if (!this.room || !this.room.on || this.done.has(id) || !this.grid.some((g) => g.id === id)) return; this.done.set(id, time); if (!this.grid.find((g) => g.id === id).bot) { this.homeT = performance.now(); if (!this.stopT) this.stopT = this.homeT + 90000; } this.net.broadcast({ t: 'fin', id, time: R3(time) }, true); this.on.room(); }
   tick() {
-    const now = performance.now(); if (this.room.on && this.grid) {
+    const now = performance.now(); if (this.soonT && now >= this.soonT) this.start(); this.ticking(); if (this.room.on && this.grid) {
       const a = []; if (this.own && this.slot >= 0) a.push([this.id, ...this.own]); for (const b of this.bots) a.push([b.id, ...pack(b.sim, now)]); for (const p of this.room.people) { const c = this.cars.get(p.id); if (c && c.raw) a.push([p.id, ...c.raw]); } if (a.length) this.net.broadcast({ t: 'w', a });
       const here = this.grid.filter((g) => g.bot || this.room.people.some((p) => p.id === g.id)), people = here.filter((g) => !g.bot); if (people.length && people.every((g) => this.done.has(g.id)) && now > this.homeT + 6000) this.hurry(); if (here.every((g) => this.done.has(g.id)) || !people.length || (this.stopT && now > this.stopT) || now > this.goT + 600000) this.end();
     } else if ((this.beat = (this.beat || 0) + 1) % 30 === 0) this.net.broadcast({ t: 'hi' }); if ((this.beat2 = (this.beat2 || 0) + 1) % 30 === 0) this.net.checkTimeouts(20000);
@@ -65,23 +75,23 @@ export class Race {
   }
   fromGuest(id, m) {
     const r = this.room, p = r.people.find((q) => q.id === id);
-    if (m.t === 'me') { if (m.v !== VERSION) return this.kick(id, 'You and the host have different versions of the game. Both of you should reload the page.'); const q = { name: clean(m.name), car: carOk(m.car), paint: paintOk(m.paint) }; if (p) { Object.assign(p, q); } else { if (r.people.length >= MOST) return this.kick(id, 'That race is full.'); let n = q.name, k = 2; while (r.people.some((o) => o.name === n)) n = q.name.slice(0, 13) + ' ' + k++; r.people.push({ id, ...q, name: n, pts: 0 }); this.on.shout(null, `${n} is here`); } this.tell(); return; }
-    if (!p) return; if (m.t === 's' && Array.isArray(m.s)) this.took(id, m.s); else if (m.t === 'fin' && m.num === this.num) { if (Number.isFinite(m.time) && m.time > 20 && m.time < 3600) this.finished(id, m.time); } else if (m.t === 'shout') this.relay(id, m.k);
+    if (m.t === 'me') { if (m.v !== VERSION) return this.kick(id, 'You and the host have different versions of the game. Both of you should reload the page.'); const q = { name: clean(m.name), car: carOk(m.car), paint: paintOk(m.paint) }; if (p) { Object.assign(p, q); } else { if (r.people.length >= MOST) return this.kick(id, 'That race is full.'); let n = q.name, k = 2; while (r.people.some((o) => o.name === n)) n = q.name.slice(0, 13) + ' ' + k++; r.people.push({ id, ...q, name: n, pts: 0 }); this.on.shout(null, `${n} is here`); this.count(); } this.tell(); return; }
+    if (!p) return; if (m.t === 's' && Array.isArray(m.s)) this.took(id, m.s); else if (m.t === 'fin' && m.num === this.num) { if (Number.isFinite(m.time) && m.time > 20 && m.time < 3600) this.finished(id, m.time); } else if (m.t === 'vote' && typeof m.on === 'boolean') this.ballot(id, m.on); else if (m.t === 'shout') this.relay(id, m.k);
   }
   relay(id, k) { if (!Number.isInteger(k) || !SHOUTS[k]) return; const p = this.room.people.find((q) => q.id === id), now = performance.now(); if (!p || now - (this.last ||= {})[id] < 700) return; this.last[id] = now; this.net.broadcast({ t: 'shout', id, k }, true); if (id !== this.id) this.on.shout(p.name, SHOUTS[k], id); }
   kick(id, why) { this.net.send(id, { t: 'no', why }, true); setTimeout(() => this.net.drop(id), 1500); }
-  gone(id) { if (this.host) { const k = this.room.people.findIndex((p) => p.id === id); if (k < 0) return; const [p] = this.room.people.splice(k, 1); this.cars.delete(id); this.on.shout(null, `${p.name} has gone home`); this.tell(); } else if (id === this.net.hostId) this.lost('The host has gone, so the race is off.'); }
+  gone(id) { if (this.host) { const k = this.room.people.findIndex((p) => p.id === id); if (k < 0) return; const [p] = this.room.people.splice(k, 1); this.cars.delete(id); this.count(); this.on.shout(null, `${p.name} has gone home`); this.tell(); } else if (id === this.net.hostId) this.lost('The host has gone, so the race is off.'); }
 
   // ---- Being a guest ----
   async join(id) {
-    if (!ID.test(id)) return 'That is not a game code.'; const r = await this.net.join(id); if (!r.ok) return r.why || 'Could not join.'; this.net.stopWatching(); this.hello(); this.timer = setInterval(() => { if ((this.beat = (this.beat || 0) + 1) % 30 === 0) { this.net.checkTimeouts(20000); if (this.net.peers.size) this.net.send(id, { t: 'hi' }); } if (!this.room && this.beat > 8 && this.beat % 30 === 0) this.hello(); }, 66); return '';
+    if (!ID.test(id)) return 'That is not a game code.'; const r = await this.net.join(id); if (!r.ok) return r.why || 'Could not join.'; this.net.stopWatching(); this.hello(); this.timer = setInterval(() => { this.ticking(); if ((this.beat = (this.beat || 0) + 1) % 30 === 0) { this.net.checkTimeouts(20000); if (this.net.peers.size) this.net.send(id, { t: 'hi' }); } if (!this.room && this.beat > 8 && this.beat % 30 === 0) this.hello(); }, 66); return '';
   }
   hello() { this.net.send(this.net.hostId, { t: 'me', v: VERSION, ...this.mine() }, true); }
   // My name, car or paint changed
   changed() { if (!this.room) return; if (this.host) { Object.assign(this.room.people[0], this.mine()); this.tell(); } else this.hello(); }
   fromHost(m) {
-    if (m.t === 'room' && Array.isArray(m.people)) { if (!stageById(String(m.stage))) return; this.room = { name: clean(m.name, 'A race', 24), stage: m.stage, robots: !!m.robots, bump: !!m.bump, on: !!m.on, people: m.people.slice(0, MOST).filter((p) => p && ID.test(p.id)).map((p) => ({ id: p.id, name: clean(p.name), car: carOk(p.car), paint: paintOk(p.paint), pts: num(p.pts, 0, 9999) | 0 })) }; this.on.room(); }
-    else if (m.t === 'go' && Array.isArray(m.grid) && this.room && stageById(String(m.stage))) { this.room.on = true; this.room.stage = m.stage; this.begin({ num: num(m.num, 0, 1e6) | 0, stage: m.stage, bump: !!m.bump, grid: m.grid.slice(0, MOST).filter((g) => g && ID.test(g.id)).map((g) => ({ id: g.id, name: clean(g.name), car: carOk(g.car), paint: paintOk(g.paint), bot: !!g.bot })) }); }
+    if (m.t === 'room' && Array.isArray(m.people)) { if (!stageById(String(m.stage))) return; this.room = { name: clean(m.name, 'A race', 24), stage: m.stage, robots: !!m.robots, bump: !!m.bump, on: !!m.on, people: m.people.slice(0, MOST).filter((p) => p && ID.test(p.id)).map((p) => ({ id: p.id, name: clean(p.name), car: carOk(p.car), paint: paintOk(p.paint), pts: num(p.pts, 0, 9999) | 0 })) }; const l = this.room.people; this.room.votes = Array.isArray(m.votes) ? [...new Set(m.votes)].filter((v) => l.some((p) => p.id === v)) : []; const soon = num(m.soon, 0, 10000); this.soonT = soon ? performance.now() + soon : 0; this.on.room(); }
+    else if (m.t === 'go' && Array.isArray(m.grid) && this.room && stageById(String(m.stage))) { this.room.on = true; this.room.votes = []; this.soonT = 0; this.room.stage = m.stage; this.begin({ num: num(m.num, 0, 1e6) | 0, stage: m.stage, bump: !!m.bump, grid: m.grid.slice(0, MOST).filter((g) => g && ID.test(g.id)).map((g) => ({ id: g.id, name: clean(g.name), car: carOk(g.car), paint: paintOk(g.paint), bot: !!g.bot })) }); }
     else if (m.t === 'w' && Array.isArray(m.a)) { for (const c of m.a.slice(0, MOST)) if (Array.isArray(c) && c[0] !== this.id) this.took(c[0], c.slice(1)); }
     else if (m.t === 'fin' && this.done && ID.test(m.id) && Number.isFinite(m.time)) { this.done.set(m.id, m.time); this.on.room(); }
     else if (m.t === 'over' && Array.isArray(m.list) && this.room) { this.room.on = false; this.on.over(m.list.slice(0, MOST).filter((l) => l && ID.test(l.id)).map((l) => ({ id: l.id, name: clean(l.name), car: carOk(l.car), bot: !!l.bot, time: Number.isFinite(l.time) ? l.time : null, pts: num(l.pts, 0, 10) | 0 }))); }

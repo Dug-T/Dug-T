@@ -5,14 +5,22 @@ export const DS = 2; // metres between points on the road
 export const CELL = 4; // metres between points on the land
 export const THEMES = {
   glen: { surface: 'gravel', half: 3.7, relief: 20, trees: 0.034, weights: [0, 1, 2, 3, 4, 4, 2], straights: [30, 150], ford: 0.07, jump: 0.2, sheep: 2, kinds: ['spruce', 'spruce', 'birch'] },
-  shore: { surface: 'tarmac', half: 3.5, relief: 14, trees: 0.004, weights: [0, 1.4, 2, 3, 4, 4, 3], straights: [30, 170], ford: 0, jump: 0.16, sheep: 5, kinds: ['bush'], walls: true, sea: 0 },
+  shore: { surface: 'tarmac', half: 3.5, relief: 14, trees: 0.004, weights: [0, 1.4, 2, 3, 4, 4, 3], straights: [30, 170], ford: 0, jump: 0.16, sheep: 5, kinds: ['bush'], walls: true, hard: true, sea: 0 },
   snell: { surface: 'snow', half: 3.9, relief: 24, trees: 0.018, weights: [0, 0.8, 1.5, 3, 4, 5, 3], straights: [40, 150], ford: 0, jump: 0.18, sheep: 1, kinds: ['pine'], bank: 0.5 },
   // Rain and dark. wet: how much of the grip is left. posts: reflectors along the edges, to steer by.
   dreich: { surface: 'gravel', half: 3.7, relief: 17, trees: 0.011, weights: [0, 1, 2, 3, 4, 4, 3], straights: [30, 150], ford: 0.14, jump: 0.16, sheep: 4, kinds: ['spruce', 'birch', 'spruce'], wet: 0.87 },
   mirk: { surface: 'gravel', half: 3.7, relief: 21, trees: 0.046, weights: [0, 1, 2, 3, 4, 4, 3], straights: [30, 140], ford: 0.07, jump: 0.18, sheep: 1, kinds: ['spruce', 'spruce', 'spruce', 'birch'], posts: true },
-  storm: { surface: 'tarmac', half: 3.5, relief: 14, trees: 0.004, weights: [0, 1.4, 2, 3, 4, 4, 3], straights: [30, 160], ford: 0, jump: 0.14, sheep: 2, kinds: ['bush'], walls: true, sea: 0, wet: 0.84, posts: true },
+  storm: { surface: 'tarmac', half: 3.5, relief: 14, trees: 0.004, weights: [0, 1.4, 2, 3, 4, 4, 3], straights: [30, 160], ford: 0, jump: 0.14, sheep: 2, kinds: ['bush'], walls: true, hard: true, sea: 0, wet: 0.84, posts: true },
   dancers: { surface: 'snow', half: 3.9, relief: 24, trees: 0.015, weights: [0, 0.8, 1.5, 3, 4, 5, 3], straights: [40, 150], ford: 0, jump: 0.18, sheep: 1, kinds: ['pine'], bank: 0.5, posts: true },
+  // hard: no dust, black tyre marks. loch: water in the hollows, with the land this much higher. town: houses in rows, street lamps and fairy lights.
+  heather: { surface: 'gravel', half: 3.8, relief: 19, trees: 0.0035, weights: [0, 0.8, 2, 3, 4, 5, 4], straights: [40, 170], ford: 0, jump: 0.22, sheep: 4, kinds: ['birch', 'bush'], sea: 0, loch: 6 },
+  den: { surface: 'gravel', half: 3.6, relief: 18, trees: 0.04, weights: [0, 1.2, 2, 3, 4, 4, 2], straights: [30, 130], ford: 0.1, jump: 0.18, sheep: 2, kinds: ['beech', 'beech', 'silver'] },
+  haar: { surface: 'tarmac', half: 3.6, relief: 13, trees: 0.004, weights: [0, 1.2, 2, 3, 4, 4, 3], straights: [30, 150], ford: 0, jump: 0.14, sheep: 4, kinds: ['bush'], walls: true, hard: true, sea: 0, posts: true },
+  toon: { surface: 'cobble', half: 3.9, relief: 9, trees: 0.006, weights: [0, 1.5, 3, 3.5, 4, 3, 2], straights: [30, 130], ford: 0, jump: 0.3, sheep: 2, kinds: ['beech'], hard: true, town: true },
+  ben: { surface: 'snow', half: 4, relief: 30, trees: 0.012, weights: [0, 1, 1.7, 3, 4, 5, 3], straights: [40, 160], ford: 0, jump: 0.22, sheep: 1, kinds: ['pine'], bank: 0.5 },
 };
+// Roads made before there were twelve kinds of country only used these, so that an old road stays the road it was
+const FIRST = ['glen', 'shore', 'snell', 'dreich', 'mirk', 'storm', 'dancers'];
 export const STAGES = [
   { id: 'glen', theme: 'glen', name: 'Glen Clatter', seed: 19, len: 2600, blurb: 'Loose gravel through the forest. Sideways is allowed.' },
   { id: 'shore', theme: 'shore', name: 'Skelpit Shore', seed: 53, len: 2700, blurb: 'Tarmac by the sea. Plenty of grip, plenty of walls.' },
@@ -21,17 +29,26 @@ export const STAGES = [
   { id: 'mirk', theme: 'mirk', name: 'The Mirk Wood', seed: 7, len: 2500, blurb: 'Deep forest, pitch dark. Trust the notes.' },
   { id: 'storm', theme: 'storm', name: 'Stormy Heid', seed: 7, len: 2600, blurb: 'Wet tarmac by night, and a lighthouse to show you the walls.' },
   { id: 'dancers', theme: 'dancers', name: 'The Merry Dancers', seed: 15, len: 2500, blurb: 'Midnight snow under the northern lights. Eyes on the road.' },
+  { id: 'heather', theme: 'heather', name: 'Heather Brae', seed: 23, len: 2700, blurb: 'Purple hills, quiet lochs, low sun. Fast, and bonnie with it.' },
+  { id: 'den', theme: 'den', name: 'Bluebell Den', seed: 29, len: 2500, blurb: 'A spring wood, bluebells to the door. The trees are still hard.' },
+  { id: 'haar', theme: 'haar', name: 'Haary Sands', seed: 37, len: 2500, blurb: 'Fog in off the sea. You hear the corners before you see them.' },
+  { id: 'toon', theme: 'toon', name: 'The Auld Toon', seed: 8, len: 2400, blurb: 'Cobbles, street lamps and other folk\'s front doors.' },
+  { id: 'ben', theme: 'ben', name: 'Ben Baltic', seed: 43, len: 2700, blurb: 'Blue sky, white mountain. Sunny does not mean warm.' },
 ];
 export const RALLIES = {
-  wally: { name: 'Wally Rally', stages: ['glen', 'shore', 'snell'], blurb: 'The first three, in daylight. More or less.' },
+  wally: { name: 'Wally Rally', stages: ['glen', 'shore', 'snell'], blurb: 'Where to start. Gravel, tarmac, then snow.' },
+  bonnie: { name: 'Bonnie Rally', stages: ['heather', 'den', 'haar'], blurb: 'Heather and bluebells. Then you cannot see a thing.' },
   nicht: { name: 'Dreich Nicht Rally', stages: ['dreich', 'mirk', 'storm', 'dancers'], blurb: 'Rain, dark, both, then snow.' },
-  grand: { name: 'Big Yin Rally', stages: ['glen', 'dreich', 'shore', 'mirk', 'snell', 'storm', 'dancers'], blurb: 'All seven. Look after the car.' },
+  baltic: { name: 'Baltic Rally', stages: ['ben', 'snell', 'dancers'], blurb: 'Snow, snow and snow. Wear a vest.' },
+  tar: { name: 'Tar and Cobbles Rally', stages: ['shore', 'haar', 'toon', 'storm'], blurb: 'No gravel. Plenty of walls.' },
+  grand: { name: 'Big Yin Rally', stages: ['glen', 'dreich', 'shore', 'mirk', 'snell', 'storm', 'dancers'], blurb: 'A long day in all weathers. Look after the car.' },
+  hale: { name: 'The Hale Jing Bang', stages: ['glen', 'heather', 'shore', 'den', 'dreich', 'haar', 'ben', 'toon', 'mirk', 'snell', 'storm', 'dancers'], blurb: 'Every stage there is. Bring a sandwich.' },
 };
 // One new road a day, the same for everybody
 export const daily = (d = new Date()) => made(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), true);
 function made(n, day) {
   const r = rng(n), pick = (a) => a[Math.floor(r() * a.length)];
-  const theme = pick(Object.keys(THEMES)), ends = { dreich: ['Moor', 'Moss', 'Bog', 'Muir'], mirk: ['Wood', 'Shaw', 'Forest', 'Den'], storm: ['Heid', 'Point', 'Bay', 'Ness'], dancers: ['Law', 'Pass', 'Heights', 'Fell'], glen: ['Woods', 'Glen', 'Forest', 'Brae'], shore: ['Sands', 'Point', 'Bay', 'Harbour'], snell: ['Fell', 'Pass', 'Moss', 'Heights'] };
+  const theme = pick((day ? n < 20270101 : n < 1e8) ? FIRST : Object.keys(THEMES)), ends = { heather: ['Brae', 'Muir', 'Loch', 'Tap'], den: ['Den', 'Glade', 'Wood', 'Burn'], haar: ['Sands', 'Links', 'Shore', 'Firth'], toon: ['Wynd', 'Toon', 'Close', 'Cross'], ben: ['Ben', 'Corrie', 'Peak', 'Shoulder'], dreich: ['Moor', 'Moss', 'Bog', 'Muir'], mirk: ['Wood', 'Shaw', 'Forest', 'Den'], storm: ['Heid', 'Point', 'Bay', 'Ness'], dancers: ['Law', 'Pass', 'Heights', 'Fell'], glen: ['Woods', 'Glen', 'Forest', 'Brae'], shore: ['Sands', 'Point', 'Bay', 'Harbour'], snell: ['Fell', 'Pass', 'Moss', 'Heights'] };
   return { id: (day ? 'day' : 'new') + n, day, theme, name: pick(['Drookit', 'Wabbit', 'Crabbit', 'Glaikit', 'Peelie', 'Shoogly', 'Clarty', 'Fankled', 'Scunnered', 'Stramash']) + ' ' + pick(ends[theme]), seed: n, len: 2300 + r() * 500, blurb: day ? 'A new road every day, the same for everybody.' : 'Nobody has driven this one before.' };
 }
 // A stage from its id. Any id gives the same road to everybody, and anything else gives null.
@@ -71,10 +88,10 @@ export class Stage {
     this.def = def; const T = (this.T = THEMES[def.theme]), L = lay(def, T); Object.assign(this, L); const n = (this.n = this.X.length), s = def.seed % 977; this.half = T.half;
     this.startI = 40; this.endI = L.items[L.items.length - 1].i0; this.len = (this.endI - this.startI) * DS;
     const mx = this.X.reduce((q, v) => q + v, 0) / n;
-    this.natural = (x, z) => { let h = noise(x / 210 + s, z / 210) * 0.65 + noise(x / 90, z / 90 + s) * 0.25 + noise(x / 34 + s, z / 34) * 0.07; h *= T.relief; if (T.walls) h = h * 0.7 + 13 + Math.max(-30, Math.min(50, (mx - x) * 0.09 + 3)); return h; };
+    this.natural = (x, z) => { let h = noise(x / 210 + s, z / 210) * 0.65 + noise(x / 90, z / 90 + s) * 0.25 + noise(x / 34 + s, z / 34) * 0.07; h *= T.relief; if (T.walls) h = h * 0.7 + 13 + Math.max(-30, Math.min(50, (mx - x) * 0.09 + 3)); return h + (T.loch || 0); };
     // Heights along the road: the land, evened out, then the crests, jumps and fords
     const raw = this.X.map((x, i) => this.natural(x, this.Z[i])), Y = (this.Y = new Float64Array(n)), w = 40;
-    for (let i = 0; i < n; i++) { let q = 0, m = 0; for (let j = -w; j <= w; j++) { const k = Math.min(n - 1, Math.max(0, i + j)), g = 1 - Math.abs(j) / (w + 1); q += raw[k] * g; m += g; } Y[i] = q / m; if (T.walls) Y[i] = Math.max(Y[i], 3.2); }
+    for (let i = 0; i < n; i++) { let q = 0, m = 0; for (let j = -w; j <= w; j++) { const k = Math.min(n - 1, Math.max(0, i + j)), g = 1 - Math.abs(j) / (w + 1); q += raw[k] * g; m += g; } Y[i] = q / m; if (T.walls || T.loch) Y[i] = Math.max(Y[i], 3.2); }
     for (let q = 0; q < 2; q++) { for (let i = 1; i < n; i++) Y[i] = Math.min(Y[i - 1] + 0.26, Math.max(Y[i - 1] - 0.26, Y[i])); for (let i = n - 2; i >= 0; i--) Y[i] = Math.min(Y[i + 1] + 0.26, Math.max(Y[i + 1] - 0.26, Y[i])); }
     this.fords = []; this.jumps = [];
     for (const it of L.items) {
@@ -96,7 +113,7 @@ export class Stage {
     const stamp = (i, R, fine) => { const cx = (X[i] - gx) / CELL, cz = (Z[i] - gz) / CELL, q = R / CELL; for (let b = Math.max(0, Math.ceil(cz - q)); b <= Math.min(D - 1, cz + q); b++) for (let a = Math.max(0, Math.ceil(cx - q)); a <= Math.min(W - 1, cx + q); a++) { const d2 = ((a - cx) ** 2 + (b - cz) ** 2) * CELL * CELL, k = b * W + a, d = Math.sqrt(d2); if (d < near[k]) near[k] = d; if (fine) { const w = 1 / (d2 + 3) ** 2; sw[k] += w; sy[k] += w * Y[i]; if (d < half + 6) low[k] = Math.min(low[k], Y[i]); } } };
     for (let i = 0; i < n; i++) stamp(i, 44, true); for (let i = 0; i < n; i += 6) stamp(i, 150, false);
     for (let b = 0; b < D; b++) for (let a = 0; a < W; a++) {
-      const k = b * W + a, x = gx + a * CELL, z = gz + b * CELL, d = near[k]; let h = this.natural(x, z); const far = smooth(55, 150, d) * (this.T.walls ? 5 : 26) * (0.6 + 0.6 * noise(x / 130, z / 130)); h += Math.max(0, far);
+      const k = b * W + a, x = gx + a * CELL, z = gz + b * CELL, d = near[k]; let h = this.natural(x, z); const far = smooth(55, 150, d) * (this.T.walls ? 5 : this.T.loch ? 15 : this.T.town ? 9 : 26) * (0.6 + 0.6 * noise(x / 130, z / 130)); h += Math.max(0, far);
       if (sw[k] > 0) { const ry = sy[k] / sw[k]; h = lerp(ry - 0.45, h, smooth(half + 4, 42, d)); }
       if (low[k] < 1e8) h = Math.min(h, low[k] - 0.4); H[k] = h;
     }
@@ -122,9 +139,15 @@ export class Stage {
     const T = this.T, r = rng(this.def.seed + 5), { n, half, K } = this, obs = (this.obs = []), signs = (this.signs = []), people = (this.people = []); const wet = (x, z) => (T.sea !== undefined && this.terrain(x, z) < 1.2) || this.fords.some((f) => (x - this.X[f.i]) ** 2 + (z - this.Z[f.i]) ** 2 < 24 * 24);
     // People first, so that nothing grows on them
     const spots = [[this.startI - 4, 14, 1], [this.startI, 10, -1], [this.endI + 2, 16, 1], [this.endI + 4, 14, -1]]; for (const j of this.jumps) spots.push([j + 9, 9, r() < 0.5 ? 1 : -1]); for (const it of this.items) if (it.dir && it.sev < 3 && r() < 0.8) spots.push([Math.round((it.i0 + it.i1) / 2), 8, it.dir]);
-    for (const [i, c, s] of spots) for (let q = 0; q < c; q++) { const l = s * (half + 6.5 + r() * 3.5), [x, z] = this.at(Math.min(n - 1, Math.max(0, i + Math.round((r() - 0.5) * 9))), l); if (!wet(x, z) && this.nearAt(x, z) > half + 3.5) people.push({ x, z, y: this.terrain(x, z), i, c: r(), h: 0.9 + r() * 0.2, a: Math.atan2(this.X[i] - x, this.Z[i] - z) }); }
+    for (const [i, c, s] of spots) for (let q = 0; q < c; q++) { const l = s * (half + (T.town ? 3.6 : 6.5) + r() * 3.5), [x, z] = this.at(Math.min(n - 1, Math.max(0, i + Math.round((r() - 0.5) * 9))), l); if (!wet(x, z) && this.nearAt(x, z) > half + 3.5) people.push({ x, z, y: this.terrain(x, z), i, c: r(), h: 0.9 + r() * 0.2, a: Math.atan2(this.X[i] - x, this.Z[i] - z) }); }
     const crowd = (x, z) => people.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 25);
-    this.houses = []; for (let q = 0; q < 400 && this.houses.length < (T.walls ? 9 : 4); q++) { const i = 60 + Math.floor(r() * (n - 120)), [x, z] = this.at(i, (r() < 0.5 ? -1 : 1) * (18 + r() * 22)); if (this.nearAt(x, z) < 15 || wet(x, z) || this.houses.some((h) => (h.x - x) ** 2 + (h.z - z) ** 2 < 900)) continue; let lo = 1e9, hi = -1e9; for (const a of [-5, 0, 5]) for (const b of [-5, 0, 5]) { const y = this.terrain(x + a, z + b); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (hi - lo > 2.6 || lo < 2 && T.walls) continue; const h = { x, z, y: lo + 0.35, a: this.A[i] + Math.PI / 2 * (r() < 0.5 ? 1 : -1) + (r() - 0.5) * 0.5, kind: 'house', sc: 1 }; this.houses.push(h); for (const e of [-2.8, 0, 2.8]) obs.push({ x: x + Math.cos(h.a) * e, z: z - Math.sin(h.a) * e, y: h.y + 3, r: 2.6, kind: 'wall' }); }
+    this.houses = []; for (let q = 0; q < 400 && this.houses.length < (T.town ? 0 : T.walls ? 9 : 4); q++) { const i = 60 + Math.floor(r() * (n - 120)), [x, z] = this.at(i, (r() < 0.5 ? -1 : 1) * (18 + r() * 22)); if (this.nearAt(x, z) < 15 || wet(x, z) || this.houses.some((h) => (h.x - x) ** 2 + (h.z - z) ** 2 < 900)) continue; let lo = 1e9, hi = -1e9; for (const a of [-5, 0, 5]) for (const b of [-5, 0, 5]) { const y = this.terrain(x + a, z + b); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (hi - lo > 2.6 || lo < 2 && T.walls) continue; const h = { x, z, y: lo + 0.35, a: this.A[i] + Math.PI / 2 * (r() < 0.5 ? 1 : -1) + (r() - 0.5) * 0.5, kind: 'house', sc: 1 }; this.houses.push(h); for (const e of [-2.8, 0, 2.8]) obs.push({ x: x + Math.cos(h.a) * e, z: z - Math.sin(h.a) * e, y: h.y + 3, r: 2.6, kind: 'wall' }); }
+    // A town: a row of front doors down each side, with gaps where people stand
+    if (T.town) for (const s of [-1, 1]) for (let i = 44; i < n - 30; i++) {
+      const l = s * (half + 5.4 + r() * 0.5), [x, z] = this.at(i, l); if (this.nearAt(x, z) < half + 4 || people.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 64) || this.houses.some((h) => (h.x - x) ** 2 + (h.z - z) ** 2 < 94)) continue; let far = true; for (let j = Math.max(0, i - 12); j < Math.min(n, i + 12); j++) if ((this.X[j] - x) ** 2 + (this.Z[j] - z) ** 2 < (half + 4.9) ** 2) { far = false; break; } if (!far) continue;
+      let lo = 1e9, hi = -1e9; for (const a of [-4, 0, 4]) for (const b of [-4, 0, 4]) { const y = this.terrain(x + a, z + b); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (hi - lo > 3.2) continue;
+      const u = r(), h = { x, z, y: Math.max(lo + 0.2, this.Y[i] - 0.35), a: this.A[i] - (s * Math.PI) / 2, kind: 'house', sc: 1, type: u < 0.42 ? 'tall' : u < 0.72 ? 'shop' : 'house', c: r() }; this.houses.push(h); for (const e of [-2.9, 0, 2.9]) obs.push({ x: x + Math.cos(h.a) * e, z: z - Math.sin(h.a) * e, y: h.y + 3, r: 2.6, kind: 'wall' }); i += 4 + Math.floor(r() * 2);
+    }
     const crowd2 = (x, z) => this.houses.some((h) => (h.x - x) ** 2 + (h.z - z) ** 2 < 64);
     const N = Math.round(this.W * this.D * CELL * CELL * T.trees * 0.5); this.plants = [];
     for (let q = 0; q < N; q++) {
@@ -137,13 +160,14 @@ export class Stage {
     for (const it of this.items) if (it.dir && it.sev < 5) {
       const s = -it.dir, m = Math.round(lerp(it.i0, it.i1, 0.5)), k = it.sev < 3 ? 3 : 2;
       for (let q = 0; q < k; q++) { const i = Math.round(lerp(it.i0, it.i1, (q + 1) / (k + 1))), [x, z] = this.at(i, s * (half + 1.5)); signs.push({ x, z, y: this.ground(x, z, i), a: this.A[i], dir: it.dir, r: 0.35, kind: 'sign' }); }
-      if (it.sev < 4 && !T.walls && r() < 0.7) for (let q = -3; q <= 3; q++) { const i = m + q, [x, z] = this.at(i, s * (half + 3.4)); const b = { x, z, y: this.terrain(x, z), r: 0.8, kind: 'bale', soft: true, a: this.A[i] }; this.bales.push(b); obs.push(b); }
+      if (it.sev < 4 && !T.walls && r() < 0.7) for (let q = -3; q <= 3; q++) { const i = m + q, [x, z] = this.at(i, s * (half + (T.town ? 1.9 : 3.4))); const b = { x, z, y: this.terrain(x, z), r: 0.8, kind: 'bale', soft: true, a: this.A[i] }; this.bales.push(b); obs.push(b); }
     }
     for (const s of signs) obs.push(s);
     // Hairy coos in the fields, well back from the road, with dice of their own
     this.coos = []; { const q = rng(this.def.seed + 173); for (let k = 0; k < 220 && this.coos.length < (T.bank ? 5 : 13); k++) { const i = 60 + Math.floor(q() * (n - 120)), g = 1 + Math.floor(q() * 3), sd = q() < 0.5 ? -1 : 1; for (let m = 0; m < g; m++) { const [x, z] = this.at(Math.min(n - 1, i + m * 2), sd * (half + 11 + q() * 11)), a = q() * 6.28; if (this.nearAt(x, z) < half + 9 || wet(x, z) || crowd(x, z) || crowd2(x, z) || obs.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 9)) continue; const c = { x, z, y: this.terrain(x, z), a, r: 0.85, kind: 'coo', sc: 0.9 + q() * 0.25, c: q() }; this.coos.push(c); obs.push(c); } } }
     this.posts = []; if (T.posts) for (let i = 48; i < n - 30; i += 11) for (const s of [-1, 1]) { const [x, z] = this.at(i, s * (half + 1.05)); if (this.fords.some((f) => Math.abs(f.i - i) < 9) || this.nearAt(x, z) < half - 2.6) continue; const p = { x, z, y: this.ground(x, z, i) - 0.05, a: this.A[i], r: 0.08, side: s, kind: 'sign', post: true }; this.posts.push(p); obs.push(p); }
-    this.logs = []; if (!T.walls) { const q = rng(this.def.seed + 91); for (let k = 0; k < 60 && this.logs.length < 7; k++) { const i = 70 + Math.floor(q() * (n - 140)), [x, z] = this.at(i, (q() < 0.5 ? -1 : 1) * (half + 5.5 + q() * 3)), a = this.A[i] + (q() - 0.5) * 0.3; if (this.nearAt(x, z) < half + 4.5 || wet(x, z) || crowd(x, z) || crowd2(x, z) || obs.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 14)) continue; const y = this.terrain(x, z); this.logs.push({ x, y, z, a }); for (const e of [-1.7, 0, 1.7]) obs.push({ x: x + Math.sin(a) * e, z: z + Math.cos(a) * e, y, r: 0.95, kind: 'log' }); } }
+    this.lamps = []; if (T.town) for (let i = 46, s = 1; i < n - 24; i += 10, s = -s) { const [x, z] = this.at(i, s * (half + 1.5)); if (this.nearAt(x, z) < half + 0.6 || obs.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.5) ** 2)) continue; const p = { x, z, y: this.ground(x, z, i) - 0.05, a: this.A[i] - (s * Math.PI) / 2, r: 0.12, side: s, kind: 'sign', i }; this.lamps.push(p); obs.push(p); }
+    this.logs = []; if (!T.walls && !T.town) { const q = rng(this.def.seed + 91); for (let k = 0; k < 60 && this.logs.length < 7; k++) { const i = 70 + Math.floor(q() * (n - 140)), [x, z] = this.at(i, (q() < 0.5 ? -1 : 1) * (half + 5.5 + q() * 3)), a = this.A[i] + (q() - 0.5) * 0.3; if (this.nearAt(x, z) < half + 4.5 || wet(x, z) || crowd(x, z) || crowd2(x, z) || obs.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 14)) continue; const y = this.terrain(x, z); this.logs.push({ x, y, z, a }); for (const e of [-1.7, 0, 1.7]) obs.push({ x: x + Math.sin(a) * e, z: z + Math.cos(a) * e, y, r: 0.95, kind: 'log' }); } }
     this.flocks = []; const sp = this.items.filter((it) => !it.kind && !it.dir && it.len > 50); for (let q = 0; q < T.sheep && sp.length; q++) { const it = sp.splice(Math.floor(r() * sp.length), 1)[0], i = Math.round((it.i0 + it.i1) / 2); it.sheep = true; const f = []; for (let k = 0; k < 4 + r() * 3; k++) { const l = (r() - 0.5) * half * 3.2, [x, z] = this.at(i + Math.round((r() - 0.5) * 8), l); f.push({ x, z, a: r() * 6.28 }); } this.flocks.push({ i, f }); }
     const hash = (this.hash = new Map()); for (const o of obs) { const k = Math.floor(o.x / 8) * 4096 + Math.floor(o.z / 8); hash.has(k) ? hash.get(k).push(o) : hash.set(k, [o]); }
   }
