@@ -4,6 +4,9 @@
 import { Car, DT, bump } from './physics.js';
 import { Robot } from './driver.js';
 import { carById, cleanSetup } from './cars.js';
+// Before a race: practice, where nothing counts, and qualifying, where the best lap decides the grid. How long they last, in seconds
+export const limitFor = (stage, def) => (stage === 'practice' ? Math.ceil(Math.max(180, def.pole * 2.2) / 30) * 30 : stage === 'qualify' ? Math.ceil(Math.max(240, def.pole * 2.4) / 30) * 30 : 0);
+export const stagesOf = (n) => [...(n > 1 ? ['practice'] : []), ...(n > 0 ? ['qualify'] : []), 'race'];
 export const USE = 0.4;                    // litres a kilometre, flat out most of the time
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -31,14 +34,16 @@ export class Far {
 
 export class Race {
   // entries: [{ id, name, car, kind, skill, setup, no }] in starting order
-  constructor(track, entries, { laps = 5, mode = 'race', damage = false, fuel = true, wear = 1 } = {}) {
-    this.track = track; this.laps = laps; this.mode = mode; this.damage = damage; this.wear = wear; this.t = 0; this.state = mode === 'race' ? 'grid' : 'go'; this.started = mode !== 'race'; this.acc = 0; this.n = 0; this.done = []; this.events = []; this.best = null;
+  constructor(track, entries, { laps = 5, mode = 'race', damage = false, fuel = true, wear = 1, limit = 0, wait = false } = {}) {
+    this.track = track; this.laps = laps; this.mode = mode; this.damage = damage; this.wear = wear; this.t = 0; this.limit = limit; this.waits = mode === 'race' || wait; this.state = this.waits ? 'grid' : 'go'; this.started = !this.waits; this._spread(entries); this.acc = 0; this.n = 0; this.done = []; this.events = []; this.best = null;
     this.all = entries.map((e, i) => this._entry(e, i, fuel)); this.me = this.all.find((e) => e.kind === 'me') || null; this.rank();
   }
+  // practice and qualifying: people go out nose to tail just before the line, and robots are already spread round the lap
+  _spread(entries) { const L = this.track.length, bots = entries.filter((e) => e.kind === 'robot' || e.bot).length; let h = 0, b = 0; this.slots = entries.map((e) => (e.kind === 'robot' || e.bot ? [Math.min(L - 420, L * (++b) / (bots + 1)), 0] : [L - 40 - h * 16, entries.length === 1 ? 0 : h++ % 2 ? 1.6 : -1.6])); }
   _entry(e, i, fuel = true) {
     const spec = carById(e.car), t = this.track, all = Math.max(8, Math.min(this.laps, this.mode === 'race' ? 99 : 8) * t.length / 1000 * USE * (this.wear || 0.001) + 4), need = all > 120 ? all / 2 + 6 : all, setup = cleanSetup(e.setup), L = setup.fuel || need, g = t.starts[i % t.starts.length];
-    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage }); if (c.place) { c.thirst = fuel ? this.wear : 0; c.rate = this.wear; }
-    if (c.place) { if (this.mode === 'race') c.place(g.s, g.lat); else c.place(t.length - 40, 0); c.hold = this.mode === 'race'; }
+    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage }); if (c.place) { const free = this.limit && e.kind === 'robot'; c.thirst = fuel && !free ? this.wear : 0; c.rate = free ? 0 : this.wear; }
+    if (c.place) { if (this.mode === 'race') c.place(g.s, g.lat); else c.place(this.slots[i]?.[0] ?? t.length - 40, this.slots[i]?.[1] ?? 0); c.hold = this.waits; }
     // practice starts just before the line, so that the first full lap comes soon
     const E = { ...e, spec, c, grid: i, idx: e.idx ?? i, lap: 0, last: 0, best: 0, times: [], at: 0, dist: -t.gap(g.s, 0), finished: 0, out: false, pos: i + 1, prevS: c.s, held: 0, first: true, robot: e.kind === 'robot' ? new Robot(c, e.skill ?? 0.8, i * 13 + 7) : null }; c.entry = E; return E;
   }
@@ -60,7 +65,7 @@ export class Race {
         if (e.out) continue; c.step(); if ((n + i) % 10 === 0) this._air(c, live); if (n % 5 === 0) { this._line(e); this._pits(e, DT * 5); } }
       if (n % 3 === 0) for (let i = 0; i < cars.length; i++) { const a = cars[i]; if (!a.place || this.all[i].out) continue; for (let j = 0; j < cars.length; j++) { if (j === i) continue; const b = cars[j], far = !b.place; if (this.all[j].out) continue; if (!far && j < i) continue; if (Math.abs(a.p[0] - b.p[0]) > 5 || Math.abs(a.p[2] - b.p[2]) > 5 || (far && !b.seen)) continue; const h = bump(a, b, far); if (h > 3 && a.tw >= 0) a.knock(a.wheels[a.tw], h * 0.8); if (h > 3 && !far && b.tw >= 0) b.knock(b.wheels[b.tw], h * 0.8); if (h > 0.6) { const q = { t: 'bump', v: h }; if (!a.mute || n - a.mute > 60) { a.mute = n; a.events.push(q); if (!far) b.events.push(q); } } } }
     }
-    if (any) this.rank();
+    if (any) this.rank(); if (this.limit && !this.flagged && this.t > this.limit) { this.flagged = true; this.events.push({ t: 'flag' }); }
   }
   // out of the race: the marshals take the car away
   retire(e) { if (e.out || e.finished) return; e.out = true; e.pit = null; this.events.push({ t: 'out', e }); if (e.c.place) { e.c.hold = true; e.c.v = [0, 0, 0]; e.c.p[1] -= 60; e.c.speed = e.c.vz = 0; e.c.rpm = 0; e.c.load = 0; e.c.throttle = 0; } this.rank(); }
@@ -84,13 +89,17 @@ export class Race {
   }
   _cross(e, at) {
     if (e.kind === 'far') { if (e.wrong) e.wrong = false; e.lap++; return; }        // whose times come from their own computer
-    if (e.wrong) { e.wrong = false; e.lap++; return; } e.lap++; if (e.lap > 1) { const T = at - e.at; e.last = T; e.times.push(T); if (!e.reset || this.mode === 'race') { if (!e.best || T < e.best) { e.best = T; this.events.push({ t: 'best', e }); } } this.events.push({ t: 'lap', e, time: T }); } e.at = at; e.reset = false;
+    if (e.wrong) { e.wrong = false; e.lap++; return; } e.lap++; if (e.lap > 1) { const T = at - e.at; e.last = T; e.times.push(T); if (!e.reset || this.mode === 'race') { if (!e.best || T < e.best) { e.best = T; this.events.push({ t: 'best', e }); } } this.events.push({ t: 'lap', e, time: T, clean: !e.reset || this.mode === 'race' }); } e.at = at; e.reset = false; if (this.limit && at > this.limit) this.finish(e, at);
     if (this.mode === 'race' && !e.finished && e.lap > 1 && (e.lap > this.laps || this.done.length)) this.finish(e, at);
   }
   // news of a far car's laps, from whoever drives it
   heard(e, lap, last, best, finished, out) { if (out && !e.out) { this.retire(e); return; } if (Math.abs(lap - e.lap) > 1 || (lap !== e.lap && e.c.s > 60 && e.c.s < this.track.length - 60)) e.lap = lap; if (last && last !== e.last) { e.last = last; e.times.push(last); } if (best) e.best = best; if (finished && !e.finished) { e.lap = lap; this.finish(e, finished); } }
-  finish(e, at) { if (e.finished) return; e.finished = at; this.done.push(e); this.events.push({ t: 'finish', e, place: this.done.length }); }
+  finish(e, at) { if (e.finished) return; e.finished = at; if (this.limit) { this.events.push({ t: 'in', e }); return; } this.done.push(e); this.events.push({ t: 'finish', e, place: this.done.length }); }
   // places: finished cars in the order they came home (laps first), then everybody else by how far they have gone
-  rank() { const L = (e) => (e.finished ? (e.lap - 1) * 1e6 - e.finished : -1); this.order = [...this.all].sort((a, b) => { if (a.out !== b.out) return a.out ? 1 : -1; if (a.finished && b.finished) return L(b) - L(a); if (a.finished) return -1; if (b.finished) return 1; return b.dist - a.dist || a.grid - b.grid; }); this.order.forEach((e, i) => { e.pos = i + 1; }); return this.order; }
+  rank() { if (this.mode !== 'race') { this.order = [...this.all].sort((a, b) => (a.best || 1e9) - (b.best || 1e9) || a.grid - b.grid); this.order.forEach((e, i) => { e.pos = i + 1; }); return this.order; } const L = (e) => (e.finished ? (e.lap - 1) * 1e6 - e.finished : -1); this.order = [...this.all].sort((a, b) => { if (a.out !== b.out) return a.out ? 1 : -1; if (a.finished && b.finished) return L(b) - L(a); if (a.finished) return -1; if (b.finished) return 1; return b.dist - a.dist || a.grid - b.grid; }); this.order.forEach((e, i) => { e.pos = i + 1; }); return this.order; }
+  // a session is over once time is up and every person has finished the lap they were on (or has had long enough to)
+  get closed() { return !!this.limit && this.t > this.limit && (this.t > this.limit + this.track.def.pole * 1.25 || this.all.every((e) => e.kind === 'robot' || e.bot || e.finished || e.lap < 1)); }
+  // robots who had no clear lap, because the session was cut short or they were in traffic, get the time they were good for
+  settle() { if (!this.settled) for (const e of this.all) if (e.robot) { const t = e.robot.par * (1.035 + Math.random() * 0.018); if (!e.best || t < e.best) e.best = t; } this.settled = true; return this.rank(); }
   get over() { return this.mode === 'race' && this.done.length > 0 && this.all.every((e) => e.finished || e.out); }
 }
