@@ -23,7 +23,7 @@ export class Car {
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0];      // place, turn, speed (world), spin (body axes)
     this.R = new Float64Array(9); this.steer = 0; this.throttle = 0; this.brake = 0; this.clutch = 0; this.gear = 1; this.shift = 0; this.want = 1;
     this.in = { steer: 0, throttle: 0, brake: 0, clutch: 0, hand: 0 }; this.aids = { tc: 0, abs: 0, clutch: true, gears: true };
-    this.we = spec.idle * Math.PI / 30; this.twist = 0; this.drag = 1; this.events = []; this.hold = false; this.mult = 1; this.airT = 0; this.blown = false; this.heat = 0; this.rate = 1; this.clock = 0; this.rough = track.def.rough || 1; this.air = track.def.air || 1;
+    this.we = spec.idle * Math.PI / 30; this.twist = 0; this.drag = 1; this.events = []; this.hold = false; this.mult = 1; this.airT = 0; this.blown = false; this.heat = 0; this.leak = 0; this.rate = 1; this.clock = 0; this.rough = track.def.rough || 1; this.air = track.def.air || 1;
     this.fuel = fuel; this.kmL = 0.42;                                                       // (litres used for each kilometre flat out)
     const s = spec, F = setup; this.lock = 0.42; this.final = s.final * (1 - F.final / 100); this.bias = F.bias / 100; this.diff = F.diff / 100;
     this.wheels = [0, 1, 2, 3].map((i) => { const r = i > 1 ? 1 : 0, side = i & 1 ? -1 : 1; return { i, r, side, x: side * (r ? s.tr : s.tf) / 2, z: r ? -s.front * s.wb : (1 - s.front) * s.wb, k: (r ? 31000 * F.springR : 23500 * F.springF) / 100, om: 0, ks: 0, as: 0, fz: 0, fx: 0, fy: 0, c: 0, spin: 0, slip: 0, temp: 72, wear: 0, hitT: 0, surf: 0, broken: false, hint: -1, y: 0, sk: 0, g: {} }; });
@@ -40,7 +40,7 @@ export class Car {
     const t = this.track, a = t.at(s, lat), g = t.ground(a.x, a.z, a.i, {}); const h = a.a + turn; this.p = [a.x, g.y + this.spec.cg + 0.01, a.z]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.hint = a.i;
     const pitch = -Math.atan(g.along), roll = Math.atan(g.across), cy = Math.cos(h / 2), sy = Math.sin(h / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2), cr = Math.cos(roll / 2), sr = Math.sin(roll / 2);
     this.q = [cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr];
-    for (const w of this.wheels) { w.om = w.ks = w.as = w.slip = 0; w.hint = a.i; if (w.broken) this.mend(w); w.temp = Math.min(w.temp, 80); w.c = w.st; } this.gear = 1; this.want = 1; this.shift = 0; this.twist = 0; this.we = this.spec.idle * Math.PI / 30; this.basis(); this.blown = false; this.heat = 0; this.steer = 0; this.sync();
+    for (const w of this.wheels) { w.om = w.ks = w.as = w.slip = 0; w.hint = a.i; if (w.broken) this.mend(w); w.temp = Math.min(w.temp, 80); w.c = w.st; } this.gear = 1; this.want = 1; this.shift = 0; this.twist = 0; this.we = this.spec.idle * Math.PI / 30; this.basis(); this.blown = false; this.heat = 0; this.leak = 0; this.steer = 0; this.sync();
   }
   basis() { const [x, y, z, w] = this.q, R = this.R; R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w); R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w); R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y); }
   sync() { const R = this.R, v = this.v; this.speed = Math.hypot(v[0], v[1], v[2]); this.vz = v[0] * R[2] + v[1] * R[5] + v[2] * R[8]; this.vx = v[0] * R[0] + v[1] * R[3] + v[2] * R[6]; this.heading = Math.atan2(R[2], R[8]); this.rpm = this.we * 30 / Math.PI; const o = this.track.locate(this.p[0], this.p[2], this.hint, this.o); this.hint = o.i; this.s = o.s; this.lat = o.lat; }
@@ -48,7 +48,7 @@ export class Car {
   // ask for a gear. Without the clutch helper it may refuse, with a crunch
   change(g) {
     if (g < -1 || g > this.spec.gears.length || g === this.want) return false;
-    if (this.aids.clutch) { if (g < 0 && this.vz > 3) return false; if (g > 0) { const rpm = Math.abs(this.vz) / RW[1] * this.ratio(g) * 30 / Math.PI; if (rpm > this.spec.blow * 1.02 && g < this.gear) return false; } this.want = g; this.shift = 0.2; this.events.push({ t: 'shift', g }); return true; }
+    if (this.aids.clutch) { if (g < 0 && this.vz > 3) return false; if (g > 0) { const rpm = Math.abs(this.vz) / RW[1] * this.ratio(g) * 30 / Math.PI; if (rpm > this.spec.blow * (this.aids.gears ? 1 : 1.06) && g < this.gear) return false; } this.want = g; this.shift = 0.2; this.events.push({ t: 'shift', g }); return true; }
     const off = Math.abs(this.we - this.axle() * this.ratio(g)) * 30 / Math.PI; if (g && this.in.clutch < 0.45 && off > 700 && !(this.gear && this.in.throttle < 0.2 && g > this.gear)) { this.events.push({ t: 'crunch' }); return false; }
     this.want = this.gear = g; this.twist = 0; this.events.push({ t: 'shift', g }); return true;
   }
@@ -76,10 +76,11 @@ export class Car {
     if (this.aids.tc > 0 && this.gear > 0) { const sl = Math.max(wh[2].ks, wh[3].ks) / KP, sd = Math.max(wh[2].slip, wh[3].slip), lim = 2.1 - 1.15 * this.aids.tc; const over = Math.max(sl - lim, (sd - lim - 0.35) * 0.8 * (sl > 0.3 ? 1 : 0)); this.tcv = clamp((this.tcv ?? 1) + (over > 0 ? -over * 9 : 3.2) * dt, 0.06, 1); thr *= this.tcv; }
     // engine, clutch and gears
     const rpm = this.we * 30 / Math.PI, limit = S.red * 1.045; let Te = 0;
-    const fr = 9 + rpm * 0.0052; if (this.blown || this.fuel <= 0) Te = -fr * 1.6; else { const cut = rpm > limit ? 0 : 1; Te = torqueAt(S, rpm) * thr * cut * this.mult * this.air - fr * (1 - thr * cut); if (rpm < S.idle) Te += (S.idle - rpm) * 0.16; }
+    const fr = 9 + rpm * 0.0052; if (this.blown || this.fuel <= 0) Te = -fr * 1.6; else { const cut = rpm > limit ? 0 : 1; Te = torqueAt(S, rpm) * (this.heat > 0.6 ? 1 - (this.heat - 0.6) * 0.6 : 1) * thr * cut * this.mult * this.air - fr * (1 - thr * cut); if (rpm < S.idle) Te += (S.idle - rpm) * 0.16; }
     let Tc = 0; if (G0) { const d = this.we - this.axle() * G0, cap = 620 * this.cl; this.twist += d * dt; Tc = 1300 * this.twist + 5.5 * d; if (Tc > cap || Tc < -cap) { Tc = clamp(Tc, -cap, cap); this.twist = clamp((Tc - 5.5 * d) / 1300, -0.6, 0.6); } } else this.twist = 0;
     this.we = Math.max(this.blown || this.fuel <= 0 ? 0 : S.idle * 0.06, this.we + (Te - Tc) / S.inertia * dt); this.load = thr;
-    if (this.damage && rpm > S.blow) { this.heat += (rpm - S.blow) / S.blow * dt * 6; if (this.heat > 1 && !this.blown) { this.blown = true; this.events.push({ t: 'blow' }); } } else this.heat = Math.max(0, this.heat - dt * 0.05);
+    // what wears an engine out: too many revs, being held against the limiter, or a radiator holed in a crash. It smokes from half way, and at 1 it goes bang
+    if (this.damage && !this.blown) { const over = Math.max(0, rpm - S.red * 1.05) / S.red; this.heat += (over * 5 + (thr > 0.6 && rpm > S.red * 1.025 ? 0.085 : 0) + this.leak * (0.012 + 0.02 * thr)) * dt; if (rpm < S.red && !this.leak) this.heat = Math.max(0, this.heat - dt * 0.035); if (this.heat > 0.5 && !this.warned) { this.warned = true; this.events.push({ t: 'hot' }); } else if (this.heat < 0.4) this.warned = false; if (this.heat >= 1) { this.heat = 1; this.blown = true; this.events.push({ t: 'blow' }); } }
     this.fuel = Math.max(0, this.fuel - Math.max(0, Te) * this.we * dt * 1.15e-7 * (this.thirst ?? 1));
     const Td = Tc * G0 * 0.93, dw = wh[2].om - wh[3].om, lockMax = 55 + this.diff * Math.abs(Td), Tl = clamp(dw * 70, -lockMax, lockMax);
     // forces add up here: F in world axes, M in the body's
@@ -137,16 +138,16 @@ export class Car {
   _touch(push, wx, wy, wz, dt) {
     const R = this.R, P = this.p, V = this.v, T = this.track, o = this.t2 ||= {}, at = (x, y, z) => [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z];
     const tip = R[4] < 0.86, deep = this.wheels.some((w) => w.cr > 0.16 || w.c > 0.15), near = Math.abs(this.lat) + 2.6 > Math.min(T.wall(this.o, 1), T.wall(this.o, -1)); if (!tip && !near && !deep && !this.airT && !this.wheels.some((w) => w.broken)) { this.wallT = 0; return; }
-    let hit = 0, scrape = 0; const test = (r, reach, wheel, low = reach) => {
+    let hit = 0, scrape = 0; const test = (r, reach, wheel, low = reach, nosey = false) => {
       const x = P[0] + r[0], y = P[1] + r[1], z = P[2] + r[2], vx = V[0] + wy * r[2] - wz * r[1], vy = V[1] + wz * r[0] - wx * r[2], vz = V[2] + wx * r[1] - wy * r[0]; T.ground(x, z, this.hint, o);
       const dy = o.y + low - y; if (dy > 0 && (!wheel || tip || wheel.broken)) { const f = Math.max(0, dy * 90000 - vy * 5200), sl = Math.hypot(vx, vz) || 1, fr = Math.min((this.noseDown ? 1.5 : wheel && wheel.broken ? 0.75 : 0.45) * f, sl * this.m * 4); push(-vx / sl * fr, f, -vz / sl * fr, r[0], r[1], r[2]); if (vy < -2.5) hit = Math.max(hit, -vy * 0.5); if (sl > 3) scrape = Math.max(scrape, Math.min(1, sl / 30)); }
       const side = o.lat > 0 ? 1 : -1, pen = Math.abs(o.lat) + reach * 0.8 - T.wall(o, side); if (pen > 0) {
         const type = T.wallType(o.i, side), w = WALLS[type]; if (y - o.y > w.h + 0.9 && pen < 3) return; const nx = -side * o.cos, nz = side * o.sin, vn = vx * nx + vz * nz, k = 70000 + 330000 * (1 - w.soft) ** 2, c = 2500 + 21000 * (1 - w.soft) ** 2, f = clamp(Math.min(pen, 2) * k * 0.6 - vn * c * (vn < 0 ? 1 : 0.15), 0, 900000);
-        const tx = vx - vn * nx, tz = vz - vn * nz, tl = Math.hypot(tx, tz) || 1, fr = Math.min((0.28 + 0.3 * w.soft) * f, tl * this.m * 14); push(nx * f - tx / tl * fr, w.soft > 0.4 ? f * 0.04 : 0, nz * f - tz / tl * fr, r[0], r[1], r[2]); if (vn < -1.5) hit = Math.max(hit, -vn * (1 - w.soft * 0.6)); scrape = Math.max(scrape, Math.min(1, tl / 30)); this.wallSide = side; this.wallKind = type;
+        const tx = vx - vn * nx, tz = vz - vn * nz, tl = Math.hypot(tx, tz) || 1, fr = Math.min((0.28 + 0.3 * w.soft) * f, tl * this.m * 14); push(nx * f - tx / tl * fr, w.soft > 0.4 ? f * 0.04 : 0, nz * f - tz / tl * fr, r[0], r[1], r[2]); if (vn < -1.5) hit = Math.max(hit, -vn * (1 - w.soft * 0.6)); if (this.damage && nosey && vn < -(7 + w.soft * 9) && !this.leak && this.clock > (this.leakT || 0)) { this.leakT = this.clock + 0.5; if (Math.random() < 0.55) this.leak = 1 + Math.random(); } scrape = Math.max(scrape, Math.min(1, tl / 30)); this.wallSide = side; this.wallKind = type;
         if (wheel) this.knock(wheel, -vn, w.soft);
       }
     };
-    for (const p of this.pts) test(at(p[0], p[1], p[2]), 0.12, null, p[1] < -0.1 ? 0.02 : 0.1); for (const w of this.wheels) { const r = at(w.x * 1.08, w.hub + w.st, w.z); test(r, w.broken ? 0.12 : RW[w.r] * 0.9, w); }
+    for (const p of this.pts) test(at(p[0], p[1], p[2]), 0.12, null, p[1] < -0.1 ? 0.02 : 0.1, p === this.pts[0]); for (const w of this.wheels) { const r = at(w.x * 1.08, w.hub + w.st, w.z); test(r, w.broken ? 0.12 : RW[w.r] * 0.9, w); }
     this.wallT = (this.wallT || 0) - dt; if (hit > 1.2 && this.wallT <= 0) { this.wallT = 0.25; this.events.push({ t: 'hit', v: hit, kind: this.wallKind }); } this.scrape = scrape;
   }
   // a wheel has been hit at v metres a second. The harder, the likelier it is to come off
