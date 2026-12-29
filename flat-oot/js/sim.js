@@ -29,17 +29,22 @@ export class Sim {
     this.stage = stage; this.carId = car; this.C = CARS[car]; this.events = []; this.t = 0; this.time = 0; this.pen = 0; this.count = o.count ?? 4; this.phase = 'count'; this.damage = o.damage || 0; this.noteI = 0; this.splits = []; this.splitAt = [1, 2].map((k) => Math.round(stage.startI + ((stage.endI - stage.startI) * k) / 3)); this.top = 0; this.airTotal = 0; this.hits = 0;
     this.gone = new Set(); this.sheep = stage.flocks.flatMap((f) => f.f.map((s) => ({ ...s, i: f.i, y: 0, v: 0, vy: 0, spin: 0, mode: 'eat', t: 0, vx: 0, vz: 0 })));
     for (const s of this.sheep) s.y = stage.ground(s.x, s.z, s.i);
-    this.input = { steer: 0, gas: 0, brake: 0, hand: 0, jet: 0 }; this.fuel = 0.5; this.jet = false; this.race = o.race || null; this.hold = 0; this.others = []; this.st = 0; this.wh = [0, 1, 2, 3].map(() => ({ c: 0.11, g: 0, n: G / 4, slip: 0, surf: 'gravel' })); this.driftT = 0; this.wrongT = 0; this.cool = {}; this.rpm = 0.2; this.gear = 1; this.shiftT = 0; this.stuckT = 0; if (o.slot === undefined) this.place(stage.startI - 2, 0); else this.place(stage.startI - 4 - (o.slot >> 1) * 4, 0, (o.slot % 2 ? -1 : 1) * 1.75);
+    this.input = { steer: 0, gas: 0, brake: 0, hand: 0, jet: 0, shift: 0 }; this.manual = !!o.manual; this.fuel = 0.5; this.jet = false; this.race = o.race || null; this.hold = 0; this.others = []; this.st = 0; this.wh = [0, 1, 2, 3].map(() => ({ c: 0.11, g: 0, n: G / 4, slip: 0, surf: 'gravel' })); this.driftT = 0; this.wrongT = 0; this.cool = {}; this.rpm = 0.2; this.gear = 1; this.shiftT = 0; this.stuckT = 0; if (o.slot === undefined) this.place(stage.startI - 2, 0); else this.place(stage.startI - 4 - (o.slot >> 1) * 4, 0, (o.slot % 2 ? -1 : 1) * 1.75);
   }
   emit(t, o) { this.events.push({ t, ...o }); }
   // Now and then, not every time
   once(t, gap, o) { if ((this.cool[t] || -99) + gap < this.t) { this.cool[t] = this.t; this.emit(t, o); } }
   place(i, v, l = 0) { const S = this.stage; this.i = i; [this.x, this.z] = S.at(i, l); this.a = S.A[i]; this.vx = Math.sin(this.a) * v; this.vz = Math.cos(this.a) * v; this.y = S.ground(this.x, this.z, i) + 0.37; this.vy = 0; this.w = 0; const g = S.ground(...S.at(i, 0), i); const f = S.ground(this.x + Math.sin(this.a) * 2, this.z + Math.cos(this.a) * 2, i); this.p = Math.atan((f - g) / 2); this.pw = 0; this.r = 0; this.rw = 0; this.l = l; this.air = 0; this.beta = 0; this.vf = v; this.vl = 0; this.speed = v; this.st = 0; this.stuckT = 0; }
   surface(i, l, x, z, y) { const S = this.stage, e = Math.abs(l) - S.half; for (const f of S.fords) if (Math.abs(f.i - i) < 12 && y < f.y) return 'water'; return e < (S.T.town ? 2.6 : 0.25) ? S.T.surface : S.T.surface === 'snow' ? 'deep' : 'grass'; }
-  recover() { if (this.phase !== 'run' || this.hold > 0) return; const i = clamp(this.i - 2, this.stage.startI, this.stage.endI - 6); if (this.race) { this.place(i, 0); this.hold = 1.6; this.thin = 4; } else { this.pen += 5; this.place(i, 7); } this.gearSpeed(); this.emit('reset'); }
+  recover() { if (this.phase !== 'run' || this.hold > 0) return; const i = clamp(this.i - 2, this.stage.startI, this.stage.endI - 6); if (this.race) { this.place(i, 0); this.hold = 1.6; this.thin = 4; } else { this.pen += 5; this.place(i, 7); } if (this.manual) { this.gear = 1; this.shiftT = 0; } this.gearSpeed(); this.emit('reset'); }
   get total() { return this.time + this.pen; }
   get progress() { return clamp((this.i - this.stage.startI) / (this.stage.endI - this.stage.startI), 0, 1); }
-  gearSpeed() { const top = 60, g = this.C.gears, v = Math.abs(this.vf), lim = (k) => top * Math.pow(k / g, 0.85) * 1.02; if (this.shiftT > 0) return; if (this.gear < g && v > lim(this.gear) * 0.97) { this.gear++; this.shiftT = 0.07; this.emit('shift', { up: true }); } else if (this.gear > 1 && v < lim(this.gear - 1) * 0.72) { this.gear--; this.shiftT = 0.04; this.emit('shift', { up: false }); } this.lim = lim(this.gear); }
+  gearSpeed() { const top = 60, g = this.C.gears, v = Math.abs(this.vf), lim = (k) => top * Math.pow(k / g, 0.85) * 1.02; this.lim = lim(this.gear); if (this.shiftT > 0) return; if (this.manual) return this.change(g, v, lim); if (this.gear < g && v > lim(this.gear) * 0.97) { this.gear++; this.shiftT = 0.07; this.emit('shift', { up: true }); } else if (this.gear > 1 && v < lim(this.gear - 1) * 0.72) { this.gear--; this.shiftT = 0.04; this.emit('shift', { up: false }); } this.lim = lim(this.gear); }
+
+  // Manual: one gear up or down for each press. A lower gear that would burst the engine is refused.
+  change(g, v, lim) { const d = Math.sign(this.input.shift || 0), to = this.gear + d; this.input.shift = 0; if (!d || to < 1 || to > g) return; if (d < 0 && v > lim(to) * 1.05) { this.once('grind', 0.3); return; } this.gear = to; this.shiftT = d > 0 ? 0.07 : 0.04; this.lim = lim(to); this.emit('shift', { up: d > 0 }); }
+  // Manual: what the engine gives in this gear. Nothing past the red line, and not much when it is labouring. Automatic is always in the right gear.
+  get pull() { if (!this.manual) return 1; const f = Math.abs(this.vf) / (this.lim || 10); return f > 1 && this.gear < this.C.gears ? 0 : this.gear === 1 ? 1 : 0.35 + 0.65 * smoothstep(0.12, 0.5, f); }
 
   step() {
     const dt = STEP, S = this.stage, C = this.C, I = this.input; this.t += dt;
@@ -63,7 +68,7 @@ export class Sim {
     const down = touching >= 2; let af = 0, al = 0, tq = 0;
     if (down) {
       // The engine, the brakes and the friction each axle can find
-      const pw = C.power * (1 - 0.18 * dead), push = this.shiftT > 0 ? 0 : (gas * pw) / Math.max(v, 15), dir = rev ? -1 : 1; let ff = push * C.drive * dir, fr = push * (1 - C.drive) * dir; const sg = Math.sign(vf) * Math.min(1, v / 0.6); const bk = brake * TUNE.brake * C.brake; ff -= bk * TUNE.bias * sg; fr -= bk * (1 - TUNE.bias) * sg; if (hand) fr -= 5 * sg;
+      const pw = C.power * (1 - 0.18 * dead), push = this.shiftT > 0 ? 0 : (gas * pw * (rev ? 1 : this.pull)) / Math.max(v, 15), dir = rev ? -1 : 1; let ff = push * C.drive * dir, fr = push * (1 - C.drive) * dir; const sg = Math.sign(vf) * Math.min(1, v / 0.6); const bk = brake * TUNE.brake * C.brake; ff -= bk * TUNE.bias * sg; fr -= bk * (1 - TUNE.bias) * sg; if (hand) fr -= 5 * sg;
       const e = 2.2, slF = Math.atan2(vl + this.w * LF, v + e) - del * (vf < -0.5 ? -1 : 1), slR = Math.atan2(vl - this.w * LR, v + e);
       // Under power the front wheels are asked for less the more they are steering, so that they can steer, and a tyre that is sliding sideways has no
       // extra pull left to give. The back lets go first: that is what lets the throttle hold a slide.
@@ -86,7 +91,7 @@ export class Sim {
     if (touching === 0) { this.air += dt; this.airTotal += dt; if (this.air > 0.42 && this.air - dt <= 0.42) this.once('air', 6); } else { if (this.air > 0.18) { const hard = -vy0; this.emit('land', { hard, air: this.air }); if (hard > 7.5) this.hurt((hard - 7.5) * 1.6, 'land'); } this.air = 0; }
     this.vf = this.vx * sa + this.vz * ca; this.vl = this.vx * ca - this.vz * sa; this.speed = Math.hypot(this.vx, this.vz); this.top = Math.max(this.top, this.speed);
     // Gears and revs
-    if (this.shiftT > 0) this.shiftT -= dt; this.gearSpeed(); const spin = Math.max(0, (C.drive > 0.5 ? this.spinF : this.spinR || 0) - 1) * gas, want = held ? 0.15 + I.gas * 0.7 + (I.gas ? Math.sin(this.t * 40) * 0.04 : 0) : clamp(0.16 + 0.84 * (Math.abs(this.vf) / (this.lim || 10)) + Math.min(0.35, spin * 0.3) + (down ? 0 : gas * 0.3), 0.15, 1.05); this.rpm += (want - this.rpm) * Math.min(1, dt * 14); this.gas = gas;
+    if (this.shiftT > 0) this.shiftT -= dt; this.gearSpeed(); const spin = Math.max(0, (C.drive > 0.5 ? this.spinF : this.spinR || 0) - 1) * gas, want = held ? 0.15 + I.gas * 0.7 + (I.gas ? Math.sin(this.t * 40) * 0.04 : 0) : clamp(0.16 + 0.84 * (Math.abs(this.vf) / (this.lim || 10)) + Math.min(0.35, spin * 0.3) + (down ? 0 : gas * (this.manual ? 0.1 : 0.3)), 0.15, 1.05); this.rpm += (want - this.rpm) * Math.min(1, dt * 14); this.gas = gas;
     this.crash(); if (this.others.length && !(this.thin > 0)) this.bump(); this.flock(dt); this.rules(dt);
   }
   hurt(d, how, o) { d = Math.min(d, 34); const b = this.damage; this.damage = Math.min(100, this.damage + d); this.hits++; for (const k of [25, 50, 75]) if (b < k && this.damage >= k) this.emit('part', { k }); if (b < 85 && this.damage >= 85) this.emit('wreck'); this.lastHurt = this.t; }

@@ -50,13 +50,14 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 | Steer | A D or arrows | Left stick | Slide on the left |
 | Go and stop | W S or arrows | RT and LT | Pedals on the right |
 | Handbrake | Space | A or RB | Handbrake |
+| Gear up, down (if manual) | E, Q | RB, LB | ▲ ▼ |
 | Jet (Wallymobile) | Shift or F | B | Jet |
 | Shout, online | 1 to 4 | Down on the d-pad | |
 | Back on the road (+5 s) | R | Y | ⟲ |
 | Camera | C | X | ◉ |
 | Pause | P or Esc | Start | ❚❚ |
 
-Backspace starts the stage again and M mutes.
+Backspace starts the stage again and M mutes. With manual gears on a controller, RB and LB are for the gears, so the handbrake is A and the camera is X.
 
 ## Pace notes
 
@@ -92,6 +93,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **1.8** Manual gears, off until you choose them in Options (E and Q, RB and LB, or arrows on a phone), and a choice of four fields of view, in Options and from pause.
 - **1.7** Five new stages (Heather Brae, Bluebell Den, Haary Sands, the Auld Toon and Ben Baltic) and four new rallies. Fields of real grass and wild flowers, mountains on every horizon, rock where the ground is steep, light through leaves. Once two are in an online race, everybody can vote to start it.
 - **1.6** More grip on snow. It felt like ice; now it is nearer gravel, and still slides when you ask it to.
 - **1.5** Controllers work properly in the menus: left and right stay in their row, the highlight always shows, holding the stick keeps moving, a second pad or a headset no longer hides yours, and quick presses are not missed on slow computers. A Driver button on the title screen, in the garage and in online races to change your name.
