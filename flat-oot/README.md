@@ -85,6 +85,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **1.6** More grip on snow. It felt like ice; now it is nearer gravel, and still slides when you ask it to.
 - **1.5** Controllers work properly in the menus: left and right stay in their row, the highlight always shows, holding the stick keeps moving, a second pad or a headset no longer hides yours, and quick presses are not missed on slow computers. A Driver button on the title screen, in the garage and in online races to change your name.
 - **1.4** Much stronger brakes: from 100 km/h on gravel the car stops in about 23 metres instead of 36, and it stays straight, even with some lock on.
 - **1.3** You can hold a slide on the throttle now, after a player worked out exactly what was wrong: power no longer washes the nose wide. Steer into the slide and keep your foot in to hold it, straighten up and the car settles. A rally can be carried on after closing the page, and your name goes on the car and the results.
