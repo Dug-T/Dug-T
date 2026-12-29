@@ -49,6 +49,8 @@ export class Audio {
   beep(hi) { this.tone(hi ? 1180 : 590, hi ? 1180 : 590, hi ? 0.55 : 0.18, 0.16, 'square'); }
   click() { this.tone(520, 340, 0.05, 0.12, 'square'); }
 
+  moo() { if (!this.c || !this.on) return; const c = this.c, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(118, t); o.frequency.linearRampToValueAtTime(152, t + 0.35); o.frequency.linearRampToValueAtTime(96, t + 1.3); f.type = 'bandpass'; f.Q.value = 1.6; f.frequency.setValueAtTime(260, t); f.frequency.linearRampToValueAtTime(620, t + 0.4); f.frequency.linearRampToValueAtTime(300, t + 1.3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.8, t + 0.14); g.gain.setValueAtTime(0.8, t + 0.8); g.gain.linearRampToValueAtTime(0, t + 1.35); o.connect(f).connect(g).connect(this.sfx); o.start(t); o.stop(t + 1.4); }
+
   // Voices. Pace notes always win; chat waits for a quiet moment or is not said at all.
   hush() { this.queue = []; if (this.now) { try { this.now.stop(); } catch (e) { /* already over */ } this.now = null; } this.kind = null; }
   play(l, kind, then) { const b = this.buf[l.id]; if (!this.c || !b || b === 1 || !this.voice || !this.on) return false; const s = this.c.createBufferSource(); s.buffer = b; s.connect(this.vo); s.onended = () => { if (this.now === s) { this.now = null; this.kind = null; then && then(); } }; this.now = s; this.kind = kind; s.start(); return true; }

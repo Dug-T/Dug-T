@@ -91,7 +91,7 @@ export class Sim {
         if (o.soft) { this.gone.add(o); const hit = this.speed; this.vx *= o.kind === 'bale' ? 0.72 : 0.9; this.vz *= o.kind === 'bale' ? 0.72 : 0.9; this.emit('soft', { o, v: hit, vx: this.vx, vz: this.vz }); if (hit > 9 && o.kind === 'bale') this.hurt(hit * 0.12, 'soft'); return; }
         this.x += nx * (R - d); this.z += nz * (R - d); const rx = px - this.x, rz = pz - this.z, ux = this.vx + this.w * rz, uz = this.vz - this.w * rx, vn = ux * nx + uz * nz; if (vn >= 0) continue;
         const rn = rz * nx - rx * nz, m = 1 / (1 + (rn * rn) / 1.75), j = -vn * 1.22 * m; this.vx += nx * j; this.vz += nz * j; this.w += (rn * j) / 1.75; const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, fr = clamp(-vt, -j * 0.25, j * 0.25); this.vx += tx * fr; this.vz += tz * fr; this.w = clamp(this.w, -3.5, 3.5);
-        const hit = -vn; if (hit > 2.2) { this.hurt((hit - 2) * 1.0, o.kind, o); this.once('hit', 0.18, { v: hit, kind: o.kind, x: px - nx * 0.8, z: pz - nz * 0.8 }); }
+        const hit = -vn; if (o.kind === 'coo' && hit > 1) this.once('coo', 2); if (hit > 2.2) { this.hurt((hit - 2) * 1.0, o.kind, o); this.once('hit', 0.18, { v: hit, kind: o.kind, x: px - nx * 0.8, z: pz - nz * 0.8 }); }
       }
     });
   }
