@@ -7,17 +7,31 @@ export const THEMES = {
   glen: { surface: 'gravel', half: 3.7, relief: 20, trees: 0.034, weights: [0, 1, 2, 3, 4, 4, 2], straights: [30, 150], ford: 0.07, jump: 0.2, sheep: 2, kinds: ['spruce', 'spruce', 'birch'] },
   shore: { surface: 'tarmac', half: 3.5, relief: 14, trees: 0.004, weights: [0, 1.4, 2, 3, 4, 4, 3], straights: [30, 170], ford: 0, jump: 0.16, sheep: 5, kinds: ['bush'], walls: true, sea: 0 },
   snell: { surface: 'snow', half: 3.9, relief: 24, trees: 0.018, weights: [0, 0.8, 1.5, 3, 4, 5, 3], straights: [40, 150], ford: 0, jump: 0.18, sheep: 1, kinds: ['pine'], bank: 0.5 },
+  // Rain and dark. wet: how much of the grip is left. posts: reflectors along the edges, to steer by.
+  dreich: { surface: 'gravel', half: 3.7, relief: 17, trees: 0.011, weights: [0, 1, 2, 3, 4, 4, 3], straights: [30, 150], ford: 0.14, jump: 0.16, sheep: 4, kinds: ['spruce', 'birch', 'spruce'], wet: 0.87 },
+  mirk: { surface: 'gravel', half: 3.7, relief: 21, trees: 0.046, weights: [0, 1, 2, 3, 4, 4, 3], straights: [30, 140], ford: 0.07, jump: 0.18, sheep: 1, kinds: ['spruce', 'spruce', 'spruce', 'birch'], posts: true },
+  storm: { surface: 'tarmac', half: 3.5, relief: 14, trees: 0.004, weights: [0, 1.4, 2, 3, 4, 4, 3], straights: [30, 160], ford: 0, jump: 0.14, sheep: 2, kinds: ['bush'], walls: true, sea: 0, wet: 0.84, posts: true },
+  dancers: { surface: 'snow', half: 3.9, relief: 24, trees: 0.015, weights: [0, 0.8, 1.5, 3, 4, 5, 3], straights: [40, 150], ford: 0, jump: 0.18, sheep: 1, kinds: ['pine'], bank: 0.5, posts: true },
 };
 export const STAGES = [
   { id: 'glen', theme: 'glen', name: 'Glen Clatter', seed: 19, len: 2600, blurb: 'Loose gravel through the forest. Sideways is allowed.' },
   { id: 'shore', theme: 'shore', name: 'Skelpit Shore', seed: 53, len: 2700, blurb: 'Tarmac by the sea. Plenty of grip, plenty of walls.' },
   { id: 'snell', theme: 'snell', name: 'The Cauld Snell', seed: 11, len: 2700, blurb: 'Snow and ice at dusk. Brake sooner than that.' },
+  { id: 'dreich', theme: 'dreich', name: 'Dreich Moor', seed: 41, len: 2500, blurb: 'Rain, thunder and puddles. Less grip than you hope.' },
+  { id: 'mirk', theme: 'mirk', name: 'The Mirk Wood', seed: 7, len: 2500, blurb: 'Deep forest, pitch dark. Trust the notes.' },
+  { id: 'storm', theme: 'storm', name: 'Stormy Heid', seed: 7, len: 2600, blurb: 'Wet tarmac by night, and a lighthouse to show you the walls.' },
+  { id: 'dancers', theme: 'dancers', name: 'The Merry Dancers', seed: 15, len: 2500, blurb: 'Midnight snow under the northern lights. Eyes on the road.' },
 ];
+export const RALLIES = {
+  wally: { name: 'Wally Rally', stages: ['glen', 'shore', 'snell'], blurb: 'The first three, in daylight. More or less.' },
+  nicht: { name: 'Dreich Nicht Rally', stages: ['dreich', 'mirk', 'storm', 'dancers'], blurb: 'Rain, dark, both, then snow.' },
+  grand: { name: 'Big Yin Rally', stages: ['glen', 'dreich', 'shore', 'mirk', 'snell', 'storm', 'dancers'], blurb: 'All seven. Look after the car.' },
+};
 // One new road a day, the same for everybody
 export const daily = (d = new Date()) => made(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), true);
 function made(n, day) {
   const r = rng(n), pick = (a) => a[Math.floor(r() * a.length)];
-  const theme = pick(['glen', 'shore', 'snell']), ends = { glen: ['Woods', 'Glen', 'Forest', 'Brae'], shore: ['Sands', 'Point', 'Bay', 'Harbour'], snell: ['Fell', 'Pass', 'Moss', 'Heights'] };
+  const theme = pick(Object.keys(THEMES)), ends = { dreich: ['Moor', 'Moss', 'Bog', 'Muir'], mirk: ['Wood', 'Shaw', 'Forest', 'Den'], storm: ['Heid', 'Point', 'Bay', 'Ness'], dancers: ['Law', 'Pass', 'Heights', 'Fell'], glen: ['Woods', 'Glen', 'Forest', 'Brae'], shore: ['Sands', 'Point', 'Bay', 'Harbour'], snell: ['Fell', 'Pass', 'Moss', 'Heights'] };
   return { id: (day ? 'day' : 'new') + n, day, theme, name: pick(['Drookit', 'Wabbit', 'Crabbit', 'Glaikit', 'Peelie', 'Shoogly', 'Clarty', 'Fankled', 'Scunnered', 'Stramash']) + ' ' + pick(ends[theme]), seed: n, len: 2300 + r() * 500, blurb: day ? 'A new road every day, the same for everybody.' : 'Nobody has driven this one before.' };
 }
 // A stage from its id. Any id gives the same road to everybody, and anything else gives null.
@@ -126,6 +140,7 @@ export class Stage {
       if (it.sev < 4 && !T.walls && r() < 0.7) for (let q = -3; q <= 3; q++) { const i = m + q, [x, z] = this.at(i, s * (half + 3.4)); const b = { x, z, y: this.terrain(x, z), r: 0.8, kind: 'bale', soft: true, a: this.A[i] }; this.bales.push(b); obs.push(b); }
     }
     for (const s of signs) obs.push(s);
+    this.posts = []; if (T.posts) for (let i = 48; i < n - 30; i += 11) for (const s of [-1, 1]) { const [x, z] = this.at(i, s * (half + 1.05)); if (this.fords.some((f) => Math.abs(f.i - i) < 9) || this.nearAt(x, z) < half - 2.6) continue; const p = { x, z, y: this.ground(x, z, i) - 0.05, a: this.A[i], r: 0.08, side: s, kind: 'sign', post: true }; this.posts.push(p); obs.push(p); }
     this.logs = []; if (!T.walls) { const q = rng(this.def.seed + 91); for (let k = 0; k < 60 && this.logs.length < 7; k++) { const i = 70 + Math.floor(q() * (n - 140)), [x, z] = this.at(i, (q() < 0.5 ? -1 : 1) * (half + 5.5 + q() * 3)), a = this.A[i] + (q() - 0.5) * 0.3; if (this.nearAt(x, z) < half + 4.5 || wet(x, z) || crowd(x, z) || crowd2(x, z) || obs.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 14)) continue; const y = this.terrain(x, z); this.logs.push({ x, y, z, a }); for (const e of [-1.7, 0, 1.7]) obs.push({ x: x + Math.sin(a) * e, z: z + Math.cos(a) * e, y, r: 0.95, kind: 'log' }); } }
     this.flocks = []; const sp = this.items.filter((it) => !it.kind && !it.dir && it.len > 50); for (let q = 0; q < T.sheep && sp.length; q++) { const it = sp.splice(Math.floor(r() * sp.length), 1)[0], i = Math.round((it.i0 + it.i1) / 2); it.sheep = true; const f = []; for (let k = 0; k < 4 + r() * 3; k++) { const l = (r() - 0.5) * half * 3.2, [x, z] = this.at(i + Math.round((r() - 0.5) * 8), l); f.push({ x, z, a: r() * 6.28 }); } this.flocks.push({ i, f }); }
     const hash = (this.hash = new Map()); for (const o of obs) { const k = Math.floor(o.x / 8) * 4096 + Math.floor(o.z / 8); hash.has(k) ? hash.get(k).push(o) : hash.set(k, [o]); }
