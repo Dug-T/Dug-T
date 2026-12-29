@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nae Wings</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Grand Prix racing as it was in 1967: 400 horsepower, skinny grip and nae wings. Race up to 20 friends in your browser.">
+<meta name="theme-color" content="#0f1f18">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nae Wings: Grand Prix racing, 1967">
+<meta property="og:description" content="Eleven circuits, eight cars, 400 horsepower and nae wings. Race up to 20 people in your browser. No download.">
+<meta property="og:url" content="https://dug-t.github.io/Dug-T/nae-wings/">
+<meta property="og:image" content="https://dug-t.github.io/Dug-T/nae-wings/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<script>try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { /* only Edge on Xbox has this */ }</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body data-mode="load">
+<canvas id="view"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="hud">
+  <div id="place"><b id="h-pos">1</b><span id="h-of">/20</span><i id="h-lap">Lap 1/5</i></div>
+  <ol id="order"></ol>
+  <div id="times"><div><label>This lap</label><b id="h-now">0:00.0</b></div><div><label>Last</label><span id="h-last">–</span></div><div><label>Best</label><span id="h-best">–</span></div></div>
+  <canvas id="map" width="220" height="220"></canvas>
+  <div id="gauge"><b id="h-gear">N</b><div><span id="h-speed">0</span> <small id="h-unit">mph</small></div><u><i id="h-revs"></i></u></div>
+  <div id="board"><b></b><span></span><small></small></div>
+  <div id="msg" role="status"></div>
+  <div id="note"></div>
+  <div id="chat"></div>
+  <div id="net"></div>
+</div>
+<div id="touch"><div id="t-steer"><i></i></div><button id="t-brake">Brake</button><button id="t-gas">Go</button><button id="t-up">▲</button><button id="t-down">▼</button><button id="t-cam" aria-label="Camera">◉</button><button id="t-reset" aria-label="Back on the road">⟲</button><button id="t-pause" aria-label="Pause">❚❚</button></div>
+<main id="ui"></main>
+<form id="talk" hidden><input id="talkbox" maxlength="90" autocomplete="off" aria-label="Say something" placeholder="Say something, then Enter"></form>
+<div id="turn">Turn your phone sideways</div>
+<noscript>Nae Wings needs JavaScript.</noscript>
+<script type="module" src="js/main.js?v=0.1"></script>
+</body>
+</html>

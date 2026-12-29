@@ -1,0 +1,71 @@
+# Nae Wings
+
+*Grand Prix racing as it was in 1967.*
+
+Four hundred horsepower, four narrow tyres, nae wings. Race up to 20 people in the browser, or robots who drive exactly the same cars as you do. It is a tribute to the great Grand Prix simulators of the late nineties. Every team, driver, sponsor and place name is made up.
+
+Open `nae-wings/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, and every car, tree, circuit and noise is made in code.
+
+## Ways to play
+
+- **Race online.** Up to 20 on the grid. Pick an open race from the list, or host one and send the link. Robots fill as many of the empty places as the host likes. Points add up from race to race. If you arrive during a race you watch it, and you're in the next one. There is chat, and voice if you turn the microphone on.
+- **Single race.** Up to 19 robots, from Sunday drivers to world champions.
+- **Season.** All eleven circuits, nine points for a win, kept on your device.
+- **Practice.** You, the road and the clock.
+
+After a race, or from the pause menu, **Replay** plays it back from the trackside, the helicopter or any car.
+
+## The circuits
+
+| | | Length | A good lap in 1967 |
+|---|---|---|---|
+| Highveld Ridge | South Africa | 4.09 km | 1:28.3 |
+| Port Azure | the Riviera | 3.15 km | 1:27.6 |
+| Zeeduin | the Netherlands | 4.19 km | 1:24.6 |
+| Bois-Noir | Belgium | 14.10 km | 3:28.1 |
+| Côte des Chênes | Normandy | 6.54 km | 1:56.1 |
+| Thornfield Aerodrome | England | 4.71 km | 1:25.3 |
+| Schattenwald | the Eifel | 22.81 km | 8:04.1 |
+| Maple Hollow | Ontario | 3.96 km | 1:22.4 |
+| Parco Veloce | Lombardy | 5.75 km | 1:28.5 |
+| Hemlock Glen | New York | 3.70 km | 1:05.5 |
+| Valle del Sol | Mexico | 5.00 km | 1:47.6 |
+
+The shapes are drawn from memory in the spirit of the real ones, not surveyed.
+
+## The cars
+
+Lomond 67 (V8), Condor V12, Scarlatti 312, Wallaroo BT (V8), Albion H16, Kingsway T81, Hayate RA (V12), and the Wallymobile GP, entered by Wallyman Racing. The Wallaroo is the one to learn in.
+
+## Controls
+
+| | Keys | Xbox | PlayStation |
+|---|---|---|---|
+| Steer | A D or arrows | Left stick | Left stick |
+| Go and brake | W S or arrows | RT and LT | R2 and L2 |
+| Change up, down | E, Q (or 1 to 5) | A or RB, X | ✕ or R1, □ |
+| Clutch | Space | LB | L1 |
+| Look about | Z X, B behind | Right stick | Right stick |
+| Camera | C | Y | △ |
+| Back on the road | R | D-pad down | D-pad down |
+| Who is where | Tab | View | Create |
+| Pause | P or Esc | Menu | Options |
+| Talk, online | T | | |
+
+**Steering wheels** work in desktop browsers, with pedals, clutch, paddles and a stick shift. Common Logitech wheels are guessed. For anything else, *Options → Set up a steering wheel* asks you to turn and press things one at a time. **Force feedback** is a trial, for the Logitech G25, G27, G29 and Driving Force in Chrome or Edge.
+
+On a phone, slide a thumb on the left to steer and use the pedals on the right.
+
+**Help with driving** goes from Rookie (gears change themselves, no wheelspin, no locked brakes) to 1967 (nothing at all, clutch pedal too if you like).
+
+## How it drives
+
+Each car is a stiff body on four sprung wheels, worked out 500 times a second: tyres that build up grip as they slip and lose it gently past the peak, weight moving about, springs, dampers and anti-roll bars, a real clutch, gearbox and limited-slip differential, tyre warmth, fuel weight, thin air at altitude and a tow behind other cars. The garage changes gearing, springs, bars, brake balance, differential and fuel.
+
+## Racing online
+
+There is no server of ours. Races are listed through a free public message service, and browsers link straight to the host's where networks allow. The host's browser runs the race, so its page has to stay open. Everybody drives their own car and works out only their own bumps.
+
+## Version history
+
+- **0.1** The first one: eleven circuits, eight cars, 20-player online races, robots, season, practice, garage, replays, controllers, steering wheels and touch.

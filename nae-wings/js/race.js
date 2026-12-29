@@ -39,7 +39,7 @@ export class Race {
     const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage && e.kind === 'me' }); if (!fuel) c.thirst = 0;
     if (c.place) { if (this.mode === 'race') c.place(g.s, g.lat); else c.place(t.length - 40, 0); c.hold = this.mode === 'race'; }
     // practice starts just before the line, so that the first full lap comes soon
-    const E = { ...e, spec, c, grid: i, lap: 0, last: 0, best: 0, times: [], at: 0, dist: -t.gap(g.s, 0), finished: 0, out: false, pos: i + 1, prevS: c.s, held: 0, robot: e.kind === 'robot' ? new Robot(c, e.skill ?? 0.8, i * 13 + 7) : null }; c.entry = E; return E;
+    const E = { ...e, spec, c, grid: i, idx: e.idx ?? i, lap: 0, last: 0, best: 0, times: [], at: 0, dist: -t.gap(g.s, 0), finished: 0, out: false, pos: i + 1, prevS: c.s, held: 0, first: true, robot: e.kind === 'robot' ? new Robot(c, e.skill ?? 0.8, i * 13 + 7) : null }; c.entry = E; return E;
   }
   add(e) { const E = this._entry(e, this.all.length); this.all.push(E); return E; }
   remove(id) { const i = this.all.findIndex((e) => e.id === id); if (i >= 0) { this.all.splice(i, 1); this.rank(); } }
@@ -53,7 +53,7 @@ export class Race {
     this.acc = Math.min(0.12, this.acc + real); let any = false; const cars = this.all.map((e) => e.c);
     while (this.acc >= DT) {
       this.acc -= DT; this.n++; any = true; if (this.state === 'go') this.t += DT; const n = this.n;
-      for (let i = 0; i < this.all.length; i++) { const e = this.all[i], c = e.c; if (e.kind === 'far') { if (n % 4 === 0) c.step(DT * 4); continue; }
+      for (let i = 0; i < this.all.length; i++) { const e = this.all[i], c = e.c; if (e.kind === 'far') { if (n % 4 === 0) { c.step(DT * 4); if (c.seen) { if (e.first) { e.first = false; e.prevS = c.s; } this._line(e); } } continue; }
         if (e.held > 0) { e.held -= DT; if (e.held <= 0) c.hold = false; }
         if (e.robot) { if ((n + i) % 5 === 0) { e.robot.think(DT * 5, cars); if (e.robot.lost) this.back(e); if (e.finished) { c.in.throttle *= 0.45; } } }
         c.step(); if ((n + i) % 10 === 0) this._air(c, cars); if (n % 5 === 0) this._line(e); }
@@ -69,9 +69,12 @@ export class Race {
     e.dist = (e.lap - 1) * L + b;
   }
   _cross(e, at) {
-    if (e.wrong) { e.wrong = false; e.lap++; return; } e.lap++; if (e.lap > 1) { const T = at - e.at; e.last = T; e.times.push(T); if (!e.reset || this.mode === 'race') { if (!e.best || T < e.best) { e.best = T; if (this.mode === 'race' ? true : true) this.events.push({ t: 'best', e }); } } this.events.push({ t: 'lap', e, time: T }); } e.at = at; e.reset = false;
+    if (e.kind === 'far') { if (e.wrong) e.wrong = false; e.lap++; return; }        // whose times come from their own computer
+    if (e.wrong) { e.wrong = false; e.lap++; return; } e.lap++; if (e.lap > 1) { const T = at - e.at; e.last = T; e.times.push(T); if (!e.reset || this.mode === 'race') { if (!e.best || T < e.best) { e.best = T; this.events.push({ t: 'best', e }); } } this.events.push({ t: 'lap', e, time: T }); } e.at = at; e.reset = false;
     if (this.mode === 'race' && !e.finished && e.lap > 1 && (e.lap > this.laps || this.done.length)) this.finish(e, at);
   }
+  // news of a far car's laps, from whoever drives it
+  heard(e, lap, last, best, finished) { if (Math.abs(lap - e.lap) > 1 || (lap !== e.lap && e.c.s > 60 && e.c.s < this.track.length - 60)) e.lap = lap; if (last && last !== e.last) { e.last = last; e.times.push(last); } if (best) e.best = best; if (finished && !e.finished) { e.lap = lap; this.finish(e, finished); } }
   finish(e, at) { if (e.finished) return; e.finished = at; this.done.push(e); this.events.push({ t: 'finish', e, place: this.done.length }); }
   // places: finished cars in the order they came home (laps first), then everybody else by how far they have gone
   rank() { const L = (e) => (e.finished ? (e.lap - 1) * 1e6 - e.finished : -1); this.order = [...this.all].sort((a, b) => { if (a.out !== b.out) return a.out ? 1 : -1; if (a.finished && b.finished) return L(b) - L(a); if (a.finished) return -1; if (b.finished) return 1; return b.dist - a.dist || a.grid - b.grid; }); this.order.forEach((e, i) => { e.pos = i + 1; }); return this.order; }

@@ -45,8 +45,9 @@ export class Input {
     if (this.kind === 'pad') return out;
     if (this.kind === 'touch' && !K.size) { const t = this.touch; this.st = this.ease(this.st, this.soft(t.steer, sp, car, help), dt, 7, 9); out.steer = this.st; out.throttle = this.gas += (t.gas - this.gas) * Math.min(1, dt * 9); out.brake = this.brk += (t.brake - this.brk) * Math.min(1, dt * 9); out.clutch = 0; return out; }
     // keys are all or nothing, so the wheel turns towards them, slower the faster you go
-    const want = (K.has('left') ? 1 : 0) - (K.has('right') ? 1 : 0), rate = want && Math.sign(want) !== -Math.sign(this.st) ? 2.6 / (1 + sp * 0.022) : 5.5; this.kst = clamp((this.kst || 0) + clamp(want - (this.kst || 0), -rate * dt, rate * dt), -1, 1); this.st = this.soft(this.kst, sp, car, help); out.steer = this.st;
-    out.throttle = this.gas = clamp(this.gas + (K.has('gas') ? 3.2 : -7) * dt, 0, 1); out.brake = this.brk = clamp(this.brk + (K.has('brake') ? 2.8 : -8) * dt, 0, 1); out.clutch = this.cl = clamp(this.cl + (K.has('clutch') ? 9 : -5) * dt, 0, 1); return out;
+    const want = (K.has('left') ? 1 : 0) - (K.has('right') ? 1 : 0), rate = want && Math.sign(want) !== -Math.sign(this.st) ? 2.6 / (1 + sp * 0.022) : want ? 5.5 : 0.7 + Math.abs(this.kst || 0) * 4.5; this.kst = clamp((this.kst || 0) + clamp(want - (this.kst || 0), -rate * dt, rate * dt), -1, 1); this.st = this.soft(this.kst, sp, car, help); out.steer = this.st;
+    out.throttle = this.gas = clamp(this.gas + (K.has('gas') ? 3.2 : -7) * dt, 0, 1); out.brake = this.brk = clamp(this.brk + (K.has('brake') ? 2.8 : -8) * dt, 0, 1); { const k = help * Math.abs(this.kst) * clamp(sp / 15, 0, 1); out.throttle *= 1 - 0.45 * k; out.brake *= 1 - 0.4 * k; }   // (a key is all or nothing, so ease off a little while turning)
+    out.clutch = this.cl = clamp(this.cl + (K.has('clutch') ? 9 : -5) * dt, 0, 1); return out;
   }
   ease(a, b, dt, up, down) { const r = Math.abs(b) > Math.abs(a) ? up : down; return a + (b - a) * Math.min(1, dt * r); }
   // what a thumb asks for, turned into what a pair of front wheels can use: less lock at speed, and a hand with catching slides
