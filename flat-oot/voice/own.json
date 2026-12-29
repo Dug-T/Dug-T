@@ -1,1 +1,428 @@
-{"name":"","lines":{}}
+{
+"name": "Dug-T",
+"lines": {
+"_L1": [
+{
+"who": "own",
+"id": "own-_L1-0",
+"text": "Hairpin left!"
+}
+],
+"_L2": [
+{
+"who": "own",
+"id": "own-_L2-0",
+"text": "Left two."
+}
+],
+"_L3": [
+{
+"who": "own",
+"id": "own-_L3-0",
+"text": "Left three."
+}
+],
+"_L4": [
+{
+"who": "own",
+"id": "own-_L4-0",
+"text": "Left four."
+}
+],
+"_L5": [
+{
+"who": "own",
+"id": "own-_L5-0",
+"text": "Left five."
+}
+],
+"_L6": [
+{
+"who": "own",
+"id": "own-_L6-0",
+"text": "Left six."
+}
+],
+"_R1": [
+{
+"who": "own",
+"id": "own-_R1-0",
+"text": "Hairpin right!"
+}
+],
+"_R2": [
+{
+"who": "own",
+"id": "own-_R2-0",
+"text": "Right two."
+}
+],
+"_R3": [
+{
+"who": "own",
+"id": "own-_R3-0",
+"text": "Right three."
+}
+],
+"_R4": [
+{
+"who": "own",
+"id": "own-_R4-0",
+"text": "Right four."
+}
+],
+"_R5": [
+{
+"who": "own",
+"id": "own-_R5-0",
+"text": "Right five."
+}
+],
+"_R6": [
+{
+"who": "own",
+"id": "own-_R6-0",
+"text": "Right six."
+}
+],
+"_tight": [
+{
+"who": "own",
+"id": "own-_tight-0",
+"text": "Tightens!"
+}
+],
+"_opens": [
+{
+"who": "own",
+"id": "own-_opens-0",
+"text": "Opens."
+}
+],
+"_long": [
+{
+"who": "own",
+"id": "own-_long-0",
+"text": "Long."
+}
+],
+"_cut": [
+{
+"who": "own",
+"id": "own-_cut-0",
+"text": "Don't cut!"
+}
+],
+"_into": [
+{
+"who": "own",
+"id": "own-_into-0",
+"text": "Into..."
+}
+],
+"_jump": [
+{
+"who": "own",
+"id": "own-_jump-0",
+"text": "Big jump!"
+}
+],
+"_crest": [
+{
+"who": "own",
+"id": "own-_crest-0",
+"text": "Over crest."
+}
+],
+"_ford": [
+{
+"who": "own",
+"id": "own-_ford-0",
+"text": "Water splash!"
+}
+],
+"_narrow": [
+{
+"who": "own",
+"id": "own-_narrow-0",
+"text": "Narrows."
+}
+],
+"_sheep": [
+{
+"who": "own",
+"id": "own-_sheep-0",
+"text": "Caution! Sheep!"
+}
+],
+"_m30": [
+{
+"who": "own",
+"id": "own-_m30-0",
+"text": "Thirty."
+}
+],
+"_m50": [
+{
+"who": "own",
+"id": "own-_m50-0",
+"text": "Fifty."
+}
+],
+"_m80": [
+{
+"who": "own",
+"id": "own-_m80-0",
+"text": "Eighty."
+}
+],
+"_m100": [
+{
+"who": "own",
+"id": "own-_m100-0",
+"text": "One hundred."
+}
+],
+"_m150": [
+{
+"who": "own",
+"id": "own-_m150-0",
+"text": "One fifty."
+}
+],
+"_m200": [
+{
+"who": "own",
+"id": "own-_m200-0",
+"text": "Two hundred."
+}
+],
+"_finish": [
+{
+"who": "own",
+"id": "own-_finish-0",
+"text": "And finish!"
+}
+],
+"three": [
+{
+"who": "own",
+"id": "own-three-0",
+"text": "Three!"
+}
+],
+"two": [
+{
+"who": "own",
+"id": "own-two-0",
+"text": "Two!"
+}
+],
+"one": [
+{
+"who": "own",
+"id": "own-one-0",
+"text": "One!"
+}
+],
+"go": [
+{
+"who": "own",
+"id": "own-go-0",
+"text": "Go! Go! Go!"
+}
+],
+"start": [
+{
+"who": "own",
+"id": "own-start-0",
+"text": "Wallyman is in the car! What could possibly go wrong?"
+},
+{
+"who": "own",
+"id": "own-start-1",
+"text": "I've got the notes, the map, and half a sausage roll. Let's go!"
+},
+{
+"who": "own",
+"id": "own-start-2",
+"text": "If in doubt, flat oot. If no' in doubt, also flat oot!"
+}
+],
+"bump": [
+{
+"who": "own",
+"id": "own-bump-0",
+"text": "Oof! That'll polish oot!"
+},
+{
+"who": "own",
+"id": "own-bump-1",
+"text": "Did we need that bit?"
+},
+{
+"who": "own",
+"id": "own-bump-2",
+"text": "It's only a wee dunt!"
+}
+],
+"smash": [
+{
+"who": "own",
+"id": "own-smash-0",
+"text": "My sausage roll! It's all over the notes!"
+},
+{
+"who": "own",
+"id": "own-smash-1",
+"text": "I think I swallowed the pencil!"
+},
+{
+"who": "own",
+"id": "own-smash-2",
+"text": "Ha! We're still going! Are we still going?"
+}
+],
+"air": [
+{
+"who": "own",
+"id": "own-air-0",
+"text": "Wheeeee!"
+},
+{
+"who": "own",
+"id": "own-air-1",
+"text": "I can see my house from here!"
+}
+],
+"sheep": [
+{
+"who": "own",
+"id": "own-sheep-0",
+"text": "Baa-d driving, that!"
+},
+{
+"who": "own",
+"id": "own-sheep-1",
+"text": "Sorry, pal! He's up! He's all right!"
+}
+],
+"off": [
+{
+"who": "own",
+"id": "own-off-0",
+"text": "Scenic route! I like it!"
+},
+{
+"who": "own",
+"id": "own-off-1",
+"text": "Is this a short cut? This isnae a short cut."
+}
+],
+"reset": [
+{
+"who": "own",
+"id": "own-reset-0",
+"text": "Naebody saw that. Drive on!"
+},
+{
+"who": "own",
+"id": "own-reset-1",
+"text": "Thank you, big lads, for the push!"
+}
+],
+"wrong": [
+{
+"who": "own",
+"id": "own-wrong-0",
+"text": "Other way! Other way!"
+}
+],
+"drift": [
+{
+"who": "own",
+"id": "own-drift-0",
+"text": "Look at that! Pure poetry!"
+},
+{
+"who": "own",
+"id": "own-drift-1",
+"text": "Sideways is the best ways!"
+}
+],
+"splash": [
+{
+"who": "own",
+"id": "own-splash-0",
+"text": "That's my bath done for the week!"
+}
+],
+"up": [
+{
+"who": "own",
+"id": "own-up-0",
+"text": "We're winning! Don't tell your foot!"
+},
+{
+"who": "own",
+"id": "own-up-1",
+"text": "We're up! Keep it lit!"
+}
+],
+"down": [
+{
+"who": "own",
+"id": "own-down-0",
+"text": "We're down a bit. Nae bother. Flat oot!"
+},
+{
+"who": "own",
+"id": "own-down-1",
+"text": "They're ahead of us! Come on, wee car!"
+}
+],
+"win": [
+{
+"who": "own",
+"id": "own-win-0",
+"text": "We won! We actually won! I'm greetin'!"
+},
+{
+"who": "own",
+"id": "own-win-1",
+"text": "Fastest! Get that up ye!"
+}
+],
+"ok": [
+{
+"who": "own",
+"id": "own-ok-0",
+"text": "No' bad at all! Chips are on me!"
+},
+{
+"who": "own",
+"id": "own-ok-1",
+"text": "That was magic. My legs have stopped working."
+}
+],
+"bad": [
+{
+"who": "own",
+"id": "own-bad-0",
+"text": "Somebody has to come last, pal. We're providing a service."
+},
+{
+"who": "own",
+"id": "own-bad-1",
+"text": "We'll get them next time. Probably. Maybe."
+}
+],
+"wreck": [
+{
+"who": "own",
+"id": "own-wreck-0",
+"text": "I'm holding my own door on here!"
+}
+]
+}
+}
