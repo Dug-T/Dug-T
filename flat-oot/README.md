@@ -85,6 +85,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **1.3** You can hold a slide on the throttle now, after a player worked out exactly what was wrong: power no longer washes the nose wide. Steer into the slide and keep your foot in to hold it, straighten up and the car settles. A rally can be carried on after closing the page, and your name goes on the car and the results.
 - **1.2** Fixed a big black box that could cover the screen on some PCs, most easily seen after switching to another window and back.
 - **1.1** An upright trailer for phones, and the chip van and the tractor in both. Save either from the game.
 - **1.0** A world board for the stage of the day. Boab's Chip Van and a tractor called Auld Fergus. Tilt your phone to steer, if you like.
