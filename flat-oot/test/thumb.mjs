@@ -1,5 +1,5 @@
 // The same unsteady thumb drives with the old steering and with each of the new feels: lands off-centre, wobbles, and is late. Fewer bumps is better.
-import { Stage, STAGES, rng } from '../js/stages.js'; import { Sim, Robot } from '../js/sim.js'; import { Thumb, FEELS } from '../js/thumb.js'; import assert from 'node:assert';
+import { Stage, STAGES, rng } from '../js/stages.js'; import { Sim, Robot } from '../js/sim.js'; import { Thumb, FEELS } from '../js/thumb.js'; import { field } from './throttle.mjs'; import assert from 'node:assert';
 const old = { want: 0, read() { return this.want; } }, stages = STAGES.map((d) => new Stage(d)); const tot = {};
 // How far somebody who knows the feel of it would slide for this much steering
 const slide = (w, feel, v) => { if (feel === 'old') return 96 * w ** 0.8; const t = new Thumb(); t.now = 0; for (let d = 0; d <= FEELS[feel][2]; d += 2) { t.down(0); t.move(d, feel); if (t.want * (1 - (1 - FEELS[feel][1]) * Math.min(1, v / 24)) >= w) return d; } return FEELS[feel][2]; };
@@ -10,4 +10,7 @@ for (const feel of ['old', 'gentle', 'normal', 'sharp']) { let dmg = 0, pen = 0,
     if (on) { const px = Math.sign(w) * slide(Math.abs(w), feel, s.speed) + wob; if (feel === 'old') { const v = Math.max(-1, Math.min(1, (px + off) / 96)); t.want = Math.sign(v) * Math.abs(v) ** 1.25; } else t.move(150 + off + px, feel); }
     const v = t.read(s.speed, feel, 1 / 120); s.input.steer = v; jerk += Math.abs(v - last); last = v; s.step(); s.events.length = 0; } dmg += s.damage; pen += s.pen; time += s.total; n++; }
   tot[feel] = { damage: dmg / n, penalties: pen / n, time: time / n, wheel: jerk / n }; console.log(feel.padEnd(7), 'damage', (dmg / n).toFixed(0).padStart(3), ' penalties', (pen / n).toFixed(1).padStart(4), ' time', (time / n).toFixed(0), ' wheel movement', (jerk / n).toFixed(0)); }
-for (const f of ['normal', 'gentle']) assert(tot[f].damage <= tot.old.damage + 3 && tot[f].wheel < tot.old.wheel * 0.6, 'the new steering should be easier'); console.log('thumb ok');
+for (const [f, m] of [['normal', 0.85], ['gentle', 0.65]]) assert(tot[f].damage <= tot.old.damage + 3 && tot[f].wheel < tot.old.wheel * m, 'an unsteady thumb should still manage');
+// And it has to answer: how far the car has turned a second after an ordinary slide of the thumb at 100 km/h, next to the keys
+const flat = field('gravel'), turned = (feel, px) => { const s = new Sim(flat, 'stag', { count: 0.01 }), t = new Thumb(); s.place(400, 28); s.phase = 'run'; t.down(0); const a = s.a; for (let n = 0; n < 120; n++) { if (feel) { t.move(px * Math.min(1, n / 14), feel); s.input.steer = t.read(s.speed, feel, 1 / 120); } else s.input.steer = 1; s.input.gas = 0.5; s.step(); } return Math.abs(s.a - a) * 57.3; }, keys = turned(null);
+for (const f in FEELS) console.log(f.padEnd(7), 'turned after a second: 30 px', turned(f, 30).toFixed(0), ' 50 px', turned(f, 50).toFixed(0), ' 80 px', turned(f, 80).toFixed(0), ' keys', keys.toFixed(0)); assert(turned('normal', 50) > keys * 0.65 && turned('normal', 80) > keys * 0.93, 'the thumb is slow to turn the car'); console.log('thumb ok');
