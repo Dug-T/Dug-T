@@ -19,7 +19,7 @@ export const CARS = {
 };
 // mu: grip. b: how sharply it lets go. drag: how much the surface holds the car back. bump: roughness in metres.
 export const SURFACES = {
-  gravel: { mu: 1.0, b: 5.5, drag: 0.35, bump: 0.022 }, tarmac: { mu: 1.32, b: 7.2, drag: 0.12, bump: 0.006 }, snow: { mu: 0.84, b: 5.2, drag: 0.4, bump: 0.014 },
+  gravel: { mu: 1.0, b: 5.5, drag: 0.35, bump: 0.022 }, tarmac: { mu: 1.32, b: 7.2, drag: 0.12, bump: 0.006 }, cobble: { mu: 1.16, b: 6.6, drag: 0.18, bump: 0.013 }, snow: { mu: 0.84, b: 5.2, drag: 0.4, bump: 0.014 },
   grass: { mu: 0.72, b: 4.5, drag: 1.5, bump: 0.05 }, deep: { mu: 0.6, b: 4.4, drag: 2.6, bump: 0.05 }, water: { mu: 0.7, b: 5, drag: 4.5, bump: 0.03 },
 };
 const curve = (b, a) => Math.sin(1.45 * Math.atan(b * a));
@@ -35,7 +35,7 @@ export class Sim {
   // Now and then, not every time
   once(t, gap, o) { if ((this.cool[t] || -99) + gap < this.t) { this.cool[t] = this.t; this.emit(t, o); } }
   place(i, v, l = 0) { const S = this.stage; this.i = i; [this.x, this.z] = S.at(i, l); this.a = S.A[i]; this.vx = Math.sin(this.a) * v; this.vz = Math.cos(this.a) * v; this.y = S.ground(this.x, this.z, i) + 0.37; this.vy = 0; this.w = 0; const g = S.ground(...S.at(i, 0), i); const f = S.ground(this.x + Math.sin(this.a) * 2, this.z + Math.cos(this.a) * 2, i); this.p = Math.atan((f - g) / 2); this.pw = 0; this.r = 0; this.rw = 0; this.l = l; this.air = 0; this.beta = 0; this.vf = v; this.vl = 0; this.speed = v; this.st = 0; this.stuckT = 0; }
-  surface(i, l, x, z, y) { const S = this.stage, e = Math.abs(l) - S.half; for (const f of S.fords) if (Math.abs(f.i - i) < 12 && y < f.y) return 'water'; return e < 0.25 ? S.T.surface : S.T.surface === 'snow' ? 'deep' : 'grass'; }
+  surface(i, l, x, z, y) { const S = this.stage, e = Math.abs(l) - S.half; for (const f of S.fords) if (Math.abs(f.i - i) < 12 && y < f.y) return 'water'; return e < (S.T.town ? 2.6 : 0.25) ? S.T.surface : S.T.surface === 'snow' ? 'deep' : 'grass'; }
   recover() { if (this.phase !== 'run' || this.hold > 0) return; const i = clamp(this.i - 2, this.stage.startI, this.stage.endI - 6); if (this.race) { this.place(i, 0); this.hold = 1.6; this.thin = 4; } else { this.pen += 5; this.place(i, 7); } this.gearSpeed(); this.emit('reset'); }
   get total() { return this.time + this.pen; }
   get progress() { return clamp((this.i - this.stage.startI) / (this.stage.endI - this.stage.startI), 0, 1); }

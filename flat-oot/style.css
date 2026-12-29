@@ -75,3 +75,11 @@ body:not([data-mode=drive]) #badge { left: 16px; top: auto; bottom: 16px; transf
 .film.up video { width: auto; height: calc(100vh - 110px); aspect-ratio: 9 / 16; max-width: 96vw; }
 body.pad #screen button:focus { outline: 4px solid var(--sun); outline-offset: 2px; } body.pad #screen button.go:focus, body.pad #screen button.sel:focus { outline-color: #fff; }
 button.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pic.heather { background: radial-gradient(circle at 24% 46%, #fff0c8 7px, rgba(255,190,120,.6) 9px, transparent 46px), linear-gradient(168deg, #3f5b9e 8%, #ffb273 50%, #6f5a7c 51% 64%, #a565ab 65%); }
+.pic.den { background: linear-gradient(118deg, transparent 38%, rgba(255,250,200,.55) 42% 47%, transparent 52% 62%, rgba(255,250,200,.4) 66%, transparent 71%), linear-gradient(172deg, #b8d88a 30%, #6fa83a 58%, #5560e0 60%); }
+.pic.haar { background: linear-gradient(176deg, #c3ccd0 55%, rgba(195,204,208,.4) 80%, #87a560), linear-gradient(90deg, #87a560, #87a560); }
+.pic.toon { background: radial-gradient(circle at 22% 36%, #ffe0a0 5px, rgba(255,190,90,.5) 7px, transparent 24px), radial-gradient(circle at 78% 30%, #ffe0a0 5px, rgba(255,190,90,.5) 7px, transparent 24px), linear-gradient(170deg, #1d2756 20%, #f09a74 60%, #4a4650 61%); }
+.pic.ben { background: linear-gradient(152deg, transparent 52%, #f4f8ff 53%), linear-gradient(208deg, transparent 46%, #cfdcf0 47%), #1c5fc4; }
+.who em { color: var(--sun); font-style: normal; font-weight: 700; }
+.room .end { background: rgba(20,22,28,.92); padding: 8px 10px; border-radius: 6px; z-index: 2; }
+@media (max-height: 520px) { .room .chips button { font-size: 13px; padding: 5px 9px; } }

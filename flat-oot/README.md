@@ -11,7 +11,7 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 ## Ways to play
 
 - **Race online.** Up to eight on the road at once. See below.
-- **Rally.** Seven rivals, on total time: the Wally Rally (the three daylight stages), the Dreich Nicht Rally (the four wet and dark ones) or the Big Yin Rally (all seven). The car stays bashed between stages unless you mend it: properly for ten seconds, or half of it for free with tape.
+- **Rally.** Seven rivals, on total time: seven rallies, from the Wally Rally (three stages, where to start), through the Bonnie, Dreich Nicht, Baltic, Tar and Cobbles and Big Yin rallies, to the Hale Jing Bang (all twelve). The car stays bashed between stages unless you mend it: properly for ten seconds, or half of it for free with tape.
 - **Stage of the day.** A new road every day, the same for everybody.
 - **Single stage.** Your best run comes back as a ghost to chase.
 
@@ -26,6 +26,11 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 | The Mirk Wood | Gravel | Deep forest at night, under a moon |
 | Stormy Heid | Wet tarmac | Rain and dark together, and a lighthouse |
 | The Merry Dancers | Snow | Midnight, under the northern lights |
+| Heather Brae | Gravel | Purple hills, lochs and a low sun. Fast |
+| Bluebell Den | Gravel | A spring wood full of bluebells |
+| Haary Sands | Tarmac | Thick fog off the sea |
+| The Auld Toon | Cobbles | Down the middle of a town at dusk |
+| Ben Baltic | Snow | High up in bright sun |
 
 ## The cars
 
@@ -59,6 +64,8 @@ Backspace starts the stage again and M mutes.
 
 ## Racing online
 
+The host can start whenever they like. Once two or more are in, everybody also gets a **Vote to start** button: when more than half have pressed it, the race starts five seconds later, unless somebody takes their vote back. Up to eight people can race, and robots fill the grid up to six.
+
 Press **Race online**. Open races are in a list: pick one and you are in, no codes. Or start your own, open to everybody or for pals only by link. The host picks the stage (any of the three, the stage of the day, or a new road made up on the spot), and whether cars bump and robots fill the empty places. Points add up from race to race, and whoever has fewest starts at the front.
 
 Going back on the road costs you time standing still, not five seconds. Voice chat is there too, off until you turn it on.
@@ -85,6 +92,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **1.7** Five new stages (Heather Brae, Bluebell Den, Haary Sands, the Auld Toon and Ben Baltic) and four new rallies. Fields of real grass and wild flowers, mountains on every horizon, rock where the ground is steep, light through leaves. Once two are in an online race, everybody can vote to start it.
 - **1.6** More grip on snow. It felt like ice; now it is nearer gravel, and still slides when you ask it to.
 - **1.5** Controllers work properly in the menus: left and right stay in their row, the highlight always shows, holding the stick keeps moving, a second pad or a headset no longer hides yours, and quick presses are not missed on slow computers. A Driver button on the title screen, in the garage and in online races to change your name.
 - **1.4** Much stronger brakes: from 100 km/h on gravel the car stops in about 23 metres instead of 36, and it stays straight, even with some lock on.
