@@ -73,3 +73,5 @@ body:not([data-mode=drive]) #badge { left: 16px; top: auto; bottom: 16px; transf
 #steer.on { background: rgba(20,22,28,.5); border-color: var(--sun); }
 .tilt #steer { display: none; }
 .film.up video { width: auto; height: calc(100vh - 110px); aspect-ratio: 9 / 16; max-width: 96vw; }
+body.pad #screen button:focus { outline: 4px solid var(--sun); outline-offset: 2px; } body.pad #screen button.go:focus, body.pad #screen button.sel:focus { outline-color: #fff; }
+button.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
