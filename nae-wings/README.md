@@ -1,4 +1,4 @@
-# Nae Wings F1
+# Nae Wings F Wan
 
 *Grand Prix racing as it was in 1967.*
 
@@ -78,7 +78,8 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
-- **0.6** The game is now called Nae Wings F1. Help with driving starts at 1967. Skies: misty mornings, golden evenings and overcast days as well as fair ones, picked to suit each circuit or chosen by you. Grass creeps over the road's edges, firs have real boughs, wheels blur at speed, leaves fall, birds wheel about, exhausts pop, and the windscreen has seen some flies.
+- **0.7** The game is now called Nae Wings F Wan.
+- **0.6** The game was called Nae Wings F1. Help with driving starts at 1967. Skies: misty mornings, golden evenings and overcast days as well as fair ones, picked to suit each circuit or chosen by you. Grass creeps over the road's edges, firs have real boughs, wheels blur at speed, leaves fall, birds wheel about, exhausts pop, and the windscreen has seen some flies.
 - **0.5** Manual gears for controllers, off until you choose it in Options: LB is down and RB is up (L1 and R1 on PlayStation). LT brakes, then reverses. Keys and touch are always automatic.
 - **0.4** Pit stops for fuel, tyres and repairs. Tyres heat up, wear out and show it. Hard knocks can take wheels off, for robots too. Cars, trees and grass keep their full detail much further away. Richer scenery and light: farms, parked cars, telegraph poles, sheep, flowers, deeper woods, marshals, an airship, worn roads, soft shade, cloud shadows and shafts of sun.
 - **0.3** Everybody starts on Splendid graphics, phones too. Options has three lighter levels.
