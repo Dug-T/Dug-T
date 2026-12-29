@@ -1,7 +1,7 @@
 // The finishing touches that need to know how far away everything is: soft shade where things meet, haze that glows towards the sun, and shafts of light.
 import { THREE } from './kit.js'; import { ShaderPass } from '../lib/postprocessing/ShaderPass.js';
-const SH = (n, rays) => ({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uP: { value: new THREE.Matrix4() }, uI: { value: new THREE.Matrix4() }, uR: { value: new THREE.Vector2(1, 1) }, uSun: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uC: { value: new THREE.Color('#fff') }, uHaze: { value: 1 }, uAO: { value: 1 }, uW: { value: new THREE.Matrix4() }, uT: { value: 0 }, uCloud: { value: 0 }, uDof: { value: 0 }, uFocus: { value: 10 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `
-uniform sampler2D tDiffuse, tDepth; uniform mat4 uP, uI; uniform vec2 uR; uniform vec3 uSun, uS, uC; uniform float uHaze, uAO, uT, uCloud, uDof, uFocus; uniform mat4 uW; varying vec2 v;
+const SH = (n, rays) => ({ uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uP: { value: new THREE.Matrix4() }, uI: { value: new THREE.Matrix4() }, uR: { value: new THREE.Vector2(1, 1) }, uSun: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector3() }, uC: { value: new THREE.Color('#fff') }, uHaze: { value: 1 }, uAO: { value: 1 }, uW: { value: new THREE.Matrix4() }, uT: { value: 0 }, uCloud: { value: 0 }, uDof: { value: 0 }, uFocus: { value: 10 }, uHot: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: `
+uniform sampler2D tDiffuse, tDepth; uniform mat4 uP, uI; uniform vec2 uR; uniform vec3 uSun, uS, uC; uniform float uHaze, uAO, uT, uCloud, uDof, uFocus, uHot; uniform mat4 uW; varying vec2 v;
 vec3 pos(vec2 u){ vec4 p = uI * vec4(vec3(u, texture2D(tDepth, u).x) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
@@ -10,7 +10,9 @@ float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.005
 float soft(float z){ return clamp((abs(1.0 - uFocus / z) - 0.4) * 0.009, 0.0, 0.0055); }
 float far(vec2 u){ float d = texture2D(tDepth, u).x; return d > 0.999999 ? 1e5 : -pos(u).z; }
 void main(){
-  vec3 c = max(texture2D(tDiffuse, v).rgb, 0.0); float d = texture2D(tDepth, v).x, r = ign(gl_FragCoord.xy); vec2 px = 1.0 / uR;
+  // hot air over a long straight
+  vec2 vv = v; if (uHot > 0.0) { vec4 q = uI * vec4(v * 2.0 - 1.0, 1.0, 1.0); vec3 w = normalize(mat3(uW) * q.xyz); float low = smoothstep(0.02, 0.0, abs(w.y + 0.006)), away = smoothstep(110.0, 320.0, far(v)); vec2 a = vec2(atan(w.x, w.z) * 260.0, w.y * 900.0); vv += vec2(n2(a + vec2(0.0, -uT * 5.0)) - 0.5, (n2(a * 1.3 + vec2(9.0, -uT * 6.0)) - 0.5) * 0.8) * 0.0026 * low * away * uHot; }
+  vec3 c = max(texture2D(tDiffuse, vv).rgb, 0.0); float d = texture2D(tDepth, v).x, r = ign(gl_FragCoord.xy); vec2 px = 1.0 / uR;
   if (uDof > 0.5) { float z0 = far(v), s0 = soft(z0), w = 1.0; vec3 sum = min(c, 4.0); for (int i = 0; i < 28; i++) { float k = sqrt((float(i) + r) / 28.0) * 0.0055, g = float(i) * 2.39996; vec2 u = v + vec2(cos(g) * uR.y / uR.x, sin(g)) * k; float z1 = far(u), s1 = z1 > z0 ? min(soft(z1), s0) : soft(z1), m = smoothstep(k - 0.0008, k + 0.0008, s1); sum += min(max(texture2D(tDiffuse, u).rgb, 0.0), 4.0) * m; w += m; } c = sum / w; } vec3 dir = normalize((uI * vec4(v * 2.0 - 1.0, 1.0, 1.0)).xyz); float toSun = max(dot(dir, uSun), 0.0);
   if (d < 0.999999) {
     vec3 p = pos(v), a = pos(v + vec2(px.x, 0.0)) - p, b = p - pos(v - vec2(px.x, 0.0)), e = pos(v + vec2(0.0, px.y)) - p, f = p - pos(v - vec2(0.0, px.y)), cr = cross(abs(a.z) < abs(b.z) ? a : b, abs(e.z) < abs(f.z) ? e : f); float cl = length(cr), z = -p.z; vec3 n = cl > 1e-12 ? cr / cl : vec3(0.0, 0.0, 1.0);
