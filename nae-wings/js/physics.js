@@ -63,7 +63,7 @@ export class Car {
   step(dt = DT) {
     const S = this.spec, R = this.R, P = this.p, V = this.v, W = this.w, T = this.track, I = this.in; this.basis();
     // the driver's hands and feet
-    this.clock += dt; this.steer += clamp(I.steer * this.lock - this.steer, -7 * dt, 7 * dt); let thr = this.throttle += clamp(I.throttle - this.throttle, -14 * dt, 10 * dt), brk = this.brake += clamp(I.brake - this.brake, -14 * dt, 9 * dt);
+    this.clock += dt; const nose = this.noseDown; if (nose) { I.steer = 0; I.throttle = Math.min(I.throttle, 0.1); } this.steer += clamp(I.steer * this.lock - this.steer, -7 * dt, 7 * dt); let thr = this.throttle += clamp(I.throttle - this.throttle, -14 * dt, 10 * dt), brk = this.brake += clamp(I.brake - this.brake, -14 * dt, 9 * dt);
     const wh = this.wheels, vz = V[0] * R[2] + V[1] * R[5] + V[2] * R[8]; if (this.aids.gears) this.autoGears();
     let cl = 1 - I.clutch, G0 = this.ratio();
     if (this.aids.clutch) {
@@ -139,7 +139,7 @@ export class Car {
     const tip = R[4] < 0.86, deep = this.wheels.some((w) => w.cr > 0.16 || w.c > 0.15), near = Math.abs(this.lat) + 2.6 > Math.min(T.wall(this.o, 1), T.wall(this.o, -1)); if (!tip && !near && !deep && !this.airT && !this.wheels.some((w) => w.broken)) { this.wallT = 0; return; }
     let hit = 0, scrape = 0; const test = (r, reach, wheel, low = reach) => {
       const x = P[0] + r[0], y = P[1] + r[1], z = P[2] + r[2], vx = V[0] + wy * r[2] - wz * r[1], vy = V[1] + wz * r[0] - wx * r[2], vz = V[2] + wx * r[1] - wy * r[0]; T.ground(x, z, this.hint, o);
-      const dy = o.y + low - y; if (dy > 0 && (!wheel || tip || wheel.broken)) { const f = Math.max(0, dy * 90000 - vy * 5200), sl = Math.hypot(vx, vz) || 1, fr = Math.min(0.45 * f, sl * this.m * 4); push(-vx / sl * fr, f, -vz / sl * fr, r[0], r[1], r[2]); if (vy < -2.5) hit = Math.max(hit, -vy * 0.5); if (sl > 3) scrape = Math.max(scrape, Math.min(1, sl / 30)); }
+      const dy = o.y + low - y; if (dy > 0 && (!wheel || tip || wheel.broken)) { const f = Math.max(0, dy * 90000 - vy * 5200), sl = Math.hypot(vx, vz) || 1, fr = Math.min((this.noseDown ? 1.5 : wheel && wheel.broken ? 0.75 : 0.45) * f, sl * this.m * 4); push(-vx / sl * fr, f, -vz / sl * fr, r[0], r[1], r[2]); if (vy < -2.5) hit = Math.max(hit, -vy * 0.5); if (sl > 3) scrape = Math.max(scrape, Math.min(1, sl / 30)); }
       const side = o.lat > 0 ? 1 : -1, pen = Math.abs(o.lat) + reach * 0.8 - T.wall(o, side); if (pen > 0) {
         const type = T.wallType(o.i, side), w = WALLS[type]; if (y - o.y > w.h + 0.9 && pen < 3) return; const nx = -side * o.cos, nz = side * o.sin, vn = vx * nx + vz * nz, k = 70000 + 330000 * (1 - w.soft) ** 2, c = 2500 + 21000 * (1 - w.soft) ** 2, f = clamp(Math.min(pen, 2) * k * 0.6 - vn * c * (vn < 0 ? 1 : 0.15), 0, 900000);
         const tx = vx - vn * nx, tz = vz - vn * nz, tl = Math.hypot(tx, tz) || 1, fr = Math.min((0.28 + 0.3 * w.soft) * f, tl * this.m * 14); push(nx * f - tx / tl * fr, w.soft > 0.4 ? f * 0.04 : 0, nz * f - tz / tl * fr, r[0], r[1], r[2]); if (vn < -1.5) hit = Math.max(hit, -vn * (1 - w.soft * 0.6)); scrape = Math.max(scrape, Math.min(1, tl / 30)); this.wallSide = side; this.wallKind = type;
@@ -153,6 +153,8 @@ export class Car {
   knock(w, v, soft = 0) { if (!this.damage || w.broken || v < 3 || this.clock < w.hitT) return false; w.hitT = this.clock + 0.4; if (Math.random() > (v - 4 - soft * 9) / 12) return false; w.broken = true; this.events.push({ t: 'wheel', i: w.i }); return true; }
   mend(w) { w.broken = false; w.wear = 0; w.temp = 60; w.om = w.ks = w.as = 0; }
   get wrecked() { return this.blown || this.fuel <= 0 || this.wheels.filter((w) => w.broken).length > 0; }
+  // both front wheels gone: nothing left to steer with, and the nose is on the ground
+  get noseDown() { return this.wheels[0].broken && this.wheels[1].broken; }
   get upside() { return this.R[4] < 0.3; }
   kick(jx, jz, x, z) { const rx = x - this.p[0], rz = z - this.p[2]; this.v[0] += jx / this.m; this.v[2] += jz / this.m; this.w[1] += (rz * jx - rx * jz) / this.I[1]; }
 }

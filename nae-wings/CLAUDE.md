@@ -1,7 +1,9 @@
-# Nae Wings F Wan
+# Nae Wings GP
 
-- Every update bumps `VERSION` in `js/version.js` by 0.1, the `?v=` in `index.html`, and adds a line to "Version history" in `README.md`.
-- The owner named it Nae Wings F Wan (0.7; it was Nae Wings F1 in 0.6), and may change it again. "F1" is a trademark, which is why it went: remind the owner if it is wanted back. The folder, the web address, the saved settings' `nw_` keys and `ROOT` keep the old short name so that links and saves still work.
+- Every update goes up by 0.1 with `node tools/bump.mjs 0.9` (it writes `js/version.js` and lists every script with its version in `index.html`, so run it after adding a file to `js/` too), and adds a line to "Version history" in `README.md`.
+- The owner named it Nae Wings GP (0.9; it was F1 in 0.6 and F Wan in 0.7), and may change it again. "F1" is a trademark, which is why it went: remind the owner if it is wanted back. The folder, the web address, the saved settings' `nw_` keys and `ROOT` keep the old short name so that links and saves still work.
+- The owner only wants a few people to have the link. Keep the `noindex` in `index.html`, and don't link to the game from the other games or lists.
+- `trailer.mp4` is filmed from the game a frame at a time: `node tools/trailer.mjs <folder>` films every scene, listens to them and joins it all with the music from `tools/trailer-music.py`. It takes about half an hour without a graphics card.
 - Teams, drivers, sponsors and circuits have made-up names. Never use the real ones, or the name of the old game that inspired this, in the game or its page description. Wallyman Racing stays on the grid (the owner asked).
 - No drawing, sound or page code in `js/track.js`, `physics.js`, `driver.js`, `race.js` or `codec.js`: the tests run them in node. `ground()` in `js/track.js` is shared by the physics and the picture, so what you see is what you drive on.
 - Headings: `a` points to (sin a, cos a), turning left makes it bigger, `lat` is positive on the left. In a car x is left, y up, z forwards.

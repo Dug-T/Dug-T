@@ -1,0 +1,5 @@
+// Sets the version everywhere: node tools/bump.mjs 0.9
+// Every script is listed in index.html with its version, so that a browser can never mix files from two versions.
+import fs from 'node:fs'; import path from 'node:path'; const root = path.resolve(import.meta.dirname, '..'), v = process.argv[2]; if (!/^\d+\.\d+$/.test(v || '')) { console.log('Which version? node tools/bump.mjs 0.9'); process.exit(1); }
+fs.writeFileSync(path.join(root, 'js/version.js'), `export const VERSION = '${v}';\n`); const files = fs.readdirSync(path.join(root, 'js')).filter((f) => f.endsWith('.js') && !['main.js', 'engine-worklet.js'].includes(f)).sort(), map = JSON.stringify({ imports: { three: './lib/three.module.min.js', ...Object.fromEntries(files.map((f) => [`./js/${f}`, `./js/${f}?v=${v}`])) } });
+const p = path.join(root, 'index.html'); let s = fs.readFileSync(p, 'utf8'); s = s.replace(/<script type="importmap">.*?<\/script>/s, `<script type="importmap">${map}</script>`).replace(/js\/main\.js\?v=[\d.]+/, `js/main.js?v=${v}`).replace(/style\.css(\?v=[\d.]+)?/, `style.css?v=${v}`); fs.writeFileSync(p, s); console.log('now', v, 'with', files.length, 'scripts');
