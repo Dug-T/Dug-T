@@ -14,11 +14,14 @@ export const STAGES = [
   { id: 'snell', theme: 'snell', name: 'The Cauld Snell', seed: 11, len: 2700, blurb: 'Snow and ice at dusk. Brake sooner than that.' },
 ];
 // One new road a day, the same for everybody
-export function daily(d = new Date()) {
-  const n = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), r = rng(n), pick = (a) => a[Math.floor(r() * a.length)];
+export const daily = (d = new Date()) => made(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), true);
+function made(n, day) {
+  const r = rng(n), pick = (a) => a[Math.floor(r() * a.length)];
   const theme = pick(['glen', 'shore', 'snell']), ends = { glen: ['Woods', 'Glen', 'Forest', 'Brae'], shore: ['Sands', 'Point', 'Bay', 'Harbour'], snell: ['Fell', 'Pass', 'Moss', 'Heights'] };
-  return { id: 'day' + n, day: true, theme, name: pick(['Drookit', 'Wabbit', 'Crabbit', 'Glaikit', 'Peelie', 'Shoogly', 'Clarty', 'Fankled', 'Scunnered', 'Stramash']) + ' ' + pick(ends[theme]), seed: n, len: 2300 + r() * 500, blurb: 'A new road every day, the same for everybody.' };
+  return { id: (day ? 'day' : 'new') + n, day, theme, name: pick(['Drookit', 'Wabbit', 'Crabbit', 'Glaikit', 'Peelie', 'Shoogly', 'Clarty', 'Fankled', 'Scunnered', 'Stramash']) + ' ' + pick(ends[theme]), seed: n, len: 2300 + r() * 500, blurb: day ? 'A new road every day, the same for everybody.' : 'Nobody has driven this one before.' };
 }
+// A stage from its id. Any id gives the same road to everybody, and anything else gives null.
+export function stageById(id) { const m = /^(day|new)(\d{1,9})$/.exec(id); return STAGES.find((s) => s.id === id) || (m ? made(+m[2], m[1] === 'day') : null); }
 export const RADIUS = [0, 13, 23, 37, 58, 95, 165];
 
 export function rng(s) { s = (s * 2654435761) >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -68,6 +71,8 @@ export class Stage {
     for (const f of this.fords) f.y = Y[f.i] + 0.32;
     this.land(); this.furnish(); this.write();
   }
+  // A short sum of the whole road, to check that two browsers have built the same one
+  get check() { let h = this.n; for (let i = 0; i < this.n; i += 9) h = (h * 31 + Math.round(this.X[i] * 4) * 7 + Math.round(this.Z[i] * 4) * 13 + Math.round(this.Y[i] * 4)) | 0; return h; }
   // How the road's surface sits against its middle, l metres to the side
   shape(l) { const e = Math.abs(l) - this.half; if (e <= 0) return 0.04 * (1 - (l / this.half) ** 2); return this.T.bank && e < 2 ? this.T.bank * Math.sin((e / 2) * Math.PI) - e * 0.05 : -e * 0.24; }
   land() {
