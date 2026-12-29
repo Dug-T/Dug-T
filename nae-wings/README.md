@@ -83,6 +83,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **1.0** Engines can be broken. Hold one against the limiter, change down far too early or hole the radiator in a crash, and grey smoke comes from the exhausts, then great billows, then it explodes. Ease off, or let the pits mend it.
 - **0.9** The clutch works itself at every level (a steering wheel with a clutch pedal can still take it over). Manual gears on a controller no longer need the clutch, quick taps always count, and *Options → Set the gear buttons* takes any two buttons. With both front wheels gone the steering is dead and the car grinds to a halt. A browser can no longer mix files from two versions. The game is now called Nae Wings GP, and search engines are asked to leave it alone. The starter waves a chequered flag at the finish.
 - **0.8** Practice and qualifying before every race: single races, the season and online. Your best lap in qualifying sets your place on the grid.
 - **0.7** The game was called Nae Wings F Wan.
