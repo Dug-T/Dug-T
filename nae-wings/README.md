@@ -83,6 +83,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **1.5** The copyright line links to Douglas Thomson's Facebook page.
 - **1.4** At Magnificent the crowds are real people who wave, in the stands and behind the fences, fallen leaves lie by the road, and hot air shimmers over long straights. Copyright line on the title screen.
 - **1.3** *Magnificent*, a finer graphics level for fast computers: real blades of grass that the wind moves, a sharper picture, heaped and wispy clouds, bigger mirrors, detailed trees further off, and trackside cameras with a proper lens. Trees and braking boards tidied at every level.
 - **1.2** A computer that lists more than one game controller no longer confuses the game: it follows the one you press. *Options → Check the controller* shows what the browser can see. *Options → Show frames a second* puts a counter on screen. Replays glide instead of juddering. Cloud shadows drift over the land, the road has more texture and shine, shade is less blue, and the paint reflects trees or houses.

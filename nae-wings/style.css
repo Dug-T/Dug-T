@@ -50,4 +50,4 @@ body[data-kind=touch] #car { right: auto; left: 134px; top: 104px; bottom: auto;
 @media (max-width: 760px), (max-height: 520px) { h1 { font-size: 38px; } }
 #filmbox { position: fixed; inset: 0; z-index: 9; background: rgba(8,14,11,.96); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px; } #filmbox video { max-width: 100%; max-height: calc(100% - 64px); background: #000; } #filmbox .btn { width: auto; margin: 0; }
 #fpsbox { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 8; pointer-events: none; background: rgba(12,42,30,.8); color: #fbf6e6; font: 700 14px/1 var(--sans); padding: 5px 10px; font-variant-numeric: tabular-nums; white-space: nowrap; } #fpsbox.low { background: rgba(140,28,34,.9); } body[data-kind=touch][data-hud] #fpsbox { bottom: auto; top: 58px; }
-.copy { margin: 8px 0 0; font-size: 13px; opacity: .8; }
+.copy { margin: 8px 0 0; font-size: 13px; } .copy a { color: inherit; display: inline-block; padding: 4px 0; }
