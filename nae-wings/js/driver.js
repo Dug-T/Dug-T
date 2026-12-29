@@ -29,7 +29,7 @@ export function speeds(t, spec, grip, bias = 1) {
 export class Robot {
   // skill: 0 a Sunday driver, 1 the best there is
   constructor(car, skill = 0.8, seed = 1) {
-    this.car = car; this.skill = skill; const t = car.track, S = car.spec; this.L = racingLine(t); this.grip = Math.min(...S.grip) * (0.735 + 0.13 * skill); this.V = speeds(t, S, this.grip, 0.72 + 0.16 * skill).v; car.aids = { tc: 0.95, abs: 0.95, clutch: true, gears: true };
+    this.car = car; this.skill = skill; const t = car.track, S = car.spec; this.L = racingLine(t); this.grip = Math.min(...S.grip) * (0.735 + 0.13 * skill); { const q = speeds(t, S, this.grip, 0.72 + 0.16 * skill); this.V = q.v; this.par = q.time; } car.aids = { tc: 0.95, abs: 0.95, clutch: true, gears: true };
     this.shift = 0; this.want = 0; this.r = seed * 1.7; this.t = 0; this.stuck = 0; this.o = {}; this.wob = 0; this.lift = 1; this.react = 0.12 + ((seed * 7919) % 97) / 97 * 0.45; this.goT = 0; this.back = 0;
   }
   think(dt, others) {

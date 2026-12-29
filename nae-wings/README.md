@@ -64,6 +64,12 @@ On a phone, slide a thumb on the left to steer and use the pedals on the right.
 
 Each car is a stiff body on four sprung wheels, worked out 500 times a second: tyres that build up grip as they slip and lose it gently past the peak, weight moving about, springs, dampers and anti-roll bars, a real clutch, gearbox and limited-slip differential, tyre warmth, fuel weight, thin air at altitude and a tow behind other cars. The garage changes gearing, springs, bars, brake balance, differential and fuel.
 
+## Practice, qualifying, race
+
+Every race starts with a practice session, where nothing counts, and then qualifying, where each driver's best lap decides the grid. How long they last depends on the circuit: three to four minutes on most. When time runs out, everybody finishes the lap they are on. Pause to end a session early (online, the host does that for everybody). *Before the race* can be set to qualifying only, or to nothing.
+
+Online, somebody who turns up during practice or qualifying watches until the next part and then joins in.
+
 ## Pits, tyres and damage
 
 The pits are the concrete lay-by on the right, just before the line. Pull in and stop anywhere in it, and the mechanics fill the tank, change worn tyres and put lost wheels back. Press the throttle to leave early. Robots stop too when they need to.
@@ -78,6 +84,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **0.8** Practice and qualifying before every race: single races, the season and online. Your best lap in qualifying sets your place on the grid.
 - **0.7** The game is now called Nae Wings F Wan.
 - **0.6** The game was called Nae Wings F1. Help with driving starts at 1967. Skies: misty mornings, golden evenings and overcast days as well as fair ones, picked to suit each circuit or chosen by you. Grass creeps over the road's edges, firs have real boughs, wheels blur at speed, leaves fall, birds wheel about, exhausts pop, and the windscreen has seen some flies.
 - **0.5** Manual gears for controllers, off until you choose it in Options: LB is down and RB is up (L1 and R1 on PlayStation). LT brakes, then reverses. Keys and touch are always automatic.
