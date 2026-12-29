@@ -235,3 +235,5 @@ erupt|bosun|Lava! Mind the sails! Mind everything!
 volcano|mate|That's the Devil's Crown, Captain. If it starts to rumble, so should we.
 paint|bosun|Ooh, that's a lovely colour on her!
 paint|gunner|She's never looked better! Let's go and shoot something!
+joined|mate|Here come our friends! Now it's a proper fight!
+joined|gunner|Reinforcements! About time!
