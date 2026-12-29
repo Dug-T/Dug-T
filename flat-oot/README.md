@@ -2,7 +2,7 @@
 
 *If in doubt.*
 
-A daft Scottish rally game that runs in the browser. Gravel, tarmac and snow, four made-up cars, and a co-driver who reads you the road and will not be quiet about the rest.
+A daft Scottish rally game that runs in the browser. Gravel, tarmac and snow, six made-up vehicles, and a co-driver who reads you the road and will not be quiet about the rest.
 
 Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, every car, tree and noise is made in code, and the co-drivers are recordings in `voice/`.
 
@@ -35,6 +35,8 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 | Stag Turbo 4 | Four | Quickest, bangs and pops |
 | Auld Skelper | Rear | Mostly sideways |
 | The Wallymobile | Four | Fins, a cape and a jet. Slide or fly to fill the jet, then let it go |
+| Boab's Chip Van | Four | Hatch open, fryers on, a giant poke of chips on the roof until you hit something |
+| Auld Fergus | Four | A tractor. Slowest on the road, but grass hardly slows it, so go through the field |
 
 ## Controls
 
@@ -71,7 +73,11 @@ To put a voice in the game for everybody: press **Export for the game's release*
 
 ## Medals, badges, replays and photos
 
-Every stage has a gold, silver and bronze time, and there are sixteen badges to find. After a stage, **Watch the replay** plays it back from the roadside, the helicopter or the car, in slow motion if you like. **Photo**, in a replay or from the pause menu, stops everything so that you can walk round the car and save a picture. **Options** has miles per hour, full screen, sound and graphics.
+Every stage has a gold, silver and bronze time, and there are nineteen badges to find. After a stage, **Watch the replay** plays it back from the roadside, the helicopter or the car, in slow motion if you like. **Photo**, in a replay or from the pause menu, stops everything so that you can walk round the car and save a picture. **Options** has miles per hour, full screen, sound and graphics.
+
+## The world board
+
+The stage of the day has a **World board**: drive it, then send your best time in with a name. There is a new board every day. It uses the same free public message service as the list of races, so there is no server of ours, nobody checks the times, and a name you send can be seen by anybody.
 
 ## Challenge a pal
 
@@ -79,6 +85,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **1.0** A world board for the stage of the day. Boab's Chip Van and a tractor called Auld Fergus. Tilt your phone to steer, if you like.
 - **0.9** Much calmer touch steering: wherever your thumb lands is straight ahead, small slides do little, and it is gentler at speed. Three feels in Options. Challenge a pal with your time. Save the trailer. Highland coos, castles, boats, fallen leaves, wipers that wipe, and a crew that leans into the corners.
 - **0.8** A trailer, with Dug-T's own voice, on the title screen.
 - **0.7** The picture keeps its size while you drive: a phone's address bar and a struggling device no longer change it. Full screen. Replays, a photo mode, medals, badges and miles per hour. Wet roads reflect, there is soft shade in corners and under things, a blurred background in the garage and photos, wind turbines on the hills, and the telly's helicopter overhead.

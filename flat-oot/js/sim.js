@@ -11,6 +11,9 @@ export const CARS = {
   stag: { name: 'Stag Turbo 4', drive: 0.45, power: 420, grip: 1.03, rear: 1.0, turn: 1.0, brake: 1.05, gears: 6, blurb: 'Four-wheel drive and a big daft turbo. Bangs and pops.', bars: [5, 4, 4] },
   coupe: { name: 'Auld Skelper', drive: 0, power: 385, grip: 1.05, rear: 1.05, turn: 1.06, brake: 1, gears: 5, blurb: 'Rear-wheel drive from the old days. Mostly sideways.', bars: [4, 2, 5] },
   wally: { name: 'The Wallymobile', drive: 0.4, power: 400, grip: 1.0, rear: 1.0, turn: 1.05, brake: 1, gears: 6, jet: true, blurb: 'Has a cape. Slide to charge the jet, then let it go.', bars: [5, 3, 5] },
+  // drag: how much more the air holds it back. field: how little it minds grass and deep snow (1 is like a car, 0 is not at all)
+  van: { name: "Boab's Chip Van", drive: 0.5, power: 300, grip: 0.95, rear: 1.02, turn: 0.96, brake: 1, gears: 5, drag: 1.7, blurb: 'Salt n sauce at a hundred miles an hour. Sheds chips.', bars: [3, 3, 5] },
+  tractor: { name: 'Auld Fergus', drive: 0.3, power: 215, grip: 0.97, rear: 1.04, turn: 1.12, brake: 0.9, gears: 4, drag: 3.6, field: 0.12, blurb: 'A tractor. Slow on the road, but fields do not bother it.', bars: [2, 4, 5] },
 };
 // mu: grip. b: how sharply it lets go. drag: how much the surface holds the car back. bump: roughness in metres.
 export const SURFACES = {
@@ -53,7 +56,7 @@ export class Sim {
     const wet = S.T.wet || 1, F = S.find(this.x, this.z, this.i); this.i = F.i; this.ft = F.t; this.l = F.l;
     for (let k = 0; k < 4; k++) {
       const lz = k < 2 ? LF : -LR, lx = k % 2 ? -TRACK : TRACK, wx = this.x + sa * lz + ca * lx, wz = this.z + ca * lz - sa * lx, w = this.wh[k], f = S.find(wx, wz, this.i); let g = S.ground(wx, wz, this.i); const nm = this.surface(f.i, f.l, wx, wz, g), s = SURFACES[nm]; w.surf = nm; g += s.bump * (noise(wx * 0.9, wz * 0.9) + noise(wx * 0.31, wz * 0.31)) * 1.2;
-      const c = rest - (this.y + lz * this.p + lx * this.r - g), cd = clamp((c - w.c) / dt, -6, 6); w.c = c; w.g = g; let n = 0; if (c > 0) { n = Math.max(0, (K * c + D * cd) / 4) * 1; if (c > 0.27) n += (c - 0.27) * 260; touching++; } w.n = n; N += n; mp += n * lz; mr += n * lx; if (k < 2) { NF += n; gFront += g / 2; } else { NR += n; gRear += g / 2; } if (k % 2) gR += g / 2; else gL += g / 2; mu[k >> 1] += (s.mu * wet) / 2; bb += s.b / 4; drag += s.drag / 4;
+      const c = rest - (this.y + lz * this.p + lx * this.r - g), cd = clamp((c - w.c) / dt, -6, 6); w.c = c; w.g = g; let n = 0; if (c > 0) { n = Math.max(0, (K * c + D * cd) / 4) * 1; if (c > 0.27) n += (c - 0.27) * 260; touching++; } w.n = n; N += n; mp += n * lz; mr += n * lx; if (k < 2) { NF += n; gFront += g / 2; } else { NR += n; gRear += g / 2; } if (k % 2) gR += g / 2; else gL += g / 2; const rough = nm === 'grass' || nm === 'deep', fm = rough && C.field !== undefined ? C.field : 1, main = SURFACES[S.T.surface]; mu[k >> 1] += ((s.mu * fm + (rough ? Math.max(main.mu, 0.95) : s.mu) * (1 - fm)) * wet) / 2; bb += s.b / 4; drag += (s.drag * fm) / 4;
     }
     const down = touching >= 2; let af = 0, al = 0, tq = 0;
     if (down) {
@@ -63,7 +66,7 @@ export class Sim {
       const e = 2.2, slF = Math.atan2(vl + this.w * LF, v + e) - del * (vf < -0.5 ? -1 : 1), slR = Math.atan2(vl - this.w * LR, v + e); const latF = Math.max(0.42, Math.sqrt(Math.max(0, 1 - (ff / (gF * (ff > 0 ? PULL : 1.02) + 0.01)) ** 2))), latR = hand && v > 3 ? 0.36 : Math.max(0.5, Math.sqrt(Math.max(0, 1 - (fr / (gR2 * (fr > 0 ? PULL : 1.02) + 0.01)) ** 2)));
       const lF = -gF * curve(bb, slF) * latF, lR = -gR2 * curve(bb, slR) * latR; af = ff * Math.cos(del) - lF * Math.sin(del) + fr; al = lF * Math.cos(del) + ff * Math.sin(del) + lR; tq = (LF * (lF * Math.cos(del) + ff * Math.sin(del)) - LR * lR) / 1.75; this.wh[0].slip = this.wh[1].slip = Math.min(1, Math.abs(slF) * 1.5 * Math.min(1, spd / 6) + Math.max(0, over1 / PULL - 1) * 0.4); this.wh[2].slip = this.wh[3].slip = Math.min(1, Math.abs(slR) * 1.7 * Math.min(1, spd / 6) + Math.max(0, over2 / PULL - 1) * 0.4 + (hand && v > 3 ? 0.5 : 0));
       // Hills, the air and the surface
-      af -= G * clamp((gFront - gRear) / (LF + LR), -0.6, 0.6) * (held ? 0 : 1); al -= G * clamp((gL - gR) / (2 * TRACK), -0.6, 0.6) * (held ? 0 : 0.8); af -= sg * Math.min(v, 1) * drag + vf * v * 0.0019;
+      af -= G * clamp((gFront - gRear) / (LF + LR), -0.6, 0.6) * (held ? 0 : 1); al -= G * clamp((gL - gR) / (2 * TRACK), -0.6, 0.6) * (held ? 0 : 0.8); af -= sg * Math.min(v, 1) * drag + vf * v * 0.0019 * (C.drag || 1);
       // A slide that has gone too far is slowed, so a mistake is a big moment and not always a spin
       tq -= this.w * (0.9 + 2.2 * smoothstep(0.55, 1.2, Math.abs(this.beta)) + (v < 5 ? 1.5 : 0)); if (Math.abs(this.beta) > 0.6 && vf > 4) tq += (this.beta - Math.sign(this.beta) * 0.6) * 5;
     } else { this.w *= 1 - 0.25 * dt; for (const w of this.wh) w.slip = 0; this.spinF = this.spinR = gas; }

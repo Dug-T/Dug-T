@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cuts the trailer: python3 tools/trailer-cut.py <folder filmed by tools/trailer.mjs> <out.mp4>
 Joins the scenes on the beat, adds the words, makes the music (drums, guitars and bagpipes, all worked out here), and mixes in the game's own noises
-and the co-driver's recorded lines from voice/own-*.mp3. Needs ffmpeg, numpy and node."""
+and the co-driver's recorded lines from voice/own-*.mp3. Needs ffmpeg, numpy and node. For the upright film run it with UP=1 set, on the folder that was filmed that way."""
 import sys, json, subprocess, pathlib, wave
 import numpy as np
 here = pathlib.Path(__file__).resolve().parent.parent; src = pathlib.Path(sys.argv[1]); out = sys.argv[2]; SR = 44100; BEAT = .4; BAR = 1.6
@@ -20,7 +20,7 @@ CUT = [
   ('notes', 3.2, [("A co-driver who won't wheesht", '', .3, 3.0, 'low')], [('_L4-0', .1, 1), ('_ford-0', 1.15, 1), ('_R4-0', 2.05, 1), ('_tight-0', 2.75, 1)]),
   ('crash', 3.6, [], [('smash-1', 2.75, 1.1)]),
   ('online', 4.4, [('Race your pals', 'Online, up to eight at once', .5, 4.2)], [('down-1', 1.6, 1)]),
-  ('cars', 4.4, [('Wee Nippy', '', .1, 1.1), ('Stag Turbo 4', '', 1.25, 2.25), ('Auld Skelper', '', 2.4, 3.4), ('The Wallymobile', '', 3.55, 4.4)], []),
+  ('cars', 4.4, [(n, '', round(k * .75 + .04, 2), min(4.4, round(k * .75 + .72, 2))) for k, n in enumerate(('Wee Nippy', 'Stag Turbo 4', 'Auld Skelper', 'The Wallymobile', "Boab's Chip Van", 'Auld Fergus'))], []),
   ('finish', 3.6, [], [('win-0', 1.9, 1.1)]),
   ('end', 5.0, [('FLAT OOT', 'Play it free in your browser', .4, 6.2, 'end')], [('start-2', .25, 1)]),
 ]
@@ -40,7 +40,7 @@ for i, c in enumerate(CUT):
     for k, w in enumerate(c[2]):
         a, b = w[2], w[3]; inp += ['-loop', '1', '-framerate', '24', '-t', d, '-i', tit / f'{c[0]}-{k}.png']; kind = w[4] if len(w) > 4 else ''
         x = '0' if kind in ('logo', 'end') else f"'-70*pow(max(0,1-(t-{a})/.22),2)'"
-        f += f"[{k+1}:v]format=rgba,fade=in:st={a}:d=0.14:alpha=1" + ('' if kind == 'end' else f",fade=out:st={b-.16:.2f}:d=0.16:alpha=1") + f"[t{k}];[{last}][t{k}]overlay=x={x}:y=0:enable='between(t,{a},{b})'[v{k+1}];"; last = f'v{k+1}'
+        f += f"[{k+1}:v]format=rgba,fade=in:st={a}:d={.05 if b - a < .8 else .14:.2f}:alpha=1" + ('' if kind == 'end' else f",fade=out:st={b-(.05 if b - a < .8 else .16):.2f}:d={.05 if b - a < .8 else .16:.2f}:alpha=1") + f"[t{k}];[{last}][t{k}]overlay=x={x}:y=0:enable='between(t,{a},{b})'[v{k+1}];"; last = f'v{k+1}'
     if i == 0: f += f'[{last}]fade=in:st=0:d=0.35[v]'
     elif i == len(CUT) - 1: f += f'[{last}]fade=out:st={d-.7}:d=0.7[v]'
     else: f += f'[{last}]null[v]'
