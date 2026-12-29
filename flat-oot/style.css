@@ -72,3 +72,4 @@ body:not([data-mode=drive]) #badge { left: 16px; top: auto; bottom: 16px; transf
 .film { display: grid; gap: 10px; justify-items: center; } .film video { width: min(96vw, calc((100vh - 110px) * 16 / 9)); aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
 #steer.on { background: rgba(20,22,28,.5); border-color: var(--sun); }
 .tilt #steer { display: none; }
+.film.up video { width: auto; height: calc(100vh - 110px); aspect-ratio: 9 / 16; max-width: 96vw; }

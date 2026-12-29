@@ -6,7 +6,7 @@ A daft Scottish rally game that runs in the browser. Gravel, tarmac and snow, si
 
 Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, every car, tree and noise is made in code, and the co-drivers are recordings in `voice/`.
 
-**Watch trailer** on the title screen shows most of it (`trailer.mp4`, filmed from the game by `tools/trailer.mjs` and cut by `tools/trailer-cut.py`).
+**Watch trailer** on the title screen shows most of it (`trailer.mp4`, or `trailer-upright.mp4` for phones, filmed from the game by `tools/trailer.mjs` and cut by `tools/trailer-cut.py`).
 
 ## Ways to play
 
@@ -85,6 +85,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **1.1** An upright trailer for phones, and the chip van and the tractor in both. Save either from the game.
 - **1.0** A world board for the stage of the day. Boab's Chip Van and a tractor called Auld Fergus. Tilt your phone to steer, if you like.
 - **0.9** Much calmer touch steering: wherever your thumb lands is straight ahead, small slides do little, and it is gentler at speed. Three feels in Options. Challenge a pal with your time. Save the trailer. Highland coos, castles, boats, fallen leaves, wipers that wipe, and a crew that leans into the corners.
 - **0.8** A trailer, with Dug-T's own voice, on the title screen.
