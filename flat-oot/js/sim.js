@@ -19,8 +19,8 @@ export const CARS = {
 };
 // mu: grip. b: how sharply it lets go. drag: how much the surface holds the car back. bump: roughness in metres.
 export const SURFACES = {
-  gravel: { mu: 1.0, b: 5.5, drag: 0.35, bump: 0.022 }, tarmac: { mu: 1.32, b: 7.2, drag: 0.12, bump: 0.006 }, snow: { mu: 0.68, b: 4.6, drag: 0.4, bump: 0.014 },
-  grass: { mu: 0.72, b: 4.5, drag: 1.5, bump: 0.05 }, deep: { mu: 0.5, b: 4, drag: 2.6, bump: 0.05 }, water: { mu: 0.7, b: 5, drag: 4.5, bump: 0.03 },
+  gravel: { mu: 1.0, b: 5.5, drag: 0.35, bump: 0.022 }, tarmac: { mu: 1.32, b: 7.2, drag: 0.12, bump: 0.006 }, snow: { mu: 0.84, b: 5.2, drag: 0.4, bump: 0.014 },
+  grass: { mu: 0.72, b: 4.5, drag: 1.5, bump: 0.05 }, deep: { mu: 0.6, b: 4.4, drag: 2.6, bump: 0.05 }, water: { mu: 0.7, b: 5, drag: 4.5, bump: 0.03 },
 };
 const curve = (b, a) => Math.sin(1.45 * Math.atan(b * a));
 
