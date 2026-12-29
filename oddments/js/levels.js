@@ -100,5 +100,40 @@ const home = { id: 'home', name: 'The Last Marble', theme: 'shed', items: [
   floor(106, 117.4, 12, 'wood', { deep: 16 }), g('lamp', 108.5, 12), g('pins', 112.6, 12, { w: 1.6, l: 7 }), box('sponge', 120.4, 15.4, 1.6, 1.2, { b: 'string', s: 5, l: 7 }), ...marbles([120.4, 14.2], [122.6, 15.5]), floor(125, 140, 11, 'wood', { deep: 16 }), g('lamp', 126.5, 11), g('spring', 130, 11, { p: 22, l: 7 }), ...marbles([130, 14], [130, 16], [130, 18]), g('jar', 135.5, 11), box('wood', 139.5, 11, 1, 8),
 ] };
 
-export const LEVELS = [drawer, shed, bed, bath, washing, tin, toys, home].map(cleanLevel);
+const belt = (x1, x2, top, v, o = {}) => ({ k: 'box', m: 'rubber', b: 'belt', x: (x1 + x2) / 2, y: top - 0.3, w: x2 - x1, h: 0.6, l: 7, v, ...o });
+const popper = (x, y, a, p) => ({ k: 'popper', x, y, a, p, l: 7 });
+
+const step_ = { id: 'step', name: 'The Slippy Step', theme: 'snow', items: [
+  g('start', 0, 0), box('wood', -5.5, 0, 1, 7), floor(-6, 9, 0, 'snow'), g('tag', 3, 0, { t: 'More marbles turned up, out in the snow. Watch the ice.' }), ...marbles([6, 0.8], [7, 0.8]),
+  ramp('ice', 9, 19, -4, 4, { f: 1 }), floor(9, 26, -4, 'ice', { deep: 3 }), ...marbles([12, -0.3], [14.5, -1.3], [17, -2.3], [22, -3.2]), ...arc(28, -2.4, 4, 1.4),
+  floor(30, 43, -4, 'snow'), g('lamp', 32.5, -4), g('tag', 35.6, -4, { t: 'A party popper. Climb on top and mind your ears.' }), popper(40, -4, -35, 24), ...arc(46, 3, 7, 1.6),
+  floor(49, 60, 1, 'snow', { deep: 9 }), g('lamp', 51, 1), bridge(60, 69, 1), ...marbles([62, 1.2], [64.5, 0.9], [67, 1.2]), floor(69, 98, 1, 'snow', { deep: 9 }), g('lamp', 70.4, 1), g('tag', 72.6, 1, { t: 'Roll the snowball on to the switch, then nip round it.', l: 1 }), ball('snow', 75, 1, 2.4), g('switch', 79.6, 1, { n: 1 }),
+  box('wood', 81.5, 1, 1, 5, { b: 'slide', dy: 5.4, t: 1, n: 1 }), box('wood', 81.5, 6.4, 2.4, 5), ...marbles([78, 1.8, 4], [79.6, 1.8, 4]), g('mouse', 87, 1, { r: 2.4, l: 7 }), ...arc(87, 2.8, 4, 1.3), g('jar', 94, 1), box('wood', 97.5, 1, 1, 8),
+] };
+
+const tree = { id: 'tree', name: 'Up the Tree', theme: 'tree', items: [
+  g('start', 0, 0), box('wood', -5.5, 0, 1, 42), box('wood', 27.5, 0, 1, 42), floor(-6, 28), g('tag', 3, 0, { t: 'The jar is right at the top. The only way is up.' }), ...marbles([8, 0.8], [22, 0.8], [24, 0.8]),
+  box('wood', 10, 1.7, 5, 0.5), box('wood', 17, 3.9, 5, 0.5), biscuit(21.7, 6.5, 2.4), box('wood', 15.5, 7.7, 8, 0.5), g('lamp', 17.6, 8.2), ...marbles([10, 3], [17, 5.2], [21.7, 7.3], [14, 9.4]),
+  box('sponge', 7.8, 10.8, 1.6, 1.2, { b: 'string', s: 4, l: 7 }), box('wood', 0, 9.5, 8, 0.5), ...marbles([7.8, 10], [3, 10.8], [-3, 10.8]), popper(-2, 10, -24, 26.5), ...marbles([1.6, 18], [4, 20.2], [6.4, 20.6]),
+  box('wood', 11, 16.5, 8, 0.5), g('lamp', 12.4, 17), belt(17, 24, 19, -3.4), ...marbles([18, 19.8], [20.5, 19.8], [23, 19.8]), box('tin', 25.6, 18.4, 2.4, 0.6, { b: 'slide', dy: 8, t: 3.4 }), box('wood', 18.6, 26.5, 9, 0.5), g('lamp', 21.4, 27), g('mouse', 17, 27, { r: 1.7, l: 7 }), ...marbles([25.6, 22], [25.6, 24], [17, 28.8]),
+  box('ice', 8, 27.8, 8, 0.5), g('balloon', 2.4, 30.6), box('wood', 2.2, 27.8, 2.6, 0.5), ...marbles([8, 29.1], [10, 29.1], [2.4, 33], [2.4, 35]), box('wood', 13, 36.5, 14, 0.5), g('lamp', 8, 37), ...arc(12, 38, 4, 0.8), g('jar', 17, 37),
+] };
+
+const attic = { id: 'attic', name: 'The Attic', theme: 'attic', items: [
+  g('start', 0, 0), box('wood', -5.5, 0, 1, 7), floor(-6, 10), g('tag', 3, 0, { t: 'Somebody left the belts running. The first goes the wrong way.' }), belt(12, 19, 0, -3.6), belt(21, 28, 0, 4), g('pins', 24.6, 0, { w: 1, l: 7 }), ...marbles([13.5, 0.8], [15.5, 0.8], [17.5, 0.8]), ...arc(24.6, 1.8, 3, 1),
+  floor(31, 41, 0), g('lamp', 32.2, 0), g('tag', 34.4, 0, { t: 'Red starts the belt. The belt does the rest.', l: 1 }), loose('card', 36.4, 0, 1.4, 1.4), g('switch', 39.4, 0, { n: 1 }), belt(41, 49, 0, 3, { n: 1 }), loose('tin', 43, 0, 1.3, 1.3), floor(49, 51.6, -1.45, 'wood', { deep: 2.55 }), g('switch', 50.3, -1.45, { n: 2 }), ...marbles([43, 2.6], [46, 1.6], [50.3, 1.6]),
+  floor(51.6, 62, 0), box('tin', 54.4, 0, 1, 5, { b: 'slide', dy: 5.4, t: 1.2, n: 2 }), box('wood', 54.4, 5.4, 2.4, 6), g('lamp', 57, 0), g('tag', 59.4, 0, { t: 'Biscuits, and something swinging. Take your time. Then dinnae.' }),
+  biscuit(64, 0.3, 2.6), biscuit(68, 0.6, 2.6), biscuit(72, 0.3, 2.6), { k: 'ball', m: 'tin', b: 'string', x: 73, y: 5.4, w: 1.8, a: 50, s: 6, l: 2, e: 1 }, ...marbles([64, 1.2], [68, 1.5], [72, 1.2]),
+  floor(75, 84, 0), g('lamp', 76.6, 0), popper(82, 0, -30, 30), ...arc(94, 11, 8, 1.6), floor(97, 108, 6, 'wood', { deep: 10 }), g('lamp', 99, 6), g('fan', 111, 1, { l: 7, p: 24, s: 13 }), box('wood', 111, 0, 3, 1), ...marbles([111, 8], [111, 10], [111, 12]), floor(114, 128, 11.4, 'wood', { deep: 15 }), g('lamp', 115.4, 11.4), g('mouse', 119.4, 11.4, { r: 2, l: 7 }), g('jar', 124, 11.4), box('wood', 127.5, 11.4, 1, 8),
+] };
+
+const bells = { id: 'bells', name: 'The Bells', theme: 'snow', items: [
+  g('start', 0, 0), box('wood', -5.5, 0, 1, 7), floor(-6, 9, 0, 'snow'), g('tag', 2.6, 0, { t: 'Nearly midnight. Away we go!' }), popper(6.4, 0, -35, 23), ...arc(15, 6.4, 8, 1.4),
+  floor(16, 28, 0, 'snow'), g('lamp', 25, 0), g('tag', 21.6, 0, { t: 'Run with the belt and jump late.' }), belt(28, 37, 0, 5), ...marbles([30, 0.8], [32, 0.8], [34, 0.8]), ...arc(41, 1.6, 6, 1.6), floor(43.6, 57, 0, 'snow'), g('lamp', 47, 0), 
+  g('fan', 60.5, -3, { l: 7, p: 24, s: 14 }), box('wood', 60.5, -4, 3, 1), ...marbles([60.5, 3], [60.5, 5], [60.5, 7]), floor(63.5, 73, 8, 'snow', { deep: 14 }), g('lamp', 65, 8), g('tag', 68, 8, { t: 'Down the ice. The popper at the bottom does the rest.' }),
+  ramp('ice', 73, 85, 2, 6, { f: 1 }), floor(73, 92, 2, 'ice', { deep: 8 }), box('wood', 91.5, 2, 1, 3), popper(89, 2, -25, 27), ...marbles([76, 7.3], [79, 5.8], [82, 4.3]), ...arc(98, 12.4, 7, 1.2),
+  floor(100, 115, 9, 'snow', { deep: 14 }), g('lamp', 102.6, 9), g('mouse', 108, 9, { r: 2.4, l: 7 }), box('sponge', 119, 12, 1.6, 1.2, { b: 'string', s: 5, l: 7 }), ...marbles([119, 10.8], [121, 12]), floor(122.4, 138, 8.4, 'snow', { deep: 14 }), g('lamp', 125, 8.4), g('jar', 133, 8.4), box('wood', 137.5, 8.4, 1, 8),
+] };
+
+export const LEVELS = [drawer, shed, bed, bath, washing, tin, toys, home, step_, tree, attic, bells].map(cleanLevel);
 export const BLANK = () => cleanLevel({ name: 'My level', theme: 'kitchen', items: [floor(-6, 18), g('start', 0, 0), box('card', 6, 0, 1.6, 1.6, { b: 'loose', l: 2 }), ...marbles([9, 0.8], [10, 0.8], [11, 0.8]), g('jar', 15, 0)] });

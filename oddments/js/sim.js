@@ -19,6 +19,7 @@ export class Sim {
     });
     // Having let go of a sponge with a jump, she passes it rather than landing on it
     this.world.on('pre-solve', (c) => { const a = c.getFixtureA(), b = c.getFixtureB();
+      for (const q of [a, b]) { const t = q.getUserData()?.th; if (t?.it.b === 'belt') c.setTangentSpeed(this.on[t.it.n] ? t.it.v : 0); }
       if (a.getUserData()?.peg && b.getUserData()?.peg && Math.abs(a.getBody().getPosition().y - b.getBody().getPosition().y) < 0.95) return c.setEnabled(false); // friends stand on heads, but never block the way
       for (const [q, o] of [[a, b], [b, a]]) { const p = q.getUserData()?.peg; if (p && p.pass === o.getBody() && p.passed > 0) c.setEnabled(false); } });
     let low = Infinity;
@@ -51,6 +52,8 @@ export class Sim {
       th.bodies.push(b); th.mouse = { dir: 1, flat: false, stuck: 0 };
     } else if (it.k === 'fan') {
       still(it.x, it.y, it.a * rad).createFixture({ shape: new Polygon([new Vec2(-1.1, 0), new Vec2(1.1, 0), new Vec2(0.8, 0.3), new Vec2(-0.8, 0.3)]), friction: 0.5, userData: { th }, ...F }); this.fans.push(th);
+    } else if (it.k === 'popper') {
+      still(it.x, it.y).createFixture({ shape: new Polygon([new Vec2(-0.95, 0), new Vec2(0.95, 0), new Vec2(0.7, 1.1), new Vec2(-0.7, 1.1)]), friction: 0.5, userData: { th }, ...F }); th.wait = 0;
     } else if (it.k === 'water') this.pools.push(it);
     else if (it.k === 'balloon') {
       const b = W.createBody({ type: 'dynamic', position: new Vec2(it.x, it.y), linearDamping: 1.1, angularDamping: 2 }); b.createFixture({ shape: new Circle(0.72), density: 0.1, friction: 0.3, restitution: 0.4, userData: { th, m: 'rubber' }, ...F }); th.bodies.push(b); th.balloon = { free: false, idle: 0, gone: 0 }; this.tie(th);
@@ -66,10 +69,10 @@ export class Sim {
         W.createJoint(new WheelJoint({ frequencyHz: 9, dampingRatio: 0.8 }, b, w, w.getPosition(), new Vec2(0, 1))); th.bodies.push(w);
       }
     } else if (it.k in SOLID) {
-      const type = it.b === 'fix' || it.b === 'drop' ? 'static' : it.b === 'slide' || it.b === 'spin' ? 'kinematic' : 'dynamic', x = it.w / 2, y = it.h / 2;
+      const type = it.b === 'fix' || it.b === 'drop' || it.b === 'belt' ? 'static' : it.b === 'slide' || it.b === 'spin' ? 'kinematic' : 'dynamic', x = it.w / 2, y = it.h / 2;
       const b = W.createBody({ type, position: new Vec2(it.x, it.y), angle: it.a * rad, angularDamping: it.b === 'string' ? 0.35 : it.k === 'ball' ? 0.2 : 0.05, linearDamping: it.b === 'string' ? 0.05 : 0 });
       const shape = it.k === 'ball' ? new Circle(x) : it.k === 'ramp' ? new Polygon(it.f ? [new Vec2(-x, -y), new Vec2(x, -y), new Vec2(-x, y)] : [new Vec2(-x, -y), new Vec2(x, -y), new Vec2(x, y)]) : new Box(x, y);
-      b.createFixture({ shape, density: m.d, friction: m.f, restitution: m.r, userData: { th, m: it.m }, ...F }); th.bodies.push(b); th.phase = 0;
+      b.createFixture({ shape, density: m.d, friction: it.b === 'belt' ? 0.9 : m.f, restitution: it.b === 'belt' ? 0 : m.r, userData: { th, m: it.b === 'belt' ? 'card' : it.m }, ...F }); th.bodies.push(b); th.phase = 0;
       if (it.b === 'saw' || it.b === 'string') {
         this.post = this.post || W.createBody(); const up = it.b === 'string' ? y + it.s : 0, at = new Vec2(it.x - Math.sin(it.a * rad) * up, it.y + Math.cos(it.a * rad) * up);
         W.createJoint(new RevoluteJoint(it.b === 'saw' ? { enableLimit: true, lowerAngle: -0.42, upperAngle: 0.42, enableMotor: true, motorSpeed: 0, maxMotorTorque: 1.5 * b.getMass() } : {}, this.post, b, at));
@@ -81,7 +84,7 @@ export class Sim {
   // ---- crew ----
   join() {
     if (this.players.length >= 4) return null;
-    const b = this.world.createBody({ type: 'dynamic', fixedRotation: true, bullet: true }), p = { i: this.players.length, body: b, lives: this.lives, out: false, wet: 0, lane: 2, in: { x: 0, lane: 0, jump: false, hit: false, grab: false }, face: 1, coyote: 0, buffer: 0, rising: false, hold: null, noGrab: 0, dead: 0, stuck: 0, ground: null, air: 0, wait: 0, pass: null, passed: 0 };
+    const b = this.world.createBody({ type: 'dynamic', fixedRotation: true, bullet: true }), p = { i: this.players.length, body: b, lives: this.lives, out: false, wet: 0, lane: 2, in: { x: 0, lane: 0, jump: false, hit: false, grab: false }, face: 1, coyote: 0, buffer: 0, rising: false, hold: null, noGrab: 0, dead: 0, stuck: 0, ground: null, air: 0, wait: 0, pass: null, passed: 0, load: null, shot: false };
     const o = { density: 1.35, friction: 0, userData: { peg: p } };
     b.createFixture({ shape: new Circle(new Vec2(0, -0.31), 0.34), ...o }); b.createFixture({ shape: new Circle(new Vec2(0, 0.31), 0.34), ...o }); b.createFixture({ shape: new Box(0.33, 0.31), ...o });
     this.players.push(p); this.place(p); return p;
@@ -89,12 +92,12 @@ export class Sim {
   leave() { if (this.players.length < 2) return; const p = this.players.pop(); this.drop(p); this.world.destroyBody(p.body); this.count(); }
   count() { if (!this.over && !this.done && this.players.every((p) => p.out)) { this.over = true; this.say('over'); } }
   place(p, at = this.spawn) {
-    this.drop(p); p.dead = 0; p.stuck = 0; p.ground = null; p.noGrab = 0; p.body.setActive(true); p.body.setLinearVelocity(new Vec2(0, 0));
+    this.drop(p); p.dead = 0; p.stuck = 0; p.ground = null; p.noGrab = 0; p.load = null; p.shot = false; p.body.setActive(true); p.body.setLinearVelocity(new Vec2(0, 0));
     p.body.setPosition(new Vec2(at.x + p.i * 0.75 * (at.x > 1 ? -1 : 1), at.y + HALF + 0.3)); this.lane(p, at.l || 2); this.say('spawn', { p });
   }
   lane(p, l) { p.lane = l; for (let f = p.body.getFixtureList(); f; f = f.getNext()) f.setFilterData({ groupIndex: 0, categoryBits: l, maskBits: l }); }
   drop(p) { if (p.hold) { this.world.destroyJoint(p.hold.joint); p.hold = null; this.say('drop'); } }
-  die(p) { if (p.dead || this.done) return; this.drop(p); p.dead = 1.1; this.deaths++; if (--p.lives <= 0) p.out = true; const c = p.body.getPosition(); this.say('die', { p, x: c.x, y: c.y }); p.body.setActive(false); this.count(); }
+  die(p) { if (p.dead || this.done) return; this.drop(p); p.load = null; p.dead = 1.1; this.deaths++; if (--p.lives <= 0) p.out = true; const c = p.body.getPosition(); this.say('die', { p, x: c.x, y: c.y }); p.body.setActive(false); this.count(); }
 
   // Is there room for Peg in this lane, here?
   room(p, l, dy = 0) {
@@ -128,6 +131,10 @@ export class Sim {
 
   move(p) {
     const b = p.body, c = b.getPosition(), v = b.getLinearVelocity(), m = b.getMass(), I = p.in;
+    if (p.load) { // sitting in a party popper, waiting for the bang
+      const { th } = p.load, it = th.it, a = it.a * rad, ux = -Math.sin(a), uy = Math.cos(a); b.setLinearVelocity(new Vec2(0, 0)); b.setGravityScale(0); b.setPosition(new Vec2(it.x + ux * 0.5, it.y + 1.2 + uy * 0.5)); I.hit = false; I.lane = 0; p.ground = null; p.air = 0; if ((p.load.t -= DT) > 0) return;
+      p.load = null; b.setGravityScale(1); b.setPosition(new Vec2(it.x + ux * 0.9, it.y + 1.2 + uy * 0.9)); b.setLinearVelocity(new Vec2(ux * it.p, uy * it.p)); p.pass = th.bodies[0]; p.passed = 0.5; p.rising = p.shot = true; p.hop = false; p.coyote = p.buffer = 0; if (Math.abs(ux) > 0.1) p.face = Math.sign(ux); th.wait = 1; this.say('bang', { x: it.x + ux, y: it.y + 1.5 + uy, a: it.a, l: it.l }); return;
+    }
     // What is she touching?
     let g = null, inside = false;
     for (let e = b.getContactList(); e; e = e.next) {
@@ -141,11 +148,12 @@ export class Sim {
         return this.die(p);
       }
       if (f.testPoint(c)) inside = true;
-      if (ny > 0.5 && (!g || ny > g.ny)) g = { body: f.getBody(), m: u?.m, nx, ny, at: w.points[0] };
+      if (ny > 0.5 && (!g || ny > g.ny)) g = { body: f.getBody(), th: u?.th, m: u?.m, nx, ny, at: w.points[0] };
     }
     p.stuck = inside ? p.stuck + DT : 0; if (p.stuck > 0.25 || c.y < this.floor) return this.die(p);
     if (p.rising && v.y <= 0.5) p.rising = false; if (p.rising) g = null;
     if (g && !p.ground && p.air > 0.18) this.say('land', { v: p.fall, m: g.m, x: c.x, y: c.y - HALF });
+    if (g?.th?.it.k === 'popper' && g.th.wait <= 0 && !this.done && Math.abs(c.x - g.th.it.x) < 0.85) { this.drop(p); p.load = { th: g.th, t: 0.6 }; this.say('load', { x: c.x, y: c.y }); return; } if (g) p.shot = false;
     p.ground = g; p.air = g ? 0 : p.air + DT; p.fall = -v.y; p.coyote = g || (p.wet > 0.15 && p.wet < 0.97) ? 0.1 : p.coyote - DT; p.springy = g?.m === 'rubber' ? 0.12 : (p.springy || 0) - DT; p.buffer = I.hit ? 0.12 : p.buffer - DT; p.noGrab -= DT; p.passed -= DT; p.wait -= DT;
 
     // Hands
@@ -159,10 +167,11 @@ export class Sim {
     // Feet
     const want = I.x * (p.hold && g ? 3.4 : RUN);
     if (g) {
-      const slip = MATERIALS[g.m]?.slip, gv = g.body.getLinearVelocityFromWorldPoint(g.at), tx = g.ny, ty = -g.nx, rel = (v.x - gv.x) * tx + (v.y - gv.y) * ty, most = slip ? 7 : 62;
+      const slip = MATERIALS[g.m]?.slip, gv = g.body.getLinearVelocityFromWorldPoint(g.at), tx = g.ny, ty = -g.nx; if (g.th?.it.b === 'belt' && this.on[g.th.it.n] && g.ny > 0.9) gv.x += g.th.it.v; const rel = (v.x - gv.x) * tx + (v.y - gv.y) * ty, most = slip ? 7 : 62;
       const F = m * (clamp((want - rel) * 14, -most, most) + (slip ? 0 : G * ty));
       b.applyForceToCenter(new Vec2(F * tx, F * ty)); if (g.body.isDynamic()) g.body.applyForce(new Vec2(-F * tx, -F * ty), g.at);
     } else if (p.hold) b.applyForceToCenter(new Vec2(m * (I.x * 13 - v.x * 0.5), 0));
+    else if (p.shot && I.x * v.x >= 0) b.applyForceToCenter(new Vec2(-m * v.x * 0.02, 0));
     else if (I.x * v.x > 0 && Math.abs(v.x) > RUN) b.applyForceToCenter(new Vec2(-m * v.x * 0.35, 0)); // thrown or blown: let her fly
     else b.applyForceToCenter(new Vec2(m * clamp((want - v.x) * 9, I.x ? -34 : -9, I.x ? 34 : 9), 0));
     b.setGravityScale(!g && !p.hold && !p.wet && v.y < 0 ? 1.25 : 1);
@@ -187,6 +196,8 @@ export class Sim {
     } else if (it.e) { // a pendulum that never tires: topped up on its way through the bottom
       const a = Math.atan2(Math.sin(b.getAngle()), Math.cos(b.getAngle())), w = b.getAngularVelocity(), L = it.s + it.h / 2, full = Math.sqrt((2 * G * (1 - Math.cos(it.a * rad))) / L); if (Math.abs(a) < 0.3 && Math.abs(w) < full) b.applyTorque(Math.sign(w || 1) * b.getMass() * L * L * 6, true);
     } else if (it.b === 'spin') b.setAngularVelocity(this.on[it.n] ? it.r * rad : 0);
+    else if (it.k === 'popper') th.wait -= DT;
+    else if (it.b === 'belt') { if (this.on[it.n]) for (let e = b.getContactList(); e; e = e.next) if (e.other.isDynamic()) e.other.setAwake(true); }
     else if (it.k === 'spring') {
       th.wait -= DT; if (th.wait > 0) return;
       for (let e = b.getContactList(); e; e = e.next) {

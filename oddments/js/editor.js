@@ -1,7 +1,7 @@
 // The level maker. Edits the level's list of items; the view redraws only what changed.
 import * as T from 'three';
 import { MATERIALS, HOW, THEMES, SOLID, GADGET, LANE, LANES, MAX_ITEMS, cleanItem, cleanLevel } from './format.js';
-import { span, SWITCH } from './models.js';
+import { span, SWITCH } from './models.js'; import { nameOf } from './pad.js';
 const $ = (s) => document.querySelector(s), snap = (v, s = 0.25) => Math.round(v / s) * s, el = (t, o = {}, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
 const LANE_NAMES = { 7: 'All three', 1: 'Back', 2: 'Middle', 4: 'Front', 3: 'Back two', 6: 'Front two' }, CHAN = ['Always on', 'Red', 'Blue', 'Yellow', 'Green'];
 
@@ -16,9 +16,9 @@ export class Editor {
   }
   get item() { return this.level?.items[this.sel]; }
   open(level, fresh = true) {
-    this.level = level; this.active = true; if (fresh) { this.undo = []; this.redo = []; this.sel = -1; const s = level.items.find((i) => i.k === 'start'); this.view.at.set(s.x + 4, s.y + 2.5, 0); this.view.dist = 24; } this.view.sim = null; this.view.build(level); $('#edit').hidden = false; $('#lname').value = level.name; this.panel();
+    this.level = level; this.active = true; this.zone = false; this.carry = null; if (fresh) { this.undo = []; this.redo = []; this.sel = -1; const s = level.items.find((i) => i.k === 'start'); this.view.at.set(s.x + 4, s.y + 2.5, 0); this.view.dist = 24; } this.view.sim = null; this.view.build(level); $('#edit').hidden = false; $('#lname').value = level.name; this.panel();
   }
-  close() { this.active = false; this.drag = null; this.ptr.clear(); this.keys.clear(); $('#edit').hidden = true; this.box.visible = this.path.visible = false; }
+  close() { this.active = false; this.drag = null; this.ptr.clear(); this.keys.clear(); $('#edit').hidden = true; $('#cross').hidden = true; this.box.visible = this.path.visible = false; }
 
   // ---- changing things ----
   mark() { this.undo.push(JSON.stringify(this.level)); if (this.undo.length > 80) this.undo.shift(); this.redo = []; }
@@ -32,7 +32,7 @@ export class Editor {
   }
   fresh(k) {
     const at = this.view.at, x = snap(at.x, 0.5), y = snap(at.y, 0.5), m = this.item?.m || 'wood', o = { k, x, y, l: 2 };
-    if (k === 'box') Object.assign(o, { m, w: 3, h: 1, l: 7 }); if (k === 'ball') Object.assign(o, { m: 'rubber', w: 1.5, b: 'loose' }); if (k === 'ramp') Object.assign(o, { m, w: 4, h: 2, l: 7 }); if (['pins', 'spring', 'fan', 'bridge', 'water'].includes(k)) o.l = 7; if (k === 'bridge') o.w = 8; if (k === 'water') Object.assign(o, { w: 8, h: 4 }); if (k === 'fan') Object.assign(o, { p: 18, s: 10 }); if (k === 'tag') o.t = 'Write something here';
+    if (k === 'box') Object.assign(o, { m, w: 3, h: 1, l: 7 }); if (k === 'ball') Object.assign(o, { m: 'rubber', w: 1.5, b: 'loose' }); if (k === 'ramp') Object.assign(o, { m, w: 4, h: 2, l: 7 }); if (['pins', 'spring', 'popper', 'fan', 'bridge', 'water'].includes(k)) o.l = 7; if (k === 'bridge') o.w = 8; if (k === 'water') Object.assign(o, { w: 8, h: 4 }); if (k === 'popper') Object.assign(o, { p: 24, a: -30 }); if (k === 'fan') Object.assign(o, { p: 18, s: 10 }); if (k === 'tag') o.t = 'Write something here';
     this.add(o);
   }
   remove() { const it = this.item; if (!it) return; if (it.k === 'start' || it.k === 'jar') return this.on.say('Every level needs a start and a jam jar.'); this.mark(); this.level.items.splice(this.sel, 1); this.sel = -1; this.view.build(this.level); this.changed(); this.panel(); }
@@ -72,9 +72,31 @@ export class Editor {
     if (it && (k === 'Delete' || k === 'Backspace')) { e.preventDefault(); return this.remove(); } if (it && 'a' in it && (k === 'KeyQ' || k === 'KeyE')) return this.set({ a: ((it.a || 0) + (k === 'KeyQ' ? 15 : -15)) % 360 }); if (it && /^Arrow/.test(k)) { e.preventDefault(); return this.set({ x: it.x + (k === 'ArrowRight' ? 0.25 : k === 'ArrowLeft' ? -0.25 : 0), y: it.y + (k === 'ArrowUp' ? 0.25 : k === 'ArrowDown' ? -0.25 : 0) }); } this.keys.add(k);
   }
 
+  // ---- with a controller: a cross in the middle of the screen picks things up; the buttons round the edge are reached with X, Y and View ----
+  hint() { return this.zone ? 'A choose   B back to the level' : this.carry ? 'Left stick move   A put down   B cancel   LB RB turn' : this.item ? 'A pick up   D-pad size   LB RB turn   Y change   X add   Menu try it' : 'Left stick look   A pick up   X add   Y level   Right stick zoom   View more   Menu try it'; }
+  mid2() { return { clientX: innerWidth / 2, clientY: innerHeight / 2 }; }
+  toStage(menu) { this.zone = false; menu.set(null); }
+  lift() { const at = this.plane(this.mid2(), this.front(this.item)); this.carry = { dx: this.item.x - at.x, dy: this.item.y - at.y }; }
+  pads(list, menu, dt) {
+    const cross = $('#cross'); cross.hidden = !document.body.classList.contains('pad') || this.zone; if (!list.length) return; let p = list.find((q) => q.used) || list[0]; const H = (b) => list.some((q) => q.hit.has(b)), all = () => menu.items($('#edit'));
+    if (H(9)) { this.toStage(menu); this.carry = null; return $('#e-test').click(); }
+    if (this.zone) {
+      if (!menu.el?.isConnected) { const i = all(), n = this.last_; menu.set(i.find((e) => n && nameOf(e) === n) || i.find((e) => e.closest('#panel')) || i[0], true); } else this.last_ = nameOf(menu.el);
+      menu.steer(all(), p.x, p.y, dt); if (H(1)) return this.toStage(menu); if (H(0)) { const chip = menu.el?.classList.contains('chip'); this.last_ = nameOf(menu.el); menu.press(); if (chip && this.item) { this.toStage(menu); this.lift(); } } return;
+    }
+    if (this.carry && !this.item) this.carry = null; const it = this.item, k = this.view.dist * 0.75 * dt;
+    if (p.sx || p.sy) this.pan(p.sx * k, -p.sy * k); if (p.ry) this.zoom(Math.exp(p.ry * dt * 1.6));
+    if (this.carry) { this.view.cam.updateMatrixWorld(); const at = this.plane(this.mid2(), this.front(it)), x = snap(at.x + this.carry.dx), y = snap(at.y + this.carry.dy); if (x !== it.x || y !== it.y) { this.put({ x, y }, false); this.carry.moved = true; } }
+    if (H(0)) { if (this.carry) { this.carry = null; this.changed(); this.panel(); } else { const i = this.hit(this.mid2()); this.sel = i; this.panel(); if (i >= 0) { this.mark(); this.lift(); } } }
+    if (H(1)) { if (this.carry) { this.carry = null; this.back(this.undo, this.redo); } else { this.sel = -1; this.panel(); } }
+    if (it && 'a' in it && (H(4) || H(5))) this.set({ a: (it.a + (H(4) ? 15 : -15)) % 360 });
+    if (it?.w && !this.carry && (p.dx || p.dy)) { this.nudge = (this.nudge ?? 0) - dt; if (this.nudge <= 0) { this.nudge = this.nudged ? 0.1 : 0.32; const n = { w: Math.max(0.5, it.w + p.dx * 0.5) }; if (it.h && it.k !== 'ball') n.h = Math.max(0.25, it.h - p.dy * 0.25); if (this.nudged) this.put(n); else this.set(n); this.nudged = true; } } else if (this.nudged) { this.nudged = false; this.nudge = 0; this.changed(); this.panel(); }
+    if (H(2) || H(3) || H(8)) { if (this.carry) { this.carry = null; this.changed(); } this.zone = true; const at = H(2) ? '#palette' : H(3) ? '#panel' : '#ebar'; menu.set(menu.items($(at))[0], true); }
+  }
+
   // ---- the bits of page ----
   palette() {
-    const icon = { box: '▬', ball: '●', ramp: '◢', marble: '◉', lamp: '🕯', spring: '⥾', pins: '⩓', switch: '⏺', mouse: '🐭', cart: '🛼', fan: '✣', balloon: '🎈', bridge: '〰', water: '≈', tag: '🏷' }, p = $('#palette');
+    const icon = { box: '▬', ball: '●', ramp: '◢', marble: '◉', lamp: '🕯', spring: '⥾', pins: '⩓', switch: '⏺', mouse: '🐭', cart: '🛼', fan: '✣', popper: '🎉', balloon: '🎈', bridge: '〰', water: '≈', tag: '🏷' }, p = $('#palette');
     for (const [k, n] of [...Object.entries(SOLID), ...Object.entries(GADGET)]) if (k !== 'start' && k !== 'jar') { const b = el('button', { className: 'chip', title: n, onclick: () => this.fresh(k) }, el('i', { textContent: icon[k], ariaHidden: 'true' }), n); b.dataset.k = k; p.append(b); }
     $('#e-undo').onclick = () => this.back(this.undo, this.redo); $('#e-redo').onclick = () => this.back(this.redo, this.undo); $('#lname').onchange = (e) => { this.mark(); this.level.name = e.target.value.trim().slice(0, 40) || 'My level'; e.target.value = this.level.name; this.changed(); };
   }
@@ -85,21 +107,22 @@ export class Editor {
     if (!it) { p.append(el('h3', { textContent: 'The level' })); pickRow('Place', THEMES, this.level.theme, (v) => { this.mark(); this.level.theme = v; this.view.build(this.level); this.changed(); this.panel(); }); p.append(el('p', { textContent: 'Tap a thing to change it, or drag it about. Drag empty space to look around; pinch or scroll to zoom.' })); return; }
     p.append(el('h3', { textContent: SOLID[it.k] || GADGET[it.k] }));
     if (it.k in SOLID) {
-      pickRow('Made of', MATERIALS, it.m, (m) => this.set({ m })); pickRow('It is', HOW, it.b, (b) => this.set({ b, ...(b === 'slide' ? { dx: 4, dy: 0, t: 3, n: 0 } : b === 'spin' ? { r: 45, n: 0 } : b === 'string' ? { s: 3 } : {}) }));
-      if (it.b === 'slide') step('Seconds', 't', 0.5, 0.5, 20); if (it.b === 'spin') step('Speed', 'r', 15, -360, 360, '°'); if (it.b === 'string') step('String', 's', 0.5, 0.5, 20);
-      if (it.b === 'slide' || it.b === 'spin') pickRow('Works when', Object.fromEntries(CHAN.map((c, i) => [i, i ? c + ' is pressed' : c])), it.n, (n) => this.set({ n: +n }));
+      pickRow('Made of', MATERIALS, it.m, (m) => this.set({ m })); pickRow('It is', HOW, it.b, (b) => this.set({ b, ...(b === 'slide' ? { dx: 4, dy: 0, t: 3, n: 0 } : b === 'belt' ? { v: 4, n: 0, a: 0 } : b === 'spin' ? { r: 45, n: 0 } : b === 'string' ? { s: 3 } : {}) }));
+      if (it.b === 'slide') step('Seconds', 't', 0.5, 0.5, 20); if (it.b === 'belt') step('Speed', 'v', 1, -12, 12); if (it.b === 'spin') step('Speed', 'r', 15, -360, 360, '°'); if (it.b === 'string') step('String', 's', 0.5, 0.5, 20);
+      if (['slide', 'spin', 'belt'].includes(it.b)) pickRow('Works when', Object.fromEntries(CHAN.map((c, i) => [i, i ? c + ' is pressed' : c])), it.n, (n) => this.set({ n: +n }));
     }
     if (it.b === 'string') pickRow('Swinging', { ' 0': 'Settles', ' 1': 'Never stops' }, ' ' + (it.e || 0), (e) => this.set({ e: +e, ...(+e && Math.abs(it.a) < 20 ? { a: 50 } : {}) })); if (it.k === 'fan') { step('Puff', 'p', 2, 6, 40); step('Reach', 's', 1, 2, 25); pickRow('Works when', Object.fromEntries(CHAN.map((c, i) => [i, i ? c + ' is pressed' : c])), it.n, (n) => this.set({ n: +n })); }
-    if (it.k === 'switch') pickRow('Colour', { 1: 'Red', 2: 'Blue', 3: 'Yellow', 4: 'Green' }, it.n, (n) => this.set({ n: +n })); if (it.k === 'spring') step('Bounce', 'p', 2, 8, 34); if (it.k === 'mouse') step('Wanders', 'r', 0.5, 0.5, 20);
+    if (it.k === 'switch') pickRow('Colour', { 1: 'Red', 2: 'Blue', 3: 'Yellow', 4: 'Green' }, it.n, (n) => this.set({ n: +n })); if (it.k === 'spring') step('Bounce', 'p', 2, 8, 34); if (it.k === 'popper') step('Bang', 'p', 2, 8, 45); if (it.k === 'mouse') step('Wanders', 'r', 0.5, 0.5, 20);
     if (it.k === 'tag') { const a = el('textarea', { value: it.t, maxLength: 90, rows: 3, ariaLabel: 'What it says' }); a.onchange = () => this.set({ t: a.value }); p.append(a); }
-    if (!['jar', 'lamp', 'water'].includes(it.k)) pickRow('Lane', it.k in SOLID || ['pins', 'spring', 'switch', 'mouse', 'cart', 'fan', 'bridge', 'balloon'].includes(it.k) ? Object.fromEntries(LANES.map((l) => [' ' + l, LANE_NAMES[l]])) : { ' 1': 'Back', ' 2': 'Middle', ' 4': 'Front' }, ' ' + it.l, (l) => this.set({ l: +l }));
+    if (!['jar', 'lamp', 'water'].includes(it.k)) pickRow('Lane', it.k in SOLID || ['pins', 'spring', 'switch', 'mouse', 'cart', 'popper', 'fan', 'bridge', 'balloon'].includes(it.k) ? Object.fromEntries(LANES.map((l) => [' ' + l, LANE_NAMES[l]])) : { ' 1': 'Back', ' 2': 'Middle', ' 4': 'Front' }, ' ' + it.l, (l) => this.set({ l: +l }));
+    if (it.w) step('Wide', 'w', 0.5, 0.5, 80); if (it.h && it.k !== 'ball') step('High', 'h', 0.25, 0.25, 40); if (it.b === 'slide') { step('Goes across', 'dx', 0.5, -60, 60); step('Goes up', 'dy', 0.5, -60, 60); }
     if ('a' in it) { row('Turn', el('div', { className: 'step' }, el('button', { textContent: '↺', ariaLabel: 'Turn left', onclick: () => this.set({ a: (it.a + 15) % 360 }) }), el('b', { textContent: Math.round(it.a) + '°' }), el('button', { textContent: '↻', ariaLabel: 'Turn right', onclick: () => this.set({ a: (it.a - 15) % 360 }) }))); }
     if (it.k === 'ramp') p.append(el('button', { textContent: 'Flip it', onclick: () => this.set({ f: it.f ? 0 : 1 }) })); if (it.k !== 'start' && it.k !== 'jar') p.append(el('div', { className: 'two' }, el('button', { textContent: 'Copy', id: 'e-copy', onclick: () => this.copy() }), el('button', { textContent: 'Bin it', id: 'e-bin', className: 'bad', onclick: () => this.remove() })));
   }
   frame(dt) {
     const v = (a, b) => (this.keys.has(a) ? 1 : 0) - (this.keys.has(b) ? 1 : 0), k = this.view.dist * 0.7 * dt; if (this.keys.size) this.pan(v('KeyD', 'KeyA') * k, v('KeyW', 'KeyS') * k);
     const it = this.item, hs = $('#h-size'), he = $('#h-end'); this.box.visible = !!it; this.path.visible = false; hs.hidden = he.hidden = true; if (!it) return;
-    const solid = it.k in SOLID || it.k === 'water', z = solid || ['pins', 'fan', 'bridge'].includes(it.k) ? span(it.l) : [-LANE / 2, LANE / 2], w = it.w || (it.k === 'jar' ? 3 : it.k === 'cart' ? 2.7 : it.k === 'tag' ? 3.6 : { marble: 0.75, fan: 2.3, balloon: 1.5 }[it.k] || 1.8), h = it.h || { jar: 3.5, tag: 4, marble: 0.75, pins: 0.8, lamp: 1.2, cart: 1.2, bridge: 0.3, balloon: 1.7, fan: 0.4 }[it.k] || 0.9, up = solid || ['marble', 'balloon', 'bridge'].includes(it.k) ? 0 : h / 2, a = ((it.a || 0) * Math.PI) / 180;
+    const solid = it.k in SOLID || it.k === 'water', z = solid || ['pins', 'fan', 'popper', 'bridge'].includes(it.k) ? span(it.l) : [-LANE / 2, LANE / 2], w = it.w || (it.k === 'jar' ? 3 : it.k === 'cart' ? 2.7 : it.k === 'tag' ? 3.6 : { marble: 0.75, fan: 2.3, balloon: 1.5 }[it.k] || 1.8), h = it.h || { jar: 3.5, tag: 4, marble: 0.75, pins: 0.8, lamp: 1.2, cart: 1.2, popper: 1.5, bridge: 0.3, balloon: 1.7, fan: 0.4 }[it.k] || 0.9, up = solid || ['marble', 'balloon', 'bridge'].includes(it.k) ? 0 : h / 2, a = ((it.a || 0) * Math.PI) / 180;
     if (it.k === 'jar' || it.k === 'lamp') { z[0] = -LANE * 1.5; z[1] = -LANE * 0.5; } this.box.scale.set(w + 0.1, h + 0.1, z[1] - z[0]); this.box.position.set(it.x - Math.sin(a) * up, it.y + Math.cos(a) * up, (z[0] + z[1]) / 2); this.box.rotation.z = a;
     const at = (el, x, y, zz) => { const p = new T.Vector3(x, y, zz).project(this.view.cam); el.hidden = false; el.style.transform = `translate(${((p.x + 1) / 2) * innerWidth}px,${((1 - p.y) / 2) * innerHeight}px)`; }, f = this.front(it);
     if (it.w) { const lx = w / 2, ly = solid ? h / 2 : 0; at(hs, it.x + lx * Math.cos(a) - ly * Math.sin(a), it.y + lx * Math.sin(a) + ly * Math.cos(a), f); }
