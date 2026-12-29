@@ -68,5 +68,6 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **0.3** Everybody starts on Splendid graphics, phones too. Options has three lighter levels.
 - **0.2** The picture keeps still while you steer: no zooming with speed, no swinging into bends unless you ask for it in Options, and two thumbs on a phone can't zoom the page.
 - **0.1** The first one: eleven circuits, eight cars, 20-player online races, robots, season, practice, garage, replays, controllers, steering wheels and touch.
