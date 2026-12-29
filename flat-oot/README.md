@@ -65,6 +65,7 @@ To put a voice in the game for everybody: press **Export for the game's release*
 
 ## Version history
 
+- **0.3** A real voice: the maker of the game joins as a co-driver, and is the first choice for new players. The recording page cuts off the click of the Stop button.
 - **0.2** Race online with a list of games, the Wallymobile, cars that reach 100 km/h in about half the time, your own voice as co-driver, sound that comes back on phones after switching apps, and far richer graphics: real branches and leaves, wind, cloud shadows, puddles, sun shafts, surf, mud on the cars and flags in the crowd.
 
 - **0.1** First version: three stages, three cars, the Wally Rally, a stage of the day, ghosts, damage, two voiced co-drivers and some sheep.

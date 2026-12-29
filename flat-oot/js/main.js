@@ -7,7 +7,7 @@ import { PAINTS } from './car.js';
 import { Audio } from './audio.js';
 import { Race, SHOUTS, clean } from './race.js';
 const $ = (q) => document.querySelector(q), KEY = 'flat-oot', touchy = matchMedia('(pointer: coarse)').matches, Q = new URLSearchParams(location.search);
-let save = { car: 'stag', paint: 0, co: 'wally', cam: 'chase', level: 0, sound: true, voice: true, best: {}, wins: 0, name: '', fine: null }; try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* a fresh start */ } if (!CARS[save.car]) save.car = 'stag'; if (!PAINTS[save.paint]) save.paint = 0; if (!save.best || typeof save.best !== 'object') save.best = {};
+let save = { car: 'stag', paint: 0, co: 'own', cam: 'chase', level: 0, sound: true, voice: true, best: {}, wins: 0, name: '', fine: null }; try { save = { ...save, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { /* a fresh start */ } if (!CARS[save.car]) save.car = 'stag'; if (!PAINTS[save.paint]) save.paint = 0; if (!save.best || typeof save.best !== 'object') save.best = {};
 const lite = Q.has('lite') || (save.fine === null ? touchy : !save.fine);
 const today = daily(), LEVELS = [['Canny', 1.17], ['Proper', 1.06], ['Fierce', 0.97]]; for (const k in save.best) if (k.startsWith('day') && k !== today.id) delete save.best[k]; if (!LEVELS[save.level]) save.level = 0;
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* storage is full or off: play on */ } };
