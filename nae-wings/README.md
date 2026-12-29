@@ -1,4 +1,4 @@
-# Nae Wings
+# Nae Wings F1
 
 *Grand Prix racing as it was in 1967.*
 
@@ -58,7 +58,7 @@ Lomond 67 (V8), Condor V12, Scarlatti 312, Wallaroo BT (V8), Albion H16, Kingswa
 
 On a phone, slide a thumb on the left to steer and use the pedals on the right.
 
-**Help with driving** goes from Rookie (no wheelspin, no locked brakes) to 1967 (nothing at all, clutch pedal too if you like).
+**Help with driving** starts at 1967: nothing at all on a controller or a wheel. Keys and touch keep some, because their pedals are all or nothing. *Options* and the race setup have Rookie (no wheelspin, no locked brakes) and Club racer for an easier time.
 
 ## How it drives
 
@@ -78,6 +78,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **0.6** The game is now called Nae Wings F1. Help with driving starts at 1967. Skies: misty mornings, golden evenings and overcast days as well as fair ones, picked to suit each circuit or chosen by you. Grass creeps over the road's edges, firs have real boughs, wheels blur at speed, leaves fall, birds wheel about, exhausts pop, and the windscreen has seen some flies.
 - **0.5** Manual gears for controllers, off until you choose it in Options: LB is down and RB is up (L1 and R1 on PlayStation). LT brakes, then reverses. Keys and touch are always automatic.
 - **0.4** Pit stops for fuel, tyres and repairs. Tyres heat up, wear out and show it. Hard knocks can take wheels off, for robots too. Cars, trees and grass keep their full detail much further away. Richer scenery and light: farms, parked cars, telegraph poles, sheep, flowers, deeper woods, marshals, an airship, worn roads, soft shade, cloud shadows and shafts of sun.
 - **0.3** Everybody starts on Splendid graphics, phones too. Options has three lighter levels.
