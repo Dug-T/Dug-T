@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Oddments</title>
+<script>
+// Edge on Xbox makes the controller drive a mouse arrow unless told not to
+try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { /* not Edge on Xbox */ }
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="A physics platformer about a clothes peg who has lost her marbles. Play it, then make your own levels and share them with a link.">
 <meta name="theme-color" content="#a96f42">
@@ -21,12 +25,13 @@
 </div>
 <div id="sys"><button id="mute">Sound on</button><button id="pause" hidden>Pause</button></div>
 <div id="screen" hidden></div>
+<div id="cross" hidden></div><div id="hint" hidden></div>
 <div id="say" role="status"></div>
 <script>
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'sim', 'format', 'levels', 'view', 'models', 'audio', 'editor', 'store', 'fx', 'rooms'];
+  var files = ['pad', 'version', 'main', 'sim', 'format', 'levels', 'view', 'models', 'audio', 'editor', 'store', 'fx', 'rooms', 'live'];
   function boot(v) {
     var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
