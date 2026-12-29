@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flat Oot: be the co-driver</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+<style>
+html, body { height: auto; overflow: auto; touch-action: auto; } body { padding: 24px 16px 60px; } main { max-width: 760px; margin: auto; display: grid; gap: 14px; }
+h1 { font-size: clamp(40px, 9vw, 72px); margin: 0 0 6px; } a { color: var(--sun); }
+#now { background: rgba(255,255,255,.07); border-top: 8px solid var(--sun); border-radius: 6px; padding: 20px; display: grid; gap: 12px; } #line { font: italic 900 clamp(24px, 6vw, 40px)/1.15 var(--head); min-height: 2.3em; } #when { opacity: .8; } #meter { height: 12px; background: rgba(0,0,0,.5); border-radius: 6px; overflow: hidden; } #meter i { display: block; height: 100%; width: 0; background: var(--good); }
+#rec { font-size: 22px; padding: 16px 28px; } #rec.on { background: var(--red); color: #fff; } button:disabled { opacity: .45; cursor: default; }
+#list { display: grid; gap: 3px; } #list button { display: flex; gap: 12px; text-align: left; font-weight: 400; background: rgba(255,255,255,.07); color: var(--paper); padding: 7px 12px; } #list button.here { background: var(--sun); color: var(--ink); } #list button i { width: 4.6em; font-style: normal; font-weight: 700; } #list button.done i { color: #7dffa9; } #list button.here i { color: var(--ink); } #stat { min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Be the<br>co-driver</h1><p>Read each line out loud and it goes in your game. Nothing leaves this device unless you export it.</p></header>
+<label for="who">Your co-driver's name</label><input id="who" maxlength="14" autocomplete="off">
+<section id="now"><p id="when"></p><p id="line">Loading the script…</p><div id="meter"><i></i></div><div class="row"><button id="rec" class="go" disabled>Record</button><button id="play" disabled>Hear it</button><button id="skip">Next line</button><button id="bin" disabled>Bin it</button></div><p id="stat" role="status">Space records and stops. Keep the pace notes short and sharp: they are strung together as you drive.</p></section>
+<div class="row"><button id="save" class="go" disabled>Export for the game's release</button><button id="load">Load an export</button><input id="file" type="file" accept=".json,application/json" hidden><button id="wipe">Start over</button><a href="./" style="align-self:center">Back to the game</a></div>
+<p id="count"></p><div id="list"></div>
+</main>
+<script type="module" src="js/record.js?v=0.2"></script>
+</body>
+</html>

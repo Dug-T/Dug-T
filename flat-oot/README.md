@@ -2,12 +2,13 @@
 
 *If in doubt.*
 
-A daft Scottish rally game that runs in the browser. Gravel, tarmac and snow, three made-up cars, and a co-driver who reads you the road and will not be quiet about the rest.
+A daft Scottish rally game that runs in the browser. Gravel, tarmac and snow, four made-up cars, and a co-driver who reads you the road and will not be quiet about the rest.
 
 Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to install: Three.js is in `lib/`, every car, tree and noise is made in code, and the co-drivers are recordings in `voice/`.
 
 ## Ways to play
 
+- **Race online.** Up to eight on the road at once. See below.
 - **Wally Rally.** Three stages against seven rivals, on total time. The car stays bashed between stages unless you mend it: properly for ten seconds, or half of it for free with tape.
 - **Stage of the day.** A new road every day, the same for everybody.
 - **Single stage.** Your best run comes back as a ghost to chase.
@@ -27,6 +28,7 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 | Wee Nippy | Front | Forgiving |
 | Stag Turbo 4 | Four | Quickest, bangs and pops |
 | Auld Skelper | Rear | Mostly sideways |
+| The Wallymobile | Four | Fins, a cape and a jet. Slide or fly to fill the jet, then let it go |
 
 ## Controls
 
@@ -35,6 +37,8 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 | Steer | A D or arrows | Left stick | Slide on the left |
 | Go and stop | W S or arrows | RT and LT | Pedals on the right |
 | Handbrake | Space | A or RB | Handbrake |
+| Jet (Wallymobile) | Shift or F | B | Jet |
+| Shout, online | 1 to 4 | Down on the d-pad | |
 | Back on the road (+5 s) | R | Y | ⟲ |
 | Camera | C | X | ◉ |
 | Pause | P or Esc | Start | ❚❚ |
@@ -45,6 +49,22 @@ Backspace starts the stage again and M mutes.
 
 "Left four, tightens, into right two": the number is how tight the corner is, from one (a hairpin) to six (nearly straight). A bigger number is how many metres until the next thing. The same notes are on screen, red for slow and green for fast.
 
+## Racing online
+
+Press **Race online**. Open races are in a list: pick one and you are in, no codes. Or start your own, open to everybody or for pals only by link. The host picks the stage (any of the three, the stage of the day, or a new road made up on the spot), and whether cars bump and robots fill the empty places. Points add up from race to race, and whoever has fewest starts at the front.
+
+Going back on the road costs you time standing still, not five seconds. Voice chat is there too, off until you turn it on.
+
+There is no server of ours. Races are listed through a free public message service, and browsers link straight to the host's where networks allow. The host's browser runs the race, so it has to stay open.
+
+## Be the co-driver
+
+Press **Record your own** in the garage, or open `record.html`. Read out the lines, and your voice is in the choice of co-drivers on that device. Wallyman fills in for any line left out. Nothing leaves the device unless you export it.
+
+To put a voice in the game for everybody: press **Export for the game's release**, then run `python3 tools/add-codriver.py flat-oot-co-driver.json`.
+
 ## Version history
+
+- **0.2** Race online with a list of games, the Wallymobile, cars that reach 100 km/h in about half the time, your own voice as co-driver, sound that comes back on phones after switching apps, and far richer graphics: real branches and leaves, wind, cloud shadows, puddles, sun shafts, surf, mud on the cars and flags in the crowd.
 
 - **0.1** First version: three stages, three cars, the Wally Rally, a stage of the day, ghosts, damage, two voiced co-drivers and some sheep.
