@@ -51,6 +51,9 @@ export class Cards {
   done() { const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', this.P, 3], ['normal', this.N, 3], ['uv', this.U, 2], ['color', this.C, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); return g; }
 }
 let cloudTex; const clouds = () => (cloudTex ||= tex(pixels(256, 256, (x, y) => { const v = 128 + 120 * (tiled(x / 64, y / 64, 4) * 0.65 + tiled(x / 32, y / 32, 8) * 0.3 + tiled(x / 12.8, y / 12.8, 20) * 0.15); return [v, v, v]; }), { data: true }));
+// A pixel that is not a number (some graphics cards give one for a power of something a hair below nought) turns black, and the glow and the
+// blurs would smear it into a big black box. Every pass that mixes neighbours reads through this.
+export const SAFE = 'vec3 safe(vec3 c){ if (isnan(c.r) || isnan(c.g) || isnan(c.b) || isinf(c.r) || isinf(c.g) || isinf(c.b)) return vec3(0.); return clamp(c, 0., 500.); }\n';
 // Changes to three.js's own shading, all in one place. shade: cloud shadows. sway: moves in the wind, by this much. up: leaves and grass lit the same from both sides. glint: snow that sparkles.
 export function patch(m, u, o) {
   m.onBeforeCompile = (s) => {
