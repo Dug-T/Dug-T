@@ -62,12 +62,21 @@ On a phone, slide a thumb on the left to steer and use the pedals on the right.
 
 Each car is a stiff body on four sprung wheels, worked out 500 times a second: tyres that build up grip as they slip and lose it gently past the peak, weight moving about, springs, dampers and anti-roll bars, a real clutch, gearbox and limited-slip differential, tyre warmth, fuel weight, thin air at altitude and a tow behind other cars. The garage changes gearing, springs, bars, brake balance, differential and fuel.
 
+## Pits, tyres and damage
+
+The pits are the concrete lay-by on the right, just before the line. Pull in and stop anywhere in it, and the mechanics fill the tank, change worn tyres and put lost wheels back. Press the throttle to leave early. Robots stop too when they need to.
+
+The four little tyres on screen show each one's warmth (blue is cold, green is right, red is too hot) and how much rubber is left. Worn or overheated tyres grip less. Beside them is the fuel, and how many laps it will last. *Tyre wear and fuel use* goes from none, through real, to twelve times real, so that short races can have stops as well.
+
+With *Crashes do damage* on, a hard knock against a barrier or another car may take a wheel off: the harder, the likelier. Limp to the pits, or go back on the road and wait ten seconds for the mechanics.
+
 ## Racing online
 
 There is no server of ours. Races are listed through a free public message service, and browsers link straight to the host's where networks allow. The host's browser runs the race, so its page has to stay open. Everybody drives their own car and works out only their own bumps.
 
 ## Version history
 
+- **0.4** Pit stops for fuel, tyres and repairs. Tyres heat up, wear out and show it. Hard knocks can take wheels off, for robots too. Cars, trees and grass keep their full detail much further away. Richer scenery and light: farms, parked cars, telegraph poles, sheep, flowers, deeper woods, marshals, an airship, worn roads, soft shade, cloud shadows and shafts of sun.
 - **0.3** Everybody starts on Splendid graphics, phones too. Options has three lighter levels.
 - **0.2** The picture keeps still while you steer: no zooming with speed, no swinging into bends unless you ask for it in Options, and two thumbs on a phone can't zoom the page.
 - **0.1** The first one: eleven circuits, eight cars, 20-player online races, robots, season, practice, garage, replays, controllers, steering wheels and touch.

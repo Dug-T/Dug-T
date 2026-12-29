@@ -5,7 +5,7 @@ import { Net } from './net.js'; import { put, get, SIZE } from './codec.js'; imp
 export const FULL = 20;
 export const clean = (s, n = 16) => String(s ?? '').replace(/[^\p{L}\p{N} .,!?'’\-:()]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const int = (v, a, b, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; }, car = (id) => (CARS.some((c) => c.id === id) ? id : CARS[0].id), num = (v) => (Number.isFinite(+v) ? +v : 0);
-export const cleanRoom = (r = {}) => ({ track: TRACKS.some((t) => t.id === r.track) ? r.track : TRACKS[0].id, laps: int(r.laps, 1, 60, 5), robots: int(r.robots, 0, 19, 0), skill: int(r.skill, 0, 4, 2), damage: !!r.damage, title: clean(r.title, 26) || 'Race' });
+export const cleanRoom = (r = {}) => ({ track: TRACKS.some((t) => t.id === r.track) ? r.track : TRACKS[0].id, laps: int(r.laps, 1, 60, 5), robots: int(r.robots, 0, 19, 0), skill: int(r.skill, 0, 4, 2), damage: r.damage === undefined ? true : !!r.damage, wear: [0, 1, 5, 12].includes(+r.wear) ? +r.wear : 5, title: clean(r.title, 26) || 'Race' });
 
 export class Online {
   // on: { list, room, say, grid, go, news, end, lost, note }
@@ -53,8 +53,8 @@ export class Online {
     else if (m.t === 'grid') { this.room = cleanRoom(m.room); const E = (Array.isArray(m.entries) ? m.entries : []).slice(0, FULL).map((e, i) => ({ id: String(e.id), name: clean(e.name), car: car(e.car), kind: 'far', idx: int(e.idx, 0, 40, i), no: int(e.no, 0, 199, i) })); this.last.clear(); this.on.grid(this.room, E, !!m.watch); } else if (m.t === 'go') this.on.go(num(m.at)); else if (m.t === 'say') this.on.say(clean(m.from), clean(m.text, 90)); else if (m.t === 'laps' && Array.isArray(m.all) && this.race) { for (const q of m.all.slice(0, 40)) { const e = this.race.all.find((r) => r.idx === q?.[0]); if (e && e.kind === 'far') this._heard(e, q.slice(1)); } } else if (m.t === 'gone') this.on.gone(String(m.id), ''); else if (m.t === 'end') this.on.end(); else if (m.t === 'back') this.on.back(); else if (m.t === 'out') this._over('The host has closed the gate on you.');
   }
   _name(n, id) { let k = 2, t = n; while ([...this.people.values()].some((p) => p.id !== id && p.name === t)) t = `${n.slice(0, 13)} ${k++}`; return t; }
-  _heard(e, l) { if (!Array.isArray(l)) return; const lap = int(l[0], 0, 99, 0), T = this.race.track.def.pole * 0.5, tm = (v) => (num(v) > T && num(v) < 1e5 ? num(v) : 0); this.race.heard(e, lap, tm(l[1]), tm(l[2]), num(l[3]) > 0 && num(l[3]) < 1e5 ? num(l[3]) : 0); }
-  _row(e) { return [e.lap, +e.last.toFixed(3), +e.best.toFixed(3), e.finished ? +e.finished.toFixed(3) : 0]; }
+  _heard(e, l) { if (!Array.isArray(l)) return; const lap = int(l[0], 0, 99, 0), T = this.race.track.def.pole * 0.5, tm = (v) => (num(v) > T && num(v) < 1e5 ? num(v) : 0); this.race.heard(e, lap, tm(l[1]), tm(l[2]), num(l[3]) > 0 && num(l[3]) < 1e5 ? num(l[3]) : 0, !!l[4]); }
+  _row(e) { return [e.lap, +e.last.toFixed(3), +e.best.toFixed(3), e.finished ? +e.finished.toFixed(3) : 0, e.out ? 1 : 0]; }
   _laps(to) { if (!this.race) return; if (this.role === 'host') { const m = { t: 'laps', all: this.race.all.map((e) => [e.idx, ...this._row(e)]) }; if (to) this.net.send(to, m, true); else this.net.broadcast(m, true); } else if (this.race.me) this.net.send(this.net.hostId, { t: 'laps', l: this._row(this.race.me) }, true); }
   _cars(id, d) { if (!this.race) return; const now = this.now(); for (let o = 0; o + SIZE <= d.byteLength; o += SIZE) { const m = get(d, o); if (!m) continue; const e = this.race.all.find((q) => q.idx === m.idx); if (!e || e.kind !== 'far' || (this.role === 'host' && e.id !== id)) continue; const old = this.last.get(m.idx); if (old && (m.t - old.t | 0) <= 0 && old.t - m.t < 5000) continue; this.last.set(m.idx, { t: m.t, d: new Uint8Array(d.buffer.slice(d.byteOffset + o, d.byteOffset + o + SIZE)), at: performance.now(), n: (old?.n || 0) + 1 }); e.c.hear(m, (now - m.t) / 1000); } }
   // called every frame

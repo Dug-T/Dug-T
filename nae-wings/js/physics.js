@@ -13,6 +13,7 @@ const curve = (r) => Math.sin(C * Math.atan(B * r));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // how much grip each surface leaves, how much it drags, how rough it is (tarmac, grass, cobbles, concrete, edge)
 const SURF = [{ mu: 1, drag: 0.012, rough: 0.0018 }, { mu: 0.52, drag: 0.07, rough: 0.010 }, { mu: 0.86, drag: 0.016, rough: 0.0055 }, { mu: 0.95, drag: 0.013, rough: 0.003 }, { mu: 0.95, drag: 0.014, rough: 0.003 }];
+const WEAR = 4.2e-8;                       // how much rubber a slide costs
 const RW = [0.305, 0.335], IW = [0.75, 1.25];
 export const WHEEL_R = RW;
 
@@ -22,10 +23,10 @@ export class Car {
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0];      // place, turn, speed (world), spin (body axes)
     this.R = new Float64Array(9); this.steer = 0; this.throttle = 0; this.brake = 0; this.clutch = 0; this.gear = 1; this.shift = 0; this.want = 1;
     this.in = { steer: 0, throttle: 0, brake: 0, clutch: 0, hand: 0 }; this.aids = { tc: 0, abs: 0, clutch: true, gears: true };
-    this.we = spec.idle * Math.PI / 30; this.twist = 0; this.drag = 1; this.events = []; this.hold = false; this.mult = 1; this.airT = 0; this.blown = false; this.heat = 0; this.rough = track.def.rough || 1; this.air = track.def.air || 1;
+    this.we = spec.idle * Math.PI / 30; this.twist = 0; this.drag = 1; this.events = []; this.hold = false; this.mult = 1; this.airT = 0; this.blown = false; this.heat = 0; this.rate = 1; this.clock = 0; this.rough = track.def.rough || 1; this.air = track.def.air || 1;
     this.fuel = fuel; this.kmL = 0.42;                                                       // (litres used for each kilometre flat out)
     const s = spec, F = setup; this.lock = 0.42; this.final = s.final * (1 - F.final / 100); this.bias = F.bias / 100; this.diff = F.diff / 100;
-    this.wheels = [0, 1, 2, 3].map((i) => { const r = i > 1 ? 1 : 0, side = i & 1 ? -1 : 1; return { i, r, side, x: side * (r ? s.tr : s.tf) / 2, z: r ? -s.front * s.wb : (1 - s.front) * s.wb, k: (r ? 31000 * F.springR : 23500 * F.springF) / 100, om: 0, ks: 0, as: 0, fz: 0, fx: 0, fy: 0, c: 0, spin: 0, slip: 0, temp: 72, surf: 0, broken: false, hint: -1, y: 0, sk: 0, g: {} }; });
+    this.wheels = [0, 1, 2, 3].map((i) => { const r = i > 1 ? 1 : 0, side = i & 1 ? -1 : 1; return { i, r, side, x: side * (r ? s.tr : s.tf) / 2, z: r ? -s.front * s.wb : (1 - s.front) * s.wb, k: (r ? 31000 * F.springR : 23500 * F.springF) / 100, om: 0, ks: 0, as: 0, fz: 0, fx: 0, fy: 0, c: 0, spin: 0, slip: 0, temp: 72, wear: 0, hitT: 0, surf: 0, broken: false, hint: -1, y: 0, sk: 0, g: {} }; });
     this.arb = [21000 * F.arbF / 100, 9000 * F.arbR / 100]; this.weigh();
     this.hint = -1; this.o = {}; this.pts = [[0, 0.0, 1.62, 0], [0, 0.05, -1.5, 0], [0, 0.52, -0.42, 0], [0.34, 0.2, -0.1, 0], [-0.34, 0.2, -0.1, 0], [0, -s.cg + 0.08, 0.9, 0], [0, -s.cg + 0.08, -0.7, 0]];
   }
@@ -39,7 +40,7 @@ export class Car {
     const t = this.track, a = t.at(s, lat), g = t.ground(a.x, a.z, a.i, {}); const h = a.a + turn; this.p = [a.x, g.y + this.spec.cg + 0.01, a.z]; this.v = [0, 0, 0]; this.w = [0, 0, 0]; this.hint = a.i;
     const pitch = -Math.atan(g.along), roll = Math.atan(g.across), cy = Math.cos(h / 2), sy = Math.sin(h / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2), cr = Math.cos(roll / 2), sr = Math.sin(roll / 2);
     this.q = [cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr];
-    for (const w of this.wheels) { w.om = w.ks = w.as = w.slip = 0; w.hint = a.i; w.broken = false; w.c = w.st; } this.gear = 1; this.want = 1; this.shift = 0; this.twist = 0; this.we = this.spec.idle * Math.PI / 30; this.basis(); this.blown = false; this.heat = 0; this.steer = 0; this.sync();
+    for (const w of this.wheels) { w.om = w.ks = w.as = w.slip = 0; w.hint = a.i; if (w.broken) this.mend(w); w.temp = Math.min(w.temp, 80); w.c = w.st; } this.gear = 1; this.want = 1; this.shift = 0; this.twist = 0; this.we = this.spec.idle * Math.PI / 30; this.basis(); this.blown = false; this.heat = 0; this.steer = 0; this.sync();
   }
   basis() { const [x, y, z, w] = this.q, R = this.R; R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w); R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w); R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y); }
   sync() { const R = this.R, v = this.v; this.speed = Math.hypot(v[0], v[1], v[2]); this.vz = v[0] * R[2] + v[1] * R[5] + v[2] * R[8]; this.vx = v[0] * R[0] + v[1] * R[3] + v[2] * R[6]; this.heading = Math.atan2(R[2], R[8]); this.rpm = this.we * 30 / Math.PI; const o = this.track.locate(this.p[0], this.p[2], this.hint, this.o); this.hint = o.i; this.s = o.s; this.lat = o.lat; }
@@ -62,7 +63,7 @@ export class Car {
   step(dt = DT) {
     const S = this.spec, R = this.R, P = this.p, V = this.v, W = this.w, T = this.track, I = this.in; this.basis();
     // the driver's hands and feet
-    this.steer += clamp(I.steer * this.lock - this.steer, -7 * dt, 7 * dt); let thr = this.throttle += clamp(I.throttle - this.throttle, -14 * dt, 10 * dt), brk = this.brake += clamp(I.brake - this.brake, -14 * dt, 9 * dt);
+    this.clock += dt; this.steer += clamp(I.steer * this.lock - this.steer, -7 * dt, 7 * dt); let thr = this.throttle += clamp(I.throttle - this.throttle, -14 * dt, 10 * dt), brk = this.brake += clamp(I.brake - this.brake, -14 * dt, 9 * dt);
     const wh = this.wheels, vz = V[0] * R[2] + V[1] * R[5] + V[2] * R[8]; if (this.aids.gears) this.autoGears();
     let cl = 1 - I.clutch, G0 = this.ratio();
     if (this.aids.clutch) {
@@ -111,14 +112,14 @@ export class Car {
       const st = w.r ? 0 : this.steer + w.side * this.steer * Math.abs(this.steer) * -0.12, cs = Math.cos(st), sn = Math.sin(st); let fx = R[2] * cs + R[0] * sn, fy = R[5] * cs + R[3] * sn, fz = R[8] * cs + R[6] * sn; const d = fx * w.nx + fy * w.ny + fz * w.nz; fx -= d * w.nx; fy -= d * w.ny; fz -= d * w.nz; const l = 1 / Math.sqrt(fx * fx + fy * fy + fz * fz || 1); fx *= l; fy *= l; fz *= l;
       const lx = w.ny * fz - w.nz * fy, ly = w.nz * fx - w.nx * fz, lz = w.nx * fy - w.ny * fx, vl = w.vx * fx + w.vy * fy + w.vz * fz, vs = w.vx * lx + w.vy * ly + w.vz * lz, r = RW[w.r], q = SURF[w.surf], av = Math.abs(vl);
       const dk = w.om * r - vl; w.ks = clamp((w.ks + dt * dk / 0.16) / (1 + dt * av / 0.16), -4, 4); w.as = clamp((w.as - dt * vs / 0.38) / (1 + dt * av / 0.38), -4, 4); const damp = 0.03 / (1 + av * 0.5), ek = (w.ks + dk * damp) / KP, ld = w.fz / w.nom, soft = w.surf === 1 ? 1.7 : 1, ea = (w.as - vs * damp) / (AP * (0.88 + 0.12 * Math.min(3, ld)) * soft), rho = Math.hypot(ek / soft, ea);
-      const hot = 1 - ((w.temp - 92) / 130) ** 2, mu = S.grip[w.r] * (1.045 - 0.052 * w.fz / 2000) * q.mu * clamp(hot, 0.72, 1), F = rho > 1e-6 ? mu * w.fz * curve(rho) / rho : 0;
+      const hot = 1 - ((w.temp - 92) / 130) ** 2, mu = S.grip[w.r] * (1.045 - 0.052 * w.fz / 2000) * q.mu * clamp(hot, 0.72, 1) * (1 - 0.13 * w.wear - 0.9 * Math.max(0, w.wear - 0.85)), F = rho > 1e-6 ? mu * w.fz * curve(rho) / rho : 0;
       w.slip = rho; const tx = F * ek / soft, ty = F * ea; w.fx = tx; w.fy = ty; const drag = q.drag * w.fz * (vl > 0 ? 1 : -1) * Math.min(1, av); w.mu = mu;
       push(w.nx * w.fz + fx * (tx - drag) + lx * ty, w.ny * w.fz + fy * (tx - drag) + ly * ty, w.nz * w.fz + fz * (tx - drag) + lz * ty, w.rx, w.ry, w.rz);
       if (!w.r) sat -= ty * (0.012 + 0.036 * clamp(1 - rho * 0.72, -0.12, 1));                      // how hard the road twists the steering wheel back: it goes light just past the best grip
       // the wheel itself
       w.om += (dr - tx * r) / IW[w.r] * dt; let full = 2700 * (w.r ? 1 - this.bias : this.bias); if (this.aids.abs > 0 && !this.hold) { const lim = 1.55 - 0.6 * this.aids.abs, over = Math.max(-w.ks / KP, rho * (w.ks < -0.02 ? 1 : 0)) - lim; w.ab = clamp((w.ab ?? 1) + (over > 0 ? -over * 14 : 6) * dt, 0.12, 1); full *= w.ab; }
       bT = brk * full * dt / IW[w.r]; w.om -= clamp(w.om, -bT, bT); w.spin += w.om * dt;
-      const slide = Math.hypot(dk, vs); w.sk = slide; w.temp += ((F * rho * slide * 0.00042 + w.fz * sp * 1.9e-5) * (w.surf === 1 ? 0.3 : 1) - (w.temp - 28) * (0.012 + sp * 0.00075)) * dt;
+      const slide = Math.hypot(dk, vs); w.sk = slide; w.wear = Math.min(1, w.wear + F * rho * slide * WEAR * this.rate * (w.temp > 115 ? 1 + (w.temp - 115) / 25 : 1) * (w.surf === 1 ? 0.3 : 1) * dt); w.temp += ((F * rho * slide * 0.00042 + w.fz * sp * 1.9e-5) * (w.surf === 1 ? 0.3 : 1) - (w.temp - 28) * (0.012 + sp * 0.00075)) * dt;
     }
     this.ffb = sat; if (up > 3) this.airT += dt; else { if (this.airT > 0.25) this.events.push({ t: 'land', v: this.airT }); this.airT = 0; }
     this._touch(push, wx, wy, wz, dt);
@@ -142,12 +143,15 @@ export class Car {
       const side = o.lat > 0 ? 1 : -1, pen = Math.abs(o.lat) + reach * 0.8 - T.wall(o, side); if (pen > 0) {
         const type = T.wallType(o.i, side), w = WALLS[type]; if (y - o.y > w.h + 0.9 && pen < 3) return; const nx = -side * o.cos, nz = side * o.sin, vn = vx * nx + vz * nz, k = 70000 + 330000 * (1 - w.soft) ** 2, c = 2500 + 21000 * (1 - w.soft) ** 2, f = clamp(Math.min(pen, 2) * k * 0.6 - vn * c * (vn < 0 ? 1 : 0.15), 0, 900000);
         const tx = vx - vn * nx, tz = vz - vn * nz, tl = Math.hypot(tx, tz) || 1, fr = Math.min((0.28 + 0.3 * w.soft) * f, tl * this.m * 14); push(nx * f - tx / tl * fr, w.soft > 0.4 ? f * 0.04 : 0, nz * f - tz / tl * fr, r[0], r[1], r[2]); if (vn < -1.5) hit = Math.max(hit, -vn * (1 - w.soft * 0.6)); scrape = Math.max(scrape, Math.min(1, tl / 30)); this.wallSide = side; this.wallKind = type;
-        if (wheel && vn < -(8 + w.soft * 16) && this.damage && !wheel.broken) { wheel.broken = true; this.events.push({ t: 'wheel', i: wheel.i }); }
+        if (wheel) this.knock(wheel, -vn, w.soft);
       }
     };
     for (const p of this.pts) test(at(p[0], p[1], p[2]), 0.12, null, p[1] < -0.1 ? 0.02 : 0.1); for (const w of this.wheels) { const r = at(w.x * 1.08, w.hub + w.st, w.z); test(r, w.broken ? 0.12 : RW[w.r] * 0.9, w); }
     this.wallT = (this.wallT || 0) - dt; if (hit > 1.2 && this.wallT <= 0) { this.wallT = 0.25; this.events.push({ t: 'hit', v: hit, kind: this.wallKind }); } this.scrape = scrape;
   }
+  // a wheel has been hit at v metres a second. The harder, the likelier it is to come off
+  knock(w, v, soft = 0) { if (!this.damage || w.broken || v < 3 || this.clock < w.hitT) return false; w.hitT = this.clock + 0.4; if (Math.random() > (v - 4 - soft * 9) / 12) return false; w.broken = true; this.events.push({ t: 'wheel', i: w.i }); return true; }
+  mend(w) { w.broken = false; w.wear = 0; w.temp = 60; w.om = w.ks = w.as = 0; }
   get wrecked() { return this.blown || this.fuel <= 0 || this.wheels.filter((w) => w.broken).length > 0; }
   get upside() { return this.R[4] < 0.3; }
   kick(jx, jz, x, z) { const rx = x - this.p[0], rz = z - this.p[2]; this.v[0] += jx / this.m; this.v[2] += jz / this.m; this.w[1] += (rz * jx - rx * jz) / this.I[1]; }
@@ -157,11 +161,11 @@ export class Car {
 const ROUND = [[0, 1.45, 0.24], [0, 0.6, 0.4], [0, -0.4, 0.42], [0, -1.3, 0.4], [0.76, 1.42, 0.27], [-0.76, 1.42, 0.27], [0.78, -1.0, 0.31], [-0.78, -1.0, 0.31]];
 // a and b need p, v, w, R and a mass m. only: when set, only a is moved (b belongs to another player's computer)
 export function bump(a, b, only = false) {
-  const dx = b.p[0] - a.p[0], dz = b.p[2] - a.p[2]; if (dx * dx + dz * dz > 22 || Math.abs(b.p[1] - a.p[1]) > 1.1) return 0; let hard = 0;
-  for (const p of ROUND) { const ax = a.p[0] + a.R[0] * p[0] + a.R[2] * p[1], az = a.p[2] + a.R[6] * p[0] + a.R[8] * p[1];
-    for (const q of ROUND) { const bx = b.p[0] + b.R[0] * q[0] + b.R[2] * q[1], bz = b.p[2] + b.R[6] * q[0] + b.R[8] * q[1]; let nx = ax - bx, nz = az - bz; const d = Math.hypot(nx, nz), pen = p[2] + q[2] - d; if (pen <= 0 || d < 1e-4) continue; nx /= d; nz /= d;
+  const dx = b.p[0] - a.p[0], dz = b.p[2] - a.p[2]; if (dx * dx + dz * dz > 22 || Math.abs(b.p[1] - a.p[1]) > 1.1) return 0; let hard = 0; a.tw = b.tw = -1;
+  for (let pi = 0; pi < 8; pi++) { const p = ROUND[pi], ax = a.p[0] + a.R[0] * p[0] + a.R[2] * p[1], az = a.p[2] + a.R[6] * p[0] + a.R[8] * p[1];
+    for (let qi = 0; qi < 8; qi++) { const q = ROUND[qi], bx = b.p[0] + b.R[0] * q[0] + b.R[2] * q[1], bz = b.p[2] + b.R[6] * q[0] + b.R[8] * q[1]; let nx = ax - bx, nz = az - bz; const d = Math.hypot(nx, nz), pen = p[2] + q[2] - d; if (pen <= 0 || d < 1e-4) continue; nx /= d; nz /= d;
       const x = (ax + bx) / 2, z = (az + bz) / 2, pt = (c) => [c.v[0] + c.w[1] * (z - c.p[2]), c.v[2] - c.w[1] * (x - c.p[0])], [au, aw] = pt(a), [bu, bw] = pt(b), vn = (au - bu) * nx + (aw - bw) * nz, arm = (c) => ((z - c.p[2]) * nx - (x - c.p[0]) * nz) ** 2 / (c.m * 0.98), inv = 1 / a.m + 1 / b.m + arm(a) + arm(b);
       const fix = Math.min(pen, 0.3) * 0.12; a.p[0] += nx * fix; a.p[2] += nz * fix; if (!only) { b.p[0] -= nx * fix; b.p[2] -= nz * fix; }
-      if (vn < 0) { const j = -1.15 * vn / inv, tx = -nz, tz = nx, vt = (au - bu) * tx + (aw - bw) * tz, f = clamp(-vt / inv, -0.35 * j, 0.35 * j), jx = nx * j + tx * f, jz = nz * j + tz * f; a.kick(jx, jz, x, z); if (!only) b.kick(-jx, -jz, x, z); hard = Math.max(hard, -vn); } } }
+      if (vn < 0) { const j = -1.15 * vn / inv, tx = -nz, tz = nx, vt = (au - bu) * tx + (aw - bw) * tz, f = clamp(-vt / inv, -0.35 * j, 0.35 * j), jx = nx * j + tx * f, jz = nz * j + tz * f; a.kick(jx, jz, x, z); if (!only) b.kick(-jx, -jz, x, z); if (-vn > hard) { hard = -vn; a.tw = pi - 4; b.tw = qi - 4; } } } }
   return hard;
 }

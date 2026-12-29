@@ -119,10 +119,15 @@ export class Track {
   ground(x, z, hint, o = {}) {
     this.locate(x, z, hint, o); let y = this._road(o); const l = Math.abs(o.lat), w = o.w;
     if (l <= w) { o.y = y + o.across * o.lat; o.surf = this.cob[o.i] ? 2 : this.pan[o.i] ? 3 : l > w - 0.35 ? 4 : 0; }
+    else if (o.lat < 0 && this.inPit(o.s) && l < w + 6.4) { o.y = y - o.across * w; o.across = 0; o.surf = 3; }          // the pits: flat concrete beside the road
     else { const e = l - w, edge = y + o.across * Math.sign(o.lat) * w, t = this._blend(o, e); o.y = lerp(edge - Math.min(0.05, e * 0.12) + (this.city ? 0.09 : (noise(x * 0.45, z * 0.45) - 0.5) * 0.12 * Math.min(1, e / 2)), t > 0 ? this.land(x, z) : 0, t); o.surf = this.city ? 3 : 1; o.across *= 1 - t; }
     return o;
   }
   _blend(o, e) { return e < 1.5 ? 0 : smooth(1.5, 22, e); }
+
+  // the pits are on the right, just before the line. A place to stop for each car
+  inPit(s) { return s > this.length - 140 || s < 45; }
+  pitBox(i) { return this.length - 118 + (i % 9) * 12.5; }
 
   // ---- barriers ----
   _sides() {
@@ -135,7 +140,7 @@ export class Track {
       for (let i = 0; i < n; i++) if (tight[i] > 1 / 130 && !this.city) for (let u = -8; u < 34; u++) { const q = (i + u + n) % n; off[q] = Math.max(off[q], T.off[1] * 1.25 + (this.def.theme === 'eifel' ? 1 : 3)); if (u > 4 && T.walls.includes('bales') || tight[i] > 1 / 60) type[q] = types.indexOf('bales'); }
       if (this.city) for (let i = 0; i < n; i++) if (tight[i] > 1 / 45) for (let u = 0; u < 8; u++) type[(i + u) % n] = types.indexOf('bales');
       // by the start: the pits on the right, a stand on the left
-      const m = Math.round(170 / this.ds); for (let i = -m; i < m * 0.8; i++) { const q = (i + n) % n; off[q] = this.city ? 2 : side > 0 ? 5 : 6.5; type[q] = types.indexOf(side > 0 ? (this.city ? 'armco' : 'fence') : 'wall'); }
+      const m = Math.round(170 / this.ds); for (let i = -m; i < m * 0.8; i++) { const q = (i + n) % n; off[q] = side < 0 ? 7 : this.city ? 2 : 5; type[q] = types.indexOf(side > 0 ? (this.city ? 'armco' : 'fence') : 'wall'); }
       // half way at most towards any other bit of road, and never past the middle of a bend
       const o2 = {}; for (let i = 0; i < n; i++) { const R = this.k[i] * side > 0 ? 0.72 / (this.k[i] * side) : 1e9; let lim = Math.min(off[i], Math.max(0.8, R - this.w[i])); for (let e = 1; e <= lim + 1; e += 1) { const l = (this.w[i] + e) * side, x = this.x[i] + this.cos[i] * l, z = this.z[i] - this.sin[i] * l, q = this.nearest(x, z, 60); let gap = Math.abs(q - i); gap = Math.min(gap, n - gap); if (gap * this.ds > 40 && Math.hypot(this.x[q] - x, this.z[q] - z) < Math.abs(l) - 0.3) { lim = Math.max(0.6, e - 1.6); break; } } off[i] = lim; }
       for (let i = 1; i < 2 * n; i++) { const a = (i - 1) % n, b = i % n; off[b] = Math.min(off[b], off[a] + 0.35 * this.ds); } for (let i = 2 * n; i > 0; i--) { const a = i % n, b = (i - 1) % n; off[b] = Math.min(off[b], off[a] + 0.35 * this.ds); }

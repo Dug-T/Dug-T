@@ -4,6 +4,7 @@
 import { Car, DT, bump } from './physics.js';
 import { Robot } from './driver.js';
 import { carById, cleanSetup } from './cars.js';
+export const USE = 0.4;                    // litres a kilometre, flat out most of the time
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export function quatBasis(q, R) { const [x, y, z, w] = q; R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w); R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w); R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y); return R; }
@@ -15,7 +16,7 @@ export class Far {
   hear(d, age) {
     const was = [...this.p], first = !this.seen; this.seen = true; this.fresh = 0; age = clamp(age, 0, 0.6); this.v = d.v; this.q = d.q; this.w = [0, d.yaw, 0]; const h = d.yaw * age / 2, c = Math.cos(h), s = Math.sin(h);
     const vx = d.v[0] * c + d.v[2] * s, vz = d.v[2] * c - d.v[0] * s; this.p = [d.p[0] + vx * age, d.p[1] + d.v[1] * age * 0.6, d.p[2] + vz * age]; this._turn(d.yaw * age); this.err = first || Math.hypot(was[0] - this.p[0], was[2] - this.p[2]) > 14 ? [0, 0, 0] : [this.err[0] + was[0] - this.p[0], this.err[1] + was[1] - this.p[1], this.err[2] + was[2] - this.p[2]].map((e, i) => e - (first ? 0 : this.err[i]));
-    this.base = [...this.p]; Object.assign(this, { steer: d.steer, rpm: d.rpm, load: d.load, gear: d.gear, brake: d.brake, throttle: d.load }); this.wheels.forEach((w, i) => { w.broken = !!(d.broken >> i & 1); w.sk = d.slide * (w.r ? 1 : 0.6); w.slip = d.slide / 3; }); this.blown = d.blown;
+    this.base = [...this.p]; Object.assign(this, { steer: d.steer, rpm: d.rpm, load: d.load, gear: d.gear, brake: d.brake, throttle: d.load }); this.wheels.forEach((w, i) => { w.broken = !!(d.broken >> i & 1); if (w.broken && !w.was) this.events.push({ t: 'wheel', i }); w.was = w.broken; w.sk = d.slide * (w.r ? 1 : 0.6); w.slip = d.slide / 3; }); this.blown = d.blown; this.pitting = d.pit;
   }
   _turn(a) { const s = Math.sin(a / 2), c = Math.cos(a / 2), [x, y, z, w] = this.q; this.q = [c * x + s * z, c * y + s * w, c * z - s * x, c * w - s * y]; }
   step(dt) {
@@ -30,13 +31,13 @@ export class Far {
 
 export class Race {
   // entries: [{ id, name, car, kind, skill, setup, no }] in starting order
-  constructor(track, entries, { laps = 5, mode = 'race', damage = false, fuel = true } = {}) {
-    this.track = track; this.laps = laps; this.mode = mode; this.damage = damage; this.t = 0; this.state = mode === 'race' ? 'grid' : 'go'; this.started = mode !== 'race'; this.acc = 0; this.n = 0; this.done = []; this.events = []; this.best = null;
+  constructor(track, entries, { laps = 5, mode = 'race', damage = false, fuel = true, wear = 1 } = {}) {
+    this.track = track; this.laps = laps; this.mode = mode; this.damage = damage; this.wear = wear; this.t = 0; this.state = mode === 'race' ? 'grid' : 'go'; this.started = mode !== 'race'; this.acc = 0; this.n = 0; this.done = []; this.events = []; this.best = null;
     this.all = entries.map((e, i) => this._entry(e, i, fuel)); this.me = this.all.find((e) => e.kind === 'me') || null; this.rank();
   }
   _entry(e, i, fuel = true) {
-    const spec = carById(e.car), t = this.track, need = Math.max(8, this.laps * t.length / 1000 * 0.42 + 3), setup = cleanSetup(e.setup), L = this.mode === 'race' ? (setup.fuel || need) : (setup.fuel || 25), g = t.starts[i % t.starts.length];
-    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage && e.kind === 'me' }); if (!fuel) c.thirst = 0;
+    const spec = carById(e.car), t = this.track, all = Math.max(8, Math.min(this.laps, this.mode === 'race' ? 99 : 8) * t.length / 1000 * USE * (this.wear || 0.001) + 4), need = all > 120 ? all / 2 + 6 : all, setup = cleanSetup(e.setup), L = setup.fuel || need, g = t.starts[i % t.starts.length];
+    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage }); if (c.place) { c.thirst = fuel ? this.wear : 0; c.rate = this.wear; }
     if (c.place) { if (this.mode === 'race') c.place(g.s, g.lat); else c.place(t.length - 40, 0); c.hold = this.mode === 'race'; }
     // practice starts just before the line, so that the first full lap comes soon
     const E = { ...e, spec, c, grid: i, idx: e.idx ?? i, lap: 0, last: 0, best: 0, times: [], at: 0, dist: -t.gap(g.s, 0), finished: 0, out: false, pos: i + 1, prevS: c.s, held: 0, first: true, robot: e.kind === 'robot' ? new Robot(c, e.skill ?? 0.8, i * 13 + 7) : null }; c.entry = E; return E;
@@ -46,20 +47,33 @@ export class Race {
   go() { if (this.state !== 'grid') return; this.state = 'go'; this.started = true; this.t = 0; for (const e of this.all) { if (e.c.place) e.c.hold = false; e.at = 0; } this.events.push({ t: 'go' }); }
   // put a car back on the road, facing the right way. It costs the time spent standing
   back(e) {
-    const c = e.c, t = this.track; if (!c.place || c.hold) return false; let s = c.s, lat = clamp(c.lat, -t.w[c.o.i0] + 1.3, t.w[c.o.i0] - 1.3); for (let k = 0; k < 12; k++) { const busy = this.all.some((q) => q !== e && Math.abs(t.gap(s, q.c.s)) < 7 && Math.abs(q.c.lat - lat) < 2.4); if (!busy) break; s -= 5; } const fuel = c.fuel; const lap = e.lap; c.place(s, lat); c.fuel = Math.max(fuel, 0.5); if (e.robot) { e.robot.lost = e.robot.tried = false; e.robot.stuck = 0; e.robot.back = 0; c.aids.gears = true; } e.lap = lap; if (s < 0) { /* never across the line */ }
-    e.prevS = c.s; e.held = this.mode === 'race' ? (this.damage ? 4 : 2) : 0.4; c.hold = true; e.reset = true; return true;
+    const c = e.c, t = this.track; if (!c.place || c.hold) return false; let s = c.s, lat = clamp(c.lat, -t.w[c.o.i0] + 1.3, t.w[c.o.i0] - 1.3); if (c.wrecked && this.mode === 'race') { const L = t.L.off[c.o.i0], R = t.R.off[c.o.i0], sd = L > R ? 1 : -1; lat = sd * (t.w[c.o.i0] + clamp(Math.max(L, R) - 1.5, -0.6, 2.2)); } for (let k = 0; k < 12; k++) { const busy = this.all.some((q) => q !== e && Math.abs(t.gap(s, q.c.s)) < 7 && Math.abs(q.c.lat - lat) < 2.4); if (!busy) break; s -= 5; } const fuel = c.fuel; const lap = e.lap; const bad = c.wrecked; c.place(s, lat); c.fuel = Math.max(fuel, t.length / 1000 * USE * this.wear * 1.2, 0.5); e.pit = null; if (e.robot) { e.robot.pit = null; e.robot.exit = false; } if (e.robot) { e.robot.lost = e.robot.tried = false; e.robot.stuck = 0; e.robot.back = 0; c.aids.gears = true; } e.lap = lap; if (s < 0) { /* never across the line */ }
+    e.prevS = c.s; e.held = this.mode === 'race' ? (bad ? 10 : 2) : 0.4; c.hold = true; e.reset = true; return true;
   }
   tick(real) {
-    this.acc = Math.min(0.12, this.acc + real); let any = false; const cars = this.all.map((e) => e.c);
+    this.acc = Math.min(0.12, this.acc + real); let any = false; const cars = this.all.map((e) => e.c); let live = this.all.filter((e) => !e.out).map((e) => e.c);
     while (this.acc >= DT) {
       this.acc -= DT; this.n++; any = true; if (this.state === 'go') this.t += DT; const n = this.n;
-      for (let i = 0; i < this.all.length; i++) { const e = this.all[i], c = e.c; if (e.kind === 'far') { if (n % 4 === 0) { c.step(DT * 4); if (c.seen) { if (e.first) { e.first = false; e.prevS = c.s; } this._line(e); } } continue; }
+      for (let i = 0; i < this.all.length; i++) { const e = this.all[i], c = e.c; if (e.out) continue; if (e.kind === 'far') { if (n % 4 === 0) { c.step(DT * 4); if (c.seen) { if (e.first) { e.first = false; e.prevS = c.s; } this._line(e); } } continue; }
         if (e.held > 0) { e.held -= DT; if (e.held <= 0) c.hold = false; }
-        if (e.robot) { if ((n + i) % 5 === 0) { e.robot.think(DT * 5, cars); if (e.robot.lost) this.back(e); if (e.finished) { c.in.throttle *= 0.45; } } }
-        c.step(); if ((n + i) % 10 === 0) this._air(c, cars); if (n % 5 === 0) this._line(e); }
-      if (n % 3 === 0) for (let i = 0; i < cars.length; i++) { const a = cars[i]; if (!a.place) continue; for (let j = 0; j < cars.length; j++) { if (j === i) continue; const b = cars[j], far = !b.place; if (!far && j < i) continue; if (Math.abs(a.p[0] - b.p[0]) > 5 || Math.abs(a.p[2] - b.p[2]) > 5 || (far && !b.seen)) continue; const h = bump(a, b, far); if (h > 0.6) { const q = { t: 'bump', v: h }; if (!a.mute || n - a.mute > 60) { a.mute = n; a.events.push(q); if (!far) b.events.push(q); } } } }
+        if (e.robot) { if ((n + i) % 5 === 0) { e.robot.think(DT * 5, live); if (e.robot.lost) { if (c.wrecked && this.mode === 'race' && Math.random() < 0.5) { this.retire(e); live = live.filter((q) => q !== c); } else this.back(e); } if (e.finished) { c.in.throttle *= 0.45; } } }
+        if (e.out) continue; c.step(); if ((n + i) % 10 === 0) this._air(c, live); if (n % 5 === 0) { this._line(e); this._pits(e, DT * 5); } }
+      if (n % 3 === 0) for (let i = 0; i < cars.length; i++) { const a = cars[i]; if (!a.place || this.all[i].out) continue; for (let j = 0; j < cars.length; j++) { if (j === i) continue; const b = cars[j], far = !b.place; if (this.all[j].out) continue; if (!far && j < i) continue; if (Math.abs(a.p[0] - b.p[0]) > 5 || Math.abs(a.p[2] - b.p[2]) > 5 || (far && !b.seen)) continue; const h = bump(a, b, far); if (h > 3 && a.tw >= 0) a.knock(a.wheels[a.tw], h * 0.8); if (h > 3 && !far && b.tw >= 0) b.knock(b.wheels[b.tw], h * 0.8); if (h > 0.6) { const q = { t: 'bump', v: h }; if (!a.mute || n - a.mute > 60) { a.mute = n; a.events.push(q); if (!far) b.events.push(q); } } } }
     }
     if (any) this.rank();
+  }
+  // out of the race: the marshals take the car away
+  retire(e) { if (e.out || e.finished) return; e.out = true; e.pit = null; this.events.push({ t: 'out', e }); if (e.c.place) { e.c.hold = true; e.c.v = [0, 0, 0]; e.c.p[1] -= 60; e.c.speed = e.c.vz = 0; e.c.rpm = 0; e.c.load = 0; e.c.throttle = 0; } this.rank(); }
+  // litres a lap, from what this car has really used
+  perLap(e) { return this.track.length / 1000 * USE * (e.c.thirst ?? 1); }
+  // ---- the pits: stop in the lay-by before the line, and the mechanics see to fuel, tyres and anything that is broken ----
+  _pits(e, dt) {
+    const c = e.c, t = this.track; if (this.state !== 'go' || e.finished || e.held > 0) return; const left = this.mode === 'race' ? Math.max(0, this.laps - e.lap + 1) : 6;
+    if (e.pit) { const P = e.pit; P.t += dt; if (P.fuel > c.fuel) c.fuel = Math.min(P.fuel, c.fuel + 6 * dt); if (P.todo.length && (P.w += dt) > (c.wheels[P.todo[0]].broken ? 5 : 2.6)) { P.w = 0; c.mend(c.wheels[P.todo.shift()]); this.events.push({ t: 'gun', e }); } if (P.blown > 0 && (P.blown -= dt) <= 0) { c.blown = false; c.heat = 0; }
+      const done = !P.todo.length && c.fuel >= P.fuel - 0.01 && !(P.blown > 0), go = e.kind === 'me' && P.t > 0.8 && c.in.throttle > 0.7 && !c.blown && !c.wheels.some((w) => w.broken); if (done || go) { e.pit = null; e.pitted = true; c.hold = false; e.stops = (e.stops || 0) + 1; this.events.push({ t: 'pitout', e, time: P.t }); if (e.robot) { e.robot.pit = null; e.robot.exit = true; e.robot.stuck = 0; } } return; }
+    const inside = t.inPit(c.s) && c.lat < -c.o.w - 0.4; if (e.pitted) { if (!inside) e.pitted = false; return; }
+    if (e.robot && !e.robot.pit && !e.robot.exit && this.mode === 'race' && left > 1 && t.length - c.s > 260 && t.length - c.s < 700) { const w = Math.max(...c.wheels.map((q) => q.wear)); if (c.fuel < this.perLap(e) * Math.min(left, 1.45) || (w > 0.68 && left > 2) || c.wheels.some((q) => q.broken)) e.robot.pit = { s: t.pitBox(e.idx) }; }
+    if (!inside || c.speed > 0.8 || c.hold) return; const fuel = Math.min(170, this.mode === 'race' ? Math.max(c.fuel, this.perLap(e) * left * 1.05 + 2) : Math.max(c.fuel, this.perLap(e) * left)), todo = c.wheels.filter((w) => w.broken || w.wear > 0.12).map((w) => w.i); if (fuel < c.fuel + 0.5 && !todo.length && !c.blown) return; c.hold = true; e.pit = { t: 0, w: 0, fuel, todo, blown: c.blown ? 15 : 0 }; this.events.push({ t: 'pitin', e });
   }
   // the hole in the air behind another car
   _air(c, cars) { let k = 1; const t = this.track; for (const q of cars) { if (q === c || q.speed < 20) continue; const g = t.gap(c.s, q.s); if (g > 2 && g < 45) { const side = Math.abs(q.lat - c.lat); if (side < 2) k = Math.min(k, 1 - 0.3 * (1 - g / 45) * (1 - side / 2)); } } c.drag += (k - c.drag) * 0.2; }
@@ -74,7 +88,7 @@ export class Race {
     if (this.mode === 'race' && !e.finished && e.lap > 1 && (e.lap > this.laps || this.done.length)) this.finish(e, at);
   }
   // news of a far car's laps, from whoever drives it
-  heard(e, lap, last, best, finished) { if (Math.abs(lap - e.lap) > 1 || (lap !== e.lap && e.c.s > 60 && e.c.s < this.track.length - 60)) e.lap = lap; if (last && last !== e.last) { e.last = last; e.times.push(last); } if (best) e.best = best; if (finished && !e.finished) { e.lap = lap; this.finish(e, finished); } }
+  heard(e, lap, last, best, finished, out) { if (out && !e.out) { this.retire(e); return; } if (Math.abs(lap - e.lap) > 1 || (lap !== e.lap && e.c.s > 60 && e.c.s < this.track.length - 60)) e.lap = lap; if (last && last !== e.last) { e.last = last; e.times.push(last); } if (best) e.best = best; if (finished && !e.finished) { e.lap = lap; this.finish(e, finished); } }
   finish(e, at) { if (e.finished) return; e.finished = at; this.done.push(e); this.events.push({ t: 'finish', e, place: this.done.length }); }
   // places: finished cars in the order they came home (laps first), then everybody else by how far they have gone
   rank() { const L = (e) => (e.finished ? (e.lap - 1) * 1e6 - e.finished : -1); this.order = [...this.all].sort((a, b) => { if (a.out !== b.out) return a.out ? 1 : -1; if (a.finished && b.finished) return L(b) - L(a); if (a.finished) return -1; if (b.finished) return 1; return b.dist - a.dist || a.grid - b.grid; }); this.order.forEach((e, i) => { e.pos = i + 1; }); return this.order; }
