@@ -83,3 +83,4 @@ button.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-s
 .who em { color: var(--sun); font-style: normal; font-weight: 700; }
 .room .end { background: rgba(20,22,28,.92); padding: 8px 10px; border-radius: 6px; z-index: 2; }
 @media (max-height: 520px) { .room .chips button { font-size: 13px; padding: 5px 9px; } }
+#gup, #gdn { display: none; } .manual #gup, .manual #gdn { display: block; } #touch #gup, #touch #gdn { bottom: 138px; width: 53px; height: 62px; border-radius: 12px; font-size: 22px; } #touch #gup { right: 14px; } #touch #gdn { right: 73px; }
