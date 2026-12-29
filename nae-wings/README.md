@@ -43,8 +43,8 @@ Lomond 67 (V8), Condor V12, Scarlatti 312, Wallaroo BT (V8), Albion H16, Kingswa
 |---|---|---|---|
 | Steer | A D or arrows | Left stick | Left stick |
 | Go and brake | W S or arrows | RT and LT | R2 and L2 |
-| Change up, down | E, Q (or 1 to 5) | A or RB, X | ✕ or R1, □ |
-| Clutch | Space | LB | L1 |
+| Gear up, down (if manual) | automatic | RB, LB | R1, L1 |
+| Clutch (if you work it) | automatic | A | ✕ |
 | Look about | Z X, B behind | Right stick | Right stick |
 | Camera | C | Y | △ |
 | Back on the road | R | D-pad down | D-pad down |
@@ -54,9 +54,11 @@ Lomond 67 (V8), Condor V12, Scarlatti 312, Wallaroo BT (V8), Albion H16, Kingswa
 
 **Steering wheels** work in desktop browsers, with pedals, clutch, paddles and a stick shift. Common Logitech wheels are guessed. For anything else, *Options → Set up a steering wheel* asks you to turn and press things one at a time. **Force feedback** is a trial, for the Logitech G25, G27, G29 and Driving Force in Chrome or Edge.
 
+**Gears** are automatic. *Options → Gears → Manual* hands them to you on a controller or a steering wheel. To reverse, stop and keep braking.
+
 On a phone, slide a thumb on the left to steer and use the pedals on the right.
 
-**Help with driving** goes from Rookie (gears change themselves, no wheelspin, no locked brakes) to 1967 (nothing at all, clutch pedal too if you like).
+**Help with driving** goes from Rookie (no wheelspin, no locked brakes) to 1967 (nothing at all, clutch pedal too if you like).
 
 ## How it drives
 
@@ -76,6 +78,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **0.5** Manual gears for controllers, off until you choose it in Options: LB is down and RB is up (L1 and R1 on PlayStation). LT brakes, then reverses. Keys and touch are always automatic.
 - **0.4** Pit stops for fuel, tyres and repairs. Tyres heat up, wear out and show it. Hard knocks can take wheels off, for robots too. Cars, trees and grass keep their full detail much further away. Richer scenery and light: farms, parked cars, telegraph poles, sheep, flowers, deeper woods, marshals, an airship, worn roads, soft shade, cloud shadows and shafts of sun.
 - **0.3** Everybody starts on Splendid graphics, phones too. Options has three lighter levels.
 - **0.2** The picture keeps still while you steer: no zooming with speed, no swinging into bends unless you ask for it in Options, and two thumbs on a phone can't zoom the page.
