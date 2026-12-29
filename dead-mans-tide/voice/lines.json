@@ -1413,6 +1413,18 @@
 "id": "paint-gunner-0",
 "text": "She's never looked better! Let's go and shoot something!"
 }
+],
+"joined": [
+{
+"who": "mate",
+"id": "joined-mate-0",
+"text": "Here come our friends! Now it's a proper fight!"
+},
+{
+"who": "gunner",
+"id": "joined-gunner-0",
+"text": "Reinforcements! About time!"
+}
 ]
 }
 }

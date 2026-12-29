@@ -1,7 +1,8 @@
 // The rules of a fight on deck, in the captured ship's own frame. No drawing or sound: fight.events says what happened.
 import { halfBeam, deckThings, deckHeight, stairX, STAIR } from './hull.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
-const KIND = { you: { hp: 100, dmg: 17, speed: 5.4 }, mate: { hp: 70, dmg: 9, speed: 4.2 }, foe: { hp: 56, dmg: 9, speed: 3.6 }, brute: { hp: 115, dmg: 17, speed: 2.9 }, lord: { hp: 290, dmg: 18, speed: 3.9 } };
+export const STATES = ['idle', 'swing', 'hurt', 'block', 'dodge', 'shoot', 'stun', 'dead', 'over', 'yield', 'cheer', 'aim', 'fury'];
+const KIND = { you: { hp: 100, dmg: 17, speed: 5.4 }, pal: { hp: 100, dmg: 17, speed: 5.4 }, mate: { hp: 70, dmg: 9, speed: 4.2 }, foe: { hp: 56, dmg: 9, speed: 3.6 }, brute: { hp: 115, dmg: 17, speed: 2.9 }, lord: { hp: 290, dmg: 18, speed: 3.9 } };
 export class Fight {
   constructor(ship, { mates = 4, steel = 0, side = 1, weak = 1, boss = false } = {}, rnd = Math.random) {
     this.c = ship.c; this.rnd = rnd; this.side = side; this.t = 0; this.events = []; this.all = []; this.result = null; this.things = deckThings(this.c); this.steel = 1 + steel * 0.25; this.pistol = 1; this.fury = 0; this.reach = 2.5;
@@ -10,7 +11,7 @@ export class Fight {
     const n = Math.max(3, Math.round(this.c.foes * weak)); for (let i = 0; i < n; i++) this.add(i % 4 === 3 ? 'brute' : 'foe', -side * this.rnd() * this.edge(0) * 0.8, (this.rnd() * 1.0 - 0.45) * hl, side * Math.PI / 2, i);
     this.lord = this.add('lord', 0, (this.c.qH ? this.c.qt - 0.32 : -0.55) * hl, 0); this.lord.wait = true; if (boss) { this.lord.hp = this.lord.max = 520; this.lord.boss = true; this.lord.dmg = 24; }
   }
-  add(kind, x, z, a, look = 0) { const k = KIND[kind], e = { kind, ours: kind === 'you' || kind === 'mate', x, z, a, vx: 0, vz: 0, hp: k.hp, max: k.hp, dmg: k.dmg * (kind === 'you' ? this.steel : kind === 'mate' ? this.steel : 1), speed: k.speed, st: 'idle', t: 0, cd: 0.6 + this.rnd() * 1.6, look, go: 0, y: 0, id: this.all.length, combo: 0, since: 9 }; this.fit(e); this.all.push(e); return e; }
+  add(kind, x, z, a, look = 0) { const k = KIND[kind], e = { kind, ours: kind === 'you' || kind === 'mate' || kind === 'pal', x, z, a, vx: 0, vz: 0, hp: k.hp, max: k.hp, dmg: k.dmg * (kind === 'you' ? this.steel : kind === 'mate' ? this.steel : 1), speed: k.speed, st: 'idle', t: 0, cd: 0.6 + this.rnd() * 1.6, look, go: 0, y: 0, id: this.all.length, combo: 0, since: 9 }; this.fit(e); this.all.push(e); return e; }
   way(e, t, dx, dz) { return [dx, dz]; } // js/siege.js goes round the keep
   free() { return true; }
   edge(z) { return Math.max(0.6, halfBeam(this.c, (z / this.c.L) * 2) - (z > (this.c.qt * this.c.L) / 2 ? 1.75 : 0.7)); }
@@ -20,13 +21,30 @@ export class Fight {
     e.z = clamp(e.z, -hl * 0.9, hl * Math.min(0.78, c.ft - 0.04)); if (c.qH) { const on = Math.abs(Math.abs(e.x) - stairX(c)) < 0.95; if (!on && e.z < q + 0.45 && was >= q) e.z = q + 0.45; else if (!on && e.z > q - 0.4 && was < q) e.z = q - 0.4; else if (on && !e.onStair && was > q + 0.4 && was < q + STAIR && Math.abs(e.z - was) < 0.3) { /* stepping on from the side is fine */ } e.onStair = on && e.z > q && e.z < q + STAIR; }
     const w = this.edge(e.z); e.x = clamp(e.x, -w, w); e.lz = e.z; const y = deckHeight(c, e.x, e.z); e.y += (y - e.y) * (e.y ? 0.3 : 1);
   }
+  // ---- A fight with friends in it. One player's game runs it; in the others everyone but 'you' is remote and moves as told.
+  // Whoever is hit decides what a blow does, so friends ('pal') are told about blows aimed at them, and tell us about theirs.
+  welcome(pid, name, cap) { const f = this.pals?.find((e) => e.pid === pid) || this.add('pal', this.you.x + 0.8, this.you.z + 0.8, this.you.a); Object.assign(f, { pid, pname: name, cap, remote: true, tx: f.x, tz: f.z, ta: f.a }); (this.pals ||= []).includes(f) || this.pals.push(f); return f; }
+  part(pid) { const e = this.pals?.find((q) => q.pid === pid); if (!e) return; this.pals = this.pals.filter((q) => q !== e); e.st = 'dead'; e.hp = 0; e.t = 9; }
+  roll() { return this.all.map((e) => [e.id, e.kind, e.look, e.gun ? 1 : 0, e.boss ? 1 : 0, Math.round(e.max), e.pid || 0, e.pname || 0, e.cap || 0]); }
+  frames() { const r = (v) => Math.round(v * 100) / 100; return { a: this.all.filter((e) => !(e.st === 'dead' && e.t > 4) && !(e.st === 'over' && e.t > 3)).map((e) => [e.id, r(e.x), r(e.z), r(e.a), Math.ceil(e.hp), STATES.indexOf(e.st), r(Math.min(9, e.t)), e.combo || 0]), i: (this.items || []).map((q) => [r(q.id), r(q.x), r(q.z)]), g: (this.kegs || []).map((k) => (k.gone ? 2 : k.fuse > 0 ? 1 : 0)), n: this.second ? 1 : 0, w: this.lord.wait ? 1 : 0 }; }
+  own(e) { const r = (v) => Math.round(v * 100) / 100; return [r(e.x), r(e.z), r(e.a), Math.ceil(e.hp), STATES.indexOf(e.st), r(Math.min(9, e.t)), e.combo || 0]; }
+  mirror(roll, me) { // a friend's copy of the fight
+    this.copy = true; if (!this.fresh) { this.fresh = true; this.all = []; this.items = []; } for (const [id, kind, look, gun, boss, max, pid, name, cap] of roll) { if (this.all.some((e) => e.id === id) || !KIND[kind]) continue; const mine = pid === me, e = this.add(mine ? 'you' : kind === 'you' ? 'pal' : kind, 0, 0, 0, look); Object.assign(e, { id, max, hp: max, gun: !!gun, boss: !!boss, remote: !mine, pname: name, cap, pid, wait: false, first: true }); if (mine) { this.you = e; Object.assign(e, { max: 100, hp: 100, dmg: KIND.you.dmg * this.steel }); } if (kind === 'lord') { this.lord = e; e.wait = true; } }
+  }
+  told(e, s) { // where somebody else's fighter is, and what they are doing
+    if (!s.every(Number.isFinite)) return; const [x, z, a, hp, st, t, combo] = s, was = e.st, S = STATES[st] || 'idle'; e.tx = clamp(x, -60, 60); e.tz = clamp(z, -60, 60); e.ta = a; e.combo = combo | 0; if (e.first) { e.first = false; e.x = e.tx; e.z = e.tz; e.lz = e.z; e.a = a; } if (this.copy && hp < e.hp - 0.5 && e.kind !== 'pal') this.say('cut', { e, by: { kind: 'x' }, d: e.hp - hp }); e.hp = clamp(hp, 0, e.max); if (S !== was) { if (e.st === 'over' && S !== 'over') return; e.st = S; e.t = t; if (S === 'dead' || S === 'over') this.say('down', { e, by: { kind: 'x' } }); if (was === 'aim' && S === 'idle') this.say('musket', { e, at: { kind: '' }, hit: true }); if (S === 'aim') this.say('aim', { e, at: { kind: '' } }); if (S === 'shoot') this.say('pistol', { e }); if (S === 'fury') this.say('fury', { e }); } else if (Math.abs(e.t - t) > 0.35) e.t = t;
+  }
+  glide(e, dt) { e.t += dt; if (e.tx === undefined) return; const k = Math.min(1, dt * 11), dx = (e.tx - e.x) * k, dz = (e.tz - e.z) * k; e.x += dx; e.z += dz; e.vx = dx / dt; e.vz = dz / dt; e.go += Math.hypot(dx, dz); e.a = wrap(e.a + wrap(e.ta - e.a) * Math.min(1, dt * 12)); }
+  struck(e, d, push, by) { // a blow somebody else's game says has landed on us: we may have blocked or dodged it
+    const f = this.you; if (f.st === 'dodge' || f.st === 'dead' || f.st === 'fury' || this.result) return; const facing = Math.abs(wrap(Math.atan2(by.x - f.x, by.z - f.z) - f.a)) < 1.2; if (f.st === 'block' && facing) { const neat = this.t - f.guard < 0.4; this.say('clang', { e: f, by, neat }); if (neat) this.fury = Math.min(1, this.fury + 0.14); else if (d > 15) this.hurt(f, d * 0.3, by, 2); return neat; } this.hurt(f, d, by, push);
+  }
   alive(ours) { return this.all.filter((e) => e.ours === ours && e.st !== 'dead' && e.st !== 'over'); }
   step(input, dt = 1 / 60) {
     this.t += dt; if (this.result) { for (const e of this.all) this.anim(e, dt); return; } const y = this.you; this.pistol = Math.min(1, this.pistol + dt / 5);
-    if (y.st !== 'dead') this.steerYou(y, input, dt); const foes = this.alive(false); if (this.lord.wait && (foes.length <= Math.max(3, this.c.foes * 0.45) || Math.hypot(y.x - this.lord.x, y.z - this.lord.z) < 5)) { this.lord.wait = false; this.say('lord'); }
-    this.busy = 0; for (const e of this.all) if (e !== y && e.st !== 'dead' && e.st !== 'over') this.mind(e, dt); for (const e of this.all) this.anim(e, dt);
+    if (y.st !== 'dead') this.steerYou(y, input, dt); const foes = this.alive(false); if (!this.copy && this.lord.wait && (foes.length <= Math.max(3, this.c.foes * 0.45) || Math.hypot(y.x - this.lord.x, y.z - this.lord.z) < 5)) { this.lord.wait = false; this.say('lord'); }
+    this.busy = 0; for (const e of this.all) if (e !== y && !e.remote && e.st !== 'dead' && e.st !== 'over') this.mind(e, dt); for (const e of this.all) this.anim(e, dt);
     const L = this.all.filter((e) => e.st !== 'dead' && e.st !== 'over'); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01; if (d < 0.85) { const o = (0.85 - d) / 2; a.x -= (dx / d) * o; a.z -= (dz / d) * o; b.x += (dx / d) * o; b.z += (dz / d) * o; } } for (const e of L) this.fit(e);
-    if (y.st === 'dead') this.end('lost'); else if (this.lord.st === 'yield') this.end('won');
+    if (this.copy) return; if (this.lord.st === 'yield') this.end('won'); else if (y.st === 'dead' && !this.pals?.some((e) => e.st !== 'dead')) this.end('lost');
   }
   end(r) { this.result = r; this.say(r); for (const e of this.all) if (e.st !== 'dead' && e.st !== 'over') { e.go = 0; e.vx = e.vz = 0; e.t = 0; e.st = r === 'won' ? (e.ours ? 'cheer' : 'yield') : e.ours ? 'yield' : 'cheer'; } }
   steerYou(e, i, dt) {
@@ -45,6 +63,7 @@ export class Fight {
     if (near) { e.vx *= 0.8; e.vz *= 0.8; if (e.cd < 0 && (t !== this.you || onYou < 2)) { e.st = 'swing'; e.t = 0; e.hitDone = false; e.foe = t; e.combo = Math.floor(this.rnd() * 3); e.cd = (e.ours ? 1.1 : e.kind === 'lord' ? 1 : 1.7) + this.rnd() * 1.1; if (e.kind === 'lord') this.say('swing', { e }); } } else { const v = e.speed; let sx = 0; for (const [mx, mz, r] of this.things) { const ox = mx - e.x, oz = mz - e.z, od = Math.hypot(ox, oz); if (od < r + 1.1 && ox * dx + oz * dz > 0) sx = Math.sign(e.x - mx || 1) * 1.2; } e.vx += ((dx / l) * v + sx * v * 0.7 - e.vx) * Math.min(1, dt * 7); e.vz += ((dz / l) * v - e.vz) * Math.min(1, dt * 7); }
   }
   anim(e, dt) {
+    if (e.remote && e.st !== 'over') return this.glide(e, dt);
     e.t += dt; if (e.st === 'over') { e.y -= dt * (e.fall = (e.fall || -3) + dt * 14); e.x += e.vx * dt; if (e.y < -1 && !e.wet) { e.wet = true; this.say('overboard', { e }); } return; } if (e.st === 'dead') { e.vx *= 0.9; e.vz *= 0.9; e.x += e.vx * dt; e.z += e.vz * dt; this.fit(e); return; }
     if (this.result) return; e.x += e.vx * dt; e.z += e.vz * dt; e.go += Math.hypot(e.vx, e.vz) * dt; const hitAt = e.kind === 'you' ? 0.16 : 0.52, len = e.kind === 'you' ? 0.42 : 0.9;
     if (e.st === 'swing') { e.vx *= 0.9; e.vz *= 0.9; if (!e.hitDone && e.t > hitAt) { e.hitDone = true; this.land(e); } if (e.t > len) e.st = 'idle'; } else if (e.st === 'dodge') { e.vx *= 0.94; e.vz *= 0.94; if (e.t > 0.42) e.st = 'idle'; } else if (e.st === 'hurt') { e.vx *= 0.88; e.vz *= 0.88; if (e.t > (e.kind === 'lord' ? 0.22 : 0.42)) e.st = 'idle'; } else if (e.st === 'stun') { e.vx *= 0.9; e.vz *= 0.9; if (e.t > 1.3) e.st = 'idle'; } else if (e.st === 'shoot' && e.t > 0.45) e.st = 'idle'; else if (e.st === 'fury' && e.t > 0.7) e.st = 'idle';
@@ -52,12 +71,12 @@ export class Fight {
   land(e) {
     const big = e.kind === 'you' && e.combo === 2; let any = false; for (const f of this.alive(!e.ours)) { if (e.kind !== 'you' && f !== e.foe) continue; const dx = f.x - e.x, dz = f.z - e.z, d = Math.hypot(dx, dz); if (d > this.reach || Math.abs(f.y - e.y) > 1.3 || Math.abs(wrap(Math.atan2(dx, dz) - e.a)) > (big ? 1.5 : 1)) continue;
       if (f.st === 'dodge') continue; const facing = Math.abs(wrap(Math.atan2(-dx, -dz) - f.a)) < 1.2;
-      if (f.st === 'block' && facing) { const neat = this.t - f.guard < 0.28; this.say('clang', { e: f, by: e, neat }); if (neat && f.kind === 'you') this.fury = Math.min(1, this.fury + 0.14); if (neat) { e.st = 'stun'; e.t = 0; } else { f.vx += (dx / d) * 3; f.vz += (dz / d) * 3; if (e.kind === 'brute' || e.kind === 'lord') this.hurt(f, e.dmg * 0.3, e, 2); } any = true; continue; }
+      if (f.st === 'block' && facing && !f.remote) { const neat = this.t - f.guard < 0.28; this.say('clang', { e: f, by: e, neat }); if (neat && f.kind === 'you') this.fury = Math.min(1, this.fury + 0.14); if (neat) { e.st = 'stun'; e.t = 0; } else { f.vx += (dx / d) * 3; f.vz += (dz / d) * 3; if (e.kind === 'brute' || e.kind === 'lord') this.hurt(f, e.dmg * 0.3, e, 2); } any = true; continue; }
       if (!f.ours && f.kind !== 'foe' && f.st === 'idle' && facing && this.rnd() < 0.22) { this.say('clang', { e: f, by: e }); any = true; continue; } this.hurt(f, e.dmg * (big ? 1.7 : 1) * (f.st === 'stun' ? 1.8 : 1) * (0.9 + this.rnd() * 0.2), e, big ? 8 : 4); any = true; }
     if (!any && e.kind === 'you') this.say('whiff', { e });
   }
   hurt(f, d, by, push) {
-    if (f.st === 'fury') return; if (by.kind === 'you' && !f.ours) this.fury = Math.min(1, this.fury + 0.045 + (f.hp <= d ? 0.05 : 0));
+    if (f.remote) { if (f.st === 'dead' || f.st === 'over') return; if (by.kind === 'you' && !f.ours) this.fury = Math.min(1, this.fury + 0.05); (this.out ||= []).push(f.kind === 'pal' ? { k: 'u', to: f.pid, d: Math.round(d), p: push, x: by.x, z: by.z, i: by.id } : { k: 'h', i: f.id, d: Math.round(d), p: push }); if (by.kind === 'you') this.say('cut', { e: f, by, d }); return; } if (f.st === 'fury') return; if (by.kind === 'you' && !f.ours) this.fury = Math.min(1, this.fury + 0.045 + (f.hp <= d ? 0.05 : 0));
     const a = Math.atan2(f.x - by.x, f.z - by.z); f.hp -= d; f.since = 0; f.vx = Math.sin(a) * push; f.vz = Math.cos(a) * push; this.say('cut', { e: f, by, d }); if (f.kind === 'mate' && f.hp <= 0 && this.rnd() < 0.4) f.hp = 8; if (f.hp > 0) { if (f.st !== 'swing' || f.kind !== 'lord') { if (!(f.kind === 'brute' && d < 30)) { f.st = 'hurt'; f.t = 0; } } if (f.kind === 'lord' && !f.half && f.hp < f.max / 2) { f.half = true; this.say('lordlow'); } if (f.kind === 'you' && f.hp < 35 && !f.warn) { f.warn = true; this.say('low'); } return; }
     if (f.kind === 'lord') { f.hp = 1; f.st = 'yield'; f.t = 0; return; } f.hp = 0; f.t = 0; const w = this.edge(f.z); if (f.kind !== 'you' && Math.abs(f.x) > w - 1.1 && push > 4.5) { f.st = 'over'; f.vx = Math.sign(f.x) * 5; f.fall = -4; } else f.st = 'dead'; this.say('down', { e: f, by });
   }

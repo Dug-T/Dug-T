@@ -80,7 +80,7 @@ export class Net {
     const ch = reliable ? p.r : p.u;
     if (p.rtc && ch && ch.readyState === 'open') { try { ch.send(s); return; } catch (e) { /* fall back */ } }
     // through the broker: unreliable traffic is thinned out to spare the public service
-    if (!reliable) { const now = performance.now(); if (now - (p.lastRelay || 0) < 95) return; p.lastRelay = now; }
+    if (!reliable) { const now = performance.now(), kind = s.slice(0, 9), R = (p.relays ||= {}); if (now - (R[kind] || 0) < 95) return; R[kind] = now; }
     this._post(id, { f: this.id, k: 'm', d: s }, reliable ? 1 : 0);
   }
   broadcast(data, reliable = false, only = null) { const s = JSON.stringify(data); for (const id of this.peers.keys()) if (!only || only.has(id)) this.send(id, s, reliable); }
