@@ -9,7 +9,7 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 ## Ways to play
 
 - **Race online.** Up to eight on the road at once. See below.
-- **Wally Rally.** Three stages against seven rivals, on total time. The car stays bashed between stages unless you mend it: properly for ten seconds, or half of it for free with tape.
+- **Rally.** Seven rivals, on total time: the Wally Rally (the three daylight stages), the Dreich Nicht Rally (the four wet and dark ones) or the Big Yin Rally (all seven). The car stays bashed between stages unless you mend it: properly for ten seconds, or half of it for free with tape.
 - **Stage of the day.** A new road every day, the same for everybody.
 - **Single stage.** Your best run comes back as a ghost to chase.
 
@@ -20,6 +20,10 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 | Glen Clatter | Gravel | Forest, a water splash, jumps |
 | Skelpit Shore | Tarmac | Sea on one side, stone walls on both, sheep |
 | The Cauld Snell | Snow | Dusk, headlamps, snow banks |
+| Dreich Moor | Wet gravel | Rain, thunder, puddles, two fords |
+| The Mirk Wood | Gravel | Deep forest at night, under a moon |
+| Stormy Heid | Wet tarmac | Rain and dark together, and a lighthouse |
+| The Merry Dancers | Snow | Midnight, under the northern lights |
 
 ## The cars
 
@@ -65,6 +69,7 @@ To put a voice in the game for everybody: press **Export for the game's release*
 
 ## Version history
 
+- **0.5** Four new stages with rain and night: Dreich Moor, the Mirk Wood, Stormy Heid and the Merry Dancers. Two new rallies. Rain that leans as you speed up, wet roads with less grip, thunder and lightning, a moon and stars, northern lights, a lighthouse, bonfires, lit windows, reflectors along dark roads, sheets of water at the fords and snow blowing over the road.
 - **0.4** Fine graphics for everybody, phones too, and more to see: mist in the hollows, water and muck on the lens, sun flare, glowing brakes, headlamp shafts, sparks and broken glass, blowing leaves, birds, chimney smoke, camera flashes, streamers, bracken, timber stacks, and cars with doors, wipers and a sunstrip. Dug-T is everybody's co-driver to begin with, and the phone pedal says Go faster.
 - **0.3** A real voice: the maker of the game joins as a co-driver, and is the first choice for new players. The recording page cuts off the click of the Stop button.
 - **0.2** Race online with a list of games, the Wallymobile, cars that reach 100 km/h in about half the time, your own voice as co-driver, sound that comes back on phones after switching apps, and far richer graphics: real branches and leaves, wind, cloud shadows, puddles, sun shafts, surf, mud on the cars and flags in the crowd.

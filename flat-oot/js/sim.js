@@ -50,10 +50,10 @@ export class Sim {
     const max = (0.62 / (1 + v * 0.05)) * C.turn + 0.03, help = vf > 5 ? clamp(this.beta, -0.6, 0.6) * 0.72 : 0; let del = -this.st * max + help; if (dead > 0.5) del += Math.sin(this.t * 0.7) * 0.025 * (dead - 0.4); del = clamp(del, -0.72, 0.72); this.del = del;
     // Each wheel: where the ground is, how hard it presses, what it is on
     let N = 0, mp = 0, mr = 0, touching = 0, gFront = 0, gRear = 0, gL = 0, gR = 0, NF = 0, NR = 0; const K = 90, D = 8.2, rest = 0.48; let mu = [0, 0], bb = 0, drag = 0;
-    const F = S.find(this.x, this.z, this.i); this.i = F.i; this.ft = F.t; this.l = F.l;
+    const wet = S.T.wet || 1, F = S.find(this.x, this.z, this.i); this.i = F.i; this.ft = F.t; this.l = F.l;
     for (let k = 0; k < 4; k++) {
       const lz = k < 2 ? LF : -LR, lx = k % 2 ? -TRACK : TRACK, wx = this.x + sa * lz + ca * lx, wz = this.z + ca * lz - sa * lx, w = this.wh[k], f = S.find(wx, wz, this.i); let g = S.ground(wx, wz, this.i); const nm = this.surface(f.i, f.l, wx, wz, g), s = SURFACES[nm]; w.surf = nm; g += s.bump * (noise(wx * 0.9, wz * 0.9) + noise(wx * 0.31, wz * 0.31)) * 1.2;
-      const c = rest - (this.y + lz * this.p + lx * this.r - g), cd = clamp((c - w.c) / dt, -6, 6); w.c = c; w.g = g; let n = 0; if (c > 0) { n = Math.max(0, (K * c + D * cd) / 4) * 1; if (c > 0.27) n += (c - 0.27) * 260; touching++; } w.n = n; N += n; mp += n * lz; mr += n * lx; if (k < 2) { NF += n; gFront += g / 2; } else { NR += n; gRear += g / 2; } if (k % 2) gR += g / 2; else gL += g / 2; mu[k >> 1] += s.mu / 2; bb += s.b / 4; drag += s.drag / 4;
+      const c = rest - (this.y + lz * this.p + lx * this.r - g), cd = clamp((c - w.c) / dt, -6, 6); w.c = c; w.g = g; let n = 0; if (c > 0) { n = Math.max(0, (K * c + D * cd) / 4) * 1; if (c > 0.27) n += (c - 0.27) * 260; touching++; } w.n = n; N += n; mp += n * lz; mr += n * lx; if (k < 2) { NF += n; gFront += g / 2; } else { NR += n; gRear += g / 2; } if (k % 2) gR += g / 2; else gL += g / 2; mu[k >> 1] += (s.mu * wet) / 2; bb += s.b / 4; drag += s.drag / 4;
     }
     const down = touching >= 2; let af = 0, al = 0, tq = 0;
     if (down) {
@@ -136,7 +136,7 @@ function smoothstep(a, b, x) { x = clamp((x - a) / (b - a), 0, 1); return x * x 
 // A robot at the wheel. It sets the time to beat, drives behind the title screen, and tests the stages.
 export class Robot {
   constructor(sim, nerve = 0.86, lane = 0) {
-    this.sim = sim; this.lane = lane; const S = sim.stage, mu = SURFACES[S.T.surface].mu * sim.C.grip, n = S.n, V = (this.V = new Float64Array(n)); for (let i = 0; i < n; i++) { let k = 0; for (let j = -2; j <= 2; j++) k = Math.max(k, Math.abs(S.K[clamp(i + j, 0, n - 1)])); V[i] = Math.min(58, Math.sqrt((mu * G * nerve * nerve) / (k + 1e-5))); }
+    this.sim = sim; this.lane = lane; const S = sim.stage, mu = SURFACES[S.T.surface].mu * (S.T.wet || 1) * sim.C.grip, n = S.n, V = (this.V = new Float64Array(n)); for (let i = 0; i < n; i++) { let k = 0; for (let j = -2; j <= 2; j++) k = Math.max(k, Math.abs(S.K[clamp(i + j, 0, n - 1)])); V[i] = Math.min(58, Math.sqrt((mu * G * nerve * nerve) / (k + 1e-5))); }
     for (const f of S.fords) for (let i = f.i - 6; i < f.i + 4; i++) V[i] = Math.min(V[i], 21); for (const j of S.jumps) for (let i = j - 6; i < j; i++) V[i] = Math.min(V[i], 31);
     const br = mu * G * 0.62 * nerve; for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] ** 2 + 2 * br * DS));
   }
