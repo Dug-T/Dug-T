@@ -12,6 +12,15 @@ import { WHEEL_R } from './physics.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const QUALITY = ['Light', 'Good', 'Fine', 'Splendid'];
 
+// Skies. sun: how high it stands. The rest bends the circuit's own colours
+export const MOODS = {
+  fair: { name: 'Fair', y: 0.42 },
+  mist: { name: 'Misty morning', y: 0.36, sky: ['#8ea2b4', '#d9dcd6', '#ebe6da'], t: [0.45, 0.6, 0.6], sun: '#ffe9c8', k: 0.72, fog: 3, cloud: 0.5, exp: 1.3, hemi: 0.75 },
+  evening: { name: 'Golden evening', y: 0.2, sky: ['#3f5f9c', '#e6b58c', '#ffbf78'], t: [0.45, 0.6, 0.8], sun: '#ffab5e', k: 1.12, fog: 1.25, cloud: 0.42, exp: 1.36, hemi: 0.7 },
+  dull: { name: 'Overcast', y: 0.6, sky: ['#7f8c98', '#aab3b9', '#c6cac9'], t: [0.8, 0.8, 0.8], sun: '#eef0f0', k: 0.42, fog: 1.7, cloud: 1.15, exp: 1.3, hemi: 1.15 },
+};
+const SUITS = { eifel: 'mist', park: 'evening', glen: 'evening', dunes: 'dull' };
+export const moodFor = (track, want) => (MOODS[want] ? want : SUITS[track.def.theme] || 'fair');
 const SKY = { vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
   fragmentShader: `varying vec3 vD; uniform vec3 top, mid, low, ground, sun, sunC; uniform float cloud, t, flatGround;
   float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -33,13 +42,13 @@ export class View {
   size() { const w = innerWidth, h = innerHeight; if (w === this.w && h === this.h) return; this.w = w; this.h = h; const cap = [1, 1.25, 1.5, 2][this.q]; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, cap)); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); if (this.comp) { const s = this.r.getDrawingBufferSize(new THREE.Vector2()); this.comp.setSize(s.x, s.y); } }
 
   // ---- a new circuit ----
-  load(track) {
-    if (this.scenery) { this.scenery.dispose(); this.scenery = null; } this.clear(); this.track = track; const L = this.L = LOOK[track.def.theme], c = (h) => new THREE.Color(h), U = this.sky.material.uniforms, d = this.dir = V3(...track.def.sun).normalize(); if (d.y < 0.42) { d.y = 0.42; d.normalize(); }
+  load(track, mood = 'fair') {
+    if (this.scenery) { this.scenery.dispose(); this.scenery = null; } this.clear(); this.track = track; this.mood = mood; const D = MOODS[mood], base = LOOK[track.def.theme], c = (h) => new THREE.Color(h), L = this.L = { ...base, sky: D.sky ? base.sky.map((h, i) => '#' + c(h).lerp(c(D.sky[i]), D.t[i]).getHexString()) : base.sky, sun: D.sun || base.sun, k: base.k * (D.k || 1), fog: base.fog * (D.fog || 1), cloud: D.cloud ?? base.cloud }, U = this.sky.material.uniforms, d = this.dir = V3(...track.def.sun).normalize(); this.r.toneMappingExposure = D.exp || 1.12; this.hemi.intensity = D.hemi || 0.55; if (mood !== 'fair' || d.y < D.y) { const h = Math.hypot(d.x, d.z), k = Math.sqrt(1 - D.y * D.y) / h; d.set(d.x * k, D.y, d.z * k); }
     U.top.value = c(L.sky[0]); U.mid.value = c(L.sky[1]); U.low.value = c(L.sky[2]); U.ground.value = c(L.grass[0]).lerp(c('#77736a'), 0.6).multiplyScalar(0.6); U.sun.value.copy(d); U.sunC.value = c(L.sun); U.cloud.value = L.cloud; this.sun.color.set(L.sun); this.sun.intensity = L.k; this.hemi.groundColor.set(track.city ? '#8a8272' : L.grass[0]).lerp(c('#8a8272'), 0.5).multiplyScalar(0.5); this.hemi.color.set(L.sky[1]); this.scene.fog = new THREE.FogExp2(c(L.sky[2]).lerp(c(L.sky[1]), 0.45), L.fog * (this.q === 0 ? 1.7 : this.q === 1 ? 1.3 : 1));
     // light from all round, and something for the paint to reflect
     if (this.env) this.env.dispose(); const p = new THREE.PMREMGenerator(this.r), es = new THREE.Scene(), sk = new THREE.Mesh(this.sky.geometry, this.sky.material.clone()); { const u = sk.material.uniforms; u.flatGround.value = 1; u.top.value.lerp(c('#8f9aa6'), 0.45); u.mid.value.lerp(c('#c4c8ca'), 0.35); if (track.city) u.ground.value.set('#6d675c'); } sk.material.vertexShader = 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; sk.scale.setScalar(50); es.add(sk); this.env = p.fromScene(es, 0.01, 0.1, 100); this.scene.environment = this.env.texture; p.dispose();
     if (this.finish) { this.finish.dir.copy(d); this.finish.uniforms.uC.value.set(L.sun).multiplyScalar(0.8); this.finish.uniforms.uHaze.value = track.city ? 0.7 : 1; }
-    this.scenery = new Scenery(track, { quality: this.q }); this.scene.add(this.scenery.group); this.dust.set(track.city ? '#9a958a' : L.grass[2]).lerp(new THREE.Color('#c9b998'), 0.35); this._starter(); this.tv = null; this.cut = 0;
+    this.scenery = new Scenery(track, { quality: this.q, look: L }); this.scene.add(this.scenery.group); this.dust.set(track.city ? '#9a958a' : L.grass[2]).lerp(new THREE.Color('#c9b998'), 0.35); this._starter(); this.tv = null; this.cut = 0;
   }
   // people see the first stretch being built. Returns how far along it is, 0 to 1
   prepare(x, z) { const S = this.scenery; S.update(x, z, 2); const want = S.chunks.filter((g, c) => { const i = Math.min(S.t.n - 1, c * S.len + (S.len >> 1)); return Math.hypot(S.t.x[i] - x, S.t.z[i] - z) < S.reach; }), done = want.filter(Boolean).length; return want.length ? done / want.length : 1; }
@@ -61,6 +70,8 @@ export class View {
   _wheels(e, c, dt, dist) {
     if (dist > [120, 200, 320, 450][this.q]) return; const smoke = once('smokec', () => new THREE.Color('#dcdcdc')), V = c.v, R = c.R; for (const w of c.wheels) { if (!w.on && c.place) { this.trail.delete(e.id + w.i); continue; } const y = w.hy - WHEEL_R[w.r] + 0.02, gy = this.track.ground(w.hx, w.hz, c.o.i, this.go ||= {}).y; const sp = c.speed, sl = w.sk || 0; if (w.surf === 1) { const k = clamp(sp / 26, 0, 1); if (sp > 4 && Math.random() < dt * (18 + sl * 8) * k * 2.2) this.puff(w.hx, gy + 0.1, w.hz, V[0] * 0.25 + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 1.4, V[2] * 0.25 + (Math.random() - 0.5) * 2, 0.7 + Math.random(), 0.9 + Math.random(), 0.34 * k + 0.1, this.dust); this._skid(e.id + w.i, w.hx, gy + 0.012, w.hz, R[0], R[6], w.r ? 0.13 : 0.1, 0.24 * k); }
       else { const h = clamp((sl - 2.6) / 7, 0, 1) * clamp(w.fz / 1500, 0, 1.3) * (w.slip > 1.1 || !c.place ? 1 : 0); if (h > 0.12 && Math.random() < dt * 60 * h) this.puff(w.hx, gy + 0.12, w.hz, V[0] * 0.18 + (Math.random() - 0.5), 0.5 + Math.random() * 0.8, V[2] * 0.18 + (Math.random() - 0.5), 0.6 + Math.random() * 0.7, 0.9 + Math.random() * 1.3, 0.2 + h * 0.3, smoke); this._skid(e.id + w.i, w.hx, gy + 0.014, w.hz, R[0], R[6], w.r ? 0.12 : 0.09, h * 0.62); } }
+    // unburnt fuel going off in the pipes when the throttle shuts
+    if (dist < 90 && this.q > 0 && (c.load || 0) < 0.12 && c.rpm > 5600 && !c.blown && Math.random() < dt * 5) { const fl = once('flamec', () => new THREE.Color(5, 2.1, 0.5)), sd = Math.random() < 0.5 ? 1 : -1, off = e.spec.cg; for (let k = 0; k < 3; k++) { const z = -2.16 - k * 0.09, y = 0.46 - off, x = sd * 0.26; this.puff(c.p[0] + R[0] * x + R[1] * y + R[2] * z, c.p[1] + R[3] * x + R[4] * y + R[5] * z, c.p[2] + R[6] * x + R[7] * y + R[8] * z, V[0], V[1], V[2], 0.16 - k * 0.035, 0.09 + Math.random() * 0.05, 0.9, fl); } }
     if (c.blown && Math.random() < dt * 30) { const p = c.p; this.puff(p[0] - R[2] * 1.1, p[1] + 0.4, p[2] - R[8] * 1.1, V[0] * 0.4, 1.4, V[2] * 0.4, 1.4, 2.4, 0.4, once('oilc', () => new THREE.Color('#6d6d70'))); }
   }
   // the mechanics: four of them, a churn of fuel, a jack and fresh tyres
@@ -87,7 +98,7 @@ export class View {
     const f = who.c.p; for (const e of race.all) { const m = this.car(e), c = e.c, d = Math.hypot(c.p[0] - this.eye.x, c.p[2] - this.eye.z); m.group.visible = e.out ? false : c.place ? true : c.seen && c.fresh < 4; const L = c.place && !c.hold ? lead : 0; m.pose(c, t, dt, e === who && this.mode !== 'tv' ? 0 : d); m.group.position.x += c.v[0] * L; m.group.position.y += c.v[1] * L; m.group.position.z += c.v[2] * L; if (!paused) this._wheels(e, c, dt, d); }
     this._crews(race, dt);
     for (const [id, m] of this.cars) if (!race.all.some((e) => e.id === id)) { m.dispose(); this.cars.delete(id); }
-    if (this.mode !== 'free') this._camera(who, dt || 0.0001); this.eye.copy(this.cam.position); this.sky.position.copy(this.eye); if (this.scenery) { this.scenery.update(this.eye.x, this.eye.z, 1); this.scenery.tick(t); }
+    if (this.mode !== 'free') this._camera(who, dt || 0.0001); this.eye.copy(this.cam.position); this.sky.position.copy(this.eye); if (this.scenery) { this.scenery.update(this.eye.x, this.eye.z, 1); this.scenery.tick(t); this.scenery.air(t, this.eye); }
     // the sun's shadows follow, in whole steps so that they don't crawl
     const F = V3(0, 0, -1).applyQuaternion(this.cam.quaternion); F.y = 0; F.normalize(); const B = this.box, px = 2 * B / this.sun.shadow.mapSize.x, X = this.mode === 'tv' ? f[0] : this.eye.x + F.x * B * 0.72, Z = this.mode === 'tv' ? f[2] : this.eye.z + F.z * B * 0.72, right = V3(0, 1, 0).cross(this.dir).normalize(), upv = this.dir.clone().cross(right), T = V3(X, f[1], Z), u = Math.round(T.dot(right) / px) * px, v = Math.round(T.dot(upv) / px) * px, w = T.dot(this.dir); T.copy(right).multiplyScalar(u).addScaledVector(upv, v).addScaledVector(this.dir, w); this.sun.target.position.copy(T); this.sun.position.copy(T).addScaledVector(this.dir, 320);
     if (!paused) this._move(dt); if (this.flagArm) { this.flagUp += ((this.flagWant ?? 0) - this.flagUp) * Math.min(1, dt * 12); this.flagArm.rotation.z = lerp(-2.7, 0.15, this.flagUp); const p = this.flagCloth.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 6 - t * 8) * 0.07 * p.getX(i)); p.needsUpdate = true; }

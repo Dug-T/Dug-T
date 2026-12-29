@@ -1,6 +1,7 @@
-# Nae Wings
+# Nae Wings F1
 
 - Every update bumps `VERSION` in `js/version.js` by 0.1, the `?v=` in `index.html`, and adds a line to "Version history" in `README.md`.
+- The owner named it Nae Wings F1 (0.6). The folder, the web address, the saved settings' `nw_` keys and `ROOT` keep the old short name so that links and saves still work.
 - Teams, drivers, sponsors and circuits have made-up names. Never use the real ones, or the name of the old game that inspired this, in the game or its page description. Wallyman Racing stays on the grid (the owner asked).
 - No drawing, sound or page code in `js/track.js`, `physics.js`, `driver.js`, `race.js` or `codec.js`: the tests run them in node. `ground()` in `js/track.js` is shared by the physics and the picture, so what you see is what you drive on.
 - Headings: `a` points to (sin a, cos a), turning left makes it bigger, `lat` is positive on the left. In a car x is left, y up, z forwards.
