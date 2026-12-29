@@ -18,7 +18,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="hud" class="hide">
-  <div id="me"><b id="shipname"></b><div class="bar hull"><i></i><span>Hull</span></div><div class="bar sail"><i></i><span>Sails</span></div><div class="bar crew"><i></i><span>Crew</span></div><div id="purse"></div></div>
+  <div id="me"><b id="shipname"></b><div class="bar hull"><i></i><span>Hull</span></div><div class="bar sail"><i></i><span>Sails</span></div><div class="bar crew"><i></i><span>Crew</span></div><div id="purse"></div><div id="crewlist"></div></div>
   <div id="goal"></div>
   <canvas id="map" width="300" height="300" aria-label="Chart"></canvas>
   <div id="tags"></div>
@@ -33,13 +33,14 @@
 <div id="subs" aria-live="polite"></div>
 <div id="touch" class="hide"><div id="stick"><i></i></div><button data-k="fire" id="tfire">Fire</button><button data-k="aim">Spyglass</button><button data-k="ammo">Shot</button><button data-k="mine">Barrel</button><button data-k="up">Sails +</button><button data-k="down">Sails −</button><button data-k="hit" id="thit">Slash</button><button data-k="block">Block</button><button data-k="shoot">Pistol</button><button data-k="dodge">Dodge</button><button data-k="fury">Fury</button></div>
 <div id="photo" class="hide"><span></span><button id="snap">Save picture</button><button id="pdone" class="plain">Done</button></div>
+<button id="shout" class="hide">Shout</button>
 <button id="menu" class="hide" aria-label="Pause">II</button>
 <div id="screen"><div class="card load"><h1>Dead Man's Tide</h1><p id="loading">Hoisting the anchor...</p></div></div>
 <script>
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'sim', 'board', 'siege', 'hull', 'world', 'waves', 'view', 'kit', 'ship', 'sea', 'island', 'people', 'fx', 'wild', 'audio'];
+  var files = ['version', 'main', 'sim', 'board', 'siege', 'hull', 'world', 'waves', 'view', 'kit', 'ship', 'sea', 'island', 'people', 'fx', 'wild', 'audio', 'online', 'net', 'mqtt'];
   function boot(v) {
     var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
