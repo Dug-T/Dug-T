@@ -73,8 +73,13 @@ To put a voice in the game for everybody: press **Export for the game's release*
 
 Every stage has a gold, silver and bronze time, and there are sixteen badges to find. After a stage, **Watch the replay** plays it back from the roadside, the helicopter or the car, in slow motion if you like. **Photo**, in a replay or from the pause menu, stops everything so that you can walk round the car and save a picture. **Options** has miles per hour, full screen, sound and graphics.
 
+## Challenge a pal
+
+After a stage, **Challenge a pal** makes a link with your time on it. Whoever opens it gets that stage, with you among the rivals. The time is only what the link says: nothing checks it.
+
 ## Version history
 
+- **0.9** Much calmer touch steering: wherever your thumb lands is straight ahead, small slides do little, and it is gentler at speed. Three feels in Options. Challenge a pal with your time. Save the trailer. Highland coos, castles, boats, fallen leaves, wipers that wipe, and a crew that leans into the corners.
 - **0.8** A trailer, with Dug-T's own voice, on the title screen.
 - **0.7** The picture keeps its size while you drive: a phone's address bar and a struggling device no longer change it. Full screen. Replays, a photo mode, medals, badges and miles per hour. Wet roads reflect, there is soft shade in corners and under things, a blurred background in the garage and photos, wind turbines on the hills, and the telly's helicopter overhead.
 - **0.6** Every visit starts with the view from behind the car, whichever camera was used last.
