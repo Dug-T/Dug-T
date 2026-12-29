@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flat Oot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="A daft Scottish rally game: gravel, tarmac and snow, with a co-driver who never stops talking.">
+<meta name="theme-color" content="#14161c">
+<meta property="og:title" content="Flat Oot">
+<meta property="og:description" content="A daft Scottish rally game: gravel, tarmac and snow, with a co-driver who never stops talking.">
+<meta property="og:image" content="https://dug-t.github.io/Dug-T/flat-oot/img/share.jpg">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="load">
+<canvas id="view"></canvas>
+<div id="hud">
+  <div id="time"><b id="clock">0:00.00</b><div id="bash" aria-label="Car health"><b></b></div></div>
+  <div id="notes"></div>
+  <div id="msg" role="status"></div>
+  <div id="say"></div>
+  <div id="prog"><u></u><i></i></div>
+  <div id="speed"><span id="gear">1</span><b id="kmh">0</b><small>km/h</small><div><i id="revs"></i></div></div>
+  <div id="sys"><button id="b-reset" aria-label="Back on the road">⟲</button><button id="b-cam" aria-label="Camera">◉</button><button id="b-pause" aria-label="Pause">❚❚</button></div>
+  <div id="touch"><div id="steer"><i></i></div><button id="hand">Hand&shy;brake</button><button id="brake">Brake</button><button id="gas">Go</button></div>
+</div>
+<div id="screen"><p class="wait">Warming the engine…</p></div>
+<script>
+// Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
+// A new file in js/ must be added to this list.
+(function () {
+  var files = ['version', 'main', 'stages', 'sim', 'view', 'land', 'car', 'kit', 'audio'];
+  function boot(v) {
+    var map = { imports: { three: './lib/three.module.min.js' } };
+    files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
+    var im = document.createElement('script'); im.type = 'importmap'; im.textContent = JSON.stringify(map); document.head.appendChild(im);
+    var s = document.createElement('script'); s.type = 'module'; s.src = 'js/main.js?v=' + v;
+    s.onerror = function () { document.getElementById('screen').innerHTML = '<div class="card thin"><p>Could not load. Tap to try again.</p></div>'; document.getElementById('screen').onclick = function () { location.reload(); }; };
+    document.body.appendChild(s);
+  }
+  fetch('js/version.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/VERSION = '([^']+)'/); boot(m ? m[1] : String(Date.now())); }).catch(function () { boot(String(Date.now())); });
+})();
+</script>
+</body>
+</html>
