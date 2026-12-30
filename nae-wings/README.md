@@ -65,7 +65,9 @@ Each car is a stiff body on four sprung wheels, worked out 500 times a second: t
 
 ## Practice, qualifying, race
 
-Every race starts with a practice session, where nothing counts, and then qualifying, where each driver's best lap decides the grid. How long they last depends on the circuit: three to four minutes on most. When time runs out, everybody finishes the lap they are on. Pause to end a session early (online, the host does that for everybody). *Before the race* can be set to qualifying only, or to nothing.
+Every race starts with a practice session, where nothing counts, and then qualifying, where each driver's best lap decides the grid. You choose how many minutes each one lasts, or none, and how many laps the race is. There is always time for a lap. When time runs out, everybody finishes the lap they are on. Pause to end a session early (online, the host does that for everybody).
+
+With *Crashes do damage* on, a blown engine, two wheels gone or one huge crash puts you out of that practice, qualifying or race. You can watch the rest or move on, and you get a fresh car for the next part. With one wheel gone you can still limp to the pits.
 
 Online, somebody who turns up during practice or qualifying watches until the next part and then joins in.
 
@@ -75,7 +77,7 @@ The pits are the concrete lay-by on the right, just before the line. Pull in and
 
 The four little tyres on screen show each one's warmth (blue is cold, green is right, red is too hot) and how much rubber is left. Worn or overheated tyres grip less. Beside them is the fuel, and how many laps it will last. *Tyre wear and fuel use* goes from none, through real, to twelve times real, so that short races can have stops as well.
 
-With *Crashes do damage* on, a hard knock against a barrier or another car may take a wheel off: the harder, the likelier. With one gone you can limp to the pits. With both front wheels gone there is no steering at all, and the nose digs in. Or go back on the road and wait ten seconds for the mechanics.
+With *Crashes do damage* on, a hard knock against a barrier or another car may take a wheel off: the harder, the likelier. With one gone you can limp to the pits, or be put back on the road and wait for the mechanics. Two gone and that session is over for you.
 
 ## Racing online
 
@@ -83,6 +85,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **2.1** Choose how long practice and qualifying last. A blown engine, two wheels gone or a huge crash puts you, or a robot, out of that session.
 - **2.0** Menus opened during a race scroll with a finger again.
 - **1.9** New engine sound, tuned by measurement to a film of an engine simulator the owner chose: deeper, rougher, and it burbles and pops off the throttle.
 - **1.8** Monacoid, a twelfth circuit: up to the casino, down to the hairpin, under the hotel, along the harbour and round the swimming pool. The season has twelve rounds.
