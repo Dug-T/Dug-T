@@ -83,6 +83,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **2.0** Menus opened during a race scroll with a finger again.
 - **1.9** New engine sound, tuned by measurement to a film of an engine simulator the owner chose: deeper, rougher, and it burbles and pops off the throttle.
 - **1.8** Monacoid, a twelfth circuit: up to the casino, down to the hairpin, under the hotel, along the harbour and round the swimming pool. The season has twelve rounds.
 - **1.7** Rain: a slippery road with puddles that can float a tyre, spray, umbrellas, and robots who drive to suit it. Choose it before a race or online; some rounds of a season are wet, and wet best laps are kept apart. The lap after the flag no longer changes the results. On an iPhone, *Full screen* on the title page shows how to put the game on the home screen, where it fills the screen.
