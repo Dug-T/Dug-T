@@ -104,6 +104,8 @@ export class Track {
     const X = lerp(this.x[i0], this.x[i1], f), Z = lerp(this.z[i0], this.z[i1], f), s = lerp(this.sin[i0], this.sin[i1], f), c = lerp(this.cos[i0], this.cos[i1], f);
     o.i = i; o.i0 = i0; o.i1 = i1; o.f = f; o.s = (i0 + f) * this.ds; o.lat = (x - X) * c - (z - Z) * s; o.w = lerp(this.w[i0], this.w[i1], f); o.sin = s; o.cos = c; return o;
   }
+  // in the rain: 0 where it stays dry (the tunnel), 1 where it is wet, up to 2 in the middle of a puddle. The physics and the picture both ask here
+  soak(i, x, z) { const T = this.tunnel; if (T && i >= T[0] && i <= T[1]) return 0; const p = noise(x / 5.5 + 31, z / 5.5 + this.def.seed) * 0.72 + noise(x / 21 + 7, z / 21) * 0.28, k = Math.max(0, Math.min(1, (p - 0.62) / 0.13)); return 1 + k * k * (3 - 2 * k); }
   // the point `lat` to the side of the road at `s` metres
   at(s, lat = 0, o = {}) {
     const n = this.n; let u = ((s / this.ds) % n + n) % n; const i = Math.floor(u) % n, j = (i + 1) % n, f = u - Math.floor(u); const sn = lerp(this.sin[i], this.sin[j], f), c = lerp(this.cos[i], this.cos[j], f);

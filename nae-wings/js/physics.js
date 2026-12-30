@@ -13,12 +13,15 @@ const curve = (r) => Math.sin(C * Math.atan(B * r));
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // how much grip each surface leaves, how much it drags, how rough it is (tarmac, grass, cobbles, concrete, edge)
 const SURF = [{ mu: 1, drag: 0.012, rough: 0.0018 }, { mu: 0.52, drag: 0.07, rough: 0.010 }, { mu: 0.86, drag: 0.016, rough: 0.0055 }, { mu: 0.95, drag: 0.013, rough: 0.003 }, { mu: 0.95, drag: 0.014, rough: 0.003 }];
+// what rain leaves of that grip. Painted edges, cobbles and grass are the worst
+export const WET = [0.78, 0.62, 0.7, 0.76, 0.68];
 const WEAR = 4.2e-8;                       // how much rubber a slide costs
 const RW = [0.305, 0.335], IW = [0.75, 1.25];
 export const WHEEL_R = RW;
 
 export class Car {
-  constructor(spec, track, { setup = usual(), fuel = 40, damage = false } = {}) {
+  constructor(spec, track, { setup = usual(), fuel = 40, damage = false, wet = false } = {}) {
+    this.wet = wet ? 1 : 0;
     this.spec = spec; this.track = track; this.setup = setup; this.damage = damage;
     this.p = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.v = [0, 0, 0]; this.w = [0, 0, 0];      // place, turn, speed (world), spin (body axes)
     this.R = new Float64Array(9); this.steer = 0; this.throttle = 0; this.brake = 0; this.clutch = 0; this.gear = 1; this.shift = 0; this.want = 1;
@@ -73,7 +76,7 @@ export class Car {
     this.cl = clamp(cl, 0, 1);
     if (this.hold) { brk = 1; }
     // helpers that ease the pedals when tyres are past their best
-    if (this.aids.tc > 0 && this.gear > 0) { const sl = Math.max(wh[2].ks, wh[3].ks) / KP, sd = Math.max(wh[2].slip, wh[3].slip), lim = 2.1 - 1.15 * this.aids.tc; const over = Math.max(sl - lim, (sd - lim - 0.35) * 0.8 * (sl > 0.3 ? 1 : 0)); this.tcv = clamp((this.tcv ?? 1) + (over > 0 ? -over * 9 : 3.2) * dt, 0.06, 1); thr *= this.tcv; }
+    if (this.aids.tc > 0 && this.gear > 0) { const sl = Math.max(wh[2].ks, wh[3].ks) / KP, sd = Math.max(wh[2].slip, wh[3].slip), lim = (2.1 - 1.15 * this.aids.tc) * (this.wet ? 0.55 : 1); const over = Math.max(sl - lim, (sd - lim - 0.35) * 0.8 * (sl > 0.3 ? 1 : 0)); this.tcv = clamp((this.tcv ?? 1) + (over > 0 ? -over * 9 : 3.2) * dt, 0.06, 1); thr *= this.tcv; }
     // engine, clutch and gears
     const rpm = this.we * 30 / Math.PI, limit = S.red * 1.045; let Te = 0;
     const fr = 9 + rpm * 0.0052; if (this.blown || this.fuel <= 0) Te = -fr * 1.6; else { const cut = rpm > limit ? 0 : 1; Te = torqueAt(S, rpm) * (this.heat > 0.6 ? 1 - (this.heat - 0.6) * 0.6 : 1) * thr * cut * this.mult * this.air - fr * (1 - thr * cut); if (rpm < S.idle) Te += (S.idle - rpm) * 0.16; }
@@ -92,7 +95,7 @@ export class Car {
     // springs first, so that the anti-roll bars know about both sides
     let up = 0;
     for (const w of wh) {
-      const g = w.g, hx = px + R[0] * w.x + R[1] * w.hub + R[2] * w.z, hz = pz + R[6] * w.x + R[7] * w.hub + R[8] * w.z, hy = py + R[3] * w.x + R[4] * w.hub + R[5] * w.z; T.ground(hx, hz, w.hint, g); w.hint = g.i; w.surf = g.surf;
+      const g = w.g, hx = px + R[0] * w.x + R[1] * w.hub + R[2] * w.z, hz = pz + R[6] * w.x + R[7] * w.hub + R[8] * w.z, hy = py + R[3] * w.x + R[4] * w.hub + R[5] * w.z; T.ground(hx, hz, w.hint, g); w.hint = g.i; w.surf = g.surf; if (this.wet && (w.sn = (w.sn || 0) + 1) % 4 === 1) w.soak = T.soak(g.i, hx, hz);
       // the ground's slope: from the road's shape, or felt for on the grass
       if (g.surf === 1 && !T.city) { if ((w.ft = (w.ft || 0) + 1) % 5 === 1 || w.gx === undefined) { const e = 0.5, a = T.ground(hx + e, hz, w.hint, this.tmp ||= {}).y, b = T.ground(hx, hz + e, w.hint, this.tmp).y; w.gx = clamp((a - g.y) / e, -0.7, 0.7); w.gz = clamp((b - g.y) / e, -0.7, 0.7); } } else { w.gx = g.along * g.sin + g.across * g.cos; w.gz = g.along * g.cos - g.across * g.sin; }
       const l = 1 / Math.sqrt(1 + w.gx * w.gx + w.gz * w.gz); w.nx = -w.gx * l; w.ny = l; w.nz = -w.gz * l;
@@ -113,14 +116,16 @@ export class Car {
       const st = w.r ? 0 : this.steer + w.side * this.steer * Math.abs(this.steer) * -0.12, cs = Math.cos(st), sn = Math.sin(st); let fx = R[2] * cs + R[0] * sn, fy = R[5] * cs + R[3] * sn, fz = R[8] * cs + R[6] * sn; const d = fx * w.nx + fy * w.ny + fz * w.nz; fx -= d * w.nx; fy -= d * w.ny; fz -= d * w.nz; const l = 1 / Math.sqrt(fx * fx + fy * fy + fz * fz || 1); fx *= l; fy *= l; fz *= l;
       const lx = w.ny * fz - w.nz * fy, ly = w.nz * fx - w.nx * fz, lz = w.nx * fy - w.ny * fx, vl = w.vx * fx + w.vy * fy + w.vz * fz, vs = w.vx * lx + w.vy * ly + w.vz * lz, r = RW[w.r], q = SURF[w.surf], av = Math.abs(vl);
       const dk = w.om * r - vl; w.ks = clamp((w.ks + dt * dk / 0.16) / (1 + dt * av / 0.16), -4, 4); w.as = clamp((w.as - dt * vs / 0.38) / (1 + dt * av / 0.38), -4, 4); const damp = 0.03 / (1 + av * 0.5), ek = (w.ks + dk * damp) / KP, ld = w.fz / w.nom, soft = w.surf === 1 ? 1.7 : 1, ea = (w.as - vs * damp) / (AP * (0.88 + 0.12 * Math.min(3, ld)) * soft), rho = Math.hypot(ek / soft, ea);
-      const hot = 1 - ((w.temp - 92) / 130) ** 2, mu = S.grip[w.r] * (1.045 - 0.052 * w.fz / 2000) * q.mu * clamp(hot, 0.72, 1) * (1 - 0.13 * w.wear - 0.9 * Math.max(0, w.wear - 0.85)), F = rho > 1e-6 ? mu * w.fz * curve(rho) / rho : 0;
-      w.slip = rho; const tx = F * ek / soft, ty = F * ea; w.fx = tx; w.fy = ty; const drag = q.drag * w.fz * (vl > 0 ? 1 : -1) * Math.min(1, av); w.mu = mu;
+      // rain: less grip everywhere, and in a puddle at speed the tyre begins to float
+      const sk = this.wet ? w.soak || 0 : 0, pud = sk > 1 ? sk - 1 : 0, rain = sk ? WET[w.surf] * (1 - 0.3 * pud * clamp((av - 16) / 36, 0, 1)) : 1;
+      const hot = 1 - ((w.temp - (sk ? 64 : 92)) / 130) ** 2, mu = S.grip[w.r] * (1.045 - 0.052 * w.fz / 2000) * q.mu * rain * clamp(hot, 0.72, 1) * (1 - 0.13 * w.wear - 0.9 * Math.max(0, w.wear - 0.85)), F = rho > 1e-6 ? mu * w.fz * curve(rho) / rho : 0;
+      w.slip = rho; const tx = F * ek / soft, ty = F * ea; w.fx = tx; w.fy = ty; const drag = (q.drag + 0.045 * pud * Math.min(1, av / 30)) * w.fz * (vl > 0 ? 1 : -1) * Math.min(1, av); w.mu = mu;
       push(w.nx * w.fz + fx * (tx - drag) + lx * ty, w.ny * w.fz + fy * (tx - drag) + ly * ty, w.nz * w.fz + fz * (tx - drag) + lz * ty, w.rx, w.ry, w.rz);
       if (!w.r) sat -= ty * (0.012 + 0.036 * clamp(1 - rho * 0.72, -0.12, 1));                      // how hard the road twists the steering wheel back: it goes light just past the best grip
       // the wheel itself
-      w.om += (dr - tx * r) / IW[w.r] * dt; let full = 2700 * (w.r ? 1 - this.bias : this.bias); if (this.aids.abs > 0 && !this.hold) { const lim = 1.55 - 0.6 * this.aids.abs, over = Math.max(-w.ks / KP, rho * (w.ks < -0.02 ? 1 : 0)) - lim; w.ab = clamp((w.ab ?? 1) + (over > 0 ? -over * 14 : 6) * dt, 0.12, 1); full *= w.ab; }
+      w.om += (dr - tx * r) / IW[w.r] * dt; let full = 2700 * (w.r ? 1 - this.bias : this.bias); if (this.aids.abs > 0 && !this.hold) { const lim = (1.55 - 0.6 * this.aids.abs) * (this.wet ? 0.75 : 1), over = Math.max(-w.ks / KP, rho * (w.ks < -0.02 ? 1 : 0)) - lim; w.ab = clamp((w.ab ?? 1) + (over > 0 ? -over * 14 : 6) * dt, 0.12, 1); full *= w.ab; }
       bT = brk * full * dt / IW[w.r]; w.om -= clamp(w.om, -bT, bT); w.spin += w.om * dt;
-      const slide = Math.hypot(dk, vs); w.sk = slide; w.wear = Math.min(1, w.wear + F * rho * slide * WEAR * this.rate * (w.temp > 115 ? 1 + (w.temp - 115) / 25 : 1) * (w.surf === 1 ? 0.3 : 1) * dt); w.temp += ((F * rho * slide * 0.00042 + w.fz * sp * 1.9e-5) * (w.surf === 1 ? 0.3 : 1) - (w.temp - 28) * (0.012 + sp * 0.00075)) * dt;
+      const slide = Math.hypot(dk, vs); w.sk = slide; w.wear = Math.min(1, w.wear + F * rho * slide * WEAR * this.rate * (w.temp > 115 ? 1 + (w.temp - 115) / 25 : 1) * (w.surf === 1 ? 0.3 : 1) * (sk ? 0.35 : 1) * dt); w.temp += ((F * rho * slide * 0.00042 + w.fz * sp * 1.9e-5) * (w.surf === 1 ? 0.3 : 1) - (w.temp - (sk ? 17 : 28)) * (0.012 + sp * 0.00075) * (sk ? 1.35 : 1)) * dt;
     }
     this.ffb = sat; if (up > 3) this.airT += dt; else { if (this.airT > 0.25) this.events.push({ t: 'land', v: this.airT }); this.airT = 0; }
     this._touch(push, wx, wy, wz, dt);

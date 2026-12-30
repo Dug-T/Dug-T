@@ -5,7 +5,7 @@ import { Net } from './net.js'; import { put, get, SIZE } from './codec.js'; imp
 export const FULL = 20;
 export const clean = (s, n = 16) => String(s ?? '').replace(/[^\p{L}\p{N} .,!?'’\-:()]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const int = (v, a, b, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; }, car = (id) => (CARS.some((c) => c.id === id) ? id : CARS[0].id), num = (v) => (Number.isFinite(+v) ? +v : 0);
-export const cleanRoom = (r = {}) => ({ track: TRACKS.some((t) => t.id === r.track) ? r.track : TRACKS[0].id, laps: int(r.laps, 1, 60, 5), robots: int(r.robots, 0, 19, 0), skill: int(r.skill, 0, 4, 2), damage: r.damage === undefined ? true : !!r.damage, sessions: int(r.sessions, 0, 2, 2), wear: [0, 1, 5, 12].includes(+r.wear) ? +r.wear : 5, title: clean(r.title, 26) || 'Race' });
+export const cleanRoom = (r = {}) => ({ track: TRACKS.some((t) => t.id === r.track) ? r.track : TRACKS[0].id, laps: int(r.laps, 1, 60, 5), robots: int(r.robots, 0, 19, 0), skill: int(r.skill, 0, 4, 2), damage: r.damage === undefined ? true : !!r.damage, sessions: int(r.sessions, 0, 2, 2), wear: [0, 1, 5, 12].includes(+r.wear) ? +r.wear : 5, wet: !!r.wet, title: clean(r.title, 26) || 'Race' });
 
 export class Online {
   // on: { list, room, say, grid, go, news, end, lost, note }

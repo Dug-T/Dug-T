@@ -39,7 +39,8 @@ export class Far {
 
 export class Race {
   // entries: [{ id, name, car, kind, skill, setup, no }] in starting order
-  constructor(track, entries, { laps = 5, mode = 'race', damage = false, fuel = true, wear = 1, limit = 0, wait = false } = {}) {
+  constructor(track, entries, { laps = 5, mode = 'race', damage = false, fuel = true, wear = 1, limit = 0, wait = false, wet = false } = {}) {
+    this.wet = !!wet;
     this.track = track; this.laps = laps; this.mode = mode; this.damage = damage; this.wear = wear; this.t = 0; this.limit = limit; this.waits = mode === 'race' || wait; this.state = this.waits ? 'grid' : 'go'; this.started = !this.waits; this._spread(entries); this.acc = 0; this.n = 0; this.done = []; this.events = []; this.best = null;
     this.all = entries.map((e, i) => this._entry(e, i, fuel)); this.me = this.all.find((e) => e.kind === 'me') || null; this.rank();
   }
@@ -47,7 +48,7 @@ export class Race {
   _spread(entries) { const L = this.track.length, bots = entries.filter((e) => e.kind === 'robot' || e.bot).length; let h = 0, b = 0; this.slots = entries.map((e) => (e.kind === 'robot' || e.bot ? [Math.min(L - 420, L * (++b) / (bots + 1)), 0] : [L - 40 - h * 16, entries.length === 1 ? 0 : h++ % 2 ? 1.6 : -1.6])); }
   _entry(e, i, fuel = true) {
     const spec = carById(e.car), t = this.track, all = Math.max(8, Math.min(this.laps, this.mode === 'race' ? 99 : 8) * t.length / 1000 * USE * (this.wear || 0.001) + 4), need = all > 120 ? all / 2 + 6 : all, setup = cleanSetup(e.setup), L = setup.fuel || need, g = t.starts[i % t.starts.length];
-    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage }); if (c.place) { const free = this.limit && e.kind === 'robot'; c.thirst = fuel && !free ? this.wear : 0; c.rate = free ? 0 : this.wear; }
+    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage, wet: this.wet }); if (c.place) { const free = this.limit && e.kind === 'robot'; c.thirst = fuel && !free ? this.wear : 0; c.rate = free ? 0 : this.wear; }
     if (c.place) { if (this.mode === 'race') c.place(g.s, g.lat); else c.place(this.slots[i]?.[0] ?? t.length - 40, this.slots[i]?.[1] ?? 0); c.hold = this.waits; }
     // practice starts just before the line, so that the first full lap comes soon
     const E = { ...e, spec, c, grid: i, idx: e.idx ?? i, lap: 0, last: 0, best: 0, times: [], at: 0, dist: -t.gap(g.s, 0), finished: 0, out: false, pos: i + 1, prevS: c.s, held: 0, first: true, robot: e.kind === 'robot' ? new Robot(c, e.skill ?? 0.8, i * 13 + 7) : null }; c.entry = E; return E;
@@ -93,6 +94,7 @@ export class Race {
     e.dist = (e.lap - 1) * L + b;
   }
   _cross(e, at) {
+    if (e.finished && this.mode === 'race') return;        // the lap of slowing down must not count, or it would shuffle the results
     if (e.kind === 'far') { if (e.wrong) e.wrong = false; e.lap++; return; }        // whose times come from their own computer
     if (e.wrong) { e.wrong = false; e.lap++; return; } e.lap++; if (e.lap > 1) { const T = at - e.at; e.last = T; e.times.push(T); if (!e.reset || this.mode === 'race') { if (!e.best || T < e.best) { e.best = T; this.events.push({ t: 'best', e }); } } this.events.push({ t: 'lap', e, time: T, clean: !e.reset || this.mode === 'race' }); } e.at = at; e.reset = false; if (this.limit && at > this.limit) this.finish(e, at);
     if (this.mode === 'race' && !e.finished && e.lap > 1 && (e.lap > this.laps || this.done.length)) this.finish(e, at);

@@ -83,6 +83,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **1.7** Rain: a slippery road with puddles that can float a tyre, spray, umbrellas, and robots who drive to suit it. Choose it before a race or online; some rounds of a season are wet, and wet best laps are kept apart. The lap after the flag no longer changes the results. On an iPhone, *Full screen* on the title page shows how to put the game on the home screen, where it fills the screen.
 - **1.6** Faster everywhere, most of all on phones and with a full grid: car shadows, mirrors and the sky no longer do work that nobody sees.
 - **1.5** The copyright line links to Douglas Thomson's Facebook page.
 - **1.4** At Magnificent the crowds are real people who wave, in the stands and behind the fences, fallen leaves lie by the road, and hot air shimmers over long straights. Copyright line on the title screen.

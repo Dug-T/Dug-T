@@ -2,12 +2,12 @@
 import { put, get, SIZE } from './codec.js'; import { Far } from './race.js'; import { DT } from './physics.js'; import { carById } from './cars.js';
 const STEP = 0.05, MOST = 20 * 60 * 14;
 export class Recorder {
-  constructor(race) { this.race = race; this.frames = []; this.t = 0; this.next = 0; this.cast = race.all.map((e) => ({ id: e.id, name: e.name, car: e.car, no: e.no, idx: e.idx })); }
+  constructor(race) { this.race = race; this.wet = race.wet; this.frames = []; this.t = 0; this.next = 0; this.cast = race.all.map((e) => ({ id: e.id, name: e.name, car: e.car, no: e.no, idx: e.idx })); }
   tick() { this.t = this.race.n * DT; if (this.t < this.next || this.frames.length >= MOST) return; this.next = Math.max(this.next + STEP, this.t - STEP); const L = this.race.all.filter((e) => e.c.place || e.c.seen), b = new ArrayBuffer(L.length * SIZE), d = new DataView(b); let o = 0; for (const e of L) o = put(d, o, e.idx, 0, e.c); this.frames.push([this.t, d, this.race.t]); }
 }
 // looks enough like a Race for the picture and the sound
 export class Replay {
-  constructor(rec, track) { this.rec = rec; this.track = track; this.f = 0; this.t = rec.frames[0]?.[0] || 0; this.end = rec.frames[rec.frames.length - 1]?.[0] || 0; this.from = this.t; this.acc = 0; this.mode = 'replay'; this.all = rec.cast.map((q) => { const spec = carById(q.car), c = new Far(spec, track); return { ...q, spec, c, kind: 'far' }; }); this.order = this.all; this.seek(this.t); }
+  constructor(rec, track) { this.rec = rec; this.wet = rec.wet; this.track = track; this.f = 0; this.t = rec.frames[0]?.[0] || 0; this.end = rec.frames[rec.frames.length - 1]?.[0] || 0; this.from = this.t; this.acc = 0; this.mode = 'replay'; this.all = rec.cast.map((q) => { const spec = carById(q.car), c = new Far(spec, track); return { ...q, spec, c, kind: 'far' }; }); this.order = this.all; this.seek(this.t); }
   seek(t) { this.t = Math.max(this.from, Math.min(this.end, t)); const F = this.rec.frames; let a = 0, b = F.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (F[m][0] <= this.t) a = m; else b = m - 1; } this.f = a; for (const e of this.all) { e.c.seen = false; e.c.hint = -1; e.c.shown = false; e.c.blown = false; e.c.wheels.forEach((w) => { w.was = false; }); } this._show(0); }
   // the cars in one stored moment, unpacked once
   _open(i) { if (this.memo?.[0]?.i === i) return this.memo[0]; if (this.memo?.[1]?.i === i) return this.memo[1]; const d = this.rec.frames[i][1], cars = new Map(); for (let o = 0; o < d.byteLength; o += SIZE) { const m = get(d, o); if (m) cars.set(m.idx, m); } const r = { i, cars }; this.memo = [r, this.memo?.[0]]; return r; }
