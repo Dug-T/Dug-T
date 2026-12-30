@@ -10,7 +10,7 @@ Open `nae-wings/index.html` from any web server (GitHub Pages works). Nothing to
 
 - **Race online.** Up to 20 on the grid. Pick an open race from the list, or host one and send the link. Robots fill as many of the empty places as the host likes. Points add up from race to race. If you arrive during a race you watch it, and you're in the next one. There is chat, and voice if you turn the microphone on.
 - **Single race.** Up to 19 robots, from Sunday drivers to world champions.
-- **Season.** All eleven circuits, nine points for a win, kept on your device.
+- **Season.** All twelve circuits, nine points for a win, kept on your device.
 - **Practice.** You, the road and the clock.
 
 After a race, or from the pause menu, **Replay** plays it back from the trackside, the helicopter or any car.
@@ -83,6 +83,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **1.8** Monacoid, a twelfth circuit: up to the casino, down to the hairpin, under the hotel, along the harbour and round the swimming pool. The season has twelve rounds.
 - **1.7** Rain: a slippery road with puddles that can float a tyre, spray, umbrellas, and robots who drive to suit it. Choose it before a race or online; some rounds of a season are wet, and wet best laps are kept apart. The lap after the flag no longer changes the results. On an iPhone, *Full screen* on the title page shows how to put the game on the home screen, where it fills the screen.
 - **1.6** Faster everywhere, most of all on phones and with a full grid: car shadows, mirrors and the sky no longer do work that nobody sees.
 - **1.5** The copyright line links to Douglas Thomson's Facebook page.

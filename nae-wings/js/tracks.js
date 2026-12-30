@@ -1,7 +1,8 @@
-// The eleven circuits. Each one is a list of pieces in driving order:
+// The twelve circuits. Each one is a list of pieces in driving order:
 //   [S, length, height]  a straight          [L or R, degrees, radius, height, { bank, w }]  a bend
 // Lengths, radii and heights are in metres. A height is how high the road is at the end of that piece (null: carry on evenly).
 //   [H, degrees]          a marker: the road has turned this far to the right since the start
+//   A piece's last entry can also say { water: 1 }, the harbour is on the left, and { tunnel: 1 }.
 // js/track.js bends the pieces gently so that the loop closes, and rounds off where they meet.
 // The names are made up. The shapes are drawn from memory, in the spirit of the circuits of 1967.
 const S = 'S', L = 'L', R = 'R', H = 'H';
@@ -40,5 +41,8 @@ export const TRACKS = [
   { id: 'valle', air: 0.79, km: 5.0, name: 'Valle del Sol', place: 'Mexico', flag: 'mx', width: 11, pole: 107.6, theme: 'mexico', seed: 121, laps: 7, sun: [0.2, 0.85, 0.25], hills: 5,
     about: 'High altitude, a ribbon of esses and one enormous banked bend that never seems to end.',
     segs: [[S, 780, 0], [R, 74, 58, 0], [S, 40, 0], [L, 34, 55, 0], [S, 40, 0], [R, 58, 52, 0], [S, 640, 1], [R, 26, 50, 1], [S, 40, 1], [L, 56, 32, 1], [S, 60, 1], [R, 176, 15, 1], [S, 190, 1], [L, 74, 55, 1], [S, 120, 1], [R, 56, 66, 1], [S, 30, 1], [L, 62, 64, 1], [S, 30, 1], [R, 60, 66, 1], [S, 30, 1], [L, 56, 70, 1], [S, 30, 1], [R, 40, 80, 1], [S, 720, 0], [R, 186, 78, 0, { bank: 8 }], [S, 330, 0]] },
+  { id: 'monacoid', km: 3.337, name: 'Monacoid', place: 'the Riviera', flag: 'mc', width: 9.6, pole: 95, theme: 'city', seed: 132, laps: 8, sun: [-0.35, 0.8, 0.5], hills: 34, tall: 1,
+    about: 'Up the hill to the casino, down to the slowest hairpin there is, under the hotel and round the swimming pool.',
+    segs: [[S, 130, 1.5], [R, 7, 700, 2], [S, 40, 2.5], [R, 72, 17, 5], [S, 40, 9], [L, 26, 110, 15], [S, 90, 23], [R, 12, 260, 27], [S, 180, 41], [L, 92, 46, 44], [S, 28, 44.5], [R, 86, 34, 43], [S, 70, 38], [R, 10, 120, 36], [S, 100, 29], [R, 112, 13, 26], [S, 48, 22], [L, 178, 9.5, 18], [S, 34, 14.5], [R, 84, 14, 12], [S, 40, 8.5], [R, 88, 15, 6], [S, 110, 5], [R, 62, 250, 5.5, { tunnel: 1, water: 1 }], [S, 40, 5, { tunnel: 1, water: 1 }], [H, 237], [S, 215, 1.8, { water: 1 }], [L, 45, 17, 1.6, { water: 1 }], [S, 10, 1.6, { water: 1 }], [R, 45, 20, 1.5, { water: 1 }], [S, 150, 1.5, { water: 1 }], [L, 66, 30, 1.5, { water: 1 }], [S, 110, 1.5, { water: 1 }], [L, 34, 62, 1.5, { water: 1 }], [R, 36, 52, 1.5, { water: 1 }], [S, 66, 1.5, { water: 1 }], [R, 58, 15, 1.5, { water: 1 }], [S, 8, 1.5, { water: 1 }], [L, 56, 15, 1.5, { water: 1 }], [S, 80, 1.5, { water: 1 }], [H, 178], [L, 36, 34, 1.5], [R, 152, 10.5, 1.5], [S, 62, 1.5], [R, 62, 13, 1.5], [S, 300, 1.5]] },
 ];
 export const trackById = (id) => TRACKS.find((t) => t.id === id) || TRACKS[0];
