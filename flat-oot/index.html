@@ -17,7 +17,7 @@
 <body data-mode="load">
 <canvas id="view"></canvas>
 <div id="hud">
-  <div id="time"><b id="clock">0:00.00</b><div id="bash" aria-label="Car health"><b></b></div></div>
+  <div id="time"><b id="clock">0:00.00</b><div id="bash" aria-label="Car health"><b></b></div><div id="temp" aria-label="Engine heat" hidden><b></b><small>Engine</small></div></div>
   <div id="notes"></div>
   <div id="msg" role="status"></div>
   <div id="say"></div>
@@ -35,7 +35,7 @@
 // Ask the server which version is live, then load every file stamped with it, so old and new files never mix.
 // A new file in js/ must be added to this list.
 (function () {
-  var files = ['version', 'main', 'stages', 'sim', 'view', 'land', 'car', 'kit', 'audio', 'race', 'net', 'mqtt', 'myvoice', 'life', 'depth', 'extras', 'thumb', 'odd', 'board'];
+  var files = ['version', 'main', 'stages', 'sim', 'view', 'land', 'car', 'kit', 'audio', 'race', 'net', 'mqtt', 'myvoice', 'life', 'depth', 'extras', 'thumb', 'odd', 'crumple', 'board'];
   function boot(v) {
     var map = { imports: { three: './lib/three.module.min.js' } };
     files.forEach(function (f) { map.imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v; });
