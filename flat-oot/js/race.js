@@ -10,7 +10,7 @@ const num = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo
 export const clean = (s, d = 'Driver', n = 16) => String(s ?? '').replace(/[^\p{L}\p{N} .,'!?&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n) || d;
 const carOk = (c) => (typeof c === 'string' && Object.hasOwn(CARS, c) ? c : 'stag'), paintOk = (p) => (Number.isInteger(p) && p >= 0 && p < PAINTN ? p : 0);
 const turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const FLAG = { brake: 1, air: 2, done: 4, thin: 8, jet: 16, broke: 512 }; // and 32 to 256: a wheel missing, one bit each
+const FLAG = { brake: 1, air: 2, done: 4, thin: 8, jet: 16, broke: 512 }; // and 32 to 256: a wheel missing, one bit each; 1024 to 8192: the bonnet, boot and doors
 
 export class Race {
   // on: status, games, room, go, over, shout, lost
@@ -116,7 +116,7 @@ export class Race {
   // Somebody else's car, as they last told it
   took(id, a) {
     const c = this.cars.get(id); if (!c || c.s || a.length < 13 || !a.every(Number.isFinite)) return; const [T, x, y, z, yaw, p, r, vx, vz, st, i, f, d] = a, now = performance.now(), last = c.buf[c.buf.length - 1]; if (last && T <= last.T) return; c.raw = a.slice(0, 13);
-    const seen = c.buf.length ? this.guess(c, now) : null, off = now - T; c.off = c.off === null || Math.abs(off - c.off) > 3000 ? off : off < c.off ? off : c.off + (off - c.off) * 0.02; c.buf.push({ T, x: num(x, -1e4, 1e4), y: num(y, -500, 500), z: num(z, -1e4, 1e4), a: num(yaw, -10, 10), p: num(p, -1, 1), r: num(r, -1, 1), vx: num(vx, -90, 90), vz: num(vz, -90, 90), del: num(st, -1, 1), f: f & 1023, d: num(d, 0, 100) }); if (c.buf.length > 12) c.buf.shift(); c.i = num(i, 0, 5000) | 0;
+    const seen = c.buf.length ? this.guess(c, now) : null, off = now - T; c.off = c.off === null || Math.abs(off - c.off) > 3000 ? off : off < c.off ? off : c.off + (off - c.off) * 0.02; c.buf.push({ T, x: num(x, -1e4, 1e4), y: num(y, -500, 500), z: num(z, -1e4, 1e4), a: num(yaw, -10, 10), p: num(p, -1, 1), r: num(r, -1, 1), vx: num(vx, -90, 90), vz: num(vz, -90, 90), del: num(st, -1, 1), f: f & 16383, d: num(d, 0, 100) }); if (c.buf.length > 12) c.buf.shift(); c.i = num(i, 0, 5000) | 0;
     // The new word never quite agrees with the guess: carry the difference, and let it fade, so that nobody jumps
     const q = seen && this.guess(c, now, true); c.err = q && (q.x - seen.x) ** 2 + (q.z - seen.z) ** 2 < 100 ? { t: now, x: seen.x - q.x, y: seen.y - q.y, z: seen.z - q.z, a: turnBy(seen.a - q.a) } : null;
   }
@@ -132,13 +132,13 @@ export class Race {
   // Every other car, where it is right now
   all() {
     const now = performance.now(), out = []; for (const c of this.cars.values()) {
-      if (c.s) { const s = c.s; out.push({ id: c.id, name: c.name, car: c.car, x: s.x, y: s.y, z: s.z, a: s.a, p: s.p, r: s.r, vx: s.vx, vz: s.vz, del: s.del || 0, i: s.i, d: s.damage, thin: s.thin > 0, brake: s.input.brake > 0.1 || s.phase !== 'run', air: s.air > 0, jet: s.jet, done: s.phase === 'done', lostW: s.lostW, broke: !!s.broke }); continue; }
+      if (c.s) { const s = c.s; out.push({ id: c.id, name: c.name, car: c.car, x: s.x, y: s.y, z: s.z, a: s.a, p: s.p, r: s.r, vx: s.vx, vz: s.vz, del: s.del || 0, i: s.i, d: s.damage, thin: s.thin > 0, brake: s.input.brake > 0.1 || s.phase !== 'run', air: s.air > 0, jet: s.jet, done: s.phase === 'done', lostW: s.lostW, off: s.off, broke: !!s.broke }); continue; }
       const b = c.buf; if (!b.length || now - c.off - b[b.length - 1].T > 4000) continue; const q = this.guess(c, now);
-      out.push({ id: c.id, name: c.name, car: c.car, x: q.x, y: q.y, z: q.z, a: q.a, p: q.p, r: q.r, vx: q.vx, vz: q.vz, del: q.del, i: c.i, d: q.d, thin: !!(q.f & FLAG.thin), brake: !!(q.f & FLAG.brake), air: !!(q.f & FLAG.air), jet: !!(q.f & FLAG.jet), done: !!(q.f & FLAG.done), lostW: q.f >> 5 & 15, broke: !!(q.f & FLAG.broke) });
+      out.push({ id: c.id, name: c.name, car: c.car, x: q.x, y: q.y, z: q.z, a: q.a, p: q.p, r: q.r, vx: q.vx, vz: q.vz, del: q.del, i: c.i, d: q.d, thin: !!(q.f & FLAG.thin), brake: !!(q.f & FLAG.brake), air: !!(q.f & FLAG.air), jet: !!(q.f & FLAG.jet), done: !!(q.f & FLAG.done), lostW: q.f >> 5 & 15, off: q.f >> 10 & 15, broke: !!(q.f & FLAG.broke) });
     } return out;
   }
   // What a car can bump into: everybody but itself
   solid(id) { const l = this.all().filter((c) => c.id !== id && !c.done); if (id !== this.id && this.ownSim && this.ownSim.phase !== 'done') l.push({ x: this.ownSim.x, y: this.ownSim.y, z: this.ownSim.z, a: this.ownSim.a, vx: this.ownSim.vx, vz: this.ownSim.vz, thin: this.ownSim.thin > 0 }); return l; }
   leave() { if (this.over) return; this.over = true; clearInterval(this.timer); this.net.setMic(false); this.net.leave(); this.room = null; this.bots = []; }
 }
-export function pack(s, T) { return [Math.round(T), R2(s.x), R2(s.y), R2(s.z), R3(s.a), R3(s.p), R3(s.r), R2(s.vx), R2(s.vz), R2(s.del || 0), s.i, (s.input.brake > 0.1 ? 1 : 0) | (s.air ? 2 : 0) | (s.phase === 'done' ? 4 : 0) | (s.thin > 0 ? 8 : 0) | (s.jet ? 16 : 0) | s.lostW << 5 | (s.broke ? 512 : 0), Math.round(s.damage)]; }
+export function pack(s, T) { return [Math.round(T), R2(s.x), R2(s.y), R2(s.z), R3(s.a), R3(s.p), R3(s.r), R2(s.vx), R2(s.vz), R2(s.del || 0), s.i, (s.input.brake > 0.1 ? 1 : 0) | (s.air ? 2 : 0) | (s.phase === 'done' ? 4 : 0) | (s.thin > 0 ? 8 : 0) | (s.jet ? 16 : 0) | s.lostW << 5 | (s.broke ? 512 : 0) | s.off << 10, Math.round(s.damage)]; }

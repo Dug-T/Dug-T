@@ -45,6 +45,7 @@ export class Audio {
   thud(v) { this.tone(95, 32, 0.22, Math.min(0.7, v * 0.07), 'sine'); this.hiss(0.18, 900, 120, Math.min(0.5, v * 0.05)); }
   // Bits of car: one ring, or a proper clatter
   clang(big) { for (let i = 0; i < (big ? 6 : 3); i++) this.tone(260 + Math.random() * 1500, 180 + Math.random() * 500, 0.1 + Math.random() * 0.16, big ? 0.13 : 0.08, 'triangle', i * 0.07 + Math.random() * 0.05); this.hiss(0.16, 4200, 900, big ? 0.35 : 0.18, 'bandpass', 1.2); }
+  shatter() { this.hiss(0.3, 7500, 3200, 0.3, 'highpass'); for (let i = 0; i < 9; i++) this.tone(2300 + Math.random() * 3800, 2000 + Math.random() * 2500, 0.09, 0.05, 'triangle', i * 0.022 + Math.random() * 0.05); }
   boom() { this.hiss(1.5, 1900, 60, 1.0); this.tone(120, 24, 0.9, 0.9, 'sine'); this.tone(210, 40, 0.35, 0.5, 'square'); for (let i = 0; i < 9; i++) this.tone(300 + Math.random() * 1700, 200, 0.14, 0.1, 'triangle', 0.15 + Math.random() * 0.7); }
   bang() { this.hiss(0.09, 2600, 300, 0.55); this.tone(170, 60, 0.09, 0.4, 'square'); }
   splash() { this.hiss(0.9, 5200, 500, 0.6, 'bandpass', 0.5); }

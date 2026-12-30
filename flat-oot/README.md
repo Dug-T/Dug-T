@@ -45,7 +45,7 @@ Open `flat-oot/index.html` from any web server (GitHub Pages works). Nothing to 
 
 ## Damage
 
-The car crumples at the end or the side that was hit, and bits come off as it gets worse: mirrors, bumpers, skirts, bonnet, boot lid and wing. Enough hard knocks on one corner and the wheel goes too. It can lose two, and still be driven, slower and pulling to that side.
+The car crumples at the end or the side that was hit, and bits come off as it gets worse: mirrors, bumpers, skirts and wing. A hit side cracks the glass, and the bonnet, boot or door there works loose, flaps, and tears off. Enough hard knocks on one corner and the wheel goes too. It can lose two, and still be driven, slower and pulling to that side.
 
 A bashed front end leaks, and so does an engine kept on the red line in too low a gear (manual only). When the **Engine** bar appears, ease off and it cools. If it fills up, the engine blows.
 
@@ -101,6 +101,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **2.2** Doors, bonnets and boot lids work loose, flap about and tear off, each when its own side of the car has had enough. Windscreens and windows crack. The first time you open the game after an update it says what is new, and the version number on the title screen shows it again.
 - **2.1** Proper damage. The car crumples where it was hit, thirteen bits can come off, hard knocks take wheels away (you can limp on), a bashed nose or too much time on the red line overheats the engine until it blows, and a car that is past it breaks down and is patched up for 30 seconds.
 - **2.0** Cars in an online race no longer pass through each other. Everybody used to see the others a moment in the past, so two people side by side each thought the other was behind. Now each browser works out where the others are at this moment, and both drivers feel the knock. Robots steer round slower cars.
 - **1.9** Steering on a phone answers about three times as strongly to an ordinary slide of the thumb, with no dead spot and hardly any delay. Tilting is quicker too, and Gentle and Sharp are still in Options.
