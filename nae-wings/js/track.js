@@ -148,9 +148,11 @@ export class Track {
       for (let i = 1; i < 2 * n; i++) { const a = (i - 1) % n, b = i % n; off[b] = Math.min(off[b], off[a] + 0.35 * this.ds); } for (let i = 2 * n; i > 0; i--) { const a = i % n, b = (i - 1) % n; off[b] = Math.min(off[b], off[a] + 0.35 * this.ds); }
       return { off, type };
     };
-    this.L = mk(1); this.R = mk(-1);
+    this.L = mk(1); this.R = mk(-1); if (this.segs.some((q) => q.o.water)) this._places(types);
     if (this.def.id === 'azure') { let from = 0, m = 0; const segAt = (i) => { let t = 0; for (let u = 0; u < i; u++) t += this.segs[u].len; return t / this.length; }; from = segAt(19); m = segAt(26); this.water = [Math.floor(from * n), Math.floor(m * n)]; for (let i = this.water[0]; i < this.water[1]; i++) this.L.type[i] = types.indexOf('quay'); this.tunnel = [Math.floor(segAt(19) * n), Math.floor((segAt(20) - 0.02) * n)]; }
   }
+  // the harbour and the tunnel, where a circuit's own pieces say so
+  _places(types) { const span = (k) => { let a = -1, b = -1; for (let i = 0; i < this.n; i++) if (this.segs[this.seg[i]].o[k]) { if (a < 0) a = i; b = i; } return a < 0 ? null : [a, b + 1]; }; this.water = span('water'); this.tunnel = span('tunnel'); if (this.water) for (let i = this.water[0]; i < this.water[1]; i++) this.L.type[i] = types.indexOf('quay'); }
   // where the barrier is on one side at a located point: distance from the middle of the road, and what it is
   wall(q, side) { const W = side > 0 ? this.L : this.R; return lerp(W.off[q.i0], W.off[q.i1], q.f) + q.w; }
   wallType(i, side) { return this.wallTypes[(side > 0 ? this.L : this.R).type[i]]; }
