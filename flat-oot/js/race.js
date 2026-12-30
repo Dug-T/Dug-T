@@ -9,16 +9,23 @@ export const MOST = 8, SHOUTS = ['Haw!', 'Sorry, pal!', 'Eat my dust!', 'Wait fo
 const num = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d), R2 = (v) => Math.round(v * 100) / 100, R3 = (v) => Math.round(v * 1000) / 1000, ID = /^[a-z0-9]{4,12}$/;
 export const clean = (s, d = 'Driver', n = 16) => String(s ?? '').replace(/[^\p{L}\p{N} .,'!?&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n) || d;
 const carOk = (c) => (typeof c === 'string' && Object.hasOwn(CARS, c) ? c : 'stag'), paintOk = (p) => (Number.isInteger(p) && p >= 0 && p < PAINTN ? p : 0);
+const turnBy = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const FLAG = { brake: 1, air: 2, done: 4, thin: 8, jet: 16 };
 
 export class Race {
   // on: status, games, room, go, over, shout, lost
   constructor({ broker, rtc = true, on, me }) {
-    this.on = on; this.me = me; this.net = new Net({ brokers: broker ? [broker] : BROKERS, rtc }); this.host = false; this.room = null; this.cars = new Map(); this.bots = []; this.acc = 0; this.num = 0; this.slot = -1;
-    this.net.onPeerJoin = () => {}; this.net.onPeerLeave = (id) => this.gone(id); this.net.onPeerMessage = (id, d) => { let m; try { m = JSON.parse(d); } catch (e) { return; } if (m && typeof m === 'object') this.host ? this.fromGuest(id, m) : id === this.net.hostId && this.fromHost(m); };
+    this.on = on; this.me = me; this.net = new Net({ brokers: broker ? [broker] : BROKERS, rtc }); this.host = false; this.room = null; this.cars = new Map(); this.bots = []; this.acc = 0; this.num = 0; this.slot = -1; this.lag = new Map();
+    this.net.onPeerJoin = () => {}; this.net.onPeerLeave = (id) => this.gone(id); this.net.onPeerMessage = (id, d) => { let m; try { m = JSON.parse(d); } catch (e) { return; } if (!m || typeof m !== 'object') return; if (m.t === 'ping') return this.net.send(id, { t: 'pong', T: m.T }); if (m.t === 'pong') return this.pong(id, m.T); this.host ? this.fromGuest(id, m) : id === this.net.hostId && this.fromHost(m); };
     this.net.onLost = () => { if (!this.room) this.on.status('Lost the list of games. Go back and try again.'); else if (this.host) this.on.status('Lost the games list. Your race carries on, but nobody new can join.'); };
   }
   get id() { return this.net.id; }
+  // How long the line takes, one way: half of there and back, the quickest of late
+  ping() { const m = { t: 'ping', T: Math.round(performance.now()) }; if (this.host) this.net.broadcast(m); else this.net.send(this.net.hostId, m); }
+  pong(id, T) { const d = (performance.now() - T) / 2; if (!Number.isFinite(d) || d < 0 || d > 2000) return; const was = this.lag.get(id); this.lag.set(id, was === undefined || d < was ? d : was + (d - was) * 0.15); }
+  // From somebody's browser to this one. Guests hear about each other through the host, so that takes twice as long.
+  late(id) { const host = this.net.hostId; return this.host ? this.lag.get(id) || 0 : (this.lag.get(host) || 0) * (id === host || this.bot(id) ? 1 : 2); }
+  bot(id) { return !!(this.grid && this.grid.find((g) => g.id === id)?.bot); }
   connect() { return this.net.connect((s) => this.on.status(s)); }
   watch() { this.net.watchGames((l) => this.on.games(l.filter((g) => ID.test(g.id) && g.id !== this.id).slice(0, 40).map((g) => ({ id: g.id, name: clean(g.name, 'A race', 24), host: clean(g.host), players: num(g.players, 1, MOST, 1) | 0, stage: stageById(String(g.st))?.name || 'Somewhere', racing: !!g.on, same: g.ver === VERSION, full: g.players >= MOST })))); }
 
@@ -65,7 +72,7 @@ export class Race {
     const now = performance.now(); if (this.soonT && now >= this.soonT) this.start(); this.ticking(); if (this.room.on && this.grid) {
       const a = []; if (this.own && this.slot >= 0) a.push([this.id, ...this.own]); for (const b of this.bots) a.push([b.id, ...pack(b.sim, now)]); for (const p of this.room.people) { const c = this.cars.get(p.id); if (c && c.raw) a.push([p.id, ...c.raw]); } if (a.length) this.net.broadcast({ t: 'w', a });
       const here = this.grid.filter((g) => g.bot || this.room.people.some((p) => p.id === g.id)), people = here.filter((g) => !g.bot); if (people.length && people.every((g) => this.done.has(g.id)) && now > this.homeT + 6000) this.hurry(); if (here.every((g) => this.done.has(g.id)) || !people.length || (this.stopT && now > this.stopT) || now > this.goT + 600000) this.end();
-    } else if ((this.beat = (this.beat || 0) + 1) % 30 === 0) this.net.broadcast({ t: 'hi' }); if ((this.beat2 = (this.beat2 || 0) + 1) % 30 === 0) this.net.checkTimeouts(20000);
+    } else if ((this.beat = (this.beat || 0) + 1) % 30 === 0) this.net.broadcast({ t: 'hi' }); if ((this.beat2 = (this.beat2 || 0) + 1) % 15 === 0) this.ping(); if (this.beat2 % 30 === 0) this.net.checkTimeouts(20000);
   }
   // All the people are home: drive the last robots to the finish at once, so that nobody waits for them
   hurry() { for (const b of this.bots) for (let n = 0; b.sim.phase !== 'done' && n < 120 * 300; n++) { b.sim.others = []; b.robot.drive(); b.sim.step(); b.sim.events.length = 0; } for (const b of this.bots) if (b.sim.phase === 'done') this.finished(b.id, b.sim.time); }
@@ -84,7 +91,7 @@ export class Race {
 
   // ---- Being a guest ----
   async join(id) {
-    if (!ID.test(id)) return 'That is not a game code.'; const r = await this.net.join(id); if (!r.ok) return r.why || 'Could not join.'; this.net.stopWatching(); this.hello(); this.timer = setInterval(() => { this.ticking(); if ((this.beat = (this.beat || 0) + 1) % 30 === 0) { this.net.checkTimeouts(20000); if (this.net.peers.size) this.net.send(id, { t: 'hi' }); } if (!this.room && this.beat > 8 && this.beat % 30 === 0) this.hello(); }, 66); return '';
+    if (!ID.test(id)) return 'That is not a game code.'; const r = await this.net.join(id); if (!r.ok) return r.why || 'Could not join.'; this.net.stopWatching(); this.hello(); this.timer = setInterval(() => { this.ticking(); if ((this.beat = (this.beat || 0) + 1) % 15 === 0 && this.net.peers.size) this.ping(); if (this.beat % 30 === 0) { this.net.checkTimeouts(20000); if (this.net.peers.size) this.net.send(id, { t: 'hi' }); } if (!this.room && this.beat > 8 && this.beat % 30 === 0) this.hello(); }, 66); return '';
   }
   hello() { this.net.send(this.net.hostId, { t: 'me', v: VERSION, ...this.mine() }, true); }
   // My name, car or paint changed
@@ -109,13 +116,24 @@ export class Race {
   // Somebody else's car, as they last told it
   took(id, a) {
     const c = this.cars.get(id); if (!c || c.s || a.length < 13 || !a.every(Number.isFinite)) return; const [T, x, y, z, yaw, p, r, vx, vz, st, i, f, d] = a, now = performance.now(), last = c.buf[c.buf.length - 1]; if (last && T <= last.T) return; c.raw = a.slice(0, 13);
-    const off = now - T; c.off = c.off === null || Math.abs(off - c.off) > 3000 ? off : off < c.off ? off : c.off + (off - c.off) * 0.02; c.buf.push({ T, x: num(x, -1e4, 1e4), y: num(y, -500, 500), z: num(z, -1e4, 1e4), a: num(yaw, -10, 10), p: num(p, -1, 1), r: num(r, -1, 1), vx: num(vx, -90, 90), vz: num(vz, -90, 90), del: num(st, -1, 1), f: f & 31, d: num(d, 0, 100) }); if (c.buf.length > 12) c.buf.shift(); c.i = num(i, 0, 5000) | 0;
+    const seen = c.buf.length ? this.guess(c, now) : null, off = now - T; c.off = c.off === null || Math.abs(off - c.off) > 3000 ? off : off < c.off ? off : c.off + (off - c.off) * 0.02; c.buf.push({ T, x: num(x, -1e4, 1e4), y: num(y, -500, 500), z: num(z, -1e4, 1e4), a: num(yaw, -10, 10), p: num(p, -1, 1), r: num(r, -1, 1), vx: num(vx, -90, 90), vz: num(vz, -90, 90), del: num(st, -1, 1), f: f & 31, d: num(d, 0, 100) }); if (c.buf.length > 12) c.buf.shift(); c.i = num(i, 0, 5000) | 0;
+    // The new word never quite agrees with the guess: carry the difference, and let it fade, so that nobody jumps
+    const q = seen && this.guess(c, now, true); c.err = q && (q.x - seen.x) ** 2 + (q.z - seen.z) ** 2 < 100 ? { t: now, x: seen.x - q.x, y: seen.y - q.y, z: seen.z - q.z, a: turnBy(seen.a - q.a) } : null;
   }
-  // Every other car, where it is right now: smoothed between what was sent, and guessed a little way past it
+  // Where a car is at this moment, not where it was when it last said so: carried on along the way it was going and turning, for as long as the
+  // word has been on its way. It has to be now and not then, or two people side by side each see the other a car's length behind, and
+  // drive through each other without either browser noticing.
+  guess(c, now, raw) {
+    const b = c.buf, e = b[b.length - 1], g = b.length > 1 ? b[b.length - 2] : null, gap = g ? (e.T - g.T) / 1000 : 0, near = g && gap > 0.02 && gap < 0.4, u = Math.min(0.45, Math.max(0, (now - c.off + this.late(c.id) - e.T) / 1000)), w = near ? num(turnBy(e.a - g.a) / gap, -2.5, 2.5) : 0, R = (d) => (near ? num((e[d] - g[d]) / gap, -14, 14) : 0), ax = R('vx') * 0.5, az = R('vz') * 0.5, k = Math.min(u, 0.25); // speeding up, slowing and turning in are believed for a quarter of a second
+    const q = { x: e.x + e.vx * u + ax * k * (u - k / 2), y: e.y, z: e.z + e.vz * u + az * k * (u - k / 2), a: e.a + w * k, p: e.p, r: e.r, vx: e.vx + ax * k, vz: e.vz + az * k, del: e.del, f: e.f, d: e.d };
+    if (this.stage && !(e.f & FLAG.air)) q.y += num(this.stage.ground(q.x, q.z, c.i) - this.stage.ground(e.x, e.z, c.i), -4, 4); else if (near) q.y += num((e.y - g.y) / gap, -9, 9) * k;
+    if (!raw && c.err) { const f = Math.exp(-(now - c.err.t) / 110); q.x += c.err.x * f; q.y += c.err.y * f; q.z += c.err.z * f; q.a += c.err.a * f; } return q;
+  }
+  // Every other car, where it is right now
   all() {
     const now = performance.now(), out = []; for (const c of this.cars.values()) {
       if (c.s) { const s = c.s; out.push({ id: c.id, name: c.name, car: c.car, x: s.x, y: s.y, z: s.z, a: s.a, p: s.p, r: s.r, vx: s.vx, vz: s.vz, del: s.del || 0, i: s.i, d: s.damage, thin: s.thin > 0, brake: s.input.brake > 0.1 || s.phase !== 'run', air: s.air > 0, jet: s.jet, done: s.phase === 'done' }); continue; }
-      const b = c.buf; if (!b.length) continue; const t = now - c.off - 100; if (t - b[b.length - 1].T > 4000) continue; let k = b.length - 1; while (k > 0 && b[k - 1].T > t) k--; let q; const e = b[k], g = b[k - 1]; if (g && t < e.T) { const u = Math.max(0, (t - g.T) / (e.T - g.T)), L = (n) => g[n] + (e[n] - g[n]) * u, w = Math.atan2(Math.sin(e.a - g.a), Math.cos(e.a - g.a)), jump = (e.x - g.x) ** 2 + (e.z - g.z) ** 2 > 400; q = jump ? e : { x: L('x'), y: L('y'), z: L('z'), a: g.a + w * u, p: L('p'), r: L('r'), vx: L('vx'), vz: L('vz'), del: L('del'), f: e.f, d: e.d }; } else { const u = Math.min(0.35, Math.max(0, (t - e.T) / 1000)); q = { ...e, x: e.x + e.vx * u, z: e.z + e.vz * u }; }
+      const b = c.buf; if (!b.length || now - c.off - b[b.length - 1].T > 4000) continue; const q = this.guess(c, now);
       out.push({ id: c.id, name: c.name, car: c.car, x: q.x, y: q.y, z: q.z, a: q.a, p: q.p, r: q.r, vx: q.vx, vz: q.vz, del: q.del, i: c.i, d: q.d, thin: !!(q.f & FLAG.thin), brake: !!(q.f & FLAG.brake), air: !!(q.f & FLAG.air), jet: !!(q.f & FLAG.jet), done: !!(q.f & FLAG.done) });
     } return out;
   }
@@ -123,4 +141,4 @@ export class Race {
   solid(id) { const l = this.all().filter((c) => c.id !== id && !c.done); if (id !== this.id && this.ownSim && this.ownSim.phase !== 'done') l.push({ x: this.ownSim.x, y: this.ownSim.y, z: this.ownSim.z, a: this.ownSim.a, vx: this.ownSim.vx, vz: this.ownSim.vz, thin: this.ownSim.thin > 0 }); return l; }
   leave() { if (this.over) return; this.over = true; clearInterval(this.timer); this.net.setMic(false); this.net.leave(); this.room = null; this.bots = []; }
 }
-function pack(s, T) { return [Math.round(T), R2(s.x), R2(s.y), R2(s.z), R3(s.a), R3(s.p), R3(s.r), R2(s.vx), R2(s.vz), R2(s.del || 0), s.i, (s.input.brake > 0.1 ? 1 : 0) | (s.air ? 2 : 0) | (s.phase === 'done' ? 4 : 0) | (s.thin > 0 ? 8 : 0) | (s.jet ? 16 : 0), Math.round(s.damage)]; }
+export function pack(s, T) { return [Math.round(T), R2(s.x), R2(s.y), R2(s.z), R3(s.a), R3(s.p), R3(s.r), R2(s.vx), R2(s.vz), R2(s.del || 0), s.i, (s.input.brake > 0.1 ? 1 : 0) | (s.air ? 2 : 0) | (s.phase === 'done' ? 4 : 0) | (s.thin > 0 ? 8 : 0) | (s.jet ? 16 : 0), Math.round(s.damage)]; }

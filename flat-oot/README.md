@@ -93,6 +93,7 @@ After a stage, **Challenge a pal** makes a link with your time on it. Whoever op
 
 ## Version history
 
+- **2.0** Cars in an online race no longer pass through each other. Everybody used to see the others a moment in the past, so two people side by side each thought the other was behind. Now each browser works out where the others are at this moment, and both drivers feel the knock. Robots steer round slower cars.
 - **1.9** Steering on a phone answers about three times as strongly to an ordinary slide of the thumb, with no dead spot and hardly any delay. Tilting is quicker too, and Gentle and Sharp are still in Options.
 - **1.8** Manual gears, off until you choose them in Options (E and Q, RB and LB, or arrows on a phone), and a choice of four fields of view, in Options and from pause.
 - **1.7** Five new stages (Heather Brae, Bluebell Den, Haary Sands, the Auld Toon and Ben Baltic) and four new rallies. Fields of real grass and wild flowers, mountains on every horizon, rock where the ground is steep, light through leaves. Once two are in an online race, everybody can vote to start it.

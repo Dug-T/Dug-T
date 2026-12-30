@@ -154,8 +154,13 @@ export class Robot {
     for (const f of S.fords) for (let i = f.i - 6; i < f.i + 4; i++) V[i] = Math.min(V[i], 21); for (const j of S.jumps) for (let i = j - 6; i < j; i++) V[i] = Math.min(V[i], 31);
     const br = mu * G * 0.8 * nerve; for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] ** 2 + 2 * br * DS));
   }
+  // Somebody slower just ahead, in the way: go round whichever side has more room. Only in a race, where there are others.
+  dodge() {
+    const s = this.sim; if (!s.others.length) return 0; const sa = Math.sin(s.a), ca = Math.cos(s.a), v = s.speed || 0; let want = 0, near = 6 + v * 0.7; for (const o of s.others) { const dx = o.x - s.x, dz = o.z - s.z, f = dx * sa + dz * ca, side = dx * ca - dz * sa; if (o.thin || f < 1 || f > near || Math.abs(side) > 2.3 || o.vx * sa + o.vz * ca > v + 0.5) continue; near = f; const l = (s.l || 0) + side; want = l > 0.2 ? -2.6 : l < -0.2 ? 2.6 : this.lane < 0 ? -2.6 : 2.6; }
+    return (this.go = (this.go || 0) + (want - (this.go || 0)) * 0.03);
+  }
   drive() {
-    const s = this.sim, S = s.stage, v = s.speed || 0, I = s.input, look = Math.round((5 + v * 0.42) / DS), i = Math.min(S.n - 1, s.i + look), want = this.V[Math.min(S.n - 1, s.i + 1)]; let k = 0; for (let j = 0; j < 10; j++) k += S.K[Math.min(S.n - 1, i + j)] / 10; const [tx, tz] = S.at(i, clamp(clamp(k * 40, -1, 1) * (S.half - 1.9) + this.lane, 1.4 - S.half, S.half - 1.4)); const dir = Math.atan2(this.sim.vx, this.sim.vz), head = v > 4 ? s.a + clamp(wrap(dir - s.a), -0.5, 0.5) * 0.7 : s.a, e = wrap(Math.atan2(tx - s.x, tz - s.z) - head);
+    const s = this.sim, S = s.stage, v = s.speed || 0, I = s.input, look = Math.round((5 + v * 0.42) / DS), i = Math.min(S.n - 1, s.i + look), want = this.V[Math.min(S.n - 1, s.i + 1)]; let k = 0; for (let j = 0; j < 10; j++) k += S.K[Math.min(S.n - 1, i + j)] / 10; const [tx, tz] = S.at(i, clamp(clamp(k * 40, -1, 1) * (S.half - 1.9) + this.lane + this.dodge(), 1.4 - S.half, S.half - 1.4)); const dir = Math.atan2(this.sim.vx, this.sim.vz), head = v > 4 ? s.a + clamp(wrap(dir - s.a), -0.5, 0.5) * 0.7 : s.a, e = wrap(Math.atan2(tx - s.x, tz - s.z) - head);
     I.steer = clamp(-e * 3.2 + s.w * 0.12, -1, 1); const d = want - v; I.gas = d > 0 ? clamp(d * 0.6, 0, 1) * (Math.abs(s.beta) > 0.35 ? 0.5 : 1) : 0; I.brake = d < -0.6 ? clamp(-d * 0.35, 0, 1) : 0; I.hand = 0; I.jet = d > 7 && Math.abs(k) < 0.004 && s.fuel > 0.3 ? 1 : 0; if (s.stuckT > 2.5) s.recover();
   }
 }
