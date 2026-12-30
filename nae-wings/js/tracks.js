@@ -1,4 +1,4 @@
-// The twelve circuits. Each one is a list of pieces in driving order:
+// The thirteen circuits. Each one is a list of pieces in driving order:
 //   [S, length, height]  a straight          [L or R, degrees, radius, height, { bank, w }]  a bend
 // Lengths, radii and heights are in metres. A height is how high the road is at the end of that piece (null: carry on evenly).
 //   [H, degrees]          a marker: the road has turned this far to the right since the start
@@ -44,5 +44,8 @@ export const TRACKS = [
   { id: 'monacoid', km: 3.337, name: 'Monacoid', place: 'the Riviera', flag: 'mc', width: 9.6, pole: 95, theme: 'city', seed: 132, laps: 8, sun: [-0.35, 0.8, 0.5], hills: 34, tall: 1,
     about: 'Up the hill to the casino, down to the slowest hairpin there is, under the hotel and round the swimming pool.',
     segs: [[S, 130, 1.5], [R, 7, 700, 2], [S, 40, 2.5], [R, 72, 17, 5], [S, 40, 9], [L, 26, 110, 15], [S, 90, 23], [R, 12, 260, 27], [S, 180, 41], [L, 92, 46, 44], [S, 28, 44.5], [R, 86, 34, 43], [S, 70, 38], [R, 10, 120, 36], [S, 100, 29], [R, 112, 13, 26], [S, 48, 22], [L, 178, 9.5, 18], [S, 34, 14.5], [R, 84, 14, 12], [S, 40, 8.5], [R, 88, 15, 6], [S, 110, 5], [R, 62, 250, 5.5, { tunnel: 1, water: 1 }], [S, 40, 5, { tunnel: 1, water: 1 }], [H, 237], [S, 215, 1.8, { water: 1 }], [L, 45, 17, 1.6, { water: 1 }], [S, 10, 1.6, { water: 1 }], [R, 45, 20, 1.5, { water: 1 }], [S, 150, 1.5, { water: 1 }], [L, 66, 30, 1.5, { water: 1 }], [S, 110, 1.5, { water: 1 }], [L, 34, 62, 1.5, { water: 1 }], [R, 36, 52, 1.5, { water: 1 }], [S, 66, 1.5, { water: 1 }], [R, 58, 15, 1.5, { water: 1 }], [S, 8, 1.5, { water: 1 }], [L, 56, 15, 1.5, { water: 1 }], [S, 80, 1.5, { water: 1 }], [H, 178], [L, 36, 34, 1.5], [R, 152, 10.5, 1.5], [S, 62, 1.5], [R, 62, 13, 1.5], [S, 300, 1.5]] },
+  { id: 'fulmine', km: 5.75, name: 'Autodromo Fulmine', place: 'Lombardy', flag: 'it', width: 11, pole: 88.5, theme: 'park', seed: 143, laps: 8, sun: [0.55, 0.6, -0.35], hills: 5,
+    about: 'Lightning by name. Flat out through the old royal woods, past the great concrete banking, and one long bend to get right.',
+    segs: [[S, 1010, 1], [R, 16, 400, 2], [R, 62, 190, 3], [S, 270, 4], [L, 15, 1000, 6], [S, 240, 7], [R, 108, 130, 7], [S, 140, 6], [R, 65, 115, 4], [S, 260, 0], [L, 13, 600, -4], [S, 570, -5], [L, 45, 330, 0], [H, 180], [S, 870, 1], [R, 174, 121, 0], [R, 8, 800, 0], [S, 480, 0]] },
 ];
 export const trackById = (id) => TRACKS.find((t) => t.id === id) || TRACKS[0];

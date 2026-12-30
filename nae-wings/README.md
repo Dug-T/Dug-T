@@ -10,7 +10,7 @@ Open `nae-wings/index.html` from any web server (GitHub Pages works). Nothing to
 
 - **Race online.** Up to 20 on the grid. Pick an open race from the list, or host one and send the link. Robots fill as many of the empty places as the host likes. Points add up from race to race. If you arrive during a race you watch it, and you're in the next one. There is chat, and voice if you turn the microphone on.
 - **Single race.** Up to 19 robots, from Sunday drivers to world champions.
-- **Season.** All twelve circuits, nine points for a win, kept on your device.
+- **Season.** All thirteen circuits, nine points for a win, kept on your device.
 - **Practice.** You, the road and the clock.
 
 After a race, or from the pause menu, **Replay** plays it back from the trackside, the helicopter or any car.
@@ -85,6 +85,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **2.2** Autodromo Fulmine, a thirteenth circuit, traced from a map of a famous fast one as it was in 1967, with its old banking. Mirrors never freeze on a device that is struggling, and the glass sits properly in its rim. Smoother reflections in the wet.
 - **2.1** Choose how long practice and qualifying last. A blown engine, two wheels gone or a huge crash puts you, or a robot, out of that session.
 - **2.0** Menus opened during a race scroll with a finger again.
 - **1.9** New engine sound, tuned by measurement to a film of an engine simulator the owner chose: deeper, rougher, and it burbles and pops off the throttle.
