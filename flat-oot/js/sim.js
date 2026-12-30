@@ -6,7 +6,11 @@ const PULL = 1.8; // how much harder the tyres pull than they corner
 // How the cars behave on the throttle and the brakes; see test/throttle.mjs and test/brakes.mjs
 export const TUNE = { help: 0.7, calm: 0.9, far: 0.6, squat: 3.5, share: 0.5, front: 1, back: 0.4, tame: 0.95, brake: 19, bias: 0.62, bite: 1.6, steerB: 0.6, tail: 0.92, dive: 6 };
 // Damage. PARTS: how bashed the car has to be, out of 100, for each bit to come off (js/car.js and js/odd.js say which bit).
-export const PARTS = [15, 20, 25, 30, 35, 40, 45, 50, 58, 62, 70, 75, 85], TOW = { wait: 4, cost: 30, left: 50 }; // a broken-down car: seconds of standing about, seconds added, damage left after the repair
+export const PARTS = [15, 20, 25, 30, 35, 40, 45, 50, 58, 62, 75], TOW = { wait: 4, cost: 30, left: 50 }; // a broken-down car: seconds of standing about, seconds added, damage left after the repair
+// The bonnet, the boot lid, the left door and the right one: each hangs by how crumpled its own side is (zone), works loose first, and then goes
+export const PANEL = [54, 54, 48, 48], LOOSE = 20;
+// How cracked the glass on one side is, 0 to 2
+export const cracked = (z, d) => (z > 55 || d > 78 ? 2 : z > 16 || d > 42 ? 1 : 0);
 const G = 9.81, LF = 1.25, LR = 1.25, TRACK = 0.76, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), PI = Math.PI;
 export const wrap = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 // drive: share of the power at the front wheels
@@ -31,7 +35,7 @@ export class Sim {
     this.stage = stage; this.carId = car; this.C = CARS[car]; this.events = []; this.t = 0; this.time = 0; this.pen = 0; this.count = o.count ?? 4; this.phase = 'count'; this.damage = o.damage || 0; this.noteI = 0; this.splits = []; this.splitAt = [1, 2].map((k) => Math.round(stage.startI + ((stage.endI - stage.startI) * k) / 3)); this.top = 0; this.airTotal = 0; this.hits = 0;
     this.gone = new Set(); this.sheep = stage.flocks.flatMap((f) => f.f.map((s) => ({ ...s, i: f.i, y: 0, v: 0, vy: 0, spin: 0, mode: 'eat', t: 0, vx: 0, vz: 0 })));
     for (const s of this.sheep) s.y = stage.ground(s.x, s.z, s.i);
-    this.input = { steer: 0, gas: 0, brake: 0, hand: 0, jet: 0, shift: 0 }; this.manual = !!o.manual; this.zone = [0.6, 0.45, 0.45, 0.45].map((k) => this.damage * k); /* how crumpled: front, back, left, right */ this.wear = [0, 0, 0, 0]; this.lostW = 0; this.heat = 0; this.blown = false; this.broke = 0; this.fixT = 0; this.fuel = 0.5; this.jet = false; this.race = o.race || null; this.hold = 0; this.others = []; this.st = 0; this.wh = [0, 1, 2, 3].map(() => ({ c: 0.11, g: 0, n: G / 4, slip: 0, surf: 'gravel' })); this.driftT = 0; this.wrongT = 0; this.cool = {}; this.rpm = 0.2; this.gear = 1; this.shiftT = 0; this.stuckT = 0; if (o.slot === undefined) this.place(stage.startI - 2, 0); else this.place(stage.startI - 4 - (o.slot >> 1) * 4, 0, (o.slot % 2 ? -1 : 1) * 1.75);
+    this.input = { steer: 0, gas: 0, brake: 0, hand: 0, jet: 0, shift: 0 }; this.manual = !!o.manual; this.zone = [0.6, 0.45, 0.45, 0.45].map((k) => this.damage * k); /* how crumpled: front, back, left, right */ this.wear = [0, 0, 0, 0]; this.lostW = 0; this.off = 0; this.heat = 0; this.blown = false; this.broke = 0; this.fixT = 0; this.fuel = 0.5; this.jet = false; this.race = o.race || null; this.hold = 0; this.others = []; this.st = 0; this.wh = [0, 1, 2, 3].map(() => ({ c: 0.11, g: 0, n: G / 4, slip: 0, surf: 'gravel' })); this.driftT = 0; this.wrongT = 0; this.cool = {}; this.rpm = 0.2; this.gear = 1; this.shiftT = 0; this.stuckT = 0; if (o.slot === undefined) this.place(stage.startI - 2, 0); else this.place(stage.startI - 4 - (o.slot >> 1) * 4, 0, (o.slot % 2 ? -1 : 1) * 1.75);
   }
   emit(t, o) { this.events.push({ t, ...o }); }
   // Now and then, not every time
@@ -101,7 +105,7 @@ export class Sim {
   // at: which end was hit (e), and the way the push came from (nx, nz)
   hurt(d, how, at) {
     if (this.broke) d *= 0.2; d = Math.min(d, 34); const b = this.damage; this.damage = Math.min(100, this.damage + d); this.hits++;
-    if (at) { const sa = Math.sin(this.a), ca = Math.cos(this.a), f = -(at.nx * sa + at.nz * ca), l = -(at.nx * ca - at.nz * sa), Z = this.zone; Z[f > 0 ? 0 : 1] += d * 1.7 * Math.abs(f); Z[l > 0 ? 2 : 3] += d * 1.7 * Math.abs(l); for (let k = 0; k < 4; k++) Z[k] = Math.min(100, Z[k]); this.knock((at.e > 0 ? 0 : 2) + (l < 0 ? 1 : 0), d * (0.75 + 0.5 * Math.abs(l))); }
+    if (at) { const sa = Math.sin(this.a), ca = Math.cos(this.a), f = -(at.nx * sa + at.nz * ca), l = -(at.nx * ca - at.nz * sa), Z = this.zone, was = Z.map((z) => cracked(z, b)); Z[f > 0 ? 0 : 1] += d * 1.7 * Math.abs(f); Z[l > 0 ? 2 : 3] += d * 1.7 * Math.abs(l); for (let k = 0; k < 4; k++) Z[k] = Math.min(100, Z[k]); for (let k = 0; k < 4; k++) { if (cracked(Z[k], this.damage) > was[k]) this.once('glass', 0.05, { k }); if (Z[k] > PANEL[k] && !(this.off >> k & 1)) { this.off |= 1 << k; this.emit('panel', { k }); } } this.knock((at.e > 0 ? 0 : 2) + (l < 0 ? 1 : 0), d * (0.75 + 0.5 * Math.abs(l))); }
     else if (how === 'land') { this.zone[0] = Math.min(100, this.zone[0] + d * 0.7); for (const k of [0, 1, 2, 3]) this.knock(k, d * 0.55); }
     if (this.damage >= 100 && !this.broke) this.breakdown('wreck'); for (const k of PARTS) if (b < k && this.damage >= k) this.emit('part', { k }); if (b < 85 && this.damage >= 85) this.emit('wreck'); this.lastHurt = this.t;
   }
@@ -116,7 +120,7 @@ export class Sim {
   // Broken down: roll to a stop, stand about while somebody finds the big hammer, and on again
   tow(dt) { this.broke += dt; if (this.phase !== 'run') return; if (this.speed < 1.2 || this.broke > 6) this.fixT += dt; if (this.fixT > TOW.wait) this.repaired(); }
   repaired() {
-    this.damage = Math.min(this.damage, TOW.left); this.zone = this.zone.map((z) => Math.min(z, 34)); this.wear = [0, 0, 0, 0]; this.lostW = 0; this.heat = 0; this.blown = false; this.broke = 0; this.fixT = 0; this.gear = 1; this.shiftT = 0;
+    this.damage = Math.min(this.damage, TOW.left); this.zone = this.zone.map((z) => Math.min(z, 34)); this.wear = [0, 0, 0, 0]; this.lostW = 0; this.off = 0; this.heat = 0; this.blown = false; this.broke = 0; this.fixT = 0; this.gear = 1; this.shiftT = 0;
     this.place(clamp(this.i, this.stage.startI, this.stage.endI - 6), 0); if (this.race) this.thin = 3; else this.pen += TOW.cost; this.gearSpeed(); this.emit('mended');
   }
   crash() {
