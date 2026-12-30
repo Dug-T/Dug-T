@@ -83,6 +83,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **1.6** Faster everywhere, most of all on phones and with a full grid: car shadows, mirrors and the sky no longer do work that nobody sees.
 - **1.5** The copyright line links to Douglas Thomson's Facebook page.
 - **1.4** At Magnificent the crowds are real people who wave, in the stands and behind the fences, fallen leaves lie by the road, and hot air shimmers over long straights. Copyright line on the title screen.
 - **1.3** *Magnificent*, a finer graphics level for fast computers: real blades of grass that the wind moves, a sharper picture, heaped and wispy clouds, bigger mirrors, detailed trees further off, and trackside cameras with a proper lens. Trees and braking boards tidied at every level.
