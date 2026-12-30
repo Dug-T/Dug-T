@@ -153,7 +153,7 @@ export class Car {
       }
     };
     for (const p of this.pts) test(at(p[0], p[1], p[2]), 0.12, null, p[1] < -0.1 ? 0.02 : 0.1, p === this.pts[0]); for (const w of this.wheels) { const r = at(w.x * 1.08, w.hub + w.st, w.z); test(r, w.broken ? 0.12 : RW[w.r] * 0.9, w); }
-    this.wallT = (this.wallT || 0) - dt; if (hit > 1.2 && this.wallT <= 0) { this.wallT = 0.25; this.events.push({ t: 'hit', v: hit, kind: this.wallKind }); } this.scrape = scrape;
+    this.wallT = (this.wallT || 0) - dt; if (hit > 1.2 && this.wallT <= 0) { this.wallT = 0.25; this.events.push({ t: 'hit', v: hit, kind: this.wallKind }); } if (this.damage && hit > 18) this.smash = hit; this.scrape = scrape;
   }
   // a wheel has been hit at v metres a second. The harder, the likelier it is to come off
   knock(w, v, soft = 0) { if (!this.damage || w.broken || v < 3 || this.clock < w.hitT) return false; w.hitT = this.clock + 0.4; if (Math.random() > (v - 4 - soft * 9) / 12) return false; w.broken = true; this.events.push({ t: 'wheel', i: w.i }); return true; }

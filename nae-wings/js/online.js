@@ -5,7 +5,7 @@ import { Net } from './net.js'; import { put, get, SIZE } from './codec.js'; imp
 export const FULL = 20;
 export const clean = (s, n = 16) => String(s ?? '').replace(/[^\p{L}\p{N} .,!?'’\-:()]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const int = (v, a, b, d) => { v = Math.round(+v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; }, car = (id) => (CARS.some((c) => c.id === id) ? id : CARS[0].id), num = (v) => (Number.isFinite(+v) ? +v : 0);
-export const cleanRoom = (r = {}) => ({ track: TRACKS.some((t) => t.id === r.track) ? r.track : TRACKS[0].id, laps: int(r.laps, 1, 60, 5), robots: int(r.robots, 0, 19, 0), skill: int(r.skill, 0, 4, 2), damage: r.damage === undefined ? true : !!r.damage, sessions: int(r.sessions, 0, 2, 2), wear: [0, 1, 5, 12].includes(+r.wear) ? +r.wear : 5, wet: !!r.wet, title: clean(r.title, 26) || 'Race' });
+export const cleanRoom = (r = {}) => ({ track: TRACKS.some((t) => t.id === r.track) ? r.track : TRACKS[0].id, laps: int(r.laps, 1, 60, 5), robots: int(r.robots, 0, 19, 0), skill: int(r.skill, 0, 4, 2), damage: r.damage === undefined ? true : !!r.damage, prac: int(r.prac, 0, 60, 5), qual: int(r.qual, 0, 60, 5), wear: [0, 1, 5, 12].includes(+r.wear) ? +r.wear : 5, wet: !!r.wet, title: clean(r.title, 26) || 'Race' });
 
 export class Online {
   // on: { list, room, say, grid, go, news, end, lost, note }
@@ -26,7 +26,7 @@ export class Online {
   _over(why) { if (!this.role) return; this.role = null; clearInterval(this.pingT); try { this.net.leave(); } catch (e) { /* gone already */ } this.on.lost(why); }
   kick(id) { if (this.role === 'host' && id !== this.me) { this.net.send(id, { t: 'out' }, true); setTimeout(() => { this.net.drop(id); this._left(id); }, 300); } }
   // build the grid: people first by fewest points, robots mixed in to fill the places asked for
-  start() { if (this.role !== 'host' || this.phase !== 'room') return; this.stages = stagesOf(this.room.sessions); this.at = 0; this.gridOrder = null; this.bots = null; this.numbers = new Map(); this._stage(); }
+  start() { if (this.role !== 'host' || this.phase !== 'room') return; this.stages = stagesOf(this.room.prac, this.room.qual); this.at = 0; this.gridOrder = null; this.bots = null; this.numbers = new Map(); this._stage(); }
   get stage() { return this.stages?.[this.at] || 'race'; }
   // draw up the entries for practice, qualifying or the race. Anybody who has turned up since joins in, from the back
   _stage() {
@@ -35,7 +35,7 @@ export class Online {
     this.phase = 'race'; this.race = null; this.nextAt = 0; this.last.clear(); this.goAt = 0; this.loaded = new Set(); this.grid = { t: 'grid', room: this.room, entries, stage: this.stage, next: this.stages[this.at + 1] || '' }; this.net.broadcast(this.grid, true); this._tell(); this.on.grid(this.room, entries, false, this.stage); this.waitFrom = performance.now(); this.ended = false;
   }
   // practice or qualifying is over: everybody sees the times, and the next part follows by itself
-  times() { if (this.role !== 'host' || !this.race || this.nextAt || this.stage === 'race') return; this.race.settle(); this.gridOrder = this.race.order.map((e) => e.id); this._laps(); this.net.broadcast({ t: 'times' }, true); this.nextAt = performance.now() + 15000; this.on.times(); }
+  times() { if (this.role !== 'host' || !this.race || this.nextAt || this.stage === 'race') return; this.race.settle(); if (this.stage === 'qualify') this.gridOrder = this.race.order.map((e) => e.id); this._laps(); this.net.broadcast({ t: 'times' }, true); this.nextAt = performance.now() + 15000; this.on.times(); }
   next() { if (this.role !== 'host' || this.stage === 'race') return; if (!this.nextAt) this.times(); this.at++; this._stage(); }
   // this browser has drawn the circuit and is ready to go
   ready() { if (this.role === 'host') this.loaded?.add(this.me); else this.net.send(this.net.hostId, { t: 'loaded' }, true); }
