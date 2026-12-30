@@ -85,6 +85,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **2.3** A new trailer, filmed on Magnificent with the new engines: Monacoid, Autodromo Fulmine and the rain, and the Wallymobile still wins from pole.
 - **2.2** Autodromo Fulmine, a thirteenth circuit, traced from a map of a famous fast one as it was in 1967, with its old banking. Mirrors never freeze on a device that is struggling, and the glass sits properly in its rim. Smoother reflections in the wet.
 - **2.1** Choose how long practice and qualifying last. A blown engine, two wheels gone or a huge crash puts you, or a robot, out of that session.
 - **2.0** Menus opened during a race scroll with a finger again.
