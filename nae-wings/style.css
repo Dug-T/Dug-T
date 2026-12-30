@@ -2,7 +2,7 @@
 :root { --paper: #f3ead4; --ink: #1b1d1a; --green: #0f3d2a; --deep: #0c2a1e; --red: #b8232b; --gold: #d9a828; --line: rgba(27,29,26,.22); --sans: "Gill Sans", "Gill Sans Nova", "Futura", "Trebuchet MS", "Avenir Next", sans-serif; --head: "Futura Condensed ExtraBold", "Gill Sans Ultra Bold Condensed", "Haettenschweiler", "Impact", "Arial Narrow Bold", sans-serif; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1510; color: var(--ink); font: 16px/1.4 var(--sans); overscroll-behavior: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-body[data-hud], body[data-hud] canvas#view { touch-action: none; }
+body[data-hud], body[data-hud] canvas#view { touch-action: none; } #ui > section, #ui > section * { touch-action: pan-y; } #ui > section { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 button, select, input { font: inherit; color: inherit; } [hidden] { display: none !important; }
 
