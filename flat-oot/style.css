@@ -84,3 +84,4 @@ button.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-s
 .room .end { background: rgba(20,22,28,.92); padding: 8px 10px; border-radius: 6px; z-index: 2; }
 @media (max-height: 520px) { .room .chips button { font-size: 13px; padding: 5px 9px; } }
 #gup, #gdn { display: none; } .manual #gup, .manual #gdn { display: block; } #touch #gup, #touch #gdn { bottom: 138px; width: 53px; height: 62px; border-radius: 12px; font-size: 22px; } #touch #gup { right: 14px; } #touch #gdn { right: 73px; }
+#temp { position: relative; width: 170px; height: 7px; background: rgba(0,0,0,.45); margin-top: 6px; border-radius: 4px; } #temp b { display: block; height: 100%; border-radius: 4px; background: #ff9a3c; } #temp.bad b { background: var(--red); } #temp small { position: absolute; left: 178px; top: -6px; font-size: 13px; }
