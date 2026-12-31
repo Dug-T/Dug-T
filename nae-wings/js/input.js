@@ -1,5 +1,6 @@
 // Everything a hand or foot can drive with: keys, Xbox and PlayStation controllers, steering wheels with pedals and shifters, and touch.
 // read() fills in { steer -1 to 1 (left is plus), throttle, brake, clutch, hand } and tells of single presses through on(name).
+import { H } from './handling.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const isPlayStation = (id) => /054c|dualsense|dualshock|playstation|sony|^wireless controller/i.test(id || '');
 const PS = { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', Menu: 'Options', View: 'Create' };
@@ -10,7 +11,7 @@ const WHEEL = /wheel|racing|driving|g2[5-9]\b|g29|g920|g923|g pro racing|momo|t8
 export const isWheel = (g) => WHEEL.test(g.id) && !/controller \(xbox|xbox.*controller|standard gamepad/i.test(g.id.replace(/racing wheel/i, '')) || (g.mapping !== 'standard' && /thrustmaster|044f/i.test(g.id) && g.axes.length >= 3);
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'gas', KeyW: 'gas', ArrowDown: 'brake', KeyS: 'brake', Space: 'clutch' };
-const TAPS = { KeyE: 'up', ShiftRight: 'up', KeyQ: 'down', ControlRight: 'down', KeyR: 'reset', KeyC: 'camera', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', Tab: 'board', KeyT: 'chat', Enter: 'ok', KeyH: 'horn', KeyF: 'full', KeyN: 'neutral' };
+const TAPS = { KeyE: 'up', ShiftRight: 'up', KeyQ: 'down', ControlRight: 'down', KeyR: 'reset', KeyC: 'camera', KeyP: 'pause', Escape: 'pause', KeyM: 'mute', Tab: 'board', KeyT: 'chat', Enter: 'ok', KeyH: 'horn', KeyF: 'full', KeyN: 'neutral', KeyG: 'gauges', KeyJ: 'heat' };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }, save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private window */ } };
 
 export class Input {
@@ -60,11 +61,11 @@ export class Input {
   gears(p) { return this.gearBtn[p.id] || { up: BTN.RB, down: BTN.LB }; }
   setGears(id, up, down) { if (up === undefined) delete this.gearBtn[id]; else this.gearBtn[id] = { up, down }; save('nw_gearbtn', this.gearBtn); }
   // what a thumb asks for, turned into what a pair of front wheels can use: less lock at speed, and a hand with catching slides
-  soft(s, sp, car, help = 0.6) { if (!car) return s; const lock = car.lock, wb = car.spec.wb, wet = car.wet ? 0.68 : 1, can = clamp(Math.atan(wb * 17 * wet / Math.max(36, sp * sp)) + (car.wet ? 0.095 : 0.115), 0.05, lock); if (car.wet) help = Math.max(help, Math.min(1, help * 1.25)); let st = s * can; if (sp > 7) { const go = Math.atan2(car.vx, car.vz); if (Math.abs(go) > 0.045 && Math.abs(go) < 1.2) st += (go - Math.sign(go) * 0.045) * 0.95 * help; st -= clamp(car.w[1] - (st * sp / (wb + sp * sp * 0.0045)), -1.5, 1.5) * 0.05 * help; } return clamp(st / lock, -1, 1); }
+  soft(s, sp, car, help = 0.6) { if (!car) return s; const lock = car.lock, wb = car.spec.wb, wet = car.wet ? 0.68 : 1, can = clamp(Math.atan(wb * 17 * wet / Math.max(36, sp * sp)) + (car.wet ? 0.095 : 0.115), 0.05, lock); if (car.wet) help = Math.max(help, Math.min(1, help * 1.25)); let st = s * can; if (sp > 5 && H.counterReach) { const go = Math.atan2(car.vx, car.vz); /* steering into a slide: the stick reaches as far as the slide needs */ if (Math.abs(go) < 1.5 && s * go > 0) st = s * Math.min(lock, can + Math.max(0, Math.abs(go) - 0.03) * H.counterReach); } if (sp > 7) { const go = Math.atan2(car.vx, car.vz); if (Math.abs(go) > 0.045 && Math.abs(go) < 1.2) st += (go - Math.sign(go) * 0.045) * 0.95 * help; st -= clamp(car.w[1] - (st * sp / (wb + sp * sp * 0.0045)), -1.5, 1.5) * 0.05 * help; } return clamp(st / lock, -1, 1); }
   readPad(p, dt, sp, car, help, out) {
     this.ps = isPlayStation(p.id); const ax = (i) => p.axes[i] || 0, val = (i) => p.buttons[i]?.value || (p.buttons[i]?.pressed ? 1 : 0), D = this.hands.dead; let gas = val(BTN.RT), brk = val(BTN.LT); if (p.mapping !== 'standard' && p.axes.length >= 6) { gas = Math.max(gas, (ax(5) + 1) / 2 * (this.armR ||= ax(5) < -0.5 ? 1 : 0)); brk = Math.max(brk, (ax(4) + 1) / 2 * (this.armL ||= ax(4) < -0.5 ? 1 : 0)); }
     const x = ax(0), m = Math.abs(x); let s = m < D ? 0 : -Math.sign(x) * Math.pow((m - D) / (1 - D), this.hands.curve); if (val(BTN.LEFT)) s = s || (this.menu ? 0 : 0); if (m > 0.35 || gas > 0.15 || brk > 0.15 || p.buttons.some((b, i) => b.pressed && i !== 16)) this.use('pad'); if (this.menu) { this.menuPad(p); return; } if (this.kind !== 'pad') return;
-    this.st = this.ease(this.st, this.soft(s, sp, car, help), dt, 9, 13); out.steer = this.st; out.throttle = gas < 0.04 ? 0 : gas; out.brake = brk < 0.04 ? 0 : brk; out.clutch = 0; this.look = Math.abs(ax(2)) > 0.35 ? -ax(2) * 1.5 : ax(3) > 0.6 ? Math.PI : 0;
+    this.st = this.ease(this.st, this.soft(s, sp, car, help), dt, H.stickSpeed, H.stickSpeed * 1.45); out.steer = this.st; out.throttle = gas < 0.04 ? 0 : gas; out.brake = brk < 0.04 ? 0 : brk; out.clutch = 0; this.look = Math.abs(ax(2)) > 0.35 ? -ax(2) * 1.5 : ax(3) > 0.6 ? Math.PI : 0;
     for (const k of this.quick) this.on(k); this.quick.clear(); const mine = Object.values(this.gears(p)), B = [[BTN.B, 'horn'], [BTN.Y, 'camera'], [BTN.MENU, 'pause'], [BTN.VIEW, 'board'], [BTN.UP, 'camera'], [BTN.DOWN, 'reset'], [BTN.LEFT, 'down'], [BTN.RIGHT, 'up']]; for (const [i, n] of B) if (!mine.includes(i) && this.edge('p' + i, val(i) > 0.5)) this.on(n);
   }
   // in menus: the d-pad or stick moves the highlight, A presses, B goes back

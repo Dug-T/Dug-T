@@ -33,7 +33,7 @@ export class Far {
   _settle(dt) {
     const V = this.v, b = this.base; quatBasis(this.q, this.R); const R = this.R, o = this.track.ground(this.p[0], this.p[2], this.hint, this.o); this.hint = o.i; this.s = o.s; this.lat = o.lat; const low = o.y + this.spec.cg - 0.12; if (this.p[1] < low) { b[1] += low - this.p[1]; this.p[1] = low; }
     this.speed = Math.hypot(V[0], V[1], V[2]); this.vz = V[0] * R[2] + V[1] * R[5] + V[2] * R[8]; this.vx = V[0] * R[0] + V[2] * R[6]; const S = this.spec;
-    for (const w of this.wheels) { const x = w.side * (w.r ? S.tr : S.tf) / 2, z = w.r ? -S.front * S.wb : (1 - S.front) * S.wb; w.spin += this.vz / (w.r ? 0.335 : 0.305) * dt; w.hx = this.p[0] + R[0] * x + R[2] * z; w.hz = this.p[2] + R[6] * x + R[8] * z; w.surf = Math.abs(o.lat) > o.w ? (this.track.city ? 3 : 1) : 0; w.hy = o.y + 0.3; }
+    for (const w of this.wheels) { const x = w.side * (w.r ? S.tr : S.tf) / 2, z = w.r ? -S.front * S.wb : (1 - S.front) * S.wb; w.spin += this.vz / (S.rw ? S.rw[w.r] : w.r ? 0.335 : 0.305) * dt; w.hx = this.p[0] + R[0] * x + R[2] * z; w.hz = this.p[2] + R[6] * x + R[8] * z; w.surf = Math.abs(o.lat) > o.w ? (this.track.city ? 3 : 1) : 0; w.hy = o.y + 0.3; }
   }
   kick() {}
 }
@@ -48,8 +48,8 @@ export class Race {
   // practice and qualifying: people go out nose to tail just before the line, and robots are already spread round the lap
   _spread(entries) { const L = this.track.length, bots = entries.filter((e) => e.kind === 'robot' || e.bot).length; let h = 0, b = 0; this.slots = entries.map((e) => (e.kind === 'robot' || e.bot ? [Math.min(L - 420, L * (++b) / (bots + 1)), 0] : [L - 40 - h * 16, entries.length === 1 ? 0 : h++ % 2 ? 1.6 : -1.6])); }
   _entry(e, i, fuel = true) {
-    const spec = carById(e.car), t = this.track, all = Math.max(8, Math.min(this.laps, this.mode === 'race' ? 99 : 8) * t.length / 1000 * USE * (this.wear || 0.001) + 4), need = all > 120 ? all / 2 + 6 : all, setup = cleanSetup(e.setup), L = setup.fuel || need, g = t.starts[i % t.starts.length];
-    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(180, L), damage: this.damage, wet: this.wet }); if (c.place) { const free = this.limit && e.kind === 'robot'; c.thirst = fuel && !free ? this.wear : 0; c.rate = free ? 0 : this.wear; }
+    const spec = carById(e.car), t = this.track, all = Math.max(8, Math.min(this.laps, this.mode === 'race' ? 99 : 8) * t.length / 1000 * (spec.use || USE) * (this.wear || 0.001) + 4), need = all > (spec.tank || 128) - 8 ? all / 2 + 6 : all, setup = cleanSetup(e.setup, spec), L = setup.fuel * 1000 || need, g = t.starts[i % t.starts.length];
+    const c = e.kind === 'far' ? new Far(spec, t) : new Car(spec, t, { setup, fuel: Math.min(spec.tank || 180, L), damage: this.damage, wet: this.wet }); if (c.place) { const free = this.limit && e.kind === 'robot'; c.thirst = fuel && !free ? this.wear : 0; c.rate = free ? 0 : this.wear; }
     if (c.place) { if (this.mode === 'race') c.place(g.s, g.lat); else c.place(this.slots[i]?.[0] ?? t.length - 40, this.slots[i]?.[1] ?? 0); c.hold = this.waits; }
     // practice starts just before the line, so that the first full lap comes soon
     const E = { ...e, spec, c, grid: i, idx: e.idx ?? i, lap: 0, last: 0, best: 0, times: [], at: 0, dist: -t.gap(g.s, 0), finished: 0, out: false, pos: i + 1, prevS: c.s, held: 0, first: true, robot: e.kind === 'robot' ? new Robot(c, e.skill ?? 0.8, i * 13 + 7) : null }; c.entry = E; return E;
@@ -84,7 +84,7 @@ export class Race {
   }
   retire(e) { if (e.out || e.finished) return; e.out = true; e.pit = null; this.events.push({ t: 'out', e }); if (e.c.place) { e.c.hold = true; e.c.v = [0, 0, 0]; if (this.all.length > 1) e.c.p[1] -= 60; /* out of everybody's way, unless there is nobody */ e.c.speed = e.c.vz = 0; e.c.rpm = 0; e.c.load = 0; e.c.throttle = 0; } this.rank(); }
   // litres a lap, from what this car has really used
-  perLap(e) { return this.track.length / 1000 * USE * (e.c.thirst ?? 1); }
+  perLap(e) { return this.track.length / 1000 * (e.spec.use || USE) * (e.c.thirst ?? 1); }
   // ---- the pits: stop in the lay-by before the line, and the mechanics see to fuel, tyres and anything that is broken ----
   _pits(e, dt) {
     const c = e.c, t = this.track; if (this.state !== 'go' || e.finished || e.held > 0) return; const left = this.mode === 'race' ? Math.max(0, this.laps - e.lap + 1) : 6;
@@ -92,7 +92,7 @@ export class Race {
       const done = !P.todo.length && c.fuel >= P.fuel - 0.01 && !(P.blown > 0), go = e.kind === 'me' && P.t > 0.8 && c.in.throttle > 0.7 && !c.blown && !c.wheels.some((w) => w.broken); if (done || go) { e.pit = null; e.pitted = true; c.hold = false; e.stops = (e.stops || 0) + 1; this.events.push({ t: 'pitout', e, time: P.t }); if (e.robot) { e.robot.pit = null; e.robot.exit = true; e.robot.stuck = 0; } } return; }
     const inside = t.inPit(c.s) && c.lat < -c.o.w - 0.4; if (e.pitted) { if (!inside) e.pitted = false; return; }
     if (e.robot && !e.robot.pit && !e.robot.exit && this.mode === 'race' && left > 1 && t.length - c.s > 260 && t.length - c.s < 700) { const w = Math.max(...c.wheels.map((q) => q.wear)); if (c.fuel < this.perLap(e) * Math.min(left, 1.45) || (w > 0.68 && left > 2) || (c.heat > 0.45 && left > 1) || c.wheels.some((q) => q.broken)) e.robot.pit = { s: t.pitBox(e.idx) }; }
-    if (!inside || c.speed > 0.8 || c.hold) return; const fuel = Math.min(170, this.mode === 'race' ? Math.max(c.fuel, this.perLap(e) * left * 1.05 + 2) : Math.max(c.fuel, this.perLap(e) * left)), todo = c.wheels.filter((w) => w.broken || w.wear > 0.12).map((w) => w.i); if (fuel < c.fuel + 0.5 && !todo.length && !c.blown && !c.leak && c.heat < 0.4) return; c.hold = true; e.pit = { t: 0, w: 0, fuel, todo, blown: c.blown ? 15 : c.leak || c.heat >= 0.4 ? 6 : 0 }; this.events.push({ t: 'pitin', e });
+    if (!inside || c.speed > 0.8 || c.hold) return; const fuel = Math.min(e.spec.tank || 170, this.mode === 'race' ? Math.max(c.fuel, this.perLap(e) * left * 1.05 + 2) : Math.max(c.fuel, this.perLap(e) * left)), todo = c.wheels.filter((w) => w.broken || w.wear > 0.12).map((w) => w.i); if (fuel < c.fuel + 0.5 && !todo.length && !c.blown && !c.leak && c.heat < 0.4) return; c.hold = true; e.pit = { t: 0, w: 0, fuel, todo, blown: c.blown ? 15 : c.leak || c.heat >= 0.4 ? 6 : 0 }; this.events.push({ t: 'pitin', e });
   }
   // the hole in the air behind another car
   _air(c, cars) { let k = 1; const t = this.track; for (const q of cars) { if (q === c || q.speed < 20) continue; const g = t.gap(c.s, q.s); if (g > 2 && g < 45) { const side = Math.abs(q.lat - c.lat); if (side < 2) k = Math.min(k, 1 - 0.3 * (1 - g / 45) * (1 - side / 2)); } } c.drag += (k - c.drag) * 0.2; }

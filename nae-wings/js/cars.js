@@ -35,23 +35,51 @@ export const CARS = [
     mass: 590, front: 0.41, cg: 0.32, wb: 2.42, tf: 1.52, tr: 1.55, cyl: 8, idle: 1300, red: 9000, blow: 10200, inertia: 0.085,
     torque: [[1000, 140], [3000, 215], [4500, 262], [5600, 290], [6500, 318], [7500, 326], [8500, 318], [9000, 306], [9700, 255], [10700, 130]], gears: [2.4, 1.77, 1.38, 1.12, 0.93], final: 4.05, grip: [1.515, 1.54], cda: 0.71,
     col: ['#1f66d6', '#e02a1a', '#ff8a1f', '#ff8a1f'], nose: 'oval', no: 1 },
+  // The little one: a 1.5 litre car of 1963, built on what could be found out about one real car. docs/lomond63.md says where each number comes from, and which are guesses.
+  // era: its rivals drive the same. rw: rolling radii, m. tw: tyre widths to draw. floor: usual ride height, m. air: usual tyre pressure, Pa. soft: long, supple springs that end in
+  // bump rubbers. tank: litres. use: litres a kilometre. warm: how quickly its light tyres warm. late: how much later than usual they peak. std: usual settings that are not the middle step. garage: its own steps
+  { id: 'lomond63', name: 'Lomond 63', team: 'Team Lomond', from: 'Scotland', era: 63, note: 'Four years older, half the power and soft as a sofa. Slim, light and lovely to slide. Carry your speed, because you won’t get it back in a hurry.',
+    mass: 526, front: 0.43, cg: 0.28, wb: 2.31, tf: 1.32, tr: 1.345, cyl: 8, idle: 1800, red: 9500, blow: 10300, inertia: 0.055,
+    torque: [[1000, 45], [3000, 85], [5000, 120], [6000, 138], [7000, 153], [8000, 160], [9000, 152], [9500, 146], [10000, 133], [10800, 75]], gears: [38 / 13, 34 / 16, 51 / 30, 34 / 24, 31 / 25], final: 3.9, grip: [1.3, 1.3], warm: 1.3, late: 1.25, cda: 0.57,
+    rw: [0.305, 0.34], tw: [0.17, 0.21], floor: 0.095, air: 1.9e5, soft: true, tank: 118, use: 0.36, std: { preload: 0, coast: 0 },
+    garage: { springF: [4000, 5000, 6000, 8000, 10700], springR: [6000, 7300, 8600, 12000, 17900], arbF: [4000, 8000, 12000, 16000, 20000], arbR: [0, 2500, 5000, 7500, 10000], rideF: [0.075, 0.085, 0.095, 0.105, 0.115], rideR: [0.075, 0.085, 0.095, 0.105, 0.115], psiF: [1.5e5, 1.7e5, 1.9e5, 2.1e5, 2.3e5], psiR: [1.5e5, 1.7e5, 1.9e5, 2.1e5, 2.3e5],
+      camberR: [-3, -2.5, -2, -1.5, -1].map((v) => v * Math.PI / 180), toeF: [-0.1, 0, 0.1, 0.2, 0.3].map((v) => v * Math.PI / 180), toeR: [0.25, 0.35, 0.45, 0.55, 0.65].map((v) => v * Math.PI / 180), preload: [0, 10, 20, 30, 40], power: [0.3, 0.4, 0.5, 0.6, 0.7], coast: [0, 0.1, 0.2, 0.3, 0.4], bias: [0.51, 0.53, 0.55, 0.57, 0.59], fuel: [0, 0.03, 0.06, 0.09, 0.118] },
+    col: ['#1d5c37', '#f2d31b', '#ffffff', '#f2d31b'], nose: 'cigar', no: 4,
+    paints: [['#1d5c37', '#f2d31b'], ['#b3121d', '#f1ede0'], ['#12295e', '#ffffff'], ['#5fa8d8', '#ffffff'], ['#e8702a', '#1b1c20'], ['#f1ede0', '#b3121d'], ['#0b5e73', '#f1ede0'], ['#c9ccd0', '#12295e'], ['#3a1f5c', '#f2d31b'], ['#f2c21a', '#0f5a3c']] },
 ];
 export const carById = (id) => CARS.find((c) => c.id === id) || CARS[0];
 export const power = (c) => { let b = 0; for (let r = 4000; r < c.blow; r += 50) b = Math.max(b, torqueAt(c, r) * r * Math.PI / 30); return b; };
 export function torqueAt(c, rpm) { const T = c.torque; if (rpm <= T[0][0]) return T[0][1] * Math.max(0, rpm / T[0][0]); for (let i = 1; i < T.length; i++) if (rpm < T[i][0]) { const a = T[i - 1], b = T[i]; return a[1] + (b[1] - a[1]) * (rpm - a[0]) / (b[0] - a[0]); } return Math.max(0, T[T.length - 1][1] * (1 - (rpm - T[T.length - 1][0]) / 1000)); }
 
-// The garage: [key, label, lowest, highest, step, usual, unit, what it does]
+// The garage. Every value is SI, is exactly what js/physics.js works with, and has five steps with the usual one in the middle (fuel starts at 0, which means
+// "work it out"). Springs and bars are wheel rates: what the wheel feels, not what is stamped on the spring. kind: how js/units.js says it
+const deg = (...a) => a.map((v) => v * Math.PI / 180);
 export const SETUP = [
-  ['final', 'Gearing', -12, 12, 2, 0, '%', 'Shorter pulls harder. Taller goes faster on the long straights.'],
-  ['springF', 'Front springs', 70, 150, 5, 100, '%', 'Stiffer at the front makes the nose run wide.'],
-  ['springR', 'Rear springs', 70, 150, 5, 100, '%', 'Stiffer at the back makes the tail step out.'],
-  ['arbF', 'Front anti-roll bar', 0, 200, 10, 100, '%', 'More holds the car flat, and pushes wide.'],
-  ['arbR', 'Rear anti-roll bar', 0, 200, 10, 100, '%', 'More makes it turn, and slide.'],
-  ['bias', 'Brakes to the front', 48, 66, 1, 57, '%', 'Too far back and it spins under braking.'],
-  ['diff', 'Differential lock', 10, 80, 5, 40, '%', 'More drives harder out of bends and turns in less.'],
-  ['fuel', 'Fuel', 10, 180, 5, 0, 'litres', 'Nought works it out for you, with a stop if the race is long. Fuel is heavy.'],
+  { k: 'springF', of: 'Springs', end: 'Front', kind: 'rate', steps: [18000, 22000, 26000, 30000, 34000] },
+  { k: 'springR', of: 'Springs', end: 'Rear', kind: 'rate', steps: [25000, 30000, 35000, 40000, 45000], about: 'Stiffer at the front runs wide. Stiffer at the back steps out.' },
+  { k: 'arbF', of: 'Anti-roll bars', end: 'Front', kind: 'rate', steps: [7000, 14000, 21000, 28000, 35000] },
+  { k: 'arbR', of: 'Anti-roll bars', end: 'Rear', kind: 'rate', steps: [3000, 6000, 9000, 12000, 15000], about: 'The force at each wheel for every mm (or inch) one sits above the other. More holds the car flat.' },
+  { k: 'rideF', of: 'Ride height', end: 'Front', kind: 'height', steps: [0.06, 0.07, 0.08, 0.09, 0.1] },
+  { k: 'rideR', of: 'Ride height', end: 'Rear', kind: 'height', steps: [0.06, 0.07, 0.08, 0.09, 0.1], about: 'Floor to road at each axle, standing still with your starting fuel. Lower leans less, but hits the ground over bumps.' },
+  { k: 'psiF', of: 'Tyre pressure', end: 'Front', kind: 'pressure', steps: [1.6e5, 1.8e5, 2e5, 2.2e5, 2.4e5] },
+  { k: 'psiR', of: 'Tyre pressure', end: 'Rear', kind: 'pressure', steps: [1.6e5, 1.8e5, 2e5, 2.2e5, 2.4e5], about: 'With the tyres warm. Harder is sharper, cooler and rolls more freely. The middle grips best.' },
+  { k: 'camberF', of: 'Camber', end: 'Front', kind: 'angle', steps: deg(-2, -1.5, -1, -0.5, 0) },
+  { k: 'camberR', of: 'Camber', end: 'Rear', kind: 'angle', steps: deg(-2, -1.5, -1, -0.5, 0), about: 'Minus leans the tops in: more grip in bends, less for braking and pulling away, and hotter tyres.' },
+  { k: 'toeF', of: 'Toe, each wheel', end: 'Front', kind: 'angle', steps: deg(-0.2, -0.1, 0, 0.1, 0.2) },
+  { k: 'toeR', of: 'Toe, each wheel', end: 'Rear', kind: 'angle', steps: deg(0, 0.1, 0.2, 0.3, 0.4), about: 'Plus points the wheels in, which is steadier. Minus points them out, which turns in quicker.' },
+  { k: 'preload', of: 'Preload', kind: 'torque', steps: [15, 35, 55, 75, 95], diff: true, about: 'Always there, even with no throttle. More is steadier, and turns in less.' },
+  { k: 'power', of: 'Lock under power', kind: 'share', steps: [0.2, 0.3, 0.4, 0.5, 0.6], diff: true, about: 'How much of the engine’s pull can go across to the slower wheel. More drives harder out of bends.' },
+  { k: 'coast', of: 'Lock off the throttle', kind: 'share', steps: [0.2, 0.3, 0.4, 0.5, 0.6], diff: true, about: 'The same, when the engine is holding the car back. More is steadier when you lift.' },
+  { k: 'final', of: 'Final drive', kind: 'ratio', steps: (s) => [0.9, 0.95, 1, 1.05, 1.1].map((f) => Math.round(s.final * f * 100) / 100), about: 'A bigger number pulls harder. A smaller one goes faster on the long straights.' },
+  { k: 'bias', of: 'Brakes to the front', kind: 'share', steps: [0.53, 0.55, 0.57, 0.59, 0.61], about: 'Too far back and it spins under braking.' },
+  { k: 'fuel', of: 'Fuel', kind: 'fuel', steps: [0, 0.04, 0.08, 0.12, 0.16], about: 'Just enough is worked out for each race, with a stop if it is long. Fuel is heavy.' },
 ];
-export const usual = () => Object.fromEntries(SETUP.map((s) => [s[0], s[5]]));
-export function cleanSetup(o) { const u = usual(); if (o && typeof o === 'object') for (const [k, , a, b] of SETUP) { const v = +o[k]; if (Number.isFinite(v)) u[k] = k === 'fuel' && v < a ? 0 : Math.max(a, Math.min(b, v)); } return u; }
+export const stepsOf = (q, spec) => spec.garage?.[q.k] ?? (typeof q.steps === 'function' ? q.steps(spec) : q.steps);
+export const usual = (spec = CARS[0]) => Object.fromEntries([['v', 2], ...SETUP.map((q) => [q.k, q.k === 'fuel' ? 0 : spec.std?.[q.k] ?? stepsOf(q, spec)[2]])]);
+const near = (L, v) => L.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+// setups saved before 2.5 were percentages: the nearest step to what each one really was
+const fromOld = (o, spec) => { const p = (k, d = 100) => (Number.isFinite(+o[k]) && o[k] !== null ? +o[k] : d), d = p('diff', 40) / 100, f = p('fuel', 0); return { springF: 260 * p('springF'), springR: 350 * p('springR'), arbF: 210 * p('arbF'), arbR: 90 * p('arbR'), bias: p('bias', 57) / 100, power: d, coast: d, final: spec.final * (1 - p('final', 0) / 100), fuel: f > 0 ? Math.max(0.04, f / 1000) : 0 }; };
+// only ever the steps above, whatever was saved or sent
+export function cleanSetup(o, spec = CARS[0]) { const u = usual(spec); if (!o || typeof o !== 'object') return u; const q = o.v === 2 ? o : fromOld(o, spec); for (const s of SETUP) if (typeof q[s.k] === 'number' && Number.isFinite(q[s.k])) u[s.k] = near(stepsOf(s, spec), q[s.k]); return u; }
 
 export const DRIVERS = ['Hamish McTavish', 'Lucien Delacourt', 'Dan Rourke', 'Enzo Bellandi', 'Jock Sinclair', 'Graeme Hall-Smythe', 'Takeshi Mori', 'Barney Whitlock', 'Rolf Steiner', 'Pierre Montclair', 'Ricardo Fuentes', 'Pim van Houten', 'Angus Braeburn', 'Teddy Ashcombe', 'Gus Kowalski', 'Lorenzo Vitale', 'Olaf Lindqvist', 'Percy Wainwright', 'Bruce Tully', 'Chuck Dempsey'];
