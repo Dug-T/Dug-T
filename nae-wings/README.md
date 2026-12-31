@@ -85,6 +85,7 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **2.7** The front wheels turn further, and a stick or key can use all of it once the tail is well out, so big slides come back sooner. A new trailer: the Wallymobile starts last.
 - **2.6** The Lomond 63, a ninth car and the one everybody starts in: a slim 1.5 litre car of 1963 with half the power, soft springs on long travel and narrow tyres. Its numbers were researched, and its garage is built round them. Robots drive the same car against you, in ten colours. Your own pick of car is kept from here on.
 - **2.5** The garage has real units, metric or imperial, with five steps for each setting, and the car really has every number it shows. New: ride height, tyre pressure, camber, toe, and a differential with preload and separate locks under power and off the throttle. The differential now reaches the lock it is set to. Old setups move to the nearest step.
 - **2.4** Slides can be caught with every help at zero. A spinning tyre keeps more of its cornering, tyres peak later and let go more gently, and the car is slower to swap ends. Sawing at the wheel still ends badly. G shows what every tyre is doing, with its curves. All the handling numbers are in `js/handling.js`.
