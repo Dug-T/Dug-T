@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Nae Wings GP</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="description" content="Grand Prix racing as it was in 1967: 400 horsepower, skinny grip and nae wings. Race up to 20 friends in your browser.">
+<meta name="description" content="Grand Prix racing as it was in the sixties: brave drivers, skinny grip and nae wings. Race up to 20 friends in your browser.">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="theme-color" content="#0f1f18">
 <meta property="og:type" content="website">
@@ -20,9 +20,9 @@
 <link rel="icon" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=2.3">
+<link rel="stylesheet" href="style.css?v=2.6">
 <script>try { navigator.gamepadInputEmulation = 'gamepad'; } catch (e) { /* only Edge on Xbox has this */ }</script>
-<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","./js/audio.js":"./js/audio.js?v=2.3","./js/carmodel.js":"./js/carmodel.js?v=2.3","./js/cars.js":"./js/cars.js?v=2.3","./js/codec.js":"./js/codec.js?v=2.3","./js/driver.js":"./js/driver.js?v=2.3","./js/finish.js":"./js/finish.js?v=2.3","./js/input.js":"./js/input.js?v=2.3","./js/kit.js":"./js/kit.js?v=2.3","./js/mqtt.js":"./js/mqtt.js?v=2.3","./js/net.js":"./js/net.js?v=2.3","./js/online.js":"./js/online.js?v=2.3","./js/physics.js":"./js/physics.js?v=2.3","./js/race.js":"./js/race.js?v=2.3","./js/replay.js":"./js/replay.js?v=2.3","./js/scenery.js":"./js/scenery.js?v=2.3","./js/track.js":"./js/track.js?v=2.3","./js/tracks.js":"./js/tracks.js?v=2.3","./js/version.js":"./js/version.js?v=2.3","./js/view.js":"./js/view.js?v=2.3"}}</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","./js/audio.js":"./js/audio.js?v=2.6","./js/carmodel.js":"./js/carmodel.js?v=2.6","./js/cars.js":"./js/cars.js?v=2.6","./js/codec.js":"./js/codec.js?v=2.6","./js/driver.js":"./js/driver.js?v=2.6","./js/finish.js":"./js/finish.js?v=2.6","./js/handling.js":"./js/handling.js?v=2.6","./js/input.js":"./js/input.js?v=2.6","./js/kit.js":"./js/kit.js?v=2.6","./js/mqtt.js":"./js/mqtt.js?v=2.6","./js/net.js":"./js/net.js?v=2.6","./js/online.js":"./js/online.js?v=2.6","./js/physics.js":"./js/physics.js?v=2.6","./js/race.js":"./js/race.js?v=2.6","./js/readout.js":"./js/readout.js?v=2.6","./js/replay.js":"./js/replay.js?v=2.6","./js/scenery.js":"./js/scenery.js?v=2.6","./js/track.js":"./js/track.js?v=2.6","./js/tracks.js":"./js/tracks.js?v=2.6","./js/units.js":"./js/units.js?v=2.6","./js/version.js":"./js/version.js?v=2.6","./js/view.js":"./js/view.js?v=2.6"}}</script>
 </head>
 <body data-mode="load">
 <canvas id="view"></canvas>
@@ -41,12 +41,12 @@
   <div id="chat"></div>
   <div id="net"></div>
 </div>
-<div id="fpsbox" hidden></div>
+<div id="fpsbox" hidden></div><div id="gauges-box" hidden></div>
 <div id="touch"><div id="t-steer"><i></i></div><button id="t-brake">Brake</button><button id="t-gas">Go</button><button id="t-up">▲</button><button id="t-down">▼</button><button id="t-cam" aria-label="Camera">◉</button><button id="t-reset" aria-label="Back on the road">⟲</button><button id="t-pause" aria-label="Pause">❚❚</button></div>
 <main id="ui"></main>
 <form id="talk" hidden><input id="talkbox" maxlength="90" autocomplete="off" aria-label="Say something" placeholder="Say something, then Enter"></form>
 <div id="turn">Turn your phone sideways</div>
 <noscript>Nae Wings GP needs JavaScript.</noscript>
-<script type="module" src="js/main.js?v=2.3"></script>
+<script type="module" src="js/main.js?v=2.6"></script>
 </body>
 </html>

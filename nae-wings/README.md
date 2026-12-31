@@ -1,6 +1,6 @@
 # Nae Wings GP
 
-*Grand Prix racing as it was in 1967.*
+*Grand Prix racing as it was in the sixties.*
 
 Four hundred horsepower, four narrow tyres, nae wings. Race up to 20 people in the browser, or robots who drive exactly the same cars as you do. It is a tribute to the great Grand Prix simulators of the late nineties. Every team, driver, sponsor and place name is made up.
 
@@ -61,7 +61,7 @@ On a phone, slide a thumb on the left to steer and use the pedals on the right.
 
 ## How it drives
 
-Each car is a stiff body on four sprung wheels, worked out 500 times a second: tyres that build up grip as they slip and lose it gently past the peak, weight moving about, springs, dampers and anti-roll bars, a real clutch, gearbox and limited-slip differential, tyre warmth, fuel weight, thin air at altitude and a tow behind other cars. The garage changes gearing, springs, bars, brake balance, differential and fuel.
+Each car is a stiff body on four sprung wheels, worked out 500 times a second: tyres that build up grip as they slip and lose it gently past the peak, weight moving about, springs, dampers and anti-roll bars, a real clutch, gearbox and limited-slip differential, tyre warmth, fuel weight, thin air at altitude and a tow behind other cars. The garage changes springs, bars, ride height, camber, toe, tyre pressure, differential, final drive, brake balance and fuel. Its springs and bars are wheel rates.
 
 ## Practice, qualifying, race
 
@@ -85,6 +85,9 @@ There is no server of ours. Races are listed through a free public message servi
 
 ## Version history
 
+- **2.6** The Lomond 63, a ninth car and the one everybody starts in: a slim 1.5 litre car of 1963 with half the power, soft springs on long travel and narrow tyres. Its numbers were researched, and its garage is built round them. Robots drive the same car against you, in ten colours. Your own pick of car is kept from here on.
+- **2.5** The garage has real units, metric or imperial, with five steps for each setting, and the car really has every number it shows. New: ride height, tyre pressure, camber, toe, and a differential with preload and separate locks under power and off the throttle. The differential now reaches the lock it is set to. Old setups move to the nearest step.
+- **2.4** Slides can be caught with every help at zero. A spinning tyre keeps more of its cornering, tyres peak later and let go more gently, and the car is slower to swap ends. Sawing at the wheel still ends badly. G shows what every tyre is doing, with its curves. All the handling numbers are in `js/handling.js`.
 - **2.3** A new trailer, filmed on Magnificent with the new engines: Monacoid, Autodromo Fulmine and the rain, and the Wallymobile still wins from pole.
 - **2.2** Autodromo Fulmine, a thirteenth circuit, traced from a map of a famous fast one as it was in 1967, with its old banking. Mirrors never freeze on a device that is struggling, and the glass sits properly in its rim. Smoother reflections in the wet.
 - **2.1** Choose how long practice and qualifying last. A blown engine, two wheels gone or a huge crash puts you, or a robot, out of that session.
